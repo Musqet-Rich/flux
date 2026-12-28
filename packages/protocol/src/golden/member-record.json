@@ -1,0 +1,257 @@
+{
+  "about": "Written by hand from docs/design, not captured: these shapes are frozen at 3.0. An example may be added. One that is here never changes, neither its text nor how it reads. If a test fails on one, the code is wrong. The keys and secrets are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "records": [
+    {
+      "name": "an app is added",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "app",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 1798000000000,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "a full member is added",
+      "text": "{\"kind\":\"add\",\"id\":\"boxA-boxA_boxA-boxA_01\",\"type\":\"full\",\"key\":\"secrets-allow_made-up-key-2_______________I\",\"time\":0,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"boxA-boxA_boxA-boxA_01\",\"type\":\"full\",\"key\":\"secrets-allow_made-up-key-2_______________I\",\"time\":0,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+          "record": {
+            "kind": "add",
+            "id": "boxA-boxA_boxA-boxA_01",
+            "type": "full",
+            "key": "secrets-allow_made-up-key-2_______________I",
+            "time": 0,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "a limited member is added",
+      "text": "{\"kind\":\"add\",\"id\":\"boxB-boxB_boxB-boxB_02\",\"type\":\"limited\",\"key\":\"secrets-allow_made-up-key-2_______________I\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"boxB-boxB_boxB-boxB_02\",\"type\":\"limited\",\"key\":\"secrets-allow_made-up-key-2_______________I\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+          "record": {
+            "kind": "add",
+            "id": "boxB-boxB_boxB-boxB_02",
+            "type": "limited",
+            "key": "secrets-allow_made-up-key-2_______________I",
+            "time": 5,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "a member is removed",
+      "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":1798000000001}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":1798000000001}",
+          "record": {
+            "kind": "remove",
+            "id": "appA-appA_appA-appA_01",
+            "time": 1798000000001
+          }
+        }
+      }
+    },
+    {
+      "name": "future: a member type nobody knows is limited",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"viewer\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"viewer\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "limited",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 5,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "future: a new field stays in the text",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\",\"label\":{\"a\":[1]}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\",\"label\":{\"a\":[1]}}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "app",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 5,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "future: a new field in a removal",
+      "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":5,\"lost\":true}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":5,\"lost\":true}",
+          "record": {
+            "kind": "remove",
+            "id": "appA-appA_appA-appA_01",
+            "time": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "future: a new kind",
+      "text": "{\"kind\":\"suspend\",\"id\":\"appA-appA_appA-appA_01\",\"time\":5}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"suspend\",\"id\":\"appA-appA_appA-appA_01\",\"time\":5}",
+          "record": {
+            "kind": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "name": "spaces and order stay as they came",
+      "text": "{ \"time\": 5,\n  \"id\": \"appA-appA_appA-appA_01\", \"kind\": \"remove\" }",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{ \"time\": 5,\n  \"id\": \"appA-appA_appA-appA_01\", \"kind\": \"remove\" }",
+          "record": {
+            "kind": "remove",
+            "id": "appA-appA_appA-appA_01",
+            "time": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "an app is added with no key",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+          "record": {
+            "kind": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "name": "added with no type",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":5,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
+          "record": {
+            "kind": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "name": "added through nobody",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":5}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":5}",
+          "record": {
+            "kind": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "name": "a removal of nobody",
+      "text": "{\"kind\":\"remove\",\"time\":5}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"remove\",\"time\":5}",
+          "record": {
+            "kind": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "name": "a removal at no time",
+      "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\"}",
+          "record": {
+            "kind": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "name": "a name from the prototype is only data",
+      "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":5,\"__proto__\":{\"kind\":\"add\"}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":5,\"__proto__\":{\"kind\":\"add\"}}",
+          "record": {
+            "kind": "remove",
+            "id": "appA-appA_appA-appA_01",
+            "time": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "one name twice",
+      "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":5,\"id\":\"boxA-boxA_boxA-boxA_01\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "duplicate_key"
+      }
+    },
+    {
+      "name": "a number too large for JavaScript",
+      "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":1e999}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_number"
+      }
+    },
+    {
+      "name": "not a record",
+      "text": "\"remove\"",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    }
+  ]
+}

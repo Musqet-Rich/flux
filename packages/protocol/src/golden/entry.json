@@ -1,0 +1,191 @@
+{
+  "about": "Written by hand from docs/design, not captured: these shapes are frozen at 3.0. An example may be added. One that is here never changes, neither its text nor how it reads. If a test fails on one, the code is wrong.",
+  "entries": [
+    {
+      "name": "about a session, with a term",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":1,\"stamp\":1798000000000,\"time\":1798000000000,\"kind\":\"msg.agent\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"text\":\"Hi\"}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "entry",
+          "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":1,\"stamp\":1798000000000,\"time\":1798000000000,\"kind\":\"msg.agent\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"text\":\"Hi\"}}",
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 1,
+          "stamp": 1798000000000,
+          "time": 1798000000000,
+          "kind": "msg.agent",
+          "session": "boxA-boxA_boxA-boxA_01-s1",
+          "term": 2,
+          "body": {
+            "text": "Hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "about no session",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":2,\"stamp\":7,\"time\":6,\"kind\":\"setting\",\"body\":{\"name\":\"send\",\"value\":\"queue\"}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "entry",
+          "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":2,\"stamp\":7,\"time\":6,\"kind\":\"setting\",\"body\":{\"name\":\"send\",\"value\":\"queue\"}}",
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 2,
+          "stamp": 7,
+          "time": 6,
+          "kind": "setting",
+          "body": {
+            "name": "send",
+            "value": "queue"
+          }
+        }
+      }
+    },
+    {
+      "name": "future: a new kind",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":3,\"stamp\":8,\"time\":6,\"kind\":\"poll.opened\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"options\":[\"a\",\"b\"]}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "entry",
+          "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":3,\"stamp\":8,\"time\":6,\"kind\":\"poll.opened\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"options\":[\"a\",\"b\"]}}",
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 3,
+          "stamp": 8,
+          "time": 6,
+          "kind": "poll.opened",
+          "session": "boxA-boxA_boxA-boxA_01-s1",
+          "body": {
+            "options": ["a", "b"]
+          }
+        }
+      }
+    },
+    {
+      "name": "future: a new field beside the known ones stays in the text",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":4,\"stamp\":8,\"time\":6,\"kind\":\"note\",\"lane\":3,\"body\":{}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "entry",
+          "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":4,\"stamp\":8,\"time\":6,\"kind\":\"note\",\"lane\":3,\"body\":{}}",
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 4,
+          "stamp": 8,
+          "time": 6,
+          "kind": "note",
+          "body": {}
+        }
+      }
+    },
+    {
+      "name": "spaces and escapes stay as they came",
+      "text": "{ \"seq\": 5, \"log\": \"boxA-boxA_boxA-boxA_01.run1\", \"stamp\": 8, \"time\": 6, \"kind\": \"note\", \"body\": \"caf\\u00e9 \\ud800\" }",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "entry",
+          "text": "{ \"seq\": 5, \"log\": \"boxA-boxA_boxA-boxA_01.run1\", \"stamp\": 8, \"time\": 6, \"kind\": \"note\", \"body\": \"caf\\u00e9 \\ud800\" }",
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 5,
+          "stamp": 8,
+          "time": 6,
+          "kind": "note",
+          "body": "café \ud800"
+        }
+      }
+    },
+    {
+      "name": "a hole",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":6,\"gone\":true}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "hole",
+          "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":6,\"gone\":true}",
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 6
+        }
+      }
+    },
+    {
+      "name": "future: a hole with a new field",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":6,\"gone\":true,\"why\":\"aged\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "hole",
+          "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":6,\"gone\":true,\"why\":\"aged\"}",
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 6
+        }
+      }
+    },
+    {
+      "name": "gone must be yes",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":7,\"gone\":false,\"stamp\":8,\"time\":6,\"kind\":\"note\",\"body\":null}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "entry",
+          "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":7,\"gone\":false,\"stamp\":8,\"time\":6,\"kind\":\"note\",\"body\":null}",
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 7,
+          "stamp": 8,
+          "time": 6,
+          "kind": "note",
+          "body": null
+        }
+      }
+    },
+    {
+      "name": "a hole nowhere",
+      "text": "{\"gone\":true}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "there is no entry 0",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":0,\"stamp\":8,\"time\":6,\"kind\":\"note\",\"body\":{}}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "no body",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":1,\"stamp\":8,\"time\":6,\"kind\":\"note\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a stamp that a double cannot hold",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":1,\"stamp\":9007199254740993,\"time\":6,\"kind\":\"note\",\"body\":{}}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_number"
+      }
+    },
+    {
+      "name": "a term below 1",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":1,\"stamp\":8,\"time\":6,\"kind\":\"note\",\"term\":0,\"body\":{}}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "not a record",
+      "text": "[]",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    }
+  ]
+}

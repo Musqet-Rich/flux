@@ -1,0 +1,334 @@
+{
+  "about": "Written by hand from docs/design, not captured: these shapes are frozen at 3.0. An example may be added. One that is here never changes, neither its text nor how it reads. If a test fails on one, the code is wrong. The keys and secrets are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "toRelay": [
+    {
+      "name": "a guest joins",
+      "text": "{\"v\":3,\"role\":\"guest\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "join",
+          "role": "guest"
+        }
+      }
+    },
+    {
+      "name": "a host joins",
+      "text": "{\"v\":3,\"role\":\"host\",\"key\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "join",
+          "role": "host",
+          "key": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "a host proves its key",
+      "text": "{\"proof\":\"secrets-allow_made-up-key-2_______________I\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "proof",
+          "proof": "secrets-allow_made-up-key-2_______________I"
+        }
+      }
+    },
+    {
+      "name": "a host drops a guest",
+      "text": "{\"type\":\"drop\",\"guest\":4294967295}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "drop",
+          "guest": 4294967295
+        }
+      }
+    },
+    {
+      "name": "a V2 box joins",
+      "text": "{\"v\":2,\"role\":\"host\",\"token\":\"t\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "other_version",
+          "v": 2
+        }
+      }
+    },
+    {
+      "name": "a later version joins",
+      "text": "{\"v\":4,\"as\":\"box\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "other_version",
+          "v": 4
+        }
+      }
+    },
+    {
+      "name": "future: a new field in a join",
+      "text": "{\"v\":3,\"role\":\"guest\",\"wants\":[\"resume\"]}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "join",
+          "role": "guest"
+        }
+      }
+    },
+    {
+      "name": "future: a new role",
+      "text": "{\"v\":3,\"role\":\"watcher\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "future: a new control message",
+      "text": "{\"type\":\"pause\",\"guest\":7,\"for\":{\"ms\":500}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "future: a control message with no type",
+      "text": "{\"resume\":\"token\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "a host joins without a key",
+      "text": "{\"v\":3,\"role\":\"host\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a proof of the wrong length",
+      "text": "{\"proof\":\"abc\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a drop of no guest",
+      "text": "{\"type\":\"drop\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a guest number of five bytes",
+      "text": "{\"type\":\"drop\",\"guest\":4294967296}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a version that is text",
+      "text": "{\"v\":\"3\",\"role\":\"guest\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a list",
+      "text": "[]",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "not JSON",
+      "text": "hello",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_json"
+      }
+    }
+  ],
+  "fromRelay": [
+    {
+      "name": "the host is asked to prove its key",
+      "text": "{\"prove\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "prove",
+          "key": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "joined",
+      "text": "{\"ok\":true}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "joined"
+        }
+      }
+    },
+    {
+      "name": "not joined",
+      "text": "{\"ok\":false,\"error\":\"room_full\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "not_joined",
+          "error": "room_full"
+        }
+      }
+    },
+    {
+      "name": "the host came",
+      "text": "{\"type\":\"host_joined\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "host_joined"
+        }
+      }
+    },
+    {
+      "name": "the host left",
+      "text": "{\"type\":\"host_left\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "host_left"
+        }
+      }
+    },
+    {
+      "name": "there is no host",
+      "text": "{\"type\":\"no_host\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "no_host"
+        }
+      }
+    },
+    {
+      "name": "a guest came",
+      "text": "{\"type\":\"guest_joined\",\"guest\":0}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "guest_joined",
+          "guest": 0
+        }
+      }
+    },
+    {
+      "name": "a guest left",
+      "text": "{\"type\":\"guest_left\",\"guest\":12}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "guest_left",
+          "guest": 12
+        }
+      }
+    },
+    {
+      "name": "future: a new field in the answer",
+      "text": "{\"ok\":true,\"limits\":{\"guests\":64}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "joined"
+        }
+      }
+    },
+    {
+      "name": "future: a new reason",
+      "text": "{\"ok\":false,\"error\":\"moved\",\"to\":\"example.com\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "not_joined",
+          "error": "moved"
+        }
+      }
+    },
+    {
+      "name": "future: a new control message",
+      "text": "{\"type\":\"closing_soon\",\"in\":60000}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "refused without a reason",
+      "text": "{\"ok\":false}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "an answer that is neither yes nor no",
+      "text": "{\"ok\":1}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a challenge that is no key",
+      "text": "{\"prove\":true}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a guest with no number",
+      "text": "{\"type\":\"guest_left\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "null",
+      "text": "null",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "not JSON",
+      "text": "{",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_json"
+      }
+    }
+  ]
+}

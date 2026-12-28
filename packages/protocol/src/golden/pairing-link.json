@@ -1,0 +1,74 @@
+{
+  "about": "Written by hand from docs/design, not captured: these shapes are frozen at 3.0. An example may be added. One that is here never changes, neither its text nor how it reads. If a test fails on one, the code is wrong. The keys and secrets are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "links": [
+    {
+      "name": "a relay on the internet",
+      "text": "https://relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q",
+      "reads": {
+        "relay": "https://relay.example.com",
+        "key": "secrets-allow_made-up-key-1_______________E",
+        "secret": "secrets-allow_made-u1Q"
+      }
+    },
+    {
+      "name": "a relay with a port",
+      "text": "https://relay.example.com:8443/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q",
+      "reads": {
+        "relay": "https://relay.example.com:8443",
+        "key": "secrets-allow_made-up-key-1_______________E",
+        "secret": "secrets-allow_made-u1Q"
+      }
+    },
+    {
+      "name": "a relay on this machine",
+      "text": "http://127.0.0.1:8797/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q",
+      "reads": {
+        "relay": "http://127.0.0.1:8797",
+        "key": "secrets-allow_made-up-key-1_______________E",
+        "secret": "secrets-allow_made-u1Q"
+      }
+    }
+  ],
+  "notLinks": [
+    {
+      "name": "no encryption to another machine",
+      "text": "http://relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q"
+    },
+    {
+      "name": "another scheme",
+      "text": "ftp://relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q"
+    },
+    {
+      "name": "a path",
+      "text": "https://relay.example.com/x#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q"
+    },
+    {
+      "name": "a query",
+      "text": "https://relay.example.com/?a=1#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q"
+    },
+    {
+      "name": "a user name",
+      "text": "https://a@relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q"
+    },
+    {
+      "name": "a password",
+      "text": "https://:b@relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q"
+    },
+    {
+      "name": "no secret",
+      "text": "https://relay.example.com/#secrets-allow_made-up-key-1_______________E"
+    },
+    {
+      "name": "a short key",
+      "text": "https://relay.example.com/#abc.secrets-allow_made-u1Q"
+    },
+    {
+      "name": "a third part",
+      "text": "https://relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q.x"
+    },
+    {
+      "name": "not a link",
+      "text": "hello"
+    }
+  ]
+}

@@ -34,4 +34,4 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 ## What exists today
 
-The four workspaces, each with one small file and its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
+`packages/protocol` has the shapes that are frozen at 3.0 (document 2, section 2.1): one reader per message, from untrusted text to a typed value or a named refusal. The three apps have one small file each and its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
