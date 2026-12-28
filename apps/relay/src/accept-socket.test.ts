@@ -1,8 +1,8 @@
 import { guestFrame, limits } from '@flux/protocol';
 import type { Socket } from 'node:net';
-import { setImmediate } from 'node:timers/promises';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { handTime } from '../test/hand-time.ts';
 import type { Client } from '../test/relay-client.ts';
 import { otherRoom, relayClient } from '../test/relay-client.ts';
 import { startRelay } from '../test/start-relay.ts';
@@ -28,12 +28,23 @@ const untilTiny = async (host: Client): Promise<unknown> => {
   return message instanceof Uint8Array && message.length === 5 ? message : untilTiny(host);
 };
 
+// Lets the relay hear from everybody who is there: a request of its own goes there and back. The
+// guest and the host are told nothing.
+const breathe = async (port: number): Promise<void> => {
+  expect(await relayClient.status(port, '/v3/none')).toBe(404);
+};
+
 test('one that answers no ping is closed, and one that does is not', async () => {
-  const port = await startRelay({ pingMs: 20, silentMs: 1500 });
+  handTime();
+  const port = await startRelay({ pingMs: 50, silentMs: 1000 });
   const guest = await relayClient.guest(port);
   await guest.next();
   await relayClient.bare(port, 'host');
   expect(await guest.next()).toBe('{"type":"host_joined"}');
+  for (let step = 0; step < 30; step += 1) {
+    vi.advanceTimersByTime(50);
+    await breathe(port); // oxlint-disable-line no-await-in-loop -- step by step
+  }
   // The guest came first and has said nothing since, and it is the host that goes.
   expect(await guest.next()).toBe('{"type":"host_left"}');
   const host = await relayClient.host(port);
@@ -124,29 +135,38 @@ test('tiny frames that nobody reads end the connection of the guest, both ways',
   reader.destroy();
 });
 
+// Everything sent to the relay before this is there after it. The host and the guest have both
+// spoken then, so neither is silent. Gives what the host heard.
+const talk = async (host: Client, guest: Client, number: number): Promise<unknown> => {
+  host.send(guestFrame.write({ guest: number, sealed: new Uint8Array([9]) }));
+  await guest.next();
+  guest.send(new Uint8Array([9]));
+  return host.next();
+};
+
 test('a guest that takes nothing is closed, whatever it says', async () => {
-  const port = await startRelay({ pingMs: 20, silentMs: 400 });
+  handTime();
+  const port = await startRelay({ silentMs: 500 });
   const host = await relayClient.host(port);
-  const guest = await relayClient.bare(port, 'guest');
+  const deaf = await relayClient.bare(port, 'guest');
+  const other = await relayClient.guest(port);
   await host.next();
-  for (let sent = 0; sent < 6; sent += 1) {
-    host.send(guestFrame.write({ guest: 1, sealed: new Uint8Array(limits.frame) }));
+  await host.next();
+  const frame = guestFrame.write({ guest: 1, sealed: new Uint8Array(limits.frame) });
+  for (let sent = 0; sent < 6; sent += 1) host.send(frame);
+  const heard: unknown[] = [];
+  for (let step = 0; step < 30; step += 1) {
+    deaf.write(Buffer.from([0x81, 0x82, 0, 0, 0, 0, 0x7b, 0x7d]));
+    heard.push(await talk(host, other, 2)); // oxlint-disable-line no-await-in-loop -- step by step
+    vi.advanceTimersByTime(50);
   }
-  const text = Buffer.from([0x81, 0x82, 0, 0, 0, 0, 0x7b, 0x7d]);
-  const left = host.next().then((message) => {
-    guest.destroy();
-    return message;
-  });
-  while (!guest.destroyed) {
-    guest.write(text);
-    await setImmediate(); // oxlint-disable-line no-await-in-loop -- until it is closed
-  }
-  expect(await left).toBe('{"type":"guest_left","guest":1}');
+  heard.push(await host.next());
+  expect(heard).toContain('{"type":"guest_left","guest":1}');
+  deaf.destroy();
 });
 
 test('a guest that reads slowly but steadily stays, longer than silence would take', async () => {
-  // The time is moved by hand, or a busy machine that stands still would look like silence.
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  handTime();
   const port = await startRelay({ silentMs: 500 });
   const host = await relayClient.host(port);
   const slow = await relayClient.bare(port, 'guest');
@@ -164,12 +184,7 @@ test('a guest that reads slowly but steadily stays, longer than silence would ta
   // There is always more waiting than the system takes by itself.
   for (let step = 0; step < 20; step += 1) {
     host.send(frame);
-    // Once the other guest has this, the relay has the frame before it too. Its answer keeps both
-    // the host and itself from being silent.
-    host.send(new Uint8Array([0, 0, 0, 2, 9]));
-    await other.next(); // oxlint-disable-line no-await-in-loop -- step by step
-    other.send(new Uint8Array([9]));
-    await host.next(); // oxlint-disable-line no-await-in-loop -- step by step
+    await talk(host, other, 2); // oxlint-disable-line no-await-in-loop -- step by step
     await readBytes(slow, limits.frame); // oxlint-disable-line no-await-in-loop -- step by step
     vi.advanceTimersByTime(50);
   }

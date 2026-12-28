@@ -1,11 +1,16 @@
 import { guestFrame, limits } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { fakeAskHost } from '../test/fake-ask-host.ts';
+import { handTime } from '../test/hand-time.ts';
 import { otherRoom, relayClient, room } from '../test/relay-client.ts';
 import { startRelay } from '../test/start-relay.ts';
 
 // Joining and talking, through the real relay with real WebSockets.
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const joinHost = { v: 3, role: 'host', key: fakeAskHost.keyOf(room) };
 const failingAskHost = (): Promise<never> => Promise.reject(new TypeError('no key'));
@@ -161,11 +166,13 @@ test('a connection that never joins is closed', async () => {
 });
 
 test('one that has joined is not closed for being late', async () => {
+  handTime();
   const port = await startRelay({ joinMs: 500 });
   const guest = await relayClient.guest(port);
   await guest.next();
   const host = await relayClient.host(port);
   const silent = await relayClient.connect(port);
+  vi.advanceTimersByTime(500);
   await silent.closed;
   guest.send(new Uint8Array([1]));
   expect(await guest.next()).toBe('{"type":"host_joined"}');
