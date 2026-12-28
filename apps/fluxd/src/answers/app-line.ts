@@ -6,6 +6,7 @@ import type { Live } from '../session/live.ts';
 import type { Answered, Methods, ReadsFrom } from './reading.ts';
 import { reading } from './reading.ts';
 import { whereIs } from './where-is.ts';
+import { writing } from './writing.ts';
 
 type Request = Extract<Frame, { type: 'req' }>;
 
@@ -50,7 +51,13 @@ export class AppLine implements Answering {
 
   constructor(options: AppLineOptions) {
     this.#options = options;
-    this.#methods = reading(options.from);
+    const show = (entries: string[]): void => {
+      this.tell('entries', { entries });
+    };
+    this.#methods = {
+      ...reading(options.from),
+      ...writing(options.from, { app: options.line.id, show }),
+    };
     options.line.send(options.hello);
   }
 

@@ -138,6 +138,8 @@ JSON inside the encrypted channel. Member records are exchanged first, by the la
 
 A page or part is at most 256 KB, one at a time per log or file, so chat is never stuck behind a copy. An entry is never cut, so a part that holds only one may be larger, up to twice that as JSON.
 
+**A full disk** is the answer `disk_full` to `command.send` and `value.set`: nothing was stored, and the app may send the same again. What no box could read or is too long is `bad_request`.
+
 **One question at a time.** A box answers the questions of one connection in the order they came, each once the answer before it has left. 256 may wait; whoever asks more is cut off. An answer is worked out in one step, so an entry that is written meanwhile is either in it or comes live.
 
 **One part at a time.** The next part of an answer goes only when the one before has left the box, so an entry that is written while a page of 2 MB goes out comes between two of its parts and not after all of them. The app keeps such an entry until it has the whole page. What it would take for older than the answer goes after the last part: changed rows after the list, and the queue, running tools and streaming text after the page that opens the session. If more than 500 rows of the session list change at once, the box ends the connections of its apps, and they ask for the list again.
