@@ -96,6 +96,9 @@ printf 'packages:\n  - apps/*\nonlyBuiltDependencies: 3\n' >pnpm-workspace.yaml
 run bad 'onlyBuiltDependencies in an unreadable shape fails closed' staged; reset
 printf 'packages:\n  - apps/*\n  - packages/*\nonlyBuiltDependencies: []\n' >pnpm-workspace.yaml
 run ok  'workspace change that leaves the allow-list alone' staged; reset
+ledger "$(row hono)$(row ws)"; printf '| `tool` | root | 1.0.0 | kept back for `yup` until that moves on, see its own notes | 1M | someone | MIT | 0 | `yup` |\n' >>docs/adr/0010-dependencies.md
+pkg '"hono":"4.13.5","yup":"3.0.0"' '' package.json
+run bad "a package named only in another package's row"    staged; reset
 removed() { ledger "$(row hono)$(row ws)"; printf '\n## Removed in V3\n\n%b%b\n%b' "$cols" "$(row yup 3.0.0)" "$1" >>docs/adr/0010-dependencies.md; }
 pkg '"hono":"4.13.5","yup":"3.0.0"' '' package.json; removed ''
 run bad 'a package named only under Removed is not ledgered' staged; reset

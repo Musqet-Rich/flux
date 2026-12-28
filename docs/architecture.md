@@ -21,7 +21,7 @@ Boxes reach each other directly when they can and through the relay when they ca
 
 ## Beside V2
 
-V2 and V3 run on one machine and share nothing. These are V3's defaults:
+V2 and V3 run on one machine and share nothing. These are V3's defaults. fluxd refuses V2's data folder and the relay refuses V2's port:
 
 |                                                  | V3         | set with                  | V2        |
 | ------------------------------------------------ | ---------- | ------------------------- | --------- |

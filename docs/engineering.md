@@ -17,17 +17,17 @@ What two apps share lives in `packages/protocol` or does not exist. There is no 
 
 ## Toolchain
 
-| concern  | tool                                                                                                                                              |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| packages | pnpm 11 workspaces. Nothing younger than a day is installed, and no dependency's install script runs unless allow-listed in `pnpm-workspace.yaml` |
-| gate     | `pnpm run check`: format, lint, ADR numbers, retired terms, types, tests with coverage. The pre-commit hook and CI run exactly this               |
-| bundling | Vite for the app; tsdown for fluxd and relay, one ESM file each with the protocol package bundled in                                              |
-| tests    | Vitest; `node:test` for `e2e/`                                                                                                                    |
-| lint     | Oxlint with type-aware rules, `.oxlintrc.json`                                                                                                    |
-| format   | Oxfmt, single quotes, Markdown too                                                                                                                |
-| types    | TypeScript 6.0.3, `tsc --noEmit` per package                                                                                                      |
-| Node     | 24.11 or later (ADR 0035), pinned in `.node-version`. CI also runs on Node 26, for information. Sources run without a build, by type stripping    |
-| hooks    | shell scripts in `.githooks`, set up by `pnpm install`                                                                                            |
+| concern  | tool                                                                                                                                                                                    |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| packages | pnpm 11 workspaces. Nothing younger than a day is installed, and no dependency's install script runs unless allow-listed in `pnpm-workspace.yaml`                                       |
+| gate     | `pnpm run check`: format, lint, ADR numbers, retired terms, types, tests with coverage. The pre-commit hook and CI run exactly this                                                     |
+| bundling | Vite for the app; tsdown for fluxd and relay, one ESM file each with the protocol package bundled in                                                                                    |
+| tests    | Vitest; `node:test` for `e2e/`                                                                                                                                                          |
+| lint     | Oxlint with type-aware rules, `.oxlintrc.json`                                                                                                                                          |
+| format   | Oxfmt, single quotes, Markdown too                                                                                                                                                      |
+| types    | TypeScript 6.0.3, `tsc --noEmit` per package                                                                                                                                            |
+| Node     | 24.11 or later (ADR 0035), pinned in `.node-version`. CI also runs on Node 26, for information. Sources run without a build, by type stripping. Not Node 25: tsdown does not support it |
+| hooks    | shell scripts in `.githooks`, set up by `pnpm install`                                                                                                                                  |
 
 ## TypeScript
 
@@ -83,11 +83,11 @@ What two apps share lives in `packages/protocol` or does not exist. There is no 
 ## Testing
 
 - A test is `thing.test.ts` next to `thing.ts`, or `.test.tsx`.
-- `packages/protocol` has a test file for every module and 100% coverage, branches included.
+- `packages/protocol` has a test file for every module and 100% coverage, branches included. With `noUncheckedIndexedAccess`, `data[i] ?? 0` is a branch no test can reach, so the gate refuses it: use `DataView`, `charAt` or a loop with checked bounds.
 - Test the ways it fails too. A bug fix comes with a test that fails without it.
 - fluxd and relay: unit tests for logic, and tests that run the real thing in-process, with real SQLite in a temp folder and a real WebSocket on a free port. Never mock our own modules; replace only the agent process.
 - Agents are tested against captured output under `test/fixtures/`. It is captured again when an agent changes, never edited by hand. The repository is public, so capturing includes removing names, addresses, paths and credentials.
-- No sleeps: await the thing. No snapshots. No `.only` or `.skip`.
+- No sleeps: await the thing. No snapshots. No `.only`, `.skip` or `.todo`.
 - Tests use a temp folder and a free port, never a real data folder, login or running Flux.
 - `pnpm run e2e` builds everything and starts the built relay and fluxd. The browser flow joins it in slice S12.
 
@@ -135,7 +135,7 @@ Rejected, so nobody proposes them again:
 ## What the tooling enforces
 
 - **`pnpm run check`**: format, lint, one number per ADR, no retired role names, types, tests, protocol coverage.
-- **`.githooks/pre-commit`**: Node version, exact pins, ledger rows, secret shapes, the added-line rules (TODO without an issue, commented-out code, decorators, `function`, plain `Error`, timers in tests, file size, one export named after the file, hook names, a test beside every protocol module), lockfile drift, then the check.
+- **`.githooks/pre-commit`**: Node version, exact pins, ledger rows, secret shapes, the added-line rules (TODO without an issue, commented-out code, decorators, `function`, plain `Error`, timers in tests, tests that do not run, file size, one export named after the file, hook names, a test beside every protocol module), lockfile drift, then the check.
 - **`.githooks/commit-msg`**: the commit format.
 - **CI**, on every push and pull request: `check`, `audit`, `hooks` (the checks' own tests), `diff` (the pre-commit rules over the range), `commits` and `e2e`.
 

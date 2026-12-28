@@ -8,8 +8,8 @@
 #
 # For every package.json that changed between the two trees, each entry of
 # dependencies / devDependencies / optionalDependencies / peerDependencies that
-# is new or has a different spec must appear as `name` (backticked) in the ledger
-# as it stands on the NEW side. So a ledger line added in the same change
+# is new or has a different spec must have a row of its own in the ledger, `name`
+# (backticked) in the first cell, as it stands on the NEW side. So a ledger line added in the same change
 # satisfies it, an already-ledgered package may be re-pinned freely, and a
 # removed dependency needs nothing. A section headed `## Removed...` does not
 # count: a package named only there needs a fresh row to come back. A package FIRST ledgered in the change must
@@ -90,7 +90,10 @@ const live = (text) => text.replace(/^## Removed[^]*?(?=^## |$(?![^]))/gm, "");
 const ledger = live(show(head, ledgerPath));
 const ledgerBefore = live(show(base, ledgerPath));
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const ledgered = (name) => new RegExp("`" + escape(name) + "`").test(ledger);
+// Only the row a package has of its own counts, its name in the first cell: a mention in prose or
+// in the notes of another row approves nothing.
+const ownRow = (name) => new RegExp("^\\s*\\|\\s*`" + escape(name) + "`\\s*\\|", "m");
+const ledgered = (name) => ownRow(name).test(ledger);
 // A package first ledgered in this change must sit in a table row whose cells are filled in
 // (engineering.md § Dependencies step 2: package, version, what it does, why not the platform,
 // downloads, maintainer, licence, transitive count). Every column except `notes` is required,
@@ -103,9 +106,9 @@ const placeholder = /^`?(tbd|todo|tba|n\/a|none|unknown|x+|\?+|-+|pin at add|at 
 const minWhyWords = 8;
 const cells = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 const rowProblems = (name, spec) => {
-  if (new RegExp("`" + escape(name) + "`").test(ledgerBefore)) return [];
+  if (ownRow(name).test(ledgerBefore)) return [];
   const lines = ledger.split("\n");
-  const re = new RegExp("`" + escape(name) + "`");
+  const re = ownRow(name);
   let best = null;
   for (let i = 0; i < lines.length; i++) {
     if (!re.test(lines[i]) || !/^\s*\|/.test(lines[i])) continue;

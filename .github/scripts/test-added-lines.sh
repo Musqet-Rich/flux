@@ -198,6 +198,22 @@ run bad 'setTimeout reached through a cast in a test'
 printf "await new Promise<void>((resolve) => { setInterval(resolve, 5); });\n" >src/a.test.ts
 run bad 'setInterval in a test'
 
+for shape in "test.skip('x', () => {});" "await test.only('x', () => {});" "test.todo('x');" \
+  "t.skip('later');" "test.skip.each([1])('x', () => {});" "test('x', { skip: true }, () => {});" \
+  "  todo: 'later',"; do
+  printf '%s\n' "$shape" >src/a.test.ts
+  run bad "a test that does not run: $shape"
+done
+
+printf 'const page = rows.skip(3);\n' >>src/a.ts
+run ok  '.skip( outside a test file'
+
+printf "expect(text).toBe('skip: true');\nexpect(only).toBe(1);\n" >src/a.test.ts
+run bad 'the option form inside a string is still refused (use rules-allow)'
+
+printf 'expect(options.skip).toBe(only);\n' >src/a.test.ts
+run ok  'a field called skip'
+
 printf 'setTimeout(() => tick(), 10);\n' >>src/a.ts
 run ok  'setTimeout in production code is not a sleep'
 

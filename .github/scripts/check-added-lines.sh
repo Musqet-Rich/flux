@@ -21,6 +21,8 @@
 #      `throw new Error(` in non-test .ts/.tsx fails.
 #   7. "No sleeps; await the thing": an added `setTimeout(` / `setInterval(` in
 #      a *.test.ts(x) fails (oxlint's globals rule is bypassed by a cast).
+#  11. "No `.only`, `.skip` or `.todo`": an added line in a *.test.ts(x) using
+#      one of them fails, in either runner's form.
 # Touched files, on the new side:
 #   3. "A file over 300 lines is a smell; over 500 is a review blocker": any
 #      source file touched by the change that is over 500 lines fails (.ts .tsx .js
@@ -116,7 +118,7 @@ if [ -n "$added" ]; then
       }' || true)
   [ -z "$commented" ] || report "commented-out code (docs/engineering.md § Code style: delete it, git has it)" "$commented"
 
-  # --- 4 to 7: syntax shapes on added .ts/.tsx lines. Comment lines (`//`, `*`)
+  # --- 4 to 7, 11: syntax shapes on added .ts/.tsx lines. Comment lines (`//`, `*`)
   # are skipped so prose can mention the keyword.
   code=$(printf '%s\n' "$added" | grep -E '^[^:]+\.(ts|tsx|mts):[0-9]+:' \
     | { grep -E -v '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)' || true; })
@@ -134,6 +136,11 @@ if [ -n "$added" ]; then
   [ -z "$plain_throw" ] || report "throw new Error (docs/engineering.md § TypeScript: throw an Error subclass defined in the package)" "$plain_throw"
 
   sleeps=$(printf '%s\n' "$test_code" | { grep -E '(^|[^[:alnum:]_$])(setTimeout|setInterval)[[:space:]]*\(' || true; })
+  # A skipped test passes both runners, and oxlint's rule sees Vitest's tests only. The second
+  # half is node:test's option form, `{ skip: true }`.
+  unrun=$(printf '%s\n' "$test_code" | { grep -E "\.(skip|only|todo)[[:space:]]*[.(]|(^|[^[:alnum:]_\$])(skip|only|todo):[[:space:]]*(true|['\"\`])" || true; })
+  [ -z "$unrun" ] || report "a test that does not run, or keeps others from running (docs/engineering.md § Testing: no .only, .skip or .todo)" "$unrun"
+
   [ -z "$sleeps" ] || report "timer in a test (docs/engineering.md § Testing: no sleeps; await the thing, or vi.useFakeTimers)" "$sleeps"
 fi
 
@@ -203,6 +210,6 @@ fi
 
 if [ "$status" -eq 0 ]; then
   count=$(printf '%s\n' "$added" | sed '/^$/d' | wc -l | tr -d ' ')
-  echo "check-added-lines: $count added line(s) checked; no TODO without issue, commented-out code, decorator, function keyword, plain Error, test timer, oversize file, multi-export file, misnamed export or unpaired protocol module"
+  echo "check-added-lines: $count added line(s) checked; no TODO without issue, commented-out code, decorator, function keyword, plain Error, test timer, skipped test, oversize file, multi-export file, misnamed export or unpaired protocol module"
 fi
 exit $status

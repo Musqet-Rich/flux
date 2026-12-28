@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
 import { dataFolder } from './data-folder.ts';
+import { V2FolderError } from './v2-folder-error.ts';
 
 const home = resolve('/home/operator');
 
@@ -16,4 +17,15 @@ test('is FLUXD_DATA when set, made absolute', () => {
 
 test('an empty FLUXD_DATA is the default, not the current directory', () => {
   expect(dataFolder({ FLUXD_DATA: '' }, home)).toBe(join(home, '.fluxd'));
+});
+
+test.each(['.flux', '.flux/', '.flux/../.flux', './/.flux/.'])(
+  "refuses V2's folder, written as ~/%s",
+  (written) => {
+    expect(() => dataFolder({ FLUXD_DATA: `${home}/${written}` }, home)).toThrow(V2FolderError);
+  },
+);
+
+test("a folder whose name only starts like V2's is fine", () => {
+  expect(dataFolder({ FLUXD_DATA: join(home, '.flux3') }, home)).toBe(join(home, '.flux3'));
 });

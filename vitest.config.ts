@@ -7,20 +7,16 @@ import { defineConfig } from 'vitest/config';
 // Tests are `thing.test.ts` next to `thing.ts` (engineering.md § Testing), so `.spec.ts` and
 // files under `__tests__/` are not collected and cannot pass by accident. A `.only` left in a
 // test file fails the run everywhere, not only under CI=1 (Vitest's default).
-const project = (name: string, root: string): { extends: true; test: object } => ({
-  extends: true,
-  test: { name, root },
-});
 
 export default defineConfig({
   test: {
     include: ['{src,test}/**/*.test.{ts,tsx}'],
     allowOnly: false,
     projects: [
-      project('@flux/protocol', 'packages/protocol'),
-      project('@flux/fluxd', 'apps/fluxd'),
-      project('@flux/relay', 'apps/relay'),
-      project('@flux/app', 'apps/app'),
+      { extends: true, test: { name: '@flux/protocol', root: 'packages/protocol' } },
+      { extends: true, test: { name: '@flux/fluxd', root: 'apps/fluxd' } },
+      { extends: true, test: { name: '@flux/relay', root: 'apps/relay' } },
+      { extends: true, test: { name: '@flux/app', root: 'apps/app' } },
     ],
     // Coverage is measured and enforced for packages/protocol only (engineering.md § Testing).
     coverage: {
