@@ -88,8 +88,8 @@ export interface Account {
 export interface AccountState {
   account: string;
   signedIn: boolean;
-  // Confirmed by the agent, or only stated by the operator.
-  confirmed: boolean;
+  // When the operator has to sign in again. `null` has no end, as an API key has.
+  signInEnds?: number | null | undefined;
   // Per cent used.
   fiveHour?: number | null | undefined;
   weekly?: number | null | undefined;
@@ -197,7 +197,7 @@ export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]
   'account.state': isShape<AccountState>({
     account: isName,
     signedIn: isBoolean,
-    confirmed: isBoolean,
+    signInEnds: isMaybe(isTime),
     fiveHour: isMaybe(isNumber),
     weekly: isMaybe(isNumber),
     outUntil: isMaybe(isTime),

@@ -20,6 +20,14 @@ test('notifications go over https only', () => {
   expect(networkBodies['push.target']({ app: box })).toBe(false);
 });
 
+test('the end of a sign-in is a time, or null for none', () => {
+  const guard = networkBodies['account.state'];
+  const state = { account: 'a', signedIn: true, readAt: 5 };
+  expect(guard({ ...state, signInEnds: 9 })).toBe(true);
+  expect(guard({ ...state, signInEnds: null })).toBe(true);
+  expect(guard({ ...state, signInEnds: 'never' })).toBe(false);
+});
+
 test('a mark has the value its name asks for', () => {
   const guard = networkBodies['session.mark'];
   expect(guard({ name: 'title', value: 5 })).toBe(false);
