@@ -1,0 +1,60 @@
+import type { Frame } from '@flux/protocol';
+import { expect, test, vi } from 'vitest';
+
+import { doorWorld } from '../../test/door-world.ts';
+import { MessageTooLongError } from './message-too-long-error.ts';
+
+// What is promised to whoever answers a member.
+
+const ask = (id: string): Frame => ({ type: 'req', id, method: 'sessions.list', params: {} });
+
+test('frames that wait when a member leaves are not dealt with any more', async () => {
+  const frame = vi.fn<() => void>();
+  const { member, visit, events } = await doorWorld({ serve: () => ({ frame, gone: () => {} }) });
+  const app = visit(await member());
+  await app.greet();
+  await app.data(await app.seal(ask('1')));
+  expect(frame).toHaveBeenCalledOnce();
+  const waiting = await Promise.all(['2', '3', '4'].map((id) => app.seal(ask(id))));
+  const dealt = waiting.map((sealed) => app.data(sealed));
+  events.left(app.number);
+  await Promise.all(dealt);
+  expect(frame).toHaveBeenCalledOnce();
+});
+
+test('a line that ends while it is given to whoever answers is gone for them too', async () => {
+  const gone = vi.fn<() => void>();
+  const { member, visit } = await doorWorld({
+    serve: (line) => {
+      line.close();
+      return { frame: () => {}, gone };
+    },
+  });
+  const app = visit(await member());
+  await app.greet();
+  await app.dropped;
+  expect(gone).toHaveBeenCalledOnce();
+});
+
+test('a message that is too long is refused to whoever sends it, and the line goes on', async () => {
+  const { member, visit, served } = await doorWorld();
+  const app = visit(await member());
+  await app.greet();
+  const { line } = await served.next();
+  const noise = Buffer.from(crypto.getRandomValues(new Uint8Array(60_000))).toString('base64url');
+  const of = (length: number): Frame => ({
+    type: 'live',
+    topic: 'weather',
+    data: noise.repeat(14).slice(0, length),
+  });
+  // Bytes count, and not letters.
+  const wide: Frame = { type: 'live', topic: 'weather', data: 'あ'.repeat(400_000) };
+  expect(() => {
+    line.send(wide);
+  }).toThrow(MessageTooLongError);
+  expect(() => {
+    line.send(of(1_048_000));
+  }).toThrow(MessageTooLongError);
+  line.send(of(1_047_000));
+  expect(await app.read()).toEqual(of(1_047_000));
+});

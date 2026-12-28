@@ -44,6 +44,17 @@ Object.assign(DatabaseSync.prototype, {
   }),
 });
 
+// Emptying the side file of the log writes too, and has an answer, so it is no `exec`.
+const prepare: (text: string) => unknown = Reflect.get(DatabaseSync.prototype, 'prepare');
+Object.assign(DatabaseSync.prototype, {
+  prepare: new Proxy(prepare, {
+    apply: (real, database, given: [string]) => {
+      if (given[0].includes('wal_checkpoint')) before();
+      return Reflect.apply(real, database, given);
+    },
+  }),
+});
+
 const say = (word: string): void => {
   fs.writeSync(1, `${word}\n`);
 };

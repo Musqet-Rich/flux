@@ -53,7 +53,7 @@ const serveTerminal = async (
         fault: tellFault,
       });
     } else if (command.type === 'members') {
-      membersCommand(terminal, members, self);
+      membersCommand(terminal, members, self, command.id);
     } else {
       await removeCommand(terminal, command.id, { self, members, tell, now });
     }

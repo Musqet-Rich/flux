@@ -2,6 +2,7 @@ import type { Requests } from '@flux/protocol';
 import { stamps } from '@flux/protocol';
 
 import type { LogFile } from './log-file.ts';
+import { stored } from './stored.ts';
 
 type Asked = Requests['session.page']['params'];
 type Page = Requests['session.page']['result'];
@@ -84,7 +85,7 @@ const sinceSeen = (desk: Desk, seen: Page['seen']): Page => {
         )
         .all(session, log, last),
     )
-    .map((row) => ({ at: toStamped(row), text: String(row['text']) }))
+    .map((row) => ({ at: toStamped(row), text: stored.sound(row).text }))
     .toSorted((a, b) => stamps.inSession(a.at, b.at))
     .map(({ text }) => text);
   return { entries, seen: heldNow(desk), older: false };
@@ -107,7 +108,7 @@ const pageBefore = ({ file, session }: Desk, bound: Bound): Omit<Page, 'seen'> =
   // In two halves, so that each goes by the index.
   const entries = file
     .sql(
-      `SELECT text FROM (
+      `SELECT log, seq, text FROM (
          SELECT term, stamp, log, seq FROM d_facts AS f WHERE chat = 1 AND ${range}
          UNION ALL
          SELECT term, stamp, log, seq FROM d_facts AS f WHERE chat = 0 AND ${range}
@@ -115,7 +116,7 @@ const pageBefore = ({ file, session }: Desk, bound: Bound): Omit<Page, 'seen'> =
        ) JOIN entries USING (log, seq) ORDER BY term, stamp, log, seq`,
     )
     .all(...within, ...within);
-  return { entries: entries.map((row) => String(row['text'])), older };
+  return { entries: entries.map((row) => stored.sound(row).text), older };
 };
 
 export const sessionPage = (
