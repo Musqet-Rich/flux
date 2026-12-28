@@ -40,6 +40,7 @@ export interface Boxes {
   store: LogStore;
   // Whether this box is a full one.
   isFull: boolean;
+  isFullBox: (box: string) => boolean;
   line: Line;
   peers: Map<string, Peer>;
 }

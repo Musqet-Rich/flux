@@ -37,6 +37,8 @@ interface Place {
   // Everything that was ever written, by its place.
   written: Map<string, string>;
   time: () => number;
+  // The ids of all but this one that are in the network now.
+  others: (box: string) => () => string[];
   // A new name each time.
   next: (name: string) => string;
 }
@@ -64,7 +66,7 @@ const record = (
 };
 
 export const machine = (
-  { lines, written, time, next }: Place,
+  { lines, written, time, others, next }: Place,
   id: string,
   ahead: number,
   rules: MemberRules,
@@ -74,7 +76,7 @@ export const machine = (
   const options = { now: () => time() + ahead, isFull: () => true, logName: () => next('run') };
   const open = (box: string, version = '3.0.0'): Pick<Machine, 'store' | 'copier'> => {
     const store = world.open({ box, version, ...options });
-    return { store, copier: lines.add(box, store, () => true) };
+    return { store, copier: lines.add(box, store, () => true, others(box)) };
   };
   const self: Machine = {
     id,

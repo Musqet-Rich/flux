@@ -1,10 +1,9 @@
-import { entry } from '@flux/protocol';
-
 import type { Place } from './about.ts';
 import type { Clocks } from './clocks.ts';
 import { damage } from './damage.ts';
 import type { Facts } from './facts.ts';
 import type { LogFile } from './log-file.ts';
+import { stored } from './stored.ts';
 
 // Entries that go away (1-log, 3.7 and 3.8). Each leaves a hole, so the numbers below `last` are all
 // held as before, and other boxes copy the hole.
@@ -36,22 +35,18 @@ const remains = (file: LogFile, known: Facts, session: string): Place[] => [
   ...known.about(session),
 ];
 
-const dig = (file: LogFile, log: string, seq: number): void => {
-  file
-    .sql('UPDATE entries SET text = ? WHERE log = ? AND seq = ?')
-    .run(entry.writeHole(log, seq), log, seq);
-  damage(file).clear({ log, seq });
-};
-
 const digAllButSessions = (file: LogFile): void => {
   const others = file.sql(
     `SELECT log, seq, text FROM entries AS e WHERE NOT EXISTS
      (SELECT 1 FROM d_facts AS f WHERE f.log = e.log AND f.seq = e.seq AND session IS NOT NULL)`,
   );
-  for (const { log, seq, text } of others.all()) {
-    const reading = entry.read(text);
+  for (const row of others.all()) {
+    const value = stored.read(row);
+    if (value?.type === 'hole') continue;
+    const place = { log: String(row['log']), seq: Number(row['seq']) };
     // One that is damaged goes too: no other box would take it, nor what comes after it.
-    if (!reading.ok || reading.value.type === 'entry') dig(file, String(log), Number(seq));
+    if (value === undefined) damage(file).lose(place);
+    damage(file).dig(place);
   }
 };
 
@@ -83,7 +78,7 @@ export const cleanUp = (
       const isErased = file.inOneStep(() => {
         if (!isDue(session)) return false;
         const places = remains(file, known, session);
-        for (const { log, seq } of places) dig(file, log, seq);
+        for (const place of places) damage(file).dig(place);
         known.forget(session, places);
         return true;
       });
