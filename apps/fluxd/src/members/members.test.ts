@@ -201,7 +201,12 @@ test('on a full disk a removal holds, nothing else counts, and it is stored late
   const long = added(app, a, { name: 'x'.repeat(200) });
   const pad = `{"kind":"pad","x":"${'x'.repeat(16_000)}"}`;
   room(1);
-  await expect(bring(a, long, pad, removed(t))).rejects.toThrow(NotStoredError);
+  // With the removal, so that whoever is connected is told now.
+  await expect(bring(a, long, pad, removed(t))).rejects.toMatchObject({
+    name: 'NotStoredError',
+    isFull: true,
+    removals: [removed(t)],
+  });
   expect(now(t, app)).toEqual(['removed', 'stranger']);
   room(1000);
   // The same again, as at the next connection.
@@ -210,11 +215,39 @@ test('on a full disk a removal holds, nothing else counts, and it is stored late
   expect(now(t, app)).toEqual(['removed', 'stranger']);
 });
 
+const readOnly = (is: 0 | 1): void => {
+  file.db.exec(`PRAGMA query_only = ${is}`);
+};
+
+test('a dispute that cannot be stored holds, and is stored with the next change', async () => {
+  readOnly(1);
+  await expect(bring(a, removed(a), removed(t))).rejects.toMatchObject({ removals: [] });
+  expect(now(a, t)).toEqual(['dispute', 'dispute']);
+  readOnly(0);
+  await store.take([]);
+  await reopen();
+  expect(now(a, t)).toEqual(['dispute', 'dispute']);
+});
+
+test('a dispute that is settled stays so, also if the disk was full then', async () => {
+  await store.take([
+    { from: a.id, texts: [removed(t)] },
+    { from: t.id, texts: [removed(a)] },
+  ]);
+  readOnly(1);
+  expect(() => store.remove(t.id)).toThrow(NotStoredError);
+  expect(now(a, t)).toEqual(['served', 'removed']);
+  readOnly(0);
+  await store.take([]);
+  await reopen();
+  expect(now(a, t)).toEqual(['served', 'removed']);
+});
+
 test('one that cannot be added on a full disk is not a member', async () => {
-  file.db.exec('PRAGMA query_only = 1');
+  readOnly(1);
   await expect(store.add({ key: app.key, type: 'app' })).rejects.toThrow(NotStoredError);
   expect(now(app)).toEqual(['stranger']);
-  file.db.exec('PRAGMA query_only = 0');
+  readOnly(0);
   await store.add({ key: app.key, type: 'app' });
   expect(now(app)).toEqual(['served']);
 });

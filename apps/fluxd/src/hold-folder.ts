@@ -24,7 +24,8 @@ const lock = (path: string): DatabaseSync => {
   makeFile(path);
   const db = new DatabaseSync(path);
   try {
-    db.exec('BEGIN EXCLUSIVE');
+    // In memory, as a file beside it would stay after a kill, and needs room on some full disks.
+    db.exec('PRAGMA journal_mode = MEMORY; BEGIN EXCLUSIVE');
   } catch (error) {
     db.close();
     throw error;
@@ -43,11 +44,12 @@ export const holdFolder = (folder: string): (() => void) => {
       if (held.delete(db)) db.close();
     };
   } catch (error) {
-    const isBusy = error instanceof Error && 'errcode' in error && error.errcode === busy;
+    const sqlite = error instanceof Error && 'errcode' in error ? error.errcode : undefined;
+    const why = sqlite === undefined ? errorCode(error) : `SQLite error ${JSON.stringify(sqlite)}`;
     throw new StartError(
-      isBusy
+      sqlite === busy
         ? `another fluxd is running on ${folder}. Stop it first, or set FLUXD_DATA to another folder.`
-        : `the data folder ${folder} cannot be locked: ${errorCode(error) ?? 'unknown error'}`,
+        : `the data folder ${folder} cannot be locked: ${why ?? 'unknown error'}`,
     );
   }
 };

@@ -17,8 +17,8 @@ export interface StoredRecord {
 export interface Change {
   records: readonly StoredRecord[];
   claims: readonly Claim[];
-  // What this member claimed is forgotten.
-  settled?: string;
+  // What these members claimed is forgotten.
+  settled: readonly string[];
 }
 
 export interface Stored {
@@ -37,12 +37,16 @@ export interface MembersFile {
   close: () => void;
 }
 
+// "FLXM", at byte 68 of the file, for `isOurFolder`.
+const applicationId = 0x46_4c_58_4d;
+
 // SQLite holds the columns of a primary key twice, and `integrity_check` compares the two. So a bit
 // that goes wrong in a text or a claim shows when the file is opened.
 const tables = `
   CREATE TABLE box (id TEXT NOT NULL) STRICT;
   CREATE TABLE records (text TEXT NOT NULL PRIMARY KEY, heard INTEGER NOT NULL) STRICT;
   CREATE TABLE claims (by TEXT NOT NULL, of TEXT NOT NULL, PRIMARY KEY (by, of)) STRICT;
+  PRAGMA application_id = ${applicationId};
   PRAGMA user_version = 1;`;
 
 const diskFull = 13;
@@ -65,7 +69,8 @@ const insert = (db: DatabaseSync, { records, claims, settled }: Change): void =>
   for (const { text, heard } of records) record.run(text, heard);
   const claim = db.prepare('INSERT OR IGNORE INTO claims (by, of) VALUES (?, ?)');
   for (const { by, of } of claims) claim.run(by, of);
-  if (settled !== undefined) db.prepare('DELETE FROM claims WHERE by = ?').run(settled);
+  const settle = db.prepare('DELETE FROM claims WHERE by = ?');
+  for (const by of settled) settle.run(by);
 };
 
 const readAll = (db: DatabaseSync): Stored => {
@@ -125,7 +130,7 @@ export const membersFile = (path: string): MembersFile => {
       inOneStep(db, () => {
         db.exec(tables);
         db.prepare('INSERT INTO box (id) VALUES (?)').run(box);
-        insert(db, { records: [first], claims: [] });
+        insert(db, { records: [first], claims: [], settled: [] });
       });
     },
     write: (change) => {

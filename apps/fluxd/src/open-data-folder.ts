@@ -1,10 +1,11 @@
 import type { BigIntStats } from 'node:fs';
-import { chmodSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { dataFolder } from './data-folder.ts';
 import { errorCode } from './error-code.ts';
+import { isOurFolder } from './is-our-folder.ts';
 import { StartError } from './start-error.ts';
 import { V2FolderError } from './v2-folder-error.ts';
 
@@ -32,38 +33,56 @@ const refuseV2 = (path: string, env: NodeJS.ProcessEnv, home: string): void => {
   }
 };
 
-const ours = new Set(['key', 'key.new', 'members.db']);
-
 // A folder with other things in it is somebody else's, such as a home folder given by mistake, or
 // it is ours and has lost what says who this box is. Neither is a place to begin as a new box.
 const refuseOthers = (path: string): void => {
-  const names = readdirSync(path).filter((name) => !name.startsWith('.') && name !== 'fluxd.lock');
-  if (names.length === 0 || names.some((name) => ours.has(name))) return;
+  if (isOurFolder(path)) return;
   throw new StartError(
     `${path} has other files in it, but no key and no member list of a box. If it is this box's data folder, put both back from a backup. If not, set FLUXD_DATA to an empty folder.`,
   );
 };
 
+const isOpen = (path: string): boolean => {
+  const mode = statSync(path, { throwIfNoEntry: false })?.mode ?? 0;
+  return mode % 0o100 !== 0;
+};
+
+// The key first: its being open is what is said at the next start if this one is cut off.
 const closeToOthers = (path: string): void => {
-  const isOpen = (): boolean => statSync(path).mode % 0o100 !== 0;
-  if (isOpen()) chmodSync(path, 0o700);
+  const key = join(path, 'key');
+  if (isOpen(key)) chmodSync(key, 0o600);
+  if (isOpen(path)) chmodSync(path, 0o700);
   // Some disks, such as a memory stick, take any mode and keep none.
-  if (isOpen()) {
+  if (isOpen(path)) {
     throw new StartError(
       `${path} cannot be closed to other users of this machine; choose another disk`,
     );
   }
 };
 
+// Closing it does not undo that somebody may have the key.
+const warnOfOpen = (path: string, warn: (sentence: string) => void): void => {
+  const key = join(path, 'key');
+  if (look(key) === undefined || !(isOpen(path) || isOpen(key))) return;
+  warn(
+    `${path} or the key in it was open to other users of this machine and is closed now; if one of them may have copied the key, remove this box and add it again as a new one.`,
+  );
+};
+
 // Makes the data folder if it is not there, for this user only, and gives its real path. Nothing is
-// made or changed before it is sure that the folder is not V2's.
-export const openDataFolder = (env: NodeJS.ProcessEnv, home: string = homedir()): string => {
+// made or changed before it is sure that the folder is not V2's and nobody else's.
+export const openDataFolder = (
+  env: NodeJS.ProcessEnv,
+  home: string = homedir(),
+  warn: (sentence: string) => void = () => {},
+): string => {
   const asked = dataFolder(env, home);
   try {
     const path = realPath(asked);
     refuseV2(path, env, home);
     mkdirSync(path, { recursive: true, mode: 0o700 });
     refuseOthers(path);
+    warnOfOpen(path, warn);
     closeToOthers(path);
     return path;
   } catch (error) {

@@ -31,7 +31,7 @@ export interface Members {
   listFor: (id: string) => ListPart;
   // What members brought: during the wait of 1-log, 3.2 all lists together and once, after it each
   // as it comes. Gives the records that are new and count, to be passed on. Who is served may be
-  // different afterwards, also if it throws.
+  // different afterwards, also if it throws a `NotStoredError`: that has what to pass on then.
   take: (brought: readonly { from: string; texts: readonly unknown[] }[]) => Promise<string[]>;
   // The operator approved it at this box, or said "keep". Gives the record, to be passed on. It
   // brings nobody back who was removed.
@@ -107,19 +107,19 @@ export const members = async (
       const heard = now();
       const { records, claims } = weigh(self, list(), read);
       // Also if nothing is new: a removal that did not fit on the disk before is tried again.
-      store({ records: records.map((one) => ({ ...one, heard })), claims });
+      store({ records: records.map((one) => ({ ...one, heard })), claims, settled: [] });
       return records.map(({ text }) => text);
     },
     add: async (member) => {
       const record = await addRecord(member, self, now());
-      store({ records: [{ ...record, heard: now() }], claims: [] });
+      store({ records: [{ ...record, heard: now() }], claims: [], settled: [] });
       return record.text;
     },
     remove: (id) => {
       // Not this box at itself: what is kept is written here (3-security, 3.3).
       if (id === self) throw new NotAMemberError();
       const record = removeRecord(id, now());
-      store({ records: [{ ...record, heard: now() }], claims: [], settled: id });
+      store({ records: [{ ...record, heard: now() }], claims: [], settled: [id] });
       return record.text;
     },
     close: () => {

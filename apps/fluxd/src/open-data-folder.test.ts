@@ -81,24 +81,6 @@ test("refuses a V2 folder that is itself a link, and one where V2's own setting 
   expect(open(join(home, 'mine'), { FLUX_DATA_DIR: '' })).toBe(join(home, 'mine'));
 });
 
-test('a folder with other things in it is not taken, and not changed', () => {
-  writeFileSync(join(home, 'letter.txt'), 'x');
-  chmodSync(home, 0o755);
-  expect(() => open(home)).toThrow('has other files in it');
-  expect(() => open(home)).toThrow(StartError);
-  expect(mode(home)).toBe(0o755);
-});
-
-test.each(['key', 'key.new', 'members.db', '.DS_Store', 'fluxd.lock'])(
-  'one with %s in it is taken',
-  (name) => {
-    const folder = join(home, 'box');
-    mkdirSync(folder);
-    writeFileSync(join(folder, name), 'x');
-    expect(open(folder)).toBe(folder);
-  },
-);
-
 test('a file is not a folder, and a link to nowhere is none', () => {
   writeFileSync(join(home, 'file'), 'x');
   symlinkSync(join(home, 'gone'), join(home, 'dangling'));
@@ -113,6 +95,6 @@ test('two names of one file are not V2', () => {
   mkdirSync(join(home, '.flux'));
   writeFileSync(join(home, '.flux/x'), '');
   mkdirSync(join(home, 'box'));
-  linkSync(join(home, '.flux/x'), join(home, 'box/key'));
+  linkSync(join(home, '.flux/x'), join(home, 'box/fluxd.lock'));
   expect(open(join(home, 'box'))).toBe(join(home, 'box'));
 });

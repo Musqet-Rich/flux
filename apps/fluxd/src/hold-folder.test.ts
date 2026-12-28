@@ -1,12 +1,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 
 import { tempFolder } from '../test/temp-folder.ts';
 import { holdFolder } from './hold-folder.ts';
+import { StartError } from './start-error.ts';
 
 test('one at a time, and the next after it let go', async () => {
   const folder = await tempFolder();
@@ -76,4 +77,11 @@ test('its file is empty and for the operator only', async () => {
   const path = join(folder, 'fluxd.lock');
   expect(readFileSync(path)).toHaveLength(0);
   expect(statSync(path).mode % 0o1000).toBe(0o600);
+});
+
+test('says why it cannot be locked, with the number of SQLite', async () => {
+  const folder = await tempFolder();
+  writeFileSync(join(folder, 'fluxd.lock'), 'no database '.repeat(100));
+  expect(() => holdFolder(folder)).toThrow('cannot be locked: SQLite error 26');
+  expect(() => holdFolder(folder)).toThrow(StartError);
 });

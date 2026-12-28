@@ -2,7 +2,7 @@ import { chmod, copyFile, mkdir, readFile, rename, stat, writeFile } from 'node:
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 
-import { tempFolder } from '../test/temp-folder.ts';
+import { filesIn, tempFolder } from '../test/temp-folder.ts';
 import { openBox } from './open-box.ts';
 import { StartError } from './start-error.ts';
 
@@ -48,6 +48,17 @@ test('only the operator can read its files, also after somebody opened them up',
   await chmod(join(folder, 'members.db'), 0o644);
   await start(folder);
   expect(await modes()).toEqual([0o600, 0o600, 0o600]);
+});
+
+test('what a killed start left of the lock is no trouble, and a lock leaves nothing beside it', async () => {
+  const folder = await tempFolder();
+  await writeFile(join(folder, 'fluxd.lock'), '');
+  await writeFile(join(folder, 'fluxd.lock-journal'), Buffer.alloc(512));
+  await start(folder);
+  const clean = await tempFolder();
+  const box = await openBox(clean);
+  expect((await filesIn(clean)).toSorted()).toEqual(['fluxd.lock', 'key', 'members.db']);
+  box.close();
 });
 
 test('its private key cannot be copied out', async () => {

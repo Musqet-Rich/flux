@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { openBox } from '../src/open-box.ts';
+import { openDataFolder } from '../src/open-data-folder.ts';
 import { person } from './people.ts';
 
 const program = fileURLToPath(new URL('start-with-trouble.ts', import.meta.url));
@@ -31,7 +32,8 @@ export const troubledStart = async (
 ): Promise<Ended> => {
   const [keep, drop] = [await person(), await person()];
   const { signal, lines } = await run([folder, `${step}`, trouble, keep.key, drop.key]);
-  const box = await openBox(folder);
+  // As the program does: it refuses a folder that it does not take for its own.
+  const box = await openBox(openDataFolder({ FLUXD_DATA: folder }, join(folder, 'home')));
   const now = new Set([box.id]);
   if (box.members.standing(keep.id) === 'served') now.add('added');
   if (box.members.standing(drop.id) === 'removed') now.add('removed');

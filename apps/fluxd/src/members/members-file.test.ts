@@ -32,7 +32,7 @@ test('is empty until it is begun, and then keeps texts and claims as they came',
   expect(file.read()).toEqual({ box: undefined, records: [], claims: [] });
   file.begin('box', { text: 'first', heard: 1 });
   const text = '{ "kind":"later" , "x":"\\ud800 é 🙂" }';
-  file.write({ records: [{ text, heard: 5 }], claims: [{ by: 'a', of: 'b' }] });
+  file.write({ records: [{ text, heard: 5 }], claims: [{ by: 'a', of: 'b' }], settled: [] });
   file.close();
   expect(again()).toEqual({
     box: 'box',
@@ -50,8 +50,8 @@ test('a text that is there keeps its time, and a settled claim is gone', () => {
     { by: 'a', of: 'b' },
     { by: 'c', of: 'b' },
   ];
-  file.write({ records: [], claims });
-  file.write({ records: [{ text: 'first', heard: 9 }], claims, settled: 'a' });
+  file.write({ records: [], claims, settled: [] });
+  file.write({ records: [{ text: 'first', heard: 9 }], claims, settled: ['a'] });
   file.close();
   const stored = again();
   expect(stored.records).toEqual([{ text: 'first', heard: 1 }]);
@@ -77,7 +77,7 @@ test('a full disk says so, leaves nothing of the change, and later it goes on', 
   const file = begun();
   file.db.exec('PRAGMA max_page_count = 1');
   const big = { text: 'x'.repeat(50_000), heard: 1 };
-  const change = { records: [{ text: 'small', heard: 1 }, big], claims: [] };
+  const change = { records: [{ text: 'small', heard: 1 }, big], claims: [], settled: [] };
   expect(() => {
     file.write(change);
   }).toThrow(NotStoredError);
@@ -95,17 +95,17 @@ test('a change that fails half way leaves nothing, and the next one works', () =
   const file = begun();
   const good = { text: 'good', heard: 1 };
   expect(() => {
-    file.write({ records: [good, { text: 'bad', heard: 1.5 }], claims: [] });
+    file.write({ records: [good, { text: 'bad', heard: 1.5 }], claims: [], settled: [] });
   }).toThrow(NotStoredError);
   expect(file.read().records).toHaveLength(1);
-  file.write({ records: [good], claims: [] });
+  file.write({ records: [good], claims: [], settled: [] });
   expect(file.read().records).toHaveLength(2);
   file.close();
 });
 
 test.each(['first', 'claimant'])('a wrong bit in %j stops the start', (word) => {
   const file = begun();
-  file.write({ records: [], claims: [{ by: 'claimant', of: 'b' }] });
+  file.write({ records: [], claims: [{ by: 'claimant', of: 'b' }], settled: [] });
   file.close();
   const bytes = readFileSync(path);
   const at = bytes.indexOf(word);
