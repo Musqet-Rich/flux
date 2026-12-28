@@ -25,6 +25,15 @@ test('says which list an item is in', () => {
   expect(paths).toEqual([['a', 'l']]);
 });
 
+test('a field that is undefined is left out, not removed', () => {
+  const before = { a: 1, b: 2, l: [{ id: '1', c: 3 }] };
+  const after = { a: undefined, b: 3, l: [{ id: '1', c: undefined }] };
+  const whole = carryOver.intoNew(before, after, understands);
+  expect(JSON.stringify(whole)).toBe('{"b":3,"l":[{"id":"1","c":3}],"a":1}');
+  const changed = carryOver.intoChanged(before, { a: undefined, b: 3 });
+  expect(changed).toEqual({ ...before, b: 3 });
+});
+
 test('a field called __proto__ is carried as data', () => {
   const before: unknown = JSON.parse('{"a":1,"__proto__":{"admin":true}}');
   for (const after of ['{"a":2}', '{"a":2,"__proto__":{"more":1}}']) {

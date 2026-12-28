@@ -58,6 +58,56 @@
       }
     },
     {
+      "name": "an app",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"app\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "as": "app"
+        }
+      }
+    },
+    {
+      "name": "a box",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"box\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "as": "box"
+        }
+      }
+    },
+    {
+      "name": "future: a sort nobody knows is left out",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"screen\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "a senseless sort is left out",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":{\"x\":1}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
       "name": "it is not let in",
       "text": "{\"type\":\"not_paired\",\"error\":\"secret_used\"}",
       "reads": {

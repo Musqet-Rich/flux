@@ -2,13 +2,23 @@ import { expect, test } from 'vitest';
 
 import { features } from './features.ts';
 
-test('a command asks for features by name', () => {
+test('features have names', () => {
   expect(features.isFeatures([])).toBe(true);
   expect(features.isFeatures(['worktree', 'a later one'])).toBe(true);
   expect(features.isFeatures('worktree')).toBe(false);
   expect(features.isFeatures([1])).toBe(false);
-  expect(features.missing(['a', 'constructor', 'b'], ['b', 'c'])).toEqual(['a', 'constructor']);
-  expect(features.missing([], [])).toEqual([]);
+});
+
+test('a command is refused if the box lacks one of them', () => {
+  expect(features.meets(['b', 'c'], ['a', 'b', 'c'])).toBe(true);
+  expect(features.meets(['b', 'constructor'], ['b'])).toBe(false);
+  for (const none of [[], null, undefined]) expect(features.meets(none, [])).toBe(true);
+});
+
+test('needs that cannot be read are not met', () => {
+  for (const needs of ['b', 5, { b: true }, [5], ['b', null], ['x'.repeat(65)]]) {
+    expect(features.meets(needs, ['b'])).toBe(false);
+  }
 });
 
 test('only yes requires a feature', () => {

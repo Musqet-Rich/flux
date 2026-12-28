@@ -164,6 +164,36 @@
         "ok": false,
         "refusal": "bad_json"
       }
+    },
+    {
+      "name": "future: a new control message with the names of a join",
+      "text": "{\"type\":\"stats\",\"v\":3,\"role\":\"guest\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "future: a new control message with a proof",
+      "text": "{\"type\":\"renew\",\"proof\":\"x\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "future: a message without a type",
+      "text": "{\"later\":1}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
     }
   ],
   "fromRelay": [
@@ -328,6 +358,36 @@
       "reads": {
         "ok": false,
         "refusal": "bad_json"
+      }
+    },
+    {
+      "name": "future: a new control message with the names of an answer",
+      "text": "{\"type\":\"quota\",\"ok\":true}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "future: a new control message with a challenge",
+      "text": "{\"type\":\"renew\",\"prove\":\"x\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "future: a message without a type",
+      "text": "{\"later\":1}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
       }
     }
   ]

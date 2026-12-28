@@ -9,6 +9,9 @@ import { readJson } from './read-json.ts';
 // binary is data. A control message that the reader does not know comes out as `unknown`, and
 // relay, host and guest ignore it: that is what lets a later 3.x add one. A refused one is
 // ignored as well, except as the first message of a connection, which has to be a join.
+//
+// A message with a `type` is read by that alone, so a later one may use any other name in it, such
+// as `ok` or `v`.
 
 export type ToRelay =
   | { type: 'join'; role: 'guest' }
@@ -52,12 +55,11 @@ const toRelay = (input: unknown): Reading<ToRelay> => {
   const { data } = json.value;
   if (!guards.isRecord(data)) return badShape;
   const { v, proof, type, guest } = data;
+  if (type === 'drop') return isGuest(guest) ? { ok: true, value: { type, guest } } : badShape;
+  if (type !== undefined) return unknown;
   if (v !== undefined) return readJoin(data);
-  if (proof !== undefined) {
-    return ids.isKey(proof) ? { ok: true, value: { type: 'proof', proof } } : badShape;
-  }
-  if (type !== 'drop') return unknown;
-  return isGuest(guest) ? { ok: true, value: { type, guest } } : badShape;
+  if (proof === undefined) return unknown;
+  return ids.isKey(proof) ? { ok: true, value: { type: 'proof', proof } } : badShape;
 };
 
 // What a host or a guest reads from the relay.
@@ -67,20 +69,21 @@ const fromRelay = (input: unknown): Reading<FromRelay> => {
   const { data } = json.value;
   if (!guards.isRecord(data)) return badShape;
   const { ok, error, prove, type, guest } = data;
+  if (type === 'host_joined' || type === 'host_left' || type === 'no_host') {
+    return { ok: true, value: { type } };
+  }
+  if (type === 'guest_joined' || type === 'guest_left') {
+    return isGuest(guest) ? { ok: true, value: { type, guest } } : badShape;
+  }
+  if (type !== undefined) return unknown;
   if (ok === true) return { ok: true, value: { type: 'joined' } };
   if (ok !== undefined) {
     return ok === false && isError(error)
       ? { ok: true, value: { type: 'not_joined', error } }
       : badShape;
   }
-  if (prove !== undefined) {
-    return ids.isKey(prove) ? { ok: true, value: { type: 'prove', key: prove } } : badShape;
-  }
-  if (type === 'host_joined' || type === 'host_left' || type === 'no_host') {
-    return { ok: true, value: { type } };
-  }
-  if (type !== 'guest_joined' && type !== 'guest_left') return unknown;
-  return isGuest(guest) ? { ok: true, value: { type, guest } } : badShape;
+  if (prove === undefined) return unknown;
+  return ids.isKey(prove) ? { ok: true, value: { type: 'prove', key: prove } } : badShape;
 };
 
 export const relayMessage: { toRelay: typeof toRelay; fromRelay: typeof fromRelay } = {

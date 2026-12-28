@@ -319,7 +319,22 @@
         "value": {
           "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\"}",
           "record": {
-            "kind": "unknown"
+            "kind": "remove",
+            "id": "appA-appA_appA-appA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "a removal with a time that is none",
+      "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":\"yesterday\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"remove\",\"id\":\"appA-appA_appA-appA_01\",\"time\":\"yesterday\"}",
+          "record": {
+            "kind": "remove",
+            "id": "appA-appA_appA-appA_01"
           }
         }
       }
