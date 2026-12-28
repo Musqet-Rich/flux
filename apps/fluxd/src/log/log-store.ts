@@ -31,6 +31,8 @@ export interface LogOptions {
   // for a large log, and fluxd answers nobody meanwhile.
   isFull: (box: string) => boolean;
   now?: () => number;
+  // Says a sentence to the operator, while the store opens.
+  say?: (sentence: string) => void;
   // Names the log, for a test that has to go the same way twice. Never the same name again.
   logName?: () => string;
 }
@@ -87,7 +89,7 @@ const randomName = (): string => randomBytes(12).toString('base64url');
 
 export const logStore = (options: LogOptions): LogStore => {
   const { box, version, isFull, now = Date.now, logName = randomName } = options;
-  const { file, aside } = mend(options.file);
+  const { file, aside } = mend(options.file, options.say ?? (() => {}));
   const known = facts(file, box, isFull);
   const log = `${box}.${logName()}`;
   try {

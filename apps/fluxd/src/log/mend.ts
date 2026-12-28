@@ -97,7 +97,8 @@ export interface Opened {
   aside: string | undefined;
 }
 
-export const mend = (path: string): Opened => {
+// `say` tells the operator: a start that takes minutes must not look as if it hung.
+export const mend = (path: string, say: (sentence: string) => void): Opened => {
   // Only once it is whole does it take the place of the other. A kill may have come between.
   const fresh = `${path}.new`;
   if (!existsSync(path) && existsSync(fresh)) renameSync(fresh, path);
@@ -106,6 +107,9 @@ export const mend = (path: string): Opened => {
   } catch (error) {
     if (!(error instanceof DamagedFileError)) throw error;
   }
+  say(
+    `the log ${path} is damaged. What can still be read of it is being saved, which may take some minutes.`,
+  );
   removeAll(fresh);
   try {
     makeFresh(path, fresh);

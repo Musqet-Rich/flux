@@ -2,7 +2,10 @@ import type { Change, MembersFile } from './members-file.ts';
 import { NotStoredError } from './not-stored-error.ts';
 import type { HeardRecord, MemberList } from './standings.ts';
 
-export type Kept = Omit<Change, 'records'> & { records: readonly HeardRecord[] };
+type Kept = Omit<Change, 'records'> & { records: readonly HeardRecord[] };
+
+export type NewRecord = Omit<HeardRecord, 'heard'>;
+export type NewChange = Omit<Change, 'records'> & { records: readonly NewRecord[] };
 
 const none: Kept = { records: [], claims: [], settled: [] };
 
@@ -18,15 +21,18 @@ const both = (one: Kept, other: Kept): Kept => ({
 
 export interface ListKeeper {
   list: () => MemberList;
-  change: (more: Kept) => void;
+  change: (more: NewChange) => void;
 }
 
 // The list in memory and on the disk, changed together.
-export const listKeeper = (file: MembersFile, first: MemberList): ListKeeper => {
+export const listKeeper = (file: MembersFile, first: MemberList, now: () => number): ListKeeper => {
   let list = first;
   // What counts already and is not on the disk yet.
   let unsaved = none;
-  const change = (more: Kept): void => {
+  const change = (given: NewChange): void => {
+    const heard = now();
+    const records = given.records.map((one): HeardRecord => Object.assign({ heard }, one));
+    const more: Kept = { ...given, records };
     const all = both(unsaved, more);
     if (all.records.length + all.claims.length + all.settled.length === 0) return;
     try {

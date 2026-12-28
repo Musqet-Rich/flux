@@ -77,7 +77,9 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
 - `fluxd.lock`, always empty.
 
-`src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network. Whoever opens the log opens the members first, since the log asks them who is a full box.
+`src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
+
+`src/pairing/pairing-desk.ts` takes the connections of strangers while a pairing is open. `pairing.ts` is one pairing from its link to its end: it closes, asks the operator and lets in, and `openPairing` in the protocol package counts and checks. Neither knows a network.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 
@@ -90,6 +92,8 @@ In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: st
 
 `open-file.ts` opens the file, also on a full disk, where it can then only be read. `log-file.ts` runs the steps, and keeps in memory what is worked out until there is room for it. `mend.ts` puts a damaged file aside and saves what can be read of it. If a step meets an entry that has been damaged since, `steps.ts` works everything out again without it and repeats the step.
 
+`src/open-log.ts` opens it after the members, in `log.db`, and has it work itself out again when somebody turns out to be a full box or not.
+
 `src/log/copier.ts` keeps the logs of connected boxes the same: which logs each has, pages of what is lacking, new entries as they are written. It only takes and gives messages; whoever holds the connections passes them on, and minds silence and the wait. `asking.ts` knows what each connected box holds, and asks for what is lacking. `repairing.ts` asks every box that could have it for a good copy of a damaged entry, and gives the entry up when none has. `test/net.ts` joins boxes without a network. `test/model.ts` lets anything happen to a few of them in any order: connections that come and go, kills, backups put back, joining, removal, erasing. In the end all must hold the same. `clean-up.ts` erases deleted sessions, and what a box that joins must leave behind; who calls it first deletes what the session has outside the log. `about.ts` finds the commands that go with a session, `damage.ts` the entries that the disk has spoilt, and `holding.ts` says what the box has of each log.
 
-fluxd does not open the log yet.
+The copier has no connections to work on yet.

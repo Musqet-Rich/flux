@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { DamagedFileError } from './damaged-file-error.ts';
 import { ForeignFileError } from './foreign-file-error.ts';
@@ -63,7 +63,9 @@ const aside = (): string => `${path}.damaged-1`;
 const values = (store: LogStore): number => Number(store.values('setting')[0]?.body.value);
 
 test('one that is whole is not touched', () => {
-  const store = world.open();
+  const say = vi.fn<(sentence: string) => void>();
+  const store = world.open({ say });
+  expect(say).not.toHaveBeenCalled();
   expect(store.putAside).toBeUndefined();
   expect(names()).toEqual(['log.db', 'log.db-shm', 'log.db-wal']);
 });
@@ -71,7 +73,13 @@ test('one that is whole is not touched', () => {
 test('one that cannot be read at all is put aside as it was, and the log starts empty', () => {
   spoil(0);
   const before = readFileSync(path);
-  const store = world.open();
+  // Before the work begins, as it may take long.
+  const say = vi.fn<(sentence: string) => void>(() => {
+    expect(names()).not.toContain('log.db.new');
+    expect(readFileSync(path).equals(before)).toBe(true);
+  });
+  const store = world.open({ say });
+  expect(say).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('may take some minutes'));
   expect(store.putAside).toBe(aside());
   expect(readFileSync(aside()).equals(before)).toBe(true);
   expect(statSync(path).mode % 0o1000).toBe(0o600);
