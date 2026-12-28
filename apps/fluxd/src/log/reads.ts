@@ -1,4 +1,4 @@
-import type { KnownEntry } from '@flux/protocol';
+import type { Entry, KnownEntry } from '@flux/protocol';
 import { entry, entryKinds, ids, stamps } from '@flux/protocol';
 
 import type { Clocks } from './clocks.ts';
@@ -68,7 +68,8 @@ const queue = ({ sql }: LogFile, session: string): OfKind<'queue'>[] => {
     .map(({ one }) => one);
 };
 
-const lastIn = ({ sql }: LogFile, session: string): KnownEntry | undefined => {
+// Also if this box does not know its kind.
+const lastIn = ({ sql }: LogFile, session: string): Entry | undefined => {
   const chat = sql(
     `SELECT text FROM d_facts JOIN entries USING (log, seq)
      WHERE session = ? AND chat = 1 AND counts = 1
@@ -78,7 +79,9 @@ const lastIn = ({ sql }: LogFile, session: string): KnownEntry | undefined => {
     `SELECT text FROM d_in_force JOIN entries USING (log, seq)
      WHERE kind = 'session.created' AND session = ?`,
   );
-  return known([...chat.all(session), ...created.all(session)])[0];
+  return [...chat.all(session), ...created.all(session)]
+    .map((row) => entry.read(row['text']))
+    .flatMap((reading) => (reading.ok && reading.value.type === 'entry' ? [reading.value] : []))[0];
 };
 
 const command = ({ sql }: LogFile, id: string): Command | undefined => {

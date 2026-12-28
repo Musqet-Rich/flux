@@ -79,7 +79,8 @@ const judgeSession = (desk: Desk, session: string): void => {
   for (const key of keys) values.choose(key);
 };
 
-// After a command or a result of it came, in whichever order, or when one is gone.
+// After a command came, whose results may be here already, or when one or a result is gone. It goes
+// over all results of the command, of which there may be thousands: never do it for each of them.
 const judgeResults = (file: LogFile, id: string): void => {
   file
     .sql('UPDATE d_facts SET counts = substr(log, 1, 22) IS ? WHERE command = ?')
@@ -101,10 +102,11 @@ const addCommand = (file: LogFile, { stamp, log, seq, body }: CommandEntry): voi
   judgeResults(file, body.id);
 };
 
-const forgetCommand = (desk: Desk, place: Place): void => {
+// Gives the id of the command that the entry was, or was a result of.
+const forgetCommand = (desk: Desk, place: Place): string | undefined => {
   const id = desk.about.forget(place);
   desk.file.sql('DELETE FROM d_commands WHERE log = ? AND seq = ?').run(place.log, place.seq);
-  if (id !== undefined) judgeResults(desk.file, id);
+  return id;
 };
 
 const add = (desk: Desk, one: Entry): void => {
@@ -141,7 +143,9 @@ const add = (desk: Desk, one: Entry): void => {
   }
   if (entryKinds.understands(one)) {
     desk.about.add(one);
-    if (one.kind === 'command.result') judgeResults(file, one.body.id);
+    if (one.kind === 'command.result' && is.counts && one.body.state !== 'started') {
+      file.sql('UPDATE d_commands SET ended = 1 WHERE id = ?').run(one.body.id);
+    }
   }
   if (!is.counts || !entryKinds.understands(one)) return;
   if (key !== null) values.choose(key);
@@ -163,11 +167,14 @@ const forget = (desk: Desk, session: string, places: readonly Place[]): void => 
     [...new Set(places.map(({ log }) => log))].map((log) => [log, beginning(file, log)]),
   );
   const keys = new Set<string>();
+  const commands = new Set<string>();
   for (const { log, seq } of places) {
     const row = sql('DELETE FROM d_facts WHERE log = ? AND seq = ? RETURNING key').get(log, seq);
     if (typeof row?.['key'] === 'string') keys.add(row['key']);
-    forgetCommand(desk, { log, seq });
+    const id = forgetCommand(desk, { log, seq });
+    if (id !== undefined) commands.add(id);
   }
+  for (const id of commands) judgeResults(file, id);
   sql('DELETE FROM d_owners WHERE session = ?').run(session);
   for (const key of keys) values.choose(key);
 

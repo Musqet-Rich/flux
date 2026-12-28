@@ -93,11 +93,24 @@ test('active is when the chat last showed something, by the clock of this box', 
   logs.give(store, a.text('session.state', state, { ...at, time: 400 }));
   logs.give(store, a.text('session.mark', { name: 'seen', value: 't' }, { session, time: 500 }));
   expect(store.activity(session)).toEqual({ queued: 2, active: 200 });
-  // The clock of that box is 50 ahead.
-  store.met(logs.boxId('a'), now + 50);
-  expect(store.activity(session)).toEqual({ queued: 2, active: 150 });
+  logs.give(store, a.text('msg.agent', { turn: 't', text: 'x' }, { ...at, time: 4000 }));
+  // The clock of that box is 3 seconds ahead.
+  store.met(logs.boxId('a'), now + 3000);
+  expect(store.activity(session)).toEqual({ queued: 2, active: 1000 });
   store.met(logs.boxId('a'), now + 5000);
   expect(store.activity(session).active).toBe(0);
+});
+
+test('the last thing in the chat counts for that also if this box does not know its kind', () => {
+  const a = logs.writer('a');
+  const created = { agent: 'x', title: 't', message: { text: 't' } };
+  const at = { session, term: 1 };
+  logs.give(store, a.text('later', {}, { session, time: 50 }));
+  expect(store.activity(session).active).toBe(50);
+  logs.give(store, a.text('session.created', created, { session, time: 100 }));
+  logs.give(store, a.text('msg.agent', { turn: 't', text: 'x' }, { ...at, time: 5000 }));
+  logs.give(store, a.text('later', {}, { ...at, time: 6000 }));
+  expect(store.activity(session).active).toBe(6000);
 });
 
 test('what an owner of before wrote late does not make a session active', () => {
@@ -180,6 +193,31 @@ test('all the results of a command are found by its id, oldest first', () => {
   expect(store.results('x')).toHaveLength(2);
   expect(store.results('z')).toEqual([]);
 });
+
+test('and that also if they are in the logs of two boxes', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  logs.give(store, a.text('command.result', { id: 'x', state: 'done' }, { stamp: 9 }));
+  logs.give(store, b.text('command.result', { id: 'x', state: 'started' }, { stamp: 3 }));
+  expect(store.results('x').map(({ body }) => body.state)).toEqual(['started', 'done']);
+});
+
+// It was a minute, not a second, when each result went over all others.
+test('thousands of results of one command are taken, worked out and erased quickly', () => {
+  const by = logs.writer('limited');
+  const its = logs.session('limited');
+  const a = logs.writer('a');
+  logs.give(store, command(a, 'x', 2000, { to: its }));
+  for (const state of ['started', 'done']) {
+    logs.give(store, ...Array.from({ length: 5000 }, () => result(by, 'x', state)));
+  }
+  expect(store.results('x')).toHaveLength(10_000);
+  expect(open()).toEqual([]);
+  store.close();
+  store = world.open({ version: '3.0.1', now: () => 1e12 });
+  logs.give(store, a.text('session.deleted', { deleted: true }, { session: its, time: 1 }));
+  store.erase(its);
+  expect(store.results('x')).toEqual([]);
+}, 15_000);
 
 test('a command whose result was erased with a session is not open again', () => {
   const a = logs.writer('a');
