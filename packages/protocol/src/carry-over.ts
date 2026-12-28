@@ -38,15 +38,39 @@ const merge = (
   return Object.fromEntries([...written, ...carried]);
 };
 
-// Whether two items of a list are the same one: by the id if both have one, else by the name. So
-// a writer that does not know the ids a later 3.x added still finds its items. An id and a name
-// never stand for each other.
-const isSame = (one: unknown, other: unknown): boolean => {
-  if (!guards.isRecord(one) || !guards.isRecord(other)) return false;
-  if (typeof one['id'] === 'string' && typeof other['id'] === 'string') {
-    return one['id'] === other['id'];
+// What an item can be found by. A new symbol equals nothing, so without a name none is found by it.
+const keysOf = (item: unknown): { id: unknown; name: unknown } => {
+  const { id, name } = guards.isRecord(item) ? item : {};
+  return {
+    id: typeof id === 'string' ? id : undefined,
+    name: typeof name === 'string' ? name : Symbol('no name'),
+  };
+};
+
+// Finds an item in a list. Two items are the same one by the id if both have one, else
+// by the name. So a writer that does not know the ids a later 3.x added still finds its items. An
+// id and a name never stand for each other. By maps, as comparing each with each would hold up a
+// box for seconds on a long list.
+const finder = (list: unknown[]): ((item: unknown) => unknown) => {
+  // The first place in the list of each id, of each name, and of each name without an id.
+  const byId = new Map<unknown, number>();
+  const byName = new Map<unknown, number>();
+  const byNameOnly = new Map<unknown, number>();
+  for (let at = list.length - 1; at >= 0; at -= 1) {
+    const { id, name } = keysOf(list[at]);
+    byName.set(name, at);
+    if (id === undefined) byNameOnly.set(name, at);
+    else byId.set(id, at);
   }
-  return typeof one['name'] === 'string' && one['name'] === other['name'];
+  const none = list.length;
+  return (item) => {
+    const { id, name } = keysOf(item);
+    const at =
+      id === undefined
+        ? (byName.get(name) ?? none)
+        : Math.min(byId.get(id) ?? none, byNameOnly.get(name) ?? none);
+    return list[at];
+  };
 };
 
 // For a writer that holds the whole value, such as a session's owner or an app that edits a list.
@@ -54,18 +78,20 @@ const isSame = (one: unknown, other: unknown): boolean => {
 // understand stays too, at the end. A list of plain values is replaced whole.
 const intoNew = (before: unknown, after: unknown, understands: Understands): unknown => {
   const joinLists: JoinLists = (old, items, path) => {
+    const inOld = finder(old);
+    const inNew = finder(items);
     // For an item with neither id nor name that the writer handed through as it was.
     const written = new Set(items.map((item) => JSON.stringify(item)));
     return [
       ...items.map((item) => {
-        const same = old.find((one) => isSame(one, item));
+        const same = inOld(item);
         return same === undefined ? item : merge(same, item, path, joinLists);
       }),
       ...old.filter(
         (item) =>
           guards.isRecord(item) &&
           !understands(item, path) &&
-          !items.some((one) => isSame(one, item)) &&
+          inNew(item) === undefined &&
           !written.has(JSON.stringify(item)),
       ),
     ];
