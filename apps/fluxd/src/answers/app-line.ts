@@ -123,10 +123,12 @@ export class AppLine implements Answering {
     for (const entries of inParts(texts)) this.tell('entries', { entries });
   }
 
-  // The end of each session that it has open, one after the other and part by part.
-  pagesAgain(): void {
+  // The end of each session that it has open, one after the other and part by part. Gives which.
+  pagesAgain(): string[] {
     const { page } = this.#answer ?? {};
-    this.#pagesOf([...this.#opened.keys(), ...(page ? [page.session] : [])], []);
+    const sessions = [...this.#opened.keys(), ...(page ? [page.session] : [])];
+    this.#pagesOf([...sessions], []);
+    return sessions;
   }
 
   #pagesOf(sessions: string[], parts: string[][]): void {

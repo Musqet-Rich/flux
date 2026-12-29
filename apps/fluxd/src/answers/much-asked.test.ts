@@ -66,3 +66,12 @@ test('of a member that keeps too much the line that keeps the most is ended', as
   ask(honest, 30);
   expect(honest.closed()).toBe(0);
 });
+
+test('the lines of another box count together too', async () => {
+  const { app } = await answersWorld();
+  const next = (): HandApp => waiting(() => app({ isHeld: true, type: 'full' }));
+  const [first, second] = [next(), next()];
+  ask(first, 21);
+  ask(second, 15);
+  expect([first.closed(), second.closed()]).toEqual([1, 0]);
+});

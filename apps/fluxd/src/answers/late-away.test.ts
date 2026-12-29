@@ -5,6 +5,7 @@ import { answersWorld } from '../../test/answers-world.ts';
 import { drafts } from '../../test/drafts.ts';
 import type { FollowingApp } from '../../test/following-app.ts';
 import { followingApp } from '../../test/following-app.ts';
+import type { HandApp } from '../../test/hand-app.ts';
 import { person } from '../../test/people.ts';
 import { spoil } from '../../test/spoil.ts';
 import { logs } from '../log/test/logs.ts';
@@ -81,6 +82,42 @@ test('what a box wrote before it joined comes to an app that was away meanwhile'
   await box.members.add({ key: other.key, type: 'full', name: undefined });
   app.connect();
   expect(app.view().entries.map(({ kind }) => kind)).toContain('note');
+});
+
+test('a line that breaks between the pages of a box that joined costs an app nothing', async () => {
+  const world = await answersWorld();
+  const { box, session, append, store } = world;
+  append(say(session, 'ours'));
+  const other = await person();
+  const by = logs.writer(other.id);
+  const note = (text: string): string => by.text('note', { text }, { session, term: 1 });
+  const long = 'x'.repeat(180_000);
+  logs.give(store, ...Array.from({ length: 6 }, () => note(long)));
+  const lines: HandApp[] = [];
+  const app = followingApp(session, () => {
+    const line = world.app({ isHeld: true });
+    lines.push(line);
+    return line;
+  });
+  const settle = (): void => {
+    for (const _ of Array.from({ length: 20 })) {
+      lines.at(-1)?.left();
+      app.read();
+    }
+  };
+  const notes = (): number => app.view().entries.filter(({ kind }) => kind === 'note').length;
+  app.connect();
+  settle();
+  expect(notes()).toBe(0);
+  await box.members.add({ key: other.key, type: 'full', name: undefined });
+  // It overtakes the parts of the page that still wait.
+  logs.give(store, note('new'));
+  app.read();
+  expect(notes()).toBeLessThan(7);
+  app.lost();
+  app.connect();
+  settle();
+  expect(notes()).toBe(7);
 });
 
 test('it is told to do so until it has, and not again on that line', async () => {

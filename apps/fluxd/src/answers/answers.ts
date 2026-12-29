@@ -143,7 +143,10 @@ export class Answers {
   // told of. An app uses each entry once, however often it comes.
   #tellAgain(): void {
     this.#tell(valuesInForce(this.#options.store));
-    for (const app of this.#apps) app.pagesAgain();
+    // A newer entry of that box may overtake a page, and the line may break before it has come.
+    for (const app of this.#apps) {
+      for (const session of app.pagesAgain()) this.#late.add(session);
+    }
   }
 
   #presences(): ReturnType<typeof boxPresences> {
