@@ -306,6 +306,7 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 16. **On a Mac, some programs that an agent left running are not found** once whatever started them is gone: Apple's own, such as a shell or `sleep`, and those that give themselves another name, as `npm run` does. They go on until somebody ends them or the Mac restarts.
 17. **A second fluxd on a copy of the data folder ends the agents of the first one,** as both have the same sessions. Try out a backup only while the real one is stopped, or on another machine.
 18. **"Send now" or "go on" is forgotten if fluxd is killed right after it, while a turn that went wrong is still being closed,** and the agent's history does not say whether the message of that turn was read. Rare: closing takes seconds. After the restart the queue is held and the session needs you; "go on" gives what waits. Nothing is lost.
+19. **If the computer sleeps in the moment after fluxd has killed what a session left running,** fluxd can give up on it once it wakes, though it is only just going. That message fails once, and the next try works.
 
 ## 5. Left out on purpose
 

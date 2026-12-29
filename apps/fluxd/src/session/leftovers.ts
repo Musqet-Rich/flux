@@ -89,8 +89,10 @@ const end = async (session: string, killAfterMs = 5000): Promise<void> => {
     // Not before it was killed, however long nobody looked: the computer may have slept.
     if (now - killedAt > killAfterMs) throw new LeftoversError('it does not end');
     try {
-      for (const row of found) tell(row, 'SIGTERM');
-      if (now - begun > killAfterMs && still.length > 0) {
+      // By then new ones too, as a program may answer each request by starting another in its place.
+      const isLate = now - begun > killAfterMs && asked.size > 0;
+      for (const row of found) tell(row, isLate ? 'SIGKILL' : 'SIGTERM');
+      if (isLate) {
         for (const row of still) tell(row, 'SIGKILL');
         killedAt = Math.min(killedAt, now);
       }

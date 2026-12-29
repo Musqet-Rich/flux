@@ -72,6 +72,29 @@ test('one that takes a moment to go once it is killed is not given up', async ()
   expect(signals()).toContain('SIGKILL');
 });
 
+// Answers each request with another in its place.
+const again = (isKillable: boolean): void => {
+  let pid = 20;
+  let running = [mine];
+  read.mockImplementation(() => Promise.resolve(running));
+  kill.mockImplementation((_, signal) => {
+    pid += 1;
+    running = signal === 'SIGKILL' && isKillable ? [] : [{ ...mine, pid }];
+    return true;
+  });
+};
+
+test('one that starts another in its place when it is asked is killed too', async () => {
+  again(true);
+  await leftovers.end('a', 250);
+  expect(signals().at(-1)).toBe('SIGKILL');
+});
+
+test('if there is always another, it is given up', async () => {
+  again(false);
+  await expect(leftovers.end('a', 150)).rejects.toThrow('it does not end');
+});
+
 test('another program that has the number of one that ended is left alone', async () => {
   read.mockResolvedValueOnce([mine]);
   read.mockResolvedValue([{ pid: 20, parent: 1, born: 'later' }]);

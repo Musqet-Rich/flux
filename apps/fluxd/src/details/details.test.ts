@@ -187,6 +187,25 @@ test('a session is forgotten in steps, no word of it stays, and the file gets sm
 
 const enough = 256 * 1024 * 1024;
 
+test('to delete much the side file needs no more room than for a little', () => {
+  for (let i = 0; i < 100; i += 1) {
+    start(`call-${i}`);
+    end(`call-${i}`, 'x'.repeat(20_000));
+  }
+  // It is as large as it ever was, until the file is closed.
+  details.close();
+  details = open();
+  const sizes: number[] = [];
+  let isMore = true;
+  while (isMore) {
+    isMore = details.forgetSome('s');
+    sizes.push(statSync(`${path}-wal`).size);
+  }
+  expect(sizes.length).toBeGreaterThan(5);
+  expect(Math.max(...sizes)).toBeLessThan(2 * Number(sizes[0]));
+  expect(details.sessions()).toEqual([]);
+});
+
 test('with too little room on the disk nothing more is kept, which is said once', () => {
   start('a');
   start('b');
