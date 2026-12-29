@@ -107,7 +107,10 @@ export const standings = (self: string, { records, claims }: MemberList): Standi
         through,
         heard: first.heard,
         standing: judge(id, through),
-        namedBy: (named.get(id) ?? []).map(({ by }) => by).toSorted(),
+        // Only when it is asked for, as it can be long for each of many.
+        get namedBy() {
+          return (named.get(id) ?? []).map(({ by }) => by).toSorted();
+        },
       },
     ];
   };
