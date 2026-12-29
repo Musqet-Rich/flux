@@ -5,6 +5,7 @@ import type { DoorWorld } from '../../test/door-world.ts';
 import { doorWorld } from '../../test/door-world.ts';
 import type { Visitor } from '../../test/hand-room.ts';
 import { drafts } from '../../test/drafts.ts';
+import { noDetails } from '../../test/no-details.ts';
 import type { Serve } from '../connection/member-line.ts';
 import type { LogStore } from '../log/log-store.ts';
 import { Answers } from './answers.ts';
@@ -31,7 +32,8 @@ const reader = async (write: (store: LogStore, session: string) => void): Promis
   const body = { agent: 'claude', title: 'x', message: { text: 'x' } };
   store.append([{ kind: 'session.created', session, body }]);
   write(store, session);
-  const rest = { self: box.id, store, members: box.members, now: () => 1000, warn };
+  const own = { self: box.id, store, members: box.members, details: noDetails };
+  const rest = { ...own, now: () => 1000, warn };
   ({ serve } = new Answers({ ...rest, version: '3.0.0', features: [] }));
   const who = await member();
   const app = visit(who);

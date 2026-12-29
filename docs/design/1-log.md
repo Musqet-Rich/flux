@@ -20,7 +20,9 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 - The V2 database measured for this design holds 6.9 GB, of which about 200 MB is messages and status. Only that is copied.
 - Even one short line per tool call would be most of the log, so tool calls are details: shown live during a turn, later as "24 tools, 3 files" and fetched, when opened, from the box that ran that turn (the owner of its `term`).
-- Entries and details are two SQLite files, so a full or damaged details file does not harm the log.
+- The list of a turn's tools has those of its subagents too, so it is as long as the count says, though live they are not shown. It has at most 5000. A turn without tools has no list, and neither has one from before the box kept them.
+- What went into a tool call and what came out of it are each kept up to 256 KB. Of a longer text the beginning and the end stay, with a line between them that says how many bytes Flux left out.
+- Entries and details are two SQLite files, so a full or damaged details file does not harm the log. Sessions then go on without details, and fluxd says so once. A damaged one is put aside and a new one begun.
 
 ### 2.2 The entry
 
@@ -193,7 +195,7 @@ A fast clock pulls every box's `stamp` ahead, which only makes a change by a box
 - The Director's session cannot be deleted until another is chosen.
 - The 7 days are fixed, not a setting: they only have to be long enough to notice a mistake, and boxes that disagreed on them would erase at different times.
 
-**Details** are deleted by their box 90 days after the session was settled, by hand or by itself. "Keep tool details" sets another number of days, or for ever, since they take most of the disk. The app then says "details no longer kept". With "settle after" off, only sessions settled by hand lose theirs.
+**Details** are deleted by their box, which looks every six hours, 90 days after the session was settled, by hand or by itself. "Keep tool details" sets another number of days, or for ever, since they take most of the disk. The app then says "details no longer kept". With "settle after" off, only sessions settled by hand lose theirs.
 
 **Nothing else is cleaned up in 3.0.** Values that lost and the commands of other sessions are small, and V2's rate gives some hundreds of MB a year. Every 3.x box understands holes, so a later release can clean up more without a break.
 
@@ -232,6 +234,7 @@ A fast clock pulls every box's `stamp` ahead, which only makes a change by a box
 | A disk has a place that it can never read again                                                                                                       | Rare                               | fluxd does not start on that box, and says that the disk could not be read                                                                                          | It cannot be told from a drive that went away, and a good log must not be put aside for that |
 | A damaged disk spoils an index of the log, or a number in what is worked out from it, and the file is otherwise whole                                 | Very rare                          | What needs it fails on this box, copying too at worst, until the next update of fluxd, which puts it right                                                          | SQLite's quick check does not see it, and a start goes over all entries only after an update |
 | An old copy of the log, put back or brought by a new box, still has an entry that has become a hole elsewhere                                         | Very rare                          | That box shows this entry, such as an older value of a setting, and the others do not                                                                               | A hole counts as held, so nobody asks for it; writing the value again puts it right          |
+| A damaged file of details that was put aside still has the details of sessions deleted later                                                          | Very rare                          | Their words stay on that disk until the file is deleted                                                                                                             | fluxd names the file and says that it can be deleted; it is only lost details                |
 
 ## 5. Left out on purpose
 

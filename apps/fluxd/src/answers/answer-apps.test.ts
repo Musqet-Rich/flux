@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { answersWorld } from '../../test/answers-world.ts';
 import { drafts } from '../../test/drafts.ts';
 import { handApp } from '../../test/hand-app.ts';
+import { noDetails } from '../../test/no-details.ts';
 import type { AnsweredApps } from './answer-apps.ts';
 import { answerApps } from './answer-apps.ts';
 
@@ -16,6 +17,7 @@ const answering = async (): Promise<{
     self: box.id,
     store,
     members: box.members,
+    details: noDetails,
     now: () => 1000,
     version: '3.0.0',
     features: [],

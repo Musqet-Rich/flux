@@ -1,5 +1,4 @@
 import type { EntryBodies } from '@flux/protocol';
-import { randomUUID } from 'node:crypto';
 import { setImmediate as round } from 'node:timers/promises';
 import { onTestFinished } from 'vitest';
 
@@ -10,6 +9,7 @@ import type { Box } from '../src/open-box.ts';
 import { openBox } from '../src/open-box.ts';
 import { echoAgent } from './echo-agent.ts';
 import { hereWith } from './here-with.ts';
+import { noDetails } from './no-details.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export const secret = 'words that only the two of us know';
@@ -47,6 +47,7 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
         reposFolder: folder,
         features: [],
         live: () => {},
+        details: noDetails,
         now: () => 1000,
         warn: (sentence) => {
           warnings.push(sentence);
@@ -57,7 +58,7 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
       return close;
     },
     order: (more = {}) => {
-      const id = more.id ?? randomUUID();
+      const id = more.id ?? crypto.randomUUID();
       const args = { agent: 'claude', title: secret, message: { text: secret } };
       const by = `app:${'an-app'.padEnd(22, '_')}`;
       const body = { id, to: box.id, name: 'session.open', args, by, until: 60_000, ...more };

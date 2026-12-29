@@ -98,7 +98,7 @@ export class CurrentTurn {
   // What a fluxd that is gone left open, to be cut. Gives back whether that is anything.
   takeUp({ turn, said, given }: Left): boolean {
     if (turn) {
-      this.#turn = new Turn(this.#log.session, turn, this.#parts.live);
+      this.#turn = new Turn(this.#log.session, turn, this.#parts);
       this.#turn.takeUp(said);
     }
     for (const one of given) this.#given.set(one.item.id, one);
@@ -252,8 +252,7 @@ export class CurrentTurn {
   }
 
   #open(openedBy: Turn['openedBy']): Turn {
-    const { newId, live } = this.#parts;
-    this.#turn = new Turn(this.#log.session, { id: newId(), openedBy }, live);
+    this.#turn = new Turn(this.#log.session, { id: this.#parts.newId(), openedBy }, this.#parts);
     return this.#turn;
   }
 

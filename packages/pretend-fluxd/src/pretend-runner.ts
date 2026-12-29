@@ -3,6 +3,7 @@ import type { QueueItem, SessionState, TopicData } from '@flux/protocol';
 import type { Clock } from './clocks.ts';
 import { freshState } from './fresh-state.ts';
 import { network } from './network.ts';
+import { PretendDetails } from './pretend-details.ts';
 import type { Draft } from './pretend-log.ts';
 import type { Reply } from './pretend-reply.ts';
 import { pretendReply } from './pretend-reply.ts';
@@ -25,6 +26,7 @@ type Told = Pick<QueueItem, 'id' | 'mode' | 'message'>;
 // Runs the sessions of the boxes that are awake (4-session-life, 3.2 to 3.4). What only makes
 // entries gives them back, so that they are written in one go with the result of the command.
 export class PretendRunner {
+  readonly details = new PretendDetails();
   readonly #parts: RunnerParts;
   readonly #turns = new Map<string, PretendTurn>();
 
@@ -125,7 +127,10 @@ export class PretendRunner {
       pace,
       events: {
         stream,
-        tool,
+        tool: (data) => {
+          this.details.tool(data);
+          tool(data);
+        },
         said: (text) => {
           write([{ ...this.#owned(session), kind: 'msg.agent', body: { turn: id, text } }]);
         },

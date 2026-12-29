@@ -5,6 +5,7 @@ import { expect, onTestFinished, test } from 'vitest';
 import { answersWorld } from '../../test/answers-world.ts';
 import { drafts } from '../../test/drafts.ts';
 import { handApp } from '../../test/hand-app.ts';
+import { noDetails } from '../../test/no-details.ts';
 import type { LogStore } from '../log/log-store.ts';
 import { logStore } from '../log/log-store.ts';
 import { logs } from '../log/test/logs.ts';
@@ -48,6 +49,7 @@ test('an entry that was missing after the log was mended reaches an app that has
     self: box.id,
     store,
     members: box.members,
+    details: noDetails,
     now,
     version: '3.0.0',
     features: [],
