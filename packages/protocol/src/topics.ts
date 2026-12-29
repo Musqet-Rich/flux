@@ -4,6 +4,8 @@ import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
+import type { PairingNews } from './pairing-asks.ts';
+import { pairingAsks } from './pairing-asks.ts';
 import type { SessionRow } from './session-row.ts';
 import { sessionRow } from './session-row.ts';
 
@@ -55,6 +57,8 @@ export interface TopicData {
   boxes: BoxPresence;
   // Entries still to come before this box is caught up.
   copying: { left: number };
+  // How the pairing goes that this connection opened (`pairing.open`).
+  pairing: PairingNews;
 }
 
 export type Topic = keyof TopicData;
@@ -92,6 +96,7 @@ const topicData: { [K in Topic]: Guard<TopicData[K]> } = {
   }),
   boxes: boxPresence,
   copying: isShape<{ left: number }>({ left: isCount }),
+  pairing: pairingAsks.isNews,
 };
 
 const has = (topic: string): topic is Topic => Object.hasOwn(topicData, topic);

@@ -5,6 +5,8 @@ import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
+import type { PairingRequests } from './pairing-asks.ts';
+import { pairingAsks } from './pairing-asks.ts';
 import type { SessionRow } from './session-row.ts';
 import { sessionRow } from './session-row.ts';
 
@@ -23,7 +25,7 @@ export interface Spent {
   dollars: number;
 }
 
-export interface Requests {
+export interface Requests extends PairingRequests {
   // Both sides say what they hold.
   'log.have': { params: { logs: Held }; result: { logs: Held } };
   // Oldest first, from the one after `after`. Holes are in it like entries.
@@ -176,6 +178,7 @@ const params: Half<'params'> = {
     until: isTime,
   }),
   'value.set': isChange,
+  ...pairingAsks.params,
   give: isShape<Requests['give']['params']>({
     entries: isOptional(isTexts),
     own: isOptional(isTexts),
@@ -222,6 +225,7 @@ const results: Half<'result'> = {
   'detail.get': isShape<Requests['detail.get']['result']>({ data: isData, size: isCount }),
   'command.send': isRecord,
   'value.set': isShape<{ stamp: number }>({ stamp: isCount }),
+  ...pairingAsks.results,
   give: isRecord,
 };
 

@@ -25,6 +25,7 @@ afterEach(() => {
 
 const usedUp: OpenPairing = {
   secret: '',
+  until: 0,
   answer: vi.fn<OpenPairing['answer']>(),
   check: vi.fn<OpenPairing['check']>(),
   ended: () => 'used',
