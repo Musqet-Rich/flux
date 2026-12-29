@@ -19,3 +19,9 @@
   --fs: 0.9375rem;
   --left: 290px;
 }
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

@@ -7,11 +7,15 @@ const drawings = {
   plus: 'M12 5v14M5 12h14',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
   send: 'M12 19V5M6 11l6-6 6 6',
+  gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
   cross: 'M6 6l12 12M18 6L6 18',
 } as const;
 
+export type IconName = keyof typeof drawings;
+
 // Says nothing to a screen reader: what it is on has the label.
-export const Icon = ({ name }: { name: keyof typeof drawings }): ReactElement => (
+export const Icon = ({ name }: { name: IconName }): ReactElement => (
   <svg className={`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true">
     <path d={drawings[name]} />
   </svg>

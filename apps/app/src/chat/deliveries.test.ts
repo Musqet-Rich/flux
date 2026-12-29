@@ -5,7 +5,7 @@ import { made, result } from '../../test/hand-line.ts';
 import { idOf, noon } from '../../test/made-row.ts';
 import { Connection } from '../connection/connection.ts';
 import { watched } from '../connection/watched.ts';
-import type { Place } from '../page/navigation.ts';
+import type { Place } from '../page/place-address.ts';
 import type { DeliveriesView } from './deliveries.ts';
 import { deliveries } from './deliveries.ts';
 import { openChat } from './open-chat.ts';

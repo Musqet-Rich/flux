@@ -6,7 +6,7 @@ import type { CommandState } from '../connection/commander.ts';
 import type { Connection } from '../connection/connection.ts';
 import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
-import type { Navigation, Place } from '../page/navigation.ts';
+import type { Navigation } from '../page/navigation.ts';
 import { dropMended } from './drop-mended.ts';
 import { nextStarting } from './next-starting.ts';
 import { onceListed } from './once-listed.ts';
@@ -35,7 +35,7 @@ export interface NewSession {
 
 interface Parts {
   connection: Pick<Connection, 'command' | 'dismiss' | 'sessions'>;
-  navigation: Navigation;
+  navigation: Pick<Navigation, 'now' | 'open'>;
   isPhone: Watched<boolean>;
 }
 
@@ -51,8 +51,10 @@ const sentAs = (id: string, now: Starting): Extract<Starting, { is: 'sent' }> | 
   now.is === 'sent' && now.id === id ? now : undefined;
 
 // Whoever has gone elsewhere finds the session in the list.
-const isOnScreen = ({ session, isChat }: Place, isPhone: boolean): boolean =>
-  session === undefined && (isChat || !isPhone);
+const isOnScreen = (
+  { session, isChat, settings }: ReturnType<Navigation['now']>,
+  isPhone: boolean,
+): boolean => session === undefined && settings === undefined && (isChat || !isPhone);
 
 const argsOf = ({ text, path }: Written, box: string): CommandArgs['session.open'] => ({
   agent: 'claude',

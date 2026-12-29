@@ -29,7 +29,7 @@ export const letIn = async (agent?: Agent): Promise<LetIn> => {
   const place = watched({ session: undefined, isChat: true });
   const fresh = newSession({
     connection,
-    navigation: { ...place, open: opened, openNew: vi.fn<() => void>(), back: vi.fn<() => void>() },
+    navigation: { now: place.now, open: opened },
     isPhone: watched(false),
   });
   return { ...fluxd, connection, opened, fresh };

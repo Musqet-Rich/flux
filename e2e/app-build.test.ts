@@ -75,3 +75,10 @@ await test('the page has no script or style written into it', async () => {
   const page = await readFile(join(app, 'dist', 'index.html'), 'utf8');
   assert.doesNotMatch(page, /<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc="\/)[^>]*>/u);
 });
+
+// Else a page that is kept dark begins with a light one. Vite writes the tag, `vite.config.ts` adds
+// this to it.
+await test('nothing is painted before the script has set the theme', async () => {
+  const page = await readFile(join(app, 'dist', 'index.html'), 'utf8');
+  assert.match(page, /<script(?=[^>]*\ssrc="\/)(?=[^>]*\sblocking="render")[^>]*>/u);
+});

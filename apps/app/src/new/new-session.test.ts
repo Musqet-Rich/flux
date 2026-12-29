@@ -5,6 +5,7 @@ import { box, result } from '../../test/hand-line.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
 import { Connection } from '../connection/connection.ts';
 import { watched } from '../connection/watched.ts';
+import type { Place } from '../page/place-address.ts';
 import { newSession } from './new-session.ts';
 
 const begin = () => {
@@ -12,11 +13,10 @@ const begin = () => {
   const connection = new Connection(seam, { version: '3.0.0' });
   seam.line.hello();
   const open = vi.fn<(session: string) => void>();
-  const none = vi.fn<() => void>();
-  const place = watched({ session: undefined, isChat: true });
+  const place = watched<Place>({ session: undefined, isChat: true });
   const fresh = newSession({
     connection,
-    navigation: { ...place, open, openNew: none, back: none },
+    navigation: { now: place.now, open },
     isPhone: watched(false),
   });
   const sent = () =>
@@ -30,7 +30,7 @@ const begin = () => {
   };
   fresh.draft.set('Go');
   fresh.start(box);
-  return { fresh, sent, ends, lists, open };
+  return { fresh, sent, ends, lists, open, place };
 };
 
 test('while one start is on its way there is no other, whoever asks for it', () => {
@@ -82,4 +82,13 @@ test('a list that never has it does not hold the next one up', () => {
   expect(open.mock.calls).toEqual([[idOf('new')]]);
   expect(fresh.starting.now()).toEqual({ is: 'nothing' });
   vi.useRealTimers();
+});
+
+test('one that begins behind the open settings does not close them', () => {
+  const { sent, ends, lists, open, place, fresh } = begin();
+  place.set({ ...place.now(), settings: { page: undefined } });
+  ends(sent()[0]?.id, idOf('first'));
+  lists('first');
+  expect(fresh.starting.now()).toEqual({ is: 'nothing' });
+  expect(open).not.toHaveBeenCalled();
 });
