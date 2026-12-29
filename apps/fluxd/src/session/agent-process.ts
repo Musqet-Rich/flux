@@ -1,4 +1,6 @@
-import type { AgentEvent, AgentHistory, AgentSession } from '../agent/agent.ts';
+import { isDeepStrictEqual } from 'node:util';
+
+import type { AgentEvent, AgentHistory, AgentSession, AgreedSignIn } from '../agent/agent.ts';
 import { hasEnded } from './has-ended.ts';
 import type { SessionLog } from './session-log.ts';
 import { sessionNames } from './session-names.ts';
@@ -7,6 +9,7 @@ import { startAgent } from './start-agent.ts';
 
 // What an earlier process still says is known by this and left alone.
 interface Run {
+  readonly agreed: AgreedSignIn;
   session?: AgentSession;
 }
 
@@ -40,12 +43,19 @@ export class AgentProcess {
     return this.#run?.session;
   }
 
-  get isRunning(): boolean {
-    return this.#run !== undefined;
+  // What it was started with. Nothing if none runs.
+  get agreed(): AgreedSignIn | undefined {
+    return this.#run?.agreed;
   }
 
-  get isEnding(): boolean {
-    return this.#ending !== undefined;
+  // Until the one before is gone. Nothing if none is being ended.
+  get ending(): Promise<void> | undefined {
+    return this.#ending;
+  }
+
+  // Whether it was started with this. What it may sign in with is settled at its start.
+  isFor(agreed: AgreedSignIn): boolean {
+    return isDeepStrictEqual(this.#run?.agreed, agreed);
   }
 
   // To be called before a turn is written. An earlier fluxd may have left word of one that ended in
@@ -62,14 +72,22 @@ export class AgentProcess {
   }
 
   // Nothing if it was let go of meanwhile. `isLost`: its history of this session is gone.
-  async start(): Promise<{ session: AgentSession; isLost: boolean } | undefined> {
-    const run: Run = {};
+  async start(
+    agreed: AgreedSignIn,
+  ): Promise<{ session: AgentSession; isLost: boolean } | undefined> {
+    const run: Run = { agreed };
     this.#run = run;
-    const { process, isNew } = await startAgent(this.#parts, this.#here, this.#log, (event) => {
-      if (this.#run !== run) return;
-      if (event.kind === 'exited') this.#run = undefined;
-      this.#hear(event);
-    });
+    const { process, isNew } = await startAgent(
+      this.#parts,
+      this.#here,
+      this.#log,
+      agreed,
+      (event) => {
+        if (this.#run !== run) return;
+        if (event.kind === 'exited') this.#run = undefined;
+        this.#hear(event);
+      },
+    );
     if (this.#run !== run) {
       await this.#leave(process);
       return undefined;

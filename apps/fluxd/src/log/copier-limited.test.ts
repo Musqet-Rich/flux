@@ -4,6 +4,9 @@ import type { Boxes } from './test/boxes.ts';
 import { testBoxes } from './test/boxes.ts';
 import { logs } from './test/logs.ts';
 import type { Net } from './test/net.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 const [a, l] = [logs.boxId('a'), logs.limited];
 

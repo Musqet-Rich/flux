@@ -209,8 +209,8 @@ test('a box that somebody says was removed goes on with what its own apps ask', 
 });
 
 test('a cancel comes too late for a command that has started', async () => {
-  const { box, store, run, order, opened } = await sessionsWorld();
-  const [id, draft] = order({ to: `${box.id}-one`, name: 'session.send' });
+  const { store, run, order, opened } = await sessionsWorld();
+  const [id, draft] = order();
   const [cancel, late] = order({ name: 'cancel', args: { command: id } });
   store.append([draft, { kind: 'command.result', body: { id, state: 'started' } }, late]);
   run();

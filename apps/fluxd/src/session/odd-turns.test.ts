@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { BOX } from '../../test/box-log.ts';
 import { fullDisk } from '../../test/full-disk.ts';
 import { ended, handAgent } from '../../test/hand-agent.ts';
-import { entriesIn } from '../../test/log-reads.ts';
+import { entriesIn } from '../../test/entries-in.ts';
 import { runningBox } from '../../test/running-box.ts';
 import { watchedAgent, withHistory } from '../../test/watched-agent.ts';
 
@@ -35,6 +35,7 @@ test('a message that the agent dropped unread goes back to the queue, held', asy
   const { agent, gave, tell } = handAgent();
   const box = await runningBox(agent);
   const { session, id } = box.open('hello');
+  const second = box.send(session, 'second');
   await gave(1);
   tell(
     { kind: 'turn-opened', by: 'agent' },
@@ -42,8 +43,10 @@ test('a message that the agent dropped unread goes back to the queue, held', asy
     { kind: 'message', id: 'of nobody', state: 'dropped' },
     ended([]),
   );
-  expect(box.reads.queue(session)).toMatchObject([
+  // Before the one that waits, which is no word to go on with it.
+  expect(box.queue(session)).toMatchObject([
     { id, mode: 'steer', status: 'held', turn: null, message: { text: 'hello' } },
+    { id: second, status: 'waiting' },
   ]);
 });
 
@@ -114,7 +117,7 @@ test('whoever writes while a turn is being cut lets the session go on', async ()
   await box.until(() => box.bodies('turn.ended', session).length > 0);
   expect(box.bodies('queue', session).filter(({ status }) => status === 'held')).toEqual([]);
   expect(box.bodies('msg.user', session).map((one) => one.id)).toEqual([id, id]);
-  expect(box.reads.queue(session)).toMatchObject([{ id: more, status: 'waiting' }]);
+  expect(box.queue(session)).toMatchObject([{ id: more, status: 'waiting' }]);
 });
 
 test('closing while a turn is being cut writes nothing more, as after a crash', async () => {
@@ -185,7 +188,7 @@ test('what waits in a session of another box is left to that box', async () => {
   await box.sessions.close();
   const again = await runningBox(agent, { in: box.folder });
   again.sessions.look();
-  expect(again.reads.queue(session)).toHaveLength(1);
+  expect(again.queue(session)).toHaveLength(1);
   expect(again.bodies('msg.user', session)).toEqual([]);
   expect(given).toEqual([]);
 });
@@ -249,7 +252,7 @@ test('work of its own that was cut is for the person to look at', async () => {
   tell(opened, ended([]), opened, { kind: 'exited', how: 'died', reason: 'made up' });
   await box.turns(session, 2);
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'cut' });
-  expect(box.reads.queue(session)).toMatchObject([{ id, status: 'held' }]);
+  expect(box.queue(session)).toMatchObject([{ id, status: 'held' }]);
 });
 
 test('the size that an earlier process gives counts no more', async () => {

@@ -35,7 +35,7 @@ type End = () => void | Promise<void>;
 
 const nothingRuns: Pick<BoxSessionsOptions, 'agents' | 'signIn'> = {
   agents: new Map([['claude', undefined]]),
-  signIn: () => ({ env: {}, agreed: { beside: [] } }),
+  signIn: () => ({ env: {} }),
 };
 
 // What this box can do beyond 3.0 (2-messages-versions, 2.6).

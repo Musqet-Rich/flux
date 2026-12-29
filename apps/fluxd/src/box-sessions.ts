@@ -6,7 +6,6 @@ import { runSessions } from './commands/run-sessions.ts';
 import { DiskFullError } from './log/disk-full-error.ts';
 import type { LogStore } from './log/log-store.ts';
 import type { Members } from './members/members.ts';
-import type { LogReads } from './session/log-reads.ts';
 
 export interface BoxSessionsOptions extends Pick<
   CommandParts,
@@ -19,16 +18,6 @@ export interface BoxSessionsOptions extends Pick<
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
 }
-
-const readsOf = (store: LogStore): LogReads => {
-  const hasResult = (id: string): boolean => store.results(id).length > 0;
-  return {
-    hasResult,
-    // One that has `started` was begun before fluxd ended, and must not be done a second time.
-    openCommands: () => store.openCommands().filter(({ body }) => !hasResult(body.id)),
-    queue: (session) => store.queue(session).map(({ body }) => body),
-  };
-};
 
 const app = 'app:';
 
@@ -105,7 +94,6 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
     ...parts,
     box: self,
     log: troubles.log,
-    reads: readsOf(store),
     isFromMember: fromMember(self, members),
     trouble: troubles.say,
     newId: randomUUID,

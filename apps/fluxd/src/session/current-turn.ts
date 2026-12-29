@@ -1,0 +1,232 @@
+import type { QueueItem } from '@flux/protocol';
+
+import type {
+  AgentEvent,
+  AgentHistory,
+  AgreedSignIn,
+  BackgroundWork,
+  TurnEnded,
+} from '../agent/agent.ts';
+import type { Draft } from '../log/log-store.ts';
+import { LeftRunning } from './left-running.ts';
+import type { SessionLog } from './session-log.ts';
+import type { AgentHere, SessionParts } from './session-parts.ts';
+import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
+import { Turn } from './turn.ts';
+import { type Cut, type GivenMessage, turnEntries } from './turn-entries.ts';
+import { writeEntries } from './write-entries.ts';
+
+export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
+  readonly item: QueueItem;
+  // No process of the agent runs yet that could take it.
+  readonly isStart: boolean;
+}
+
+interface Cutting {
+  // For the person.
+  readonly text?: string;
+  readonly history: AgentHistory | undefined;
+  // What waited when it went wrong.
+  readonly waited: readonly QueueItem[];
+  // Nothing needs to wait for the person.
+  readonly goOn: boolean;
+}
+
+// The turn of a session that runs, if one does, and the messages the agent was given and has not
+// answered. Every change is written to the log first, and counts only once it is.
+export class CurrentTurn {
+  readonly #parts: SessionParts;
+  readonly #leftRunning: LeftRunning;
+  readonly #log: SessionLog;
+  // Before each of its turns.
+  readonly gate: SignInGate;
+  // From before the entry that opens it is written, until after the one that closes it.
+  #turn: Turn | undefined;
+  // Given, and no end of a turn has named them yet.
+  readonly #given = new Map<string, GivenMessage>();
+  #payer: MayGo['payer'] = {};
+  // Being stopped, by this command if it was one.
+  #stopping: { readonly command?: string } | undefined;
+  // Stopped, and no message since. What the agent opens by itself is stopped as well.
+  #isHeld = false;
+  // The last turn was cut before its message was read, and that message is tried once more.
+  #isSecondTry = false;
+
+  constructor(parts: SessionParts, here: AgentHere, log: SessionLog) {
+    this.#parts = parts;
+    this.#log = log;
+    this.gate = new SignInGate(parts, here, log);
+    this.#leftRunning = new LeftRunning(log);
+  }
+
+  get turn(): Turn | undefined {
+    return this.#turn;
+  }
+
+  // Whether an agent that was started with this may open turns by itself.
+  mayGoOn(agreed: AgreedSignIn): boolean {
+    return this.gate.isStillAgreed(this.#running(agreed));
+  }
+
+  // Whether the next turn may start with what was found. `running`: what an agent that runs was
+  // started with.
+  judge(looked: Looked, running: AgreedSignIn | undefined): ReturnType<SignInGate['judge']> {
+    return this.gate.judge(looked, running && this.#running(running));
+  }
+
+  // A message the agent still holds opens a turn by itself.
+  get isBusy(): boolean {
+    return this.#turn !== undefined || this.#given.size > 0;
+  }
+
+  get holdsMessages(): boolean {
+    return this.#given.size > 0;
+  }
+
+  get isStopping(): boolean {
+    return this.#stopping !== undefined;
+  }
+
+  // Nothing for a message that has no text here.
+  begin({ item, payer, entries, isStart }: Beginning): GivenMessage | undefined {
+    const { message } = item;
+    if (!message) return undefined;
+    const given: GivenMessage = { item, message, sent: false, saidRead: false };
+    const turn = this.#open('message');
+    try {
+      this.write([...entries, ...turnEntries.begin(this.#log, turn, given, isStart)]);
+    } catch (error) {
+      // Not written, so not given. It still waits in the queue.
+      this.#turn = undefined;
+      throw error;
+    }
+    this.#given.set(item.id, given);
+    this.#payer = payer;
+    this.#isHeld = false;
+    return given;
+  }
+
+  // The agent opened one: that which was begun for a message, or one more, which is its own or for
+  // a message that came too late for the turn it was given in. Gives back whether to stop it.
+  opened(by: Turn['openedBy']): boolean {
+    if (this.#turn) return false;
+    const turn = this.#open(by);
+    this.write([turnEntries.working(this.#log, turn)]);
+    if (by === 'agent') this.#leftRunning.opened(turn);
+    if (!this.#isHeld) return false;
+    this.#stopping = {};
+    return true;
+  }
+
+  say(text: string): void {
+    const turn = this.#turn;
+    if (!turn || text === '') return;
+    this.write(turnEntries.say(this.#log, turn, text));
+    turn.finishPiece(text);
+  }
+
+  // Writes that it is being stopped, and holds the queue at once.
+  stopEntries(): Draft[] {
+    return turnEntries.stopping(this.#log);
+  }
+
+  // Once that is written.
+  stop(command?: string): void {
+    this.#stopping = command === undefined ? {} : { command };
+    this.#isHeld = true;
+  }
+
+  ended(event: TurnEnded): void {
+    const turn = this.#turn;
+    if (!turn) return;
+    const read = event.answered.filter((id) => this.#given.has(id));
+    const { state, entries } = this.gate.ended(event, this.#payer);
+    const end = { read, account: this.#payer.account ?? null, ...(state && { state }) };
+    this.write([
+      ...entries,
+      ...turnEntries.end(this.#log, turn, event, end),
+      ...this.#stopResult(),
+    ]);
+    for (const id of read) this.#given.delete(id);
+    this.#isSecondTry = false;
+    this.#close(turn);
+  }
+
+  told({ id, state }: Extract<AgentEvent, { kind: 'message' }>): void {
+    const given = this.#given.get(id);
+    if (given && state === 'read') given.saidRead = true;
+    // Unread, and the agent will not come back to it.
+    if (!given || state !== 'dropped') return;
+    // Whoever wrote after a Stop wants it to go on.
+    const isFree = this.isStopping && this.#log.waiting().length > 0;
+    this.write([turnEntries.takeBack(this.#log, given, isFree ? 'waiting' : 'held')]);
+    this.#given.delete(id);
+  }
+
+  // Closes a turn that the agent does not close itself, once its process is gone.
+  cut(how: Cut['how'], { text, history, waited, goOn }: Cutting): void {
+    const turn = this.#turn ?? this.#open('message');
+    const given = [...this.#given.values()];
+    const account = this.#payer.account ?? null;
+    // A message that was not read is given again, but once, or a crash at every start would go on
+    // for ever. Work that was cut is the person's to look at, until Flux can say "carry on".
+    const isUntouched = turnEntries.isUntouched(turn, { given, history });
+    const mayTryAgain = how === 'cut' && isUntouched && !this.#isSecondTry;
+    // Whoever wrote meanwhile wants it to go on.
+    const isNew = ({ id }: QueueItem): boolean => waited.every((one) => one.id !== id);
+    const hold = !goOn && !mayTryAgain && !this.#log.waiting().some((item) => isNew(item));
+    this.write([
+      ...turnEntries.cut(this.#log, turn, { how, text, given, history, hold, account }),
+      ...this.#stopResult(),
+    ]);
+    this.#isSecondTry = mayTryAgain;
+    this.#given.clear();
+    this.#close(turn);
+  }
+
+  // What the agent has left running by now.
+  background(work: readonly BackgroundWork[]): void {
+    this.#leftRunning.changed(() => {
+      this.write([turnEntries.background(this.#log, work)]);
+    });
+  }
+
+  // Its background work went with the process.
+  noBackground(): void {
+    if (!this.#log.state()?.background) return;
+    this.write([...turnEntries.lost(this.#log), turnEntries.background(this.#log, [])]);
+  }
+
+  // No process runs, and the next one hears nothing of what this one left.
+  processGone(): void {
+    this.#leftRunning.gone();
+  }
+
+  write(drafts: readonly Draft[]): void {
+    writeEntries(this.#parts, drafts);
+  }
+
+  #stopResult(): Draft[] {
+    const id = this.#stopping?.command;
+    return id === undefined
+      ? []
+      : [{ kind: 'command.result', body: { id, state: 'done', code: null } }];
+  }
+
+  #running(agreed: AgreedSignIn): Running {
+    return { agreed, payer: this.#payer, hasWork: this.#leftRunning.matters };
+  }
+
+  #open(openedBy: Turn['openedBy']): Turn {
+    const { newId, live } = this.#parts;
+    this.#turn = new Turn(this.#log.session, { id: newId(), openedBy }, live);
+    return this.#turn;
+  }
+
+  #close(turn: Turn): void {
+    turn.over();
+    this.#leftRunning.closed(turn);
+    this.#turn = undefined;
+    this.#stopping = undefined;
+  }
+}

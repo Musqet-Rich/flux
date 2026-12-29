@@ -1,8 +1,8 @@
 import type { FrameError, Requests } from '@flux/protocol';
 
+import { changeValue } from '../commands/change-value.ts';
 import { DiskFullError } from '../log/disk-full-error.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
-import { setValue } from './set-value.ts';
 import type { Answered, Methods, ReadsFrom } from './reading.ts';
 
 export interface Asker {
@@ -43,8 +43,35 @@ const accept = (
   return { parts: [{}] };
 };
 
+const whyNot = {
+  not_allowed: 'an app may not change this',
+  not_found: 'there is no such session',
+  newer: 'this value has changed since',
+};
+
+// Changes a value, if this app may and saw the one in force (2-messages-versions, 3.3).
+const change = (
+  { store, now }: ReadsFrom,
+  { app }: Asker,
+  params: Requests['value.set']['params'],
+): Answered<'value.set'> => {
+  const verdict = changeValue({ log: store, now }, params, `app:${app}`);
+  if ('stamp' in verdict) return { parts: [{ stamp: verdict.stamp }] };
+  if ('refused' in verdict) {
+    const { refused, ...more } = verdict;
+    return { error: { code: refused, text: whyNot[refused], ...more } };
+  }
+  const { kind, session } = params;
+  const [entry] = store.append([
+    { kind, body: verdict.body, ...(session !== undefined && { session }) },
+  ]);
+  return entry === undefined
+    ? no('failed', 'nothing was written')
+    : { parts: [{ stamp: entry.stamp }] };
+};
+
 // What an app can have this box write.
 export const writing = (from: ReadsFrom, asker: Asker): Methods => ({
   'command.send': (params) => written(() => accept(from, asker, params)),
-  'value.set': (params) => written(() => setValue(from, params)),
+  'value.set': (params) => written(() => change(from, asker, params)),
 });

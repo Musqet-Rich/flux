@@ -6,6 +6,9 @@ import type { Boxes, TestBox } from './test/boxes.ts';
 import { testBoxes } from './test/boxes.ts';
 import { logs } from './test/logs.ts';
 import type { Net } from './test/net.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 const [a, b, c] = ['a', 'b', 'c'].map((name) => logs.boxId(name)) as [string, string, string];
 
@@ -38,7 +41,7 @@ test('two boxes end with the same entries, and each knows when it has caught up'
 // Many writes, and each waits for the drive.
 test(
   'a long log comes in pages, one at a time, and goes on after a break from what is held',
-  { timeout: 30_000 },
+  { timeout: 60_000 },
   () => {
     const [one, two] = [boxes.start(a), boxes.start(b)];
     for (let at = 1; at <= 12; at += 1) boxes.write(one, at, 100_000);

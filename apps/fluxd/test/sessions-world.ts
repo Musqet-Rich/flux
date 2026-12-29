@@ -3,17 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { setImmediate as round } from 'node:timers/promises';
 import { onTestFinished } from 'vitest';
 
-import { scriptedAgent } from '../src/agent/scripted-agent.ts';
 import type { BoxSessionsOptions } from '../src/box-sessions.ts';
 import { boxSessions } from '../src/box-sessions.ts';
 import type { Draft, LogStore } from '../src/log/log-store.ts';
 import type { Box } from '../src/open-box.ts';
 import { openBox } from '../src/open-box.ts';
-import { say } from './running-agent.ts';
+import { echoAgent } from './echo-agent.ts';
+import { runs } from './runs.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export const secret = 'words that only the two of us know';
-const agent = scriptedAgent((messages) => messages.map(({ text }) => say(`re: ${text}`)));
 
 export interface SessionsWorld {
   box: Box;
@@ -44,8 +43,7 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
         self: box.id,
         store,
         members: box.members,
-        agents: new Map([['claude', { agent, ownModel: 'large' }]]),
-        signIn: () => ({ env: {}, agreed: { beside: [] } }),
+        ...runs(echoAgent).runs,
         reposFolder: folder,
         features: [],
         live: () => {},

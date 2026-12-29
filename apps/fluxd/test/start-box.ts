@@ -7,6 +7,7 @@ import type { Live } from '../src/session/live.ts';
 import { bell } from './bell.ts';
 import { type BoxAsks, boxAsks } from './box-asks.ts';
 import { BOX, type BoxLog, boxLog } from './box-log.ts';
+import { named } from './named.ts';
 
 export interface Box extends BoxLog {
   readonly folder: string;
@@ -30,7 +31,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
   const { around = (one: Box['store']): Box['store'] => one, ...parts } = options;
   const { now = (): number => 1000, newId = randomUUID } = parts;
   const written = boxLog(folder, now);
-  const { store, reads } = written;
+  const { store } = written;
   const live: Live[] = [];
   const troubles: unknown[] = [];
   const { ring, until } = bell();
@@ -43,9 +44,8 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
   const sessions = runSessions({
     box: BOX,
     log: around(store),
-    reads,
-    agents: new Map([['claude', { agent, ownModel: 'large' }]]),
-    signIn: () => ({ env: {}, agreed: { beside: [] } }),
+    agents: new Map([['claude', { agent: named(agent), ownModel: 'large' }]]),
+    signIn: () => ({ env: {} }),
     reposFolder: folder,
     features: [],
     live: keepIn(live),
