@@ -208,7 +208,7 @@ And these rules hold:
 2. One newcomer waits for approval at a time. The approval names its key and its connection. If that connection closes, the pairing ends and needs a new link.
 3. The approving screen never changes the digits it shows. Another newcomer is another question.
 4. A new member shows digits once for each link. It never connects again by itself with the link, and a new try, also by hand, needs a new link. **For each new link it makes a new key,** an app as well as `fluxd join`: the new link may be for another type, and an id has one type for good (2.1). Once it is approved it is a member. If its line drops then, it connects again with the same key, as the type is the same. An app whose line drops while it shows digits cannot know whether it was approved. So it asks: it connects with the same key as a member does, without the link and without digits. A box that has not let it in closes the line, and that is the end of that link. For a box a new key is as in "Coming back" (1-log, 3.8): it remembers its old id.
-5. When a pairing ends without a new member, the box says why, and the first reason stays: used, three wrong tries, too late, too many connections, or the newcomer went away.
+5. When a pairing ends without a new member, the box says why, and the first reason stays: used, three wrong tries, too late, too many connections, or the newcomer went away. An app never opens the next one by itself, whatever the reason: each gives a guesser three new tries, so a person asks for it.
 
 ### 3.2 Getting back in
 

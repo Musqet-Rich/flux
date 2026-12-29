@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import type { TestContext } from 'node:test';
 
 import { built } from './built.ts';
+import { leaveNothing } from './test/leave-nothing.ts';
 
 // The built relay on a free port, with these settings, and killed after the test if it is still
 // there.
@@ -14,9 +15,10 @@ export const startRelay = async (
   settings: Record<string, string>,
 ): Promise<{ relay: ChildProcess; address: string; exited: Promise<unknown[]> }> => {
   const relay = spawn(process.execPath, [built('relay')], {
-    env: { ...process.env, FLUX3_RELAY_PORT: '0', ...settings },
+    env: { ...process.env, FLUX3_RELAY_PORT: '0', FLUX3_APP_DIR: '', ...settings },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
+  leaveNothing.running(relay);
   t.after(() => {
     relay.kill('SIGKILL');
   });
