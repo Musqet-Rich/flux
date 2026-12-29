@@ -1,7 +1,10 @@
 import { expect, test } from 'vitest';
 
+import { handAgent } from '../../test/hand-agent.ts';
 import { type PayingBox, payingBox, waits } from '../../test/paying-box.ts';
+import { runningBox } from '../../test/running-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
+import type { AgentEvent } from '../agent/agent.ts';
 import type { Script } from '../agent/script.ts';
 
 // How often fluxd has the agent carry on by itself if the service fails and that may cost money
@@ -90,4 +93,53 @@ test('told to go on, it tries that often once more', async () => {
   box.command('session.continue', {}, { to: session });
   await box.turns(session, 4);
   expect(box.queue(session)).toMatchObject([{ from: 'flux', status: 'waiting' }]);
+});
+
+const fails = (by: 'message' | 'agent', answered: string[]): AgentEvent[] => [
+  { kind: 'turn-opened', by },
+  { kind: 'turn-ended', answered, usage: [], how: 'out', why: 'service', reason: 'No.' },
+];
+
+test('once it is over, a turn of the agent itself does not begin it anew', async () => {
+  const hand = handAgent();
+  let time = 1000;
+  const agent = { ...hand.agent, signIn: () => Promise.resolve(and(key)) };
+  const box = await runningBox(agent, { now: () => time });
+  const { session } = box.open('hello');
+  await waits(box, session, 'sign_in');
+  answer(box, session, 'use');
+  box.sessions.look();
+  const fail = async (count: number): Promise<void> => {
+    await hand.gave(count);
+    hand.tell(...fails('message', [String(hand.given[count - 1]?.id)]));
+    time += 5 * MINUTE;
+  };
+  await fail(1);
+  box.sessions.look();
+  await fail(2);
+  box.sessions.look();
+  await fail(3);
+  hand.tell(...fails('agent', []));
+  expect(box.queue(session)).toEqual([]);
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'service' });
+  box.command('session.continue', {}, { to: session });
+  await fail(4);
+  expect(box.queue(session)).toMatchObject([{ from: 'flux' }]);
+});
+
+test('a message from the person starts the count again', async () => {
+  const { script, given } = always();
+  const { box, pass } = await payingBox(and(key), script);
+  const { session } = box.open('hello');
+  await waits(box, session, 'sign_in');
+  answer(box, session, 'use');
+  box.sessions.look();
+  await failing({ box, pass }, session, 1);
+  await box.turns(session, 2);
+  box.send(session, 'from the person');
+  await failing({ box, pass }, session, 5);
+  await box.sessions.close();
+  expect(given[2]).toBe('from the person');
+  expect(given).toHaveLength(5);
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'service' });
 });

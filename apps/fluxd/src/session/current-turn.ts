@@ -65,6 +65,8 @@ export class CurrentTurn {
   #isSecondTry = false;
   // Turns in a row that may have cost money and that the service ended.
   #paidTries = 0;
+  // The person was told that it does not try again, and has not said a word since.
+  #isTryingOver = false;
 
   constructor(parts: SessionParts, here: AgentHere, log: SessionLog) {
     this.#parts = parts;
@@ -127,7 +129,11 @@ export class CurrentTurn {
     }
     this.#given.set(item.id, given);
     this.#payer = payer;
-    if (item.from !== 'flux') this.#paidTries = 0;
+    // Once it is over, a "carry on" is there only because the person wants it.
+    if (item.from !== 'flux' || this.#isTryingOver) {
+      this.#paidTries = 0;
+      this.#isTryingOver = false;
+    }
     this.#isHeld = false;
     return given;
   }
@@ -188,7 +194,8 @@ export class CurrentTurn {
     ]);
     for (const id of read) this.#given.delete(id);
     this.#isSecondTry = false;
-    this.#paidTries = isEnough ? 0 : tries;
+    this.#paidTries = tries;
+    this.#isTryingOver ||= isEnough;
     this.#close(turn);
   }
 
