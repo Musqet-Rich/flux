@@ -1,12 +1,13 @@
 import type { Message, Requests } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
+import { pieceOf } from './piece-of.ts';
+
 type Order = Requests['command.send']['params'];
 type Piece = Requests['detail.get']['result'];
 
 // Of the text as an entry holds it, in bytes. An entry takes 256 KB, with the rest of it.
 const longest = 200_000;
-const pieceSize = 100_000;
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -40,12 +41,7 @@ export class LongTexts {
   // One piece from byte `from`, if there is such a text.
   piece(id: string, from: number): Piece | undefined {
     const whole = this.#whole.get(id);
-    if (whole === undefined) return undefined;
-    const letters = Array.from(whole.subarray(from, from + pieceSize), (one) =>
-      String.fromCodePoint(one),
-    );
-    const data = btoa(letters.join('')).replaceAll('+', '-').replaceAll('/', '_');
-    return { data: data.replace(/=+$/u, ''), size: whole.length };
+    return whole && pieceOf(whole, from);
   }
 
   #cut(message: Message): Message {

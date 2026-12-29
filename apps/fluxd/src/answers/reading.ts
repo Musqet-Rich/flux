@@ -1,5 +1,6 @@
 import type { FrameError, Method, Requests } from '@flux/protocol';
 
+import type { Details } from '../details/details.ts';
 import type { LogStore } from '../log/log-store.ts';
 import type { Members } from '../members/members.ts';
 import { boxPresences } from './box-presences.ts';
@@ -21,6 +22,7 @@ export interface ReadsFrom {
   self: string;
   store: LogStore;
   members: Members;
+  details: Pick<Details, 'piece'>;
   now: () => number;
 }
 
@@ -78,6 +80,15 @@ const page = (
   };
 };
 
+// The details of past turns. The other sorts come with their slices.
+const detail = (
+  { details }: ReadsFrom,
+  { sort, id, from }: Requests['detail.get']['params'],
+): Answered<'detail.get'> => {
+  const piece = sort === 'tools' || sort === 'text' ? details.piece(sort, id, from) : undefined;
+  return piece === undefined ? no('not_found', 'this box does not have that') : { parts: [piece] };
+};
+
 // What an app can read of this box. `isIncomplete`: whether it may lack something of this session
 // that is not newer than what it has seen.
 export const reading = (from: ReadsFrom, isIncomplete: (session: string) => boolean): Methods => ({
@@ -85,6 +96,5 @@ export const reading = (from: ReadsFrom, isIncomplete: (session: string) => bool
   'values.list': () => values(from),
   'session.page': (params) => page(from, isIncomplete, params),
   'session.leave': () => ({ parts: [{}] }),
-  // Nothing is kept yet that it could give: the details of past turns come with their slice.
-  'detail.get': () => no('not_found', 'this box does not have that'),
+  'detail.get': (params) => detail(from, params),
 });

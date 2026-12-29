@@ -6,11 +6,11 @@ import { boxRoom } from './connection/box-room.ts';
 import { mendFromOthers } from './mend-from-others.ts';
 import type { Box } from './open-box.ts';
 import { openBox } from './open-box.ts';
+import { openDetails } from './open-details.ts';
 import { openDataFolder } from './open-data-folder.ts';
 import { relays } from './relays.ts';
 import { sayBoxInfo } from './say-box-info.ts';
 import { serveTerminal } from './serve-terminal.ts';
-import { version } from './version.ts';
 
 type Runs = Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'>;
 
@@ -73,12 +73,14 @@ const startAll = async (
   // Is told at once how to end each, in case the next one cannot start.
   started: (end: End) => void,
 ): Promise<void> => {
-  const { id: self, pair: own, members, log, warn } = box;
+  const { id: self, pair: own, members, log, version, warn } = box;
   const at = relays(log.store, env);
   const info = sayBoxInfo({ store: log.store, version, features, relays: at, warn });
   const { store } = info;
-  const parts = { self, store, members, features, now, warn };
   started(info.close);
+  const { details, close } = openDetails(folder, { store, now, warn });
+  started(close);
+  const parts = { self, store, members, details, features, now, warn };
   started(mendFromOthers(parts));
   const { serve, live } = answerApps({ ...parts, version, more: (line) => room.pairs(line) });
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });

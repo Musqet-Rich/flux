@@ -32,11 +32,11 @@ test('no Claude Code on the box: install it, then start fluxd again', () => {
   const why = waits({ run: 'needs_you', why: 'no_agent' });
   expect(why?.text).toContain('Install it there, then start fluxd again.');
   // It looks for it only at its start.
-  expect(why?.canLook).toBe(false);
+  expect(why?.goOn).toBeUndefined();
 });
 
 test('nobody signed in: how to, and look again', () => {
-  const nobody = { command: 'claude auth login', canLook: true };
+  const nobody = { command: 'claude auth login', goOn: 'Look again' };
   expect(noAccount()).toMatchObject({ ...nobody, text: expect.stringContaining('not signed in') });
   expect(noAccount(['account', plan], stateOf(plan, { signedIn: false }))).toMatchObject(nobody);
   const picked = noAccount(['account', plan], ['account', key], stateOf(key), pick('plan'));
@@ -46,16 +46,99 @@ test('nobody signed in: how to, and look again', () => {
 test('used up: until when, by the first that is back', () => {
   const [one, two] = [noon + 7_200_000, noon + 3_600_000];
   const up = noAccount(stateOf(plan, { outUntil: one }), stateOf(key, { outUntil: two }));
-  expect(up).toEqual({ text: 'The account is used up. It goes on at 13:00.', canLook: true });
+  expect(up).toEqual({ text: 'The account is used up. It goes on at 13:00.', goOn: 'Look again' });
 });
 
 test('only an API account: that it costs, and that it is not used by itself', () => {
   const why = noAccount(['account', key], stateOf(key));
-  expect(why?.text).toContain('the API account Team key only, and that costs per use.');
+  expect(why?.accounts?.map(({ name, type }) => [name, type])).toEqual([['Team key', 'api']]);
   expect(why?.text).toContain('not used unless you pick it');
   expect(why?.command).toBeUndefined();
 });
 
 test('anything else still says something', () => {
   expect(noAccount(['account', plan], stateOf(plan))?.text).toContain('No account can be used');
+});
+
+test.each([
+  ['failed', 'failed', 'Try again'],
+  ['cut', 'cut off', 'Go on'],
+  ['away', 'was away', 'Go on'],
+  ['held', 'held here', 'Go on'],
+  ['worktree_failed', 'worktree', 'Try again'],
+  ['context_full', 'context is full', undefined],
+  ['sign_in', 'needs your yes or no', 'Look again'],
+  ['no_answer', 'does not say which account', 'Look again'],
+  ['unusable_agent', 'cannot be used. Why is above.', 'Look again'],
+  ['service', 'tries again by itself', undefined],
+  ['from_later', 'a reason this app does not know', undefined],
+  ['constructor', 'a reason this app does not know', undefined],
+])('%s is said in words, with what helps', (why, text, goOn) => {
+  const said = waits({ run: 'needs_you', why });
+  expect(said?.text).toContain(text);
+  expect(said?.goOn).toBe(goOn);
+});
+
+test('a state without a reason says so too', () => {
+  expect(waits({ run: 'waiting_for_account', why: null })?.text).toContain('waits for an account');
+});
+
+test('its box is there by its name', () => {
+  const said = waits({ run: 'needs_you', why: 'no_answer' }, ['box.info', { name: 'attic' }]);
+  expect(said?.text).toContain('Claude Code on attic');
+});
+
+test('signed in to another account: which was meant, and the others to pick from', () => {
+  const values: [string, object][] = [
+    ['account', plan],
+    ['account', key],
+    stateOf(plan),
+    stateOf(key),
+    stateOf({ id: 'gone' }, { signedIn: false }),
+    ['account.using', { account: 'plan' }],
+  ];
+  const state = { run: 'needs_you', why: 'other_account' } as const;
+  const said = waits(state, ...values);
+  expect(said?.text).toContain(
+    'not signed in to the subscription Work plan, but to another account',
+  );
+  expect(said?.accounts?.map(({ id }) => id)).toEqual(['key']);
+  expect(waits(state, ...values, pick('key'))?.accounts?.map(({ id }) => id)).toEqual(['plan']);
+  expect(waits(state)?.accounts).toEqual([]);
+  expect(said?.text).not.toContain('the same name');
+});
+
+test('another account of the same name and type is said to be that', () => {
+  const twin = { ...plan, id: 'twin' };
+  const said = waits(
+    { run: 'needs_you', why: 'other_account' },
+    ['account', plan],
+    ['account', twin],
+    stateOf(twin),
+    ['account.using', { account: 'plan' }],
+  );
+  expect(said?.text).toContain('It has the same name, as when one person is in two organisations.');
+});
+
+const empty = (why: string, ...all: [string, object][]): WhyWaits | undefined => {
+  const state = madeState({ run: 'waiting_for_account', why });
+  return whyWaits(madeRow('one', { state }), boxValues(...all), noon, false);
+};
+
+test('with nothing in the queue nothing goes on by itself, so there is a button for it', () => {
+  expect(empty('service')).toMatchObject({ goOn: 'Go on' });
+  const up = empty('no_account', stateOf(plan, { outUntil: noon + 3_600_000 }));
+  expect(up).toMatchObject({ goOn: 'Go on', text: expect.stringContaining('Let it go on') });
+  expect(empty('sign_in')?.text).toContain('after your answer');
+});
+
+test('that it looks first is said only if it is told to', () => {
+  expect(empty('cut')?.text).toContain('it looks first');
+  expect(waits({ run: 'needs_you', why: 'cut' })?.text).toContain('is not told to look first');
+});
+
+test('a key that ran out is no account that could be picked, or be signed in', () => {
+  const ran = stateOf({ id: `${box}.found` });
+  expect(waits({ run: 'needs_you', why: 'other_account' }, ran)?.accounts).toEqual([]);
+  expect(noAccount(ran)?.command).toBe('claude auth login');
 });

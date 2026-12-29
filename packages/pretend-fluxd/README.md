@@ -34,6 +34,7 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 - **A word in the message** chooses how its turn goes: `question` ends it with a question and two choices, `fail` ends it as failed, and `long` takes a hundred steps.
 - **Values** are changed with the stamp the app saw, and a newer one is refused with its entry.
 - **A long message** is cut to fit an entry, and `connection.detail` fetches the whole of it.
+- **The tools of a turn** that ran here can be fetched in the same way: `tools` lists them, and `text` says what went in and came out of one. Of the sessions it begins with only their number is known.
 - **It refuses,** with the codes of a real box, what it cannot do: a question for the box that is asleep is `away`, one for a box or session nobody knows is `not_found`, moving a session is `unsupported`.
 
 | Option     | Does                                                                     |

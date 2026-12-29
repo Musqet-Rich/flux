@@ -152,6 +152,14 @@ const details: Broken[] = [
     toApp: results((result) => (result['size'] === undefined ? result : { ...result, size: 1 })),
   },
   {
+    check: 'the tools of a turn can be fetched later, and what went in and came out of each',
+    toBox: params('detail.get', (asked) => ({ ...asked, sort: 'pack' })),
+  },
+  {
+    check: 'the tools of a turn can be fetched later, and what went in and came out of each',
+    toApp: texts(/"tools":\d+/u, '"tools":1000'),
+  },
+  {
     check: 'a detail that is not there is not found',
     toBox: params('detail.get', () => ({})),
   },

@@ -72,7 +72,7 @@ export class PretendQuestions {
   }
 
   #read(method: string, params: unknown): Answered | undefined {
-    const { log, sessions, commands, presence, partSize, isBehind } = this.#parts;
+    const { log, sessions, runner, commands, presence, partSize, isBehind } = this.#parts;
     const from: AnswersFrom = {
       log,
       sessions,
@@ -85,7 +85,7 @@ export class PretendQuestions {
     if (method === 'sessions.list') return pretendAnswers.list(from);
     if (method === 'values.list') return pretendAnswers.values(from);
     if (method === 'detail.get' && requests.isParams(method, params)) {
-      return pretendAnswers.detail(commands.long, params);
+      return pretendAnswers.detail(commands.long, runner.details, params);
     }
     if (method === 'search' && requests.isParams(method, params)) {
       return pretendAnswers.search(from, params);

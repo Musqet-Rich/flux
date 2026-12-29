@@ -2,8 +2,9 @@ import type { SignInAnswer } from '@flux/protocol';
 
 import { whenText } from '../list/when-text.ts';
 import type { BoxAccount, BoxAccounts } from './box-accounts.ts';
-import type { Payer } from './payer-of.ts';
 import { payerOf } from './payer-of.ts';
+import { payerText } from './payer-text.ts';
+import { placeText } from './place-text.ts';
 
 export interface PaysLine {
   text: string;
@@ -50,22 +51,19 @@ const usualLine = ({ using, all }: BoxAccounts, now: number): PaysLine => {
   );
 };
 
-const payers: Readonly<Record<Exclude<Payer, 'account'>, string>> = {
-  api: 'It costs per use.',
-  cloud: 'Your cloud provider charges for it.',
-  unknown: 'This app does not know who pays for it.',
-};
-
 // Whether it is still there only the box can see.
 const allowedLine = (answer: SignInAnswer): PaysLine => {
-  const { name, place, address } = answer;
+  const { name, address } = answer;
+  const place = placeText(answer);
   const payer = payerOf(answer);
   if (payer === 'account') {
     const to = address === undefined || address === null ? '' : `: ${address.origin}`;
     return plain(`Messages go where ${name} in ${place} says, as you allowed${to}.`);
   }
+  // Of a name that is not known here nobody can say that it takes the place of the account.
+  const does = payer === 'unknown' ? 'it counts too' : 'it is used instead';
   return {
-    text: `If ${name} is still set in ${place}, it is used instead, as you allowed. ${payers[payer]}`,
+    text: `If ${name} is still set in ${place}, ${does}, as you allowed. ${payerText(payer)}`,
     costs: true,
   };
 };

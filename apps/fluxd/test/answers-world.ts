@@ -8,6 +8,7 @@ import type { Box } from '../src/open-box.ts';
 import { openBox } from '../src/open-box.ts';
 import type { HandApp, HandLine } from './hand-app.ts';
 import { handApp } from './hand-app.ts';
+import { noDetails } from './no-details.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export interface AnswersWorld {
@@ -62,6 +63,7 @@ export const answersWorld = async (): Promise<AnswersWorld> => {
     self: box.id,
     store,
     members: box.members,
+    details: noDetails,
     now,
     version: '3.0.0',
     features: ['x'],

@@ -120,3 +120,26 @@ test('what another box says of its accounts is nothing to this one', () => {
 test('one that is signed out is not named as the one that pays', () => {
   expect(textOf(['account', plan], isIn(plan, { signedIn: false }))).toBe(unsaid);
 });
+
+test('once it is picked again, that it ran out before is not said, and a new refusal is', () => {
+  const used = isIn(plan, { outUntil: noon + 3_600_000 });
+  expect(textOf(['account', plan], used, picked('plan'))).toBe('Uses the subscription Work plan.');
+  expect(textOf(['account', plan], picked('plan'), used)).toContain('It is used up');
+  // The pick of one says nothing of another.
+  const last: [string, object] = ['account.using', { account: 'plan' }];
+  expect(textOf(['account', plan], used, picked('home', other), last)).toContain('It is used up');
+});
+
+test.each([
+  ['ANTHROPIC_API_KEY', 'it is used instead, as you allowed. It costs per use.'],
+  ['CLAUDE_CODE_USE_BEDROCK', 'it is used instead, as you allowed. Your cloud provider'],
+  ['ANTHROPIC_MODEL', 'it counts too, as you allowed. This app does not know who pays'],
+])('of an allowed %s it is said what is known of it', (name, text) => {
+  expect(linesOf(allowed({ name }))[1]?.text).toContain(text);
+});
+
+test('picking one account does not wipe that another ran out', () => {
+  const outUntil = noon + 3_600_000;
+  const { all } = boxAccounts(boxValues(isIn(plan, { outUntil }), picked('home')), box);
+  expect(all[0]?.state?.outUntil).toBe(outUntil);
+});

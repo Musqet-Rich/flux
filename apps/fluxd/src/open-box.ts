@@ -19,6 +19,8 @@ export interface Box {
   log: BoxLog;
   // Says a sentence to the operator, until this is closed.
   warn: (sentence: string) => void;
+  // Of this fluxd, as its log has it.
+  version: string;
   // Lets another fluxd have the folder. Twice is as good as once.
   close: () => void;
 }
@@ -52,7 +54,7 @@ export const openBox = async (
     const { id, pair } = await findKey(folder, file, now());
     const list = await members(file, id, path, now, say);
     log = openLog(folder, { box: id, version, members: list, warn: say });
-    return { id, pair, members: list, log, warn: say, close };
+    return { id, pair, members: list, log, version, warn: say, close };
   } catch (error) {
     close();
     throw startTrouble(error, folder);

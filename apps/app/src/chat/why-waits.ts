@@ -1,61 +1,155 @@
 import type { SessionRow } from '@flux/protocol';
 
 import type { Value } from '../connection/value-list.ts';
-import { whenText } from '../list/when-text.ts';
-import type { BoxAccounts } from '../new/box-accounts.ts';
+import type { BoxAccount, BoxAccounts } from '../new/box-accounts.ts';
 import { boxAccounts } from '../new/box-accounts.ts';
 import { valuesNow } from '../page/values-now.ts';
+import { noAccount } from './no-account.ts';
 
 export interface WhyWaits {
   text: string;
   // What to type in a terminal on its box.
   command?: string;
-  // Whether it helps to have the box look again.
-  canLook: boolean;
+  // Those the operator can pick for its box.
+  accounts?: readonly BoxAccount[];
+  // The words on the button that has the box go on, if that helps.
+  goOn?: string;
 }
 
-// One word of the box for three things, which what it says of its accounts tells apart.
-const noAccount = (accounts: BoxAccounts, name: string, now: number): WhyWaits => {
-  const signedIn = accounts.all.filter(({ state }) => state?.signedIn === true);
-  const { picked } = accounts;
-  const isIn = picked === undefined ? signedIn.length > 0 : picked.state?.signedIn === true;
-  if (!isIn) {
-    return {
-      text: `Claude Code is not signed in on ${name}${picked === undefined ? '' : ` with ${picked.name}`}. Sign in there, in a terminal:`,
-      command: 'claude auth login',
-      canLook: true,
-    };
-  }
-  const meant = picked === undefined ? signedIn : [picked];
-  const until = Math.min(
-    ...meant.map(({ state }) => state?.outUntil ?? 0).filter((time) => time > now),
-  );
-  if (Number.isFinite(until)) {
-    return { text: `The account is used up. It goes on ${whenText(until, now)}.`, canLook: true };
-  }
-  const paid = picked === undefined ? signedIn.find(({ type }) => type === 'api') : undefined;
-  return paid === undefined
-    ? { text: `No account can be used on ${name} now.`, canLook: true }
-    : {
-        text: `${name} is signed in to the API account ${paid.name} only, and that costs per use. It is not used unless you pick it for this box.`,
-        canLook: true,
-      };
+// `hasQueue`: a message waits below, or is held there.
+type Reason = (name: string, hasQueue: boolean) => WhyWaits;
+
+const lookAgain = 'Look again';
+
+// Only with nothing in the queue is the agent told to look and carry on. Else the queue goes.
+const goesOn = (hasQueue: boolean): string =>
+  hasQueue
+    ? 'If you let it go on, it gets the messages below, and is not told to look first or to finish that work.'
+    : 'If you let it go on, it looks first how far it came.';
+
+// By code. A map, as a box may send any text.
+const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
+  [
+    'failed',
+    () => ({ text: 'Its last turn failed. What went wrong is above.', goOn: 'Try again' }),
+  ],
+  [
+    'cut',
+    (_, hasQueue) => ({
+      text: `Its work was cut off, and Flux cannot tell how far it came. ${goesOn(hasQueue)}`,
+      goOn: 'Go on',
+    }),
+  ],
+  [
+    'away',
+    (name, hasQueue) => ({
+      text: `Its work was cut off while ${name} was away. ${goesOn(hasQueue)}`,
+      goOn: 'Go on',
+    }),
+  ],
+  [
+    'held',
+    () => ({
+      text: 'Messages are held here until you say so, as they may be out of date by now.',
+      goOn: 'Go on',
+    }),
+  ],
+  [
+    'worktree_failed',
+    () => ({
+      text: 'Its worktree could not be made. What went wrong is above.',
+      goOn: 'Try again',
+    }),
+  ],
+  [
+    'context_full',
+    () => ({ text: 'Its context is full, so it cannot go on. Start a new session for the rest.' }),
+  ],
+  [
+    'sign_in',
+    (name, hasQueue) => ({
+      text: `Claude Code on ${name} would use something that needs your yes or no. Nothing is sent before you answer.${hasQueue ? '' : ' No message waits, so tap "Look again" after your answer to let it go on.'}`,
+      goOn: lookAgain,
+    }),
+  ],
+  [
+    'no_answer',
+    (name) => ({
+      text: `Claude Code on ${name} does not say which account it uses, so nothing is sent.`,
+      goOn: lookAgain,
+    }),
+  ],
+  [
+    'no_agent',
+    (name) => ({
+      text: `Flux found no Claude Code on ${name}. Install it there, then start fluxd again. Your message waits here until then.`,
+    }),
+  ],
+  [
+    'unusable_agent',
+    (name) => ({
+      text: `Claude Code on ${name} cannot be used. Why is above. Mend it there, and your message is read.`,
+      goOn: lookAgain,
+    }),
+  ],
+  [
+    'service',
+    (_, hasQueue) =>
+      // It would not look sooner if it was asked to. With nothing to send it does not look at all.
+      hasQueue
+        ? { text: 'The service cannot be reached. It tries again by itself, every few minutes.' }
+        : {
+            text: 'The service could not be reached, and its work stopped there. Let it go on, and it tries every few minutes.',
+            goOn: 'Go on',
+          },
+  ],
+]);
+
+// Two accounts can have one name: a subscription and an API account of the same person.
+const fullName = ({ name, type }: BoxAccount): string => {
+  if (type === undefined) return name;
+  return type === 'api' ? `the API account ${name}` : `the subscription ${name}`;
 };
 
-// Why the messages of a session wait, and what to do about it, for its chat.
+// What Claude Code is signed in to, in place of what is expected.
+const otherAccount = ({ picked, using, all }: BoxAccounts, name: string): WhyWaits => {
+  const expected = picked ?? using;
+  const others = all.filter(({ id, state }) => state?.signedIn === true && id !== expected?.id);
+  // Nothing else that the box says tells them apart.
+  const isAlike = others.some(
+    ({ name: one, type }) => one === expected?.name && type === expected.type,
+  );
+  const meant = expected === undefined ? 'the account of this box' : fullName(expected);
+  return {
+    text: `Claude Code on ${name} is not signed in to ${meant}, but to another account, so nothing is sent.${isAlike ? ' It has the same name, as when one person is in two organisations.' : ''} ${others.length === 0 ? 'Sign' : 'Pick one here, or sign'} in to ${meant} there, in a terminal:`,
+    command: 'claude auth login',
+    accounts: others,
+    goOn: lookAgain,
+  };
+};
+
+// Why a session waits for the operator, and what to do about it, for its chat. A question of the
+// agent is not among them: it stands above in its own words.
 export const whyWaits = (
   { state, owner }: Pick<SessionRow, 'state' | 'owner'>,
   values: readonly Value[],
   now: number,
+  hasQueue = true,
 ): WhyWaits | undefined => {
   if (state?.run !== 'needs_you' && state?.run !== 'waiting_for_account') return undefined;
   const name = valuesNow.boxName(values, owner) ?? 'its box';
-  if (state.why === 'no_agent') {
-    return {
-      text: `Flux found no Claude Code on ${name}. Install it there, then start fluxd again. Your message waits here until then.`,
-      canLook: false,
-    };
+  const why = state.why ?? '';
+  if (why === 'question') return undefined;
+  if (why === 'no_account') {
+    return noAccount(boxAccounts(values, owner), name, now, hasQueue);
   }
-  if (state.why === 'no_account') return noAccount(boxAccounts(values, owner), name, now);
-  return undefined;
+  if (why === 'other_account') return otherAccount(boxAccounts(values, owner), name);
+  const known = reasons.get(why)?.(name, hasQueue);
+  if (known !== undefined) return known;
+  return {
+    text:
+      state.run === 'needs_you'
+        ? 'It needs you, for a reason this app does not know. Reload this page, or look on its box.'
+        : 'It waits for an account, for a reason this app does not know. Reload this page, or look on its box.',
+  };
 };
