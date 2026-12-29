@@ -4,7 +4,8 @@ import { memberRecord } from '@flux/protocol';
 import type { Member } from '../connection/seam.ts';
 import { shownName } from './shown-name.ts';
 
-// What this app knows of who is in the network, and from whom (3-security, 2.4).
+// What this app knows of who is in the network, and from whom (3-security, 2.4). `paired` is the id of
+// the box it was paired at.
 
 export interface HeldRecord {
   // As it came, character for character. That is also how it is passed on.
@@ -79,39 +80,64 @@ const take = (
 const removedIn = (all: readonly Read[]): Set<string> =>
   new Set(all.flatMap(({ record }) => (record.kind === 'remove' ? [record.id] : [])));
 
-const believed = (all: readonly Read[]): Read[] => {
+// What a box that nobody names has told. The word of a box on itself is none, or a removed box could
+// bring a machine of its own that then speaks for itself. The box this app was paired at is known
+// from the link.
+const believed = (all: readonly Read[], paired: string): Read[] => {
   const removed = removedIn(all);
-  return all.filter(({ by }) => by.some((box) => !removed.has(box)));
+  return all.filter(({ by, record }) =>
+    by.some(
+      (box) => !removed.has(box) && (box === paired || record.kind !== 'add' || box !== record.id),
+    ),
+  );
 };
 
-// Every box that said that this member was removed, but for those that are named themselves: the word
-// of a removed box is none.
-const tellersOf = (all: readonly Read[], id: string): Set<string> => {
+// Whether the word of this box counts without the other one: it was not added through that one, and
+// a third that nobody names says that it is a member.
+const isApart = (all: readonly Read[], paired: string, box: string, other: string): boolean => {
+  if (box === paired) return true;
+  const adds = all.flatMap(({ record, by }) =>
+    record.kind === 'add' && record.id === box ? [{ through: record.through, by }] : [],
+  );
+  const removed = removedIn(all);
+  return (
+    adds.every(({ through }) => through !== other) &&
+    adds.some(({ by }) => by.some((one) => one !== other && one !== box && !removed.has(one)))
+  );
+};
+
+// Whether two boxes tell of this removal, neither of them named itself nor there by the other.
+const isToldByTwo = (all: readonly Read[], paired: string, id: string): boolean => {
   const removed = removedIn(all);
   const by = all.flatMap((one) =>
     one.record.kind === 'remove' && one.record.id === id ? one.by : [],
   );
-  return new Set(by.filter((box) => !removed.has(box)));
+  const tellers = [...new Set(by)].filter((box) => !removed.has(box));
+  return tellers.some((one) =>
+    tellers.some(
+      (two) => one !== two && isApart(all, paired, one, two) && isApart(all, paired, two, one),
+    ),
+  );
 };
 
 // The records of each member that is in, the first one first.
-const addsOf = (held: readonly HeldRecord[]): Added[][] => {
+const addsOf = (held: readonly HeldRecord[], paired: string): Added[][] => {
   const all = read(held);
   const removed = removedIn(all);
-  const adds = believed(all).flatMap(({ record }) =>
+  const adds = believed(all, paired).flatMap(({ record }) =>
     record.kind === 'add' && !removed.has(record.id) ? [record] : [],
   );
   return [...Map.groupBy(adds, ({ id }) => id).values()];
 };
 
 // Every box that can be asked for anything. A limited one serves nobody.
-const fullBoxes = (held: readonly HeldRecord[]): Box[] =>
-  addsOf(held).flatMap(([first]) =>
+const fullBoxes = (held: readonly HeldRecord[], paired: string): Box[] =>
+  addsOf(held, paired).flatMap(([first]) =>
     first?.type === 'full' ? [{ id: first.id, key: first.key }] : [],
   );
 
-// Full boxes that are named as removed, and not by two that count, the one known longest first. The
-// operator has not been asked, and it may be whoever names them that was removed.
+// Full boxes that are named as removed, the one known longest first. However many name them: the
+// operator has not been asked, and it may be those who name them that were removed.
 const inDispute = (held: readonly HeldRecord[]): Box[] => {
   const all = read(held);
   const removed = removedIn(all);
@@ -120,7 +146,7 @@ const inDispute = (held: readonly HeldRecord[]): Box[] => {
       ? [[record.id, { id: record.id, key: record.key }]]
       : [],
   );
-  return [...new Map(boxes).values()].filter(({ id }) => tellersOf(all, id).size < 2);
+  return [...new Map(boxes).values()];
 };
 
 // Whether any record is about this member.
@@ -128,8 +154,12 @@ const names = (held: readonly HeldRecord[], id: string): boolean =>
   read(held).some(({ record }) => record.kind !== 'unknown' && record.id === id);
 
 // `heard`: when the box in reach first heard of each, if it said so.
-const members = (held: readonly HeldRecord[], heard: Readonly<Record<string, number>>): Member[] =>
-  addsOf(held).flatMap((adds) => {
+const members = (
+  held: readonly HeldRecord[],
+  paired: string,
+  heard: Readonly<Record<string, number>>,
+): Member[] =>
+  addsOf(held, paired).flatMap((adds) => {
     const [first] = adds;
     if (first === undefined) return [];
     const { id, type, through, time } = first;
@@ -138,12 +168,12 @@ const members = (held: readonly HeldRecord[], heard: Readonly<Record<string, num
     return [{ id, type, name: shownName(newest.name), through, time, heard: own }];
   });
 
-// What a box is given. A removal that only one box told of is not passed on: that box may lie, and
-// the operator has not been asked.
-const toPassOn = (held: readonly HeldRecord[]): string[] => {
+// What a box is given. A removal that only one box told of, or one and a box that came by it, is not
+// passed on: that box may lie, and the operator has not been asked.
+const toPassOn = (held: readonly HeldRecord[], paired: string): string[] => {
   const all = read(held);
-  return believed(all)
-    .filter(({ record }) => record.kind !== 'remove' || tellersOf(all, record.id).size > 1)
+  return believed(all, paired)
+    .filter(({ record }) => record.kind !== 'remove' || isToldByTwo(all, paired, record.id))
     .map(({ text }) => text);
 };
 

@@ -123,13 +123,14 @@ test('after an honest removal work goes on, and the removed box learns nothing',
   await vi.waitFor(() => {
     expect(gone.end.isOver).toBe(true);
   });
-  expect(gone.end.got.all).toEqual(nothing);
-  expect(one.end.got.all).toHaveLength(2);
+  // A box opens what it got in its own time.
+  expect(await gone.end.got.count(2)).toEqual(nothing);
+  expect(await one.end.got.count(2)).toHaveLength(2);
   expect(one.end.got.all).not.toEqual(nothing);
   expect(ends.all).toEqual([]);
 });
 
-test('one that two boxes name as removed is not asked', async () => {
+test('one that is named as removed is asked however many name it, and learns nothing', async () => {
   const { box, one, two: gone, home, open } = await three();
   for (const other of [box, one]) other.records.push(remove(gone));
   await home.take([remove(gone)], box.id);
@@ -137,12 +138,12 @@ test('one that two boxes name as removed is not asked', async () => {
   const { line } = await open();
   line.send(work);
   await box.end.got.wait(isWork);
-  expect(gone.calls.all).toEqual([]);
+  expect(await gone.end.got.count(2)).toEqual(nothing);
 });
 
-test('a box that names very many has only some of them asked, those known longest first', async () => {
+test('of very many that are named some are asked, those known longest first', async () => {
   const { liar, one, two, relay, open } = await three();
-  const strangers = await Promise.all(Array.from({ length: 20 }, () => person()));
+  const strangers = await Promise.all(Array.from({ length: 40 }, () => person()));
   liar.records = [
     ...strangers.flatMap((each) => [add(each, 'full', liar), remove(each)]),
     ...liar.records,
@@ -152,9 +153,48 @@ test('a box that names very many has only some of them asked, those known longes
   const { line, ends } = await open();
   line.send(work);
   await liar.end.got.wait(isWork);
-  expect(relay.called()).toHaveLength(9);
+  // The relay takes 30 calls a minute from one address.
+  expect(relay.called()).toHaveLength(25);
   expect(relay.called()).toEqual(expect.arrayContaining([one.id, two.id]));
   expect(ends.all).toEqual([]);
+});
+
+// The box in reach names ten others. The first eight say nothing until they are told to.
+const silent = async () => {
+  const made = await world(11);
+  const [box, ...named] = made.boxes as [ScriptedBox, ...ScriptedBox[]];
+  box.records.push(...named.map((one) => remove(one)));
+  for (const one of named.slice(0, 8)) one.welcome = () => Promise.resolve();
+  const { line, ends } = await made.open();
+  line.send(work);
+  await Promise.all(named.slice(0, 8).map(({ calls }) => calls.count(1)));
+  return { ...made, box, named, line, ends };
+};
+
+test('eight are asked at a time, and the next as one answers', async () => {
+  const { relay, named, box, ends } = await silent();
+  const [first, , , , , , , , ninth, last] = named;
+  await first?.end.got.count(1);
+  expect(relay.called()).toHaveLength(9);
+  // Only the ninth says what ends the line.
+  ninth?.records.push(remove(box));
+  await first?.end.list();
+  await ends.count(1);
+  expect(last?.calls.all).toEqual([]);
+  expect(box.end.got.all.some(isWork)).toBe(false);
+});
+
+test('after five seconds work goes, and nobody new is asked', async () => {
+  const { relay, named, box, line } = await silent();
+  await named[0]?.end.got.count(1);
+  await vi.advanceTimersByTimeAsync(5000);
+  await box.end.got.wait(isWork);
+  await named[0]?.end.list();
+  await vi.waitFor(() => {
+    expect(named[0]?.end.isOver).toBe(true);
+  });
+  expect(relay.called()).toHaveLength(9);
+  line.close();
 });
 
 test('if the second box says that this app was removed, that box is not used again', async () => {

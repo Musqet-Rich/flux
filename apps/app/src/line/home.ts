@@ -129,7 +129,7 @@ export class Home {
   // that this app was.
   boxes(): Box[] {
     const { records, box, last, removedBy } = this.#kept;
-    const listed = memberList.fullBoxes(records);
+    const listed = memberList.fullBoxes(records, box.id);
     // Until there is a list with the box of the pairing in it, that box is known from the link.
     return (memberList.names(records, box.id) ? listed : [box, ...listed])
       .filter(({ id }) => !removedBy.includes(id))
@@ -150,7 +150,7 @@ export class Home {
 
   // The list for a box, each record as it came.
   toPassOn(): string[] {
-    return memberList.toPassOn(this.#kept.records);
+    return memberList.toPassOn(this.#kept.records, this.#kept.box.id);
   }
 
   // Records from a box. They count at once, and are kept as soon as the browser has done it.
@@ -197,6 +197,7 @@ export class Home {
   }
 
   #show(): void {
-    this.#members.set(memberList.members(this.#kept.records, this.#heard));
+    const { records, box } = this.#kept;
+    this.#members.set(memberList.members(records, box.id, this.#heard));
   }
 }

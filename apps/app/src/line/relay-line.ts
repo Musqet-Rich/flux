@@ -16,8 +16,10 @@ export interface RelayLineOptions {
 
 // How long a second box is waited for (2-messages-versions, 3.1).
 const mostWait = 5000;
-// Of the boxes in dispute, those known longest. A box that lies can name any number.
-const mostInDispute = 8;
+// Of the boxes in dispute: so many at one time, those known longest first, and so many on one line. A
+// box that lies can name any number, and the relay lets one address in 30 times a minute.
+const mostAtOnce = 8;
+const mostInDispute = 24;
 
 // What gives a box work or changes something. A box that was removed must not get it.
 const givesWork = (frame: Frame): boolean =>
@@ -34,7 +36,9 @@ export class RelayLine implements Line {
   #isUp = false;
   // To other boxes, only for their lists of members, by box.
   readonly #others = new Map<string, BoxLine>();
-  // Those of them that have not answered yet.
+  // The boxes in dispute that were asked on this line.
+  readonly #disputed = new Set<string>();
+  // Those that have not answered yet.
   readonly #waitedFor = new Set<string>();
   // The second box, while it is asked and once it has answered.
   #second: string | undefined;
@@ -188,9 +192,9 @@ export class RelayLine implements Line {
   // do all that are named as removed: the box in reach may have been removed itself, and name those
   // that know. They are asked side by side, or one that is silent would hide the others.
   #askOthers(): void {
-    if (this.#isOver) return;
     const { home } = this.#options;
-    for (const box of home.inDispute().slice(0, mostInDispute)) this.#ask(box);
+    // Work goes after five seconds, and then nobody new is asked.
+    if (!this.#isSure) for (const box of home.inDispute()) this.#askInDispute(box);
     // The word of one that is named itself is none.
     if (this.#second === undefined || !this.#isUsable(this.#second)) {
       const box = home.boxes().find(({ id }) => id !== this.#box && !this.#others.has(id));
@@ -200,8 +204,16 @@ export class RelayLine implements Line {
     if (this.#waitedFor.size === 0) this.#sure();
   }
 
+  // When one has answered this comes again, for the next.
+  #askInDispute(box: Box): void {
+    if (this.#others.has(box.id) || this.#disputed.size >= mostInDispute) return;
+    const open = [...this.#disputed].filter((id) => this.#waitedFor.has(id));
+    if (open.length >= mostAtOnce) return;
+    this.#disputed.add(box.id);
+    this.#ask(box);
+  }
+
   #ask(box: Box): void {
-    if (this.#others.has(box.id)) return;
     const answered = (): void => {
       this.#waitedFor.delete(box.id);
       // What it brought may name others.
