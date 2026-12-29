@@ -1,0 +1,62 @@
+import type { Command } from '@flux/protocol';
+import { commands } from '@flux/protocol';
+
+import { type SessionLog, sessionLog } from '../session/session-log.ts';
+import type { SessionParts } from '../session/session-parts.ts';
+import type { SessionRunner } from '../session/session-runner.ts';
+import type { Step } from '../session/stop-task.ts';
+import { turnEntries } from '../session/turn-entries.ts';
+import { isWhole } from './is-whole.ts';
+import { messageEntries } from './message-entries.ts';
+import type { Outcome } from './outcome.ts';
+import { queueCommands } from './queue-commands.ts';
+
+// What runs a session, if it had anything to do since fluxd started.
+export type RunnerOf = (session: string) => SessionRunner | undefined;
+
+const names: ReadonlySet<string> = new Set([
+  'session.send',
+  'session.stop',
+  'session.continue',
+  'task.stop',
+  ...queueCommands.names,
+]);
+
+const stepOf = (step: Step | undefined): Outcome => step ?? { refused: 'not_possible' };
+
+// "Go on?", "Try again" and "Look again": what is held may go, and who pays is looked at anew.
+// With nothing in the queue the agent is told to carry on.
+const goOn = (log: SessionLog, newId: () => string): Outcome => {
+  const { session } = log;
+  if (log.queue().length > 0) return { entries: turnEntries.letGo(log), session, isFreed: true };
+  // It is at it already.
+  if (log.state()?.doing !== 'none') return { refused: 'not_possible' };
+  return {
+    entries: [
+      turnEntries.carryOn(log, newId(), { why: 'The person wants you to go on.', isGone: false }),
+    ],
+    session,
+  };
+};
+
+// What a command to a running session comes to.
+const toSession = (
+  parts: SessionParts,
+  { id, to, name, args }: Command,
+  runner: RunnerOf,
+): Outcome => {
+  if (name === 'session.stop' && commands.understands(name, args)) {
+    return stepOf(runner(to)?.stop(args.turn, id));
+  }
+  if (name === 'task.stop' && commands.understands(name, args)) {
+    return stepOf(runner(to)?.stopTask(args.task, id));
+  }
+  if (name === 'session.continue') return goOn(sessionLog(parts, to), parts.newId);
+  if (name === 'session.send' && commands.understands(name, args)) {
+    if (!isWhole(args.message)) return { refused: 'unsupported' };
+    return { entries: messageEntries(sessionLog(parts, to), id, args), session: to };
+  }
+  return queueCommands.toQueue(sessionLog(parts, to), name, args);
+};
+
+export const sessionCommands = { names, toSession };

@@ -11,7 +11,12 @@ export interface ProcessRow {
   readonly born: string;
   // The value of the variable that was asked for, in the environment it was started with.
   readonly mark?: string;
+  // Of an app that somebody opened on a Mac, or a program that it started: which one it is.
+  readonly app?: string;
 }
+
+// macOS gives each app that is opened a value of its own for this, whatever it was opened from.
+const serviceName = 'XPC_SERVICE_NAME';
 
 // Every process with its whole environment, on a machine that runs many.
 const most = 64 * 1024 * 1024;
@@ -29,6 +34,9 @@ const ps = (...args: readonly string[]): Promise<string[]> =>
 // `Z` is one that has ended and that nobody has asked about yet.
 const listed = /^\s*(?<pid>\d+)\s+(?<parent>\d+)\s+(?<state>\S+)\s+(?<born>(?:\S+\s+){4}\S+)\s*/u;
 const numbered = /^\s*(?<pid>\d+) (?<rest>.*)$/u;
+
+const valueOf = (environment: readonly string[], name: string): string | undefined =>
+  environment.find((one) => one.startsWith(`${name}=`))?.slice(name.length + 1);
 
 // `ps -E` puts the environment behind the command. The command as it is without that is cut off
 // first, so that one that only names the variable is not taken for one that has it.
@@ -50,9 +58,17 @@ const parseMac = (
     const command = line.slice(found[0].length);
     const all = behind.get(Number(pid)) ?? '';
     const environment = all.startsWith(command) ? all.slice(command.length).split(' ') : [];
-    const mark = environment.find((one) => one.startsWith(`${name}=`))?.slice(name.length + 1);
+    const mark = valueOf(environment, name);
+    const service = valueOf(environment, serviceName);
+    const app = service?.startsWith('application.') === true ? service : undefined;
     return [
-      { pid: Number(pid), parent: Number(parent), born, ...(mark !== undefined && { mark }) },
+      {
+        pid: Number(pid),
+        parent: Number(parent),
+        born,
+        ...(mark !== undefined && { mark }),
+        ...(app !== undefined && { app }),
+      },
     ];
   });
 };
@@ -77,7 +93,7 @@ const readOne = async (pid: number, name: string): Promise<ProcessRow[]> => {
   if (state === 'Z' || state === 'X') return [];
   // That of another user cannot be read, and is none of ours.
   const all = environment.status === 'fulfilled' ? environment.value.split('\0') : [];
-  const mark = all.find((one) => one.startsWith(`${name}=`))?.slice(name.length + 1);
+  const mark = valueOf(all, name);
   // The 22nd field of all.
   const born = more[17] ?? '';
   return [{ pid, parent: Number(parent), born, ...(mark !== undefined && { mark }) }];
@@ -93,4 +109,5 @@ const readLinux = async (name: string): Promise<ProcessRow[]> => {
 export const processTable: {
   read: (name: string) => Promise<ProcessRow[]>;
   parseMac: typeof parseMac;
-} = { read: process.platform === 'darwin' ? readMac : readLinux, parseMac };
+  serviceName: string;
+} = { read: process.platform === 'darwin' ? readMac : readLinux, parseMac, serviceName };

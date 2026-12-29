@@ -24,6 +24,8 @@ export interface SessionLog {
   readonly waiting: () => QueueItem[];
   // The messages that an agent was given last, whatever came of them.
   readonly given: () => QueueItem[];
+  // The ids of those that were taken out of the queue. No agent has read them.
+  readonly removed: () => string[];
   // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
   readonly chat: () => Iterable<KnownEntry>;
   readonly isDeleted: () => boolean;
@@ -60,6 +62,11 @@ export const sessionLog = (
         .values('queue', session)
         .map(({ body }) => body)
         .filter(({ status }) => status === 'given'),
+    removed: () =>
+      log
+        .values('queue', session)
+        .filter(({ body }) => body.status === 'removed')
+        .map(({ body }) => body.id),
     chat: () => chatBack(log, session),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     isOurs: () => owner().box === box,

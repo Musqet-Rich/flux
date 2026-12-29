@@ -24,10 +24,10 @@ const lineOf = ({ kind, body }: KnownEntry): Line | undefined => {
 const shorten = (text: string): string =>
   text.length <= beginning ? text : `${text.slice(0, beginning)} [shortened]`;
 
-// The chat so far, the oldest first, without the messages that the agent still gets. Nothing if no
-// agent has had a message yet.
+// The chat so far, the oldest first, without the messages that the agent still gets or that the
+// person removed. Nothing if no agent has had a message yet.
 const chatOf = (log: SessionLog, next: string): readonly string[] | undefined => {
-  const left = new Set([next, ...log.queue().map(({ id }) => id)]);
+  const left = new Set([next, ...log.queue().map(({ id }) => id), ...log.removed()]);
   const unsure = new Set<string>();
   const lines: string[] = [];
   let length = 0;

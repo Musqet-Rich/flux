@@ -28,6 +28,8 @@ export class AgentProcess {
   #isGone = true;
   // Whether nothing can run any more that an earlier process had started, or a fluxd that is gone.
   #isClear = false;
+  // Why not, if it was tried.
+  #notClear: unknown;
   // Whether a turn has ended in the history that it has, so that it cannot lack one.
   #hasHistory = false;
 
@@ -80,14 +82,15 @@ export class AgentProcess {
     this.#hasHistory = true;
   }
 
+  // To be called after `tidyUp`, and rejects with its reason if that did not work.
   // Nothing if it was let go of meanwhile. `isLost`: its history of this session is gone.
   async start(
     agreed: AgreedSignIn,
   ): Promise<{ session: AgentSession; isLost: boolean } | undefined> {
+    // Not tried once more here, as who pays was looked at just now and that can take a while.
+    if (!this.#isClear) throw this.#notClear;
     const run: Run = { agreed, hasReadNothing: false };
     this.#run = run;
-    await this.#clear();
-    if (this.#run !== run) return undefined;
     this.#isClear = false;
     const { process, isNew, hasReadNothing } = await startAgent(
       this.#parts,
@@ -146,8 +149,11 @@ export class AgentProcess {
     const { promise, resolve } = Promise.withResolvers<void>();
     const tidy = async (): Promise<void> => {
       await before?.();
-      // Whoever needs it to be so tries again, and hears why it is not.
-      await Promise.allSettled([this.#clear()]);
+      try {
+        await this.#clear();
+      } catch (error) {
+        this.#notClear = error;
+      }
       if (this.#ending === promise) this.#ending = undefined;
       resolve();
     };
