@@ -46,6 +46,12 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+.asks .act {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  max-width: 100%;
+}
 .asks .btn {
   max-width: 100%;
   background: var(--panel);

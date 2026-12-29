@@ -115,7 +115,13 @@ Two things follow, as a removed box can bring a machine of its own that says the
 - **A box that is not answered for can help to settle no removal.** Its word only opens a dispute. Otherwise two machines that a removed box brought could speak for each other.
 - **While a removal is in dispute, such a box gets no work.** It is asked for its list, and is tried after the others. What was to be sent is held until there is an answer, or a box that is answered for.
 - **Without a dispute, a new box works at once,** also before the answer.
-- **For a dispute the question is "Was U removed?",** with who says so. The answer is to remove U or one of those that name it, each asked for twice. To keep both is no answer, as one of them is out.
+- **For a dispute the question is "X says that you removed U. Did you?"** The answer is to remove U or one of those that name it, each asked for twice, with its id. To keep both is no answer, as one of them is out. If only U itself says so, there is only U to remove, and the page sends the operator to `fluxd members`.
+- **Names come from boxes that nobody names,** as far as there is one that tells of the member. Otherwise the one that was removed could swap two names, and have the honest box removed.
+- **A member that only its own word tells of is asked about too,** unless it is named. It may be the only box that is left. It is used for nothing before "Keep".
+- **Whoever names the most is asked about first.** One answer then clears all that only it named.
+- **That a box says "this app was removed" ends the questions only if no answer could bring back another box.** Until then the page says who says so, and not that it is so.
+- **A tap counts only if the question was there for half a second,** when the finger went down and when it was lifted. Otherwise a second tap on "Keep" would keep the next member, unseen.
+- Another tab takes up the answers when somebody looks at it again.
 - **An answer to remove counts at once,** goes to the box in reach and from there to all. Whoever was named only by the box that is removed is free again, without another question.
 - **An answer to keep is one for this app only.** The new `add` is written through a box that is answered for itself, never by the member that is kept. Until there is one the answer waits, also after the page was closed.
 - If that box is removed later, U is asked about again.

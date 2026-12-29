@@ -1,4 +1,4 @@
-import type { Answer, Question } from '../connection/seam.ts';
+import type { Answer, Question, Who } from '../connection/seam.ts';
 import { isRecord } from './is-record.ts';
 import type { Kept, Vouch } from './kept-home.ts';
 import { memberQuestions } from './member-questions.ts';
@@ -76,10 +76,14 @@ const mayWork = (kept: Kept, self: string): ((box: string) => boolean) => {
 const questions = (kept: Kept, self: string): Question[] =>
   memberQuestions.open(kept.records, vouchedOf(kept, self), waiting(kept));
 
+const whoIs = (kept: Kept, self: string, id: string): Who =>
+  memberQuestions.whoIs(kept.records, vouchedOf(kept, self), id);
+
 export const operatorWords: {
   vouchedOf: typeof vouchedOf;
   answered: typeof answered;
   keptThrough: typeof keptThrough;
   mayWork: typeof mayWork;
   questions: typeof questions;
-} = { vouchedOf, answered, keptThrough, mayWork, questions };
+  whoIs: typeof whoIs;
+} = { vouchedOf, answered, keptThrough, mayWork, questions, whoIs };

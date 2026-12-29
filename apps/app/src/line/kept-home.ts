@@ -79,6 +79,24 @@ const took = (kept: Kept, brought: readonly KeptMemberRecord[], from: string): K
   const records = memberList.take(kept.records, brought, from);
   return { ...kept, records, turns: turns.joined(kept.turns, memberList.toldOf(records)) };
 };
+
+// What two tabs know, put together. Nothing in it is ever taken back, so nothing is lost. The order
+// of the boxes is that of the first.
+const joined = (mine: Kept, other: Kept): Kept => {
+  const records = memberList.joined(mine.records, other.records);
+  const vouched = new Map((mine.vouched ?? []).map((one) => [one.id, one]));
+  for (const one of other.vouched ?? []) {
+    if (vouched.get(one.id)?.through === undefined) vouched.set(one.id, one);
+  }
+  return {
+    ...mine,
+    records,
+    turns: turns.joined(mine.turns, memberList.toldOf(records)),
+    removedBy: [...new Set([...mine.removedBy, ...other.removedBy])],
+    vouched: [...vouched.values()],
+  };
+};
+
 const toFront = (kept: Kept, box: string): Kept => ({
   ...kept,
   turns: turns.toFront(kept.turns, box),
@@ -94,7 +112,8 @@ export const keptHome: {
   pairOf: typeof pairOf;
   deadKey: typeof deadKey;
   took: typeof took;
+  joined: typeof joined;
   toFront: typeof toFront;
   toBack: typeof toBack;
   inOrder: typeof inOrder;
-} = { isKept, pairOf, deadKey, took, toFront, toBack, inOrder };
+} = { isKept, pairOf, deadKey, took, joined, toFront, toBack, inOrder };

@@ -151,7 +151,7 @@ test('a removal by the operator counts at once, is told at once, and frees whom 
   await home.take([remove(first), remove(two)], one.id);
   await home.take([remove(one)], two.id);
   expect(home.boxes()).toEqual([]);
-  expect(questions()).toEqual([`named ${first.id}`, `named ${two.id}`, `named ${one.id}`]);
+  expect(questions()).toEqual([`named ${one.id}`, `named ${two.id}`, `named ${first.id}`]);
   removes(one);
   expect(home.boxes().map(({ id }) => id)).toEqual([first.id, two.id]);
   expect(questions()).toEqual([]);

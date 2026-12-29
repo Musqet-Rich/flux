@@ -60,6 +60,22 @@ const take = (
   return [...all.values()];
 };
 
+// Two lists that this app holds, as two tabs do. Each box's word goes through `take`, so the type of a
+// member stays the one that the first list has.
+const joined = (held: readonly HeldRecord[], other: readonly HeldRecord[]): HeldRecord[] => {
+  const all = read(other);
+  const from = new Set(all.flatMap(({ by }) => by));
+  return [...from].reduce<HeldRecord[]>(
+    (now, box) =>
+      take(
+        now,
+        all.filter(({ by }) => by.includes(box)),
+        box,
+      ),
+    [...held],
+  );
+};
+
 // The records of each member that is in, the first one first.
 const addsOf = (held: readonly HeldRecord[], vouched: Vouched): Added[][] => {
   const all = read(held);
@@ -129,10 +145,11 @@ const toPassOn = (held: readonly HeldRecord[], vouched: Vouched): string[] => {
 
 export const memberList: {
   take: typeof take;
+  joined: typeof joined;
   fullBoxes: typeof fullBoxes;
   inDispute: typeof inDispute;
   toldOf: typeof toldOf;
   names: typeof names;
   members: typeof members;
   toPassOn: typeof toPassOn;
-} = { take, fullBoxes, inDispute, toldOf, names, members, toPassOn };
+} = { take, joined, fullBoxes, inDispute, toldOf, names, members, toPassOn };

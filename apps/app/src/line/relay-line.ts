@@ -108,6 +108,14 @@ export class RelayLine implements Line {
     this.#options.trouble(trouble);
   }
 
+  #sayNoBox(): void {
+    const { home } = this.#options;
+    if (home.boxes().length > 0) return;
+    const by = home.saidRemoved();
+    if (home.isRemoved()) this.#say({ state: 'removed' });
+    else this.#say(by.length === 0 ? { state: 'no_box' } : { state: 'said_removed', by });
+  }
+
   // The next box that was not tried on this line. Those to avoid come last.
   #choose(): Box | undefined {
     const { home, avoid } = this.#options;
@@ -120,7 +128,7 @@ export class RelayLine implements Line {
   #next(): void {
     if (this.#isOver) return;
     const { home, events } = this.#options;
-    if (home.boxes().length === 0) this.#say({ state: home.isRemoved() ? 'removed' : 'no_box' });
+    this.#sayNoBox();
     const box = this.#choose();
     if (box === undefined) {
       this.#end();
@@ -264,7 +272,7 @@ export class RelayLine implements Line {
     if (end.why === 'other_version') this.#say({ state: 'other_version' });
     // Without the relay no box is reached. And above, a line has one box from its start to its end.
     if (this.#isUp || end.why === 'unreachable') {
-      if (home.isRemoved()) this.#say({ state: 'removed' });
+      this.#sayNoBox();
       this.#end();
     } else if (end.why === 'away') this.#next();
     else this.#hadTurn();

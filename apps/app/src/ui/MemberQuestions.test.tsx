@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { mount } from '../../test/mount.ts';
 import type { ScriptedBox } from '../../test/scripted-box.ts';
@@ -11,7 +11,11 @@ import { watched } from '../connection/watched.ts';
 import { MemberQuestions } from './MemberQuestions.tsx';
 import { Start } from './Start.tsx';
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['performance'] });
+});
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -37,23 +41,32 @@ const toldTo = ({ calls }: ScriptedBox): string[] =>
   );
 const labels = (page: HTMLElement): (string | null)[] =>
   [...page.querySelectorAll('button')].map(({ textContent }) => textContent);
-const click = (page: HTMLElement, name: string): void => {
-  const button = [...page.querySelectorAll('button')].find((one) => one.textContent === name);
+const buttonOf = (page: HTMLElement, name: string): HTMLButtonElement | undefined =>
+  [...page.querySelectorAll('button')].find((one) => one.textContent === name);
+const tapNow = (page: HTMLElement, name: string): void => {
   act(() => {
-    button?.click();
+    buttonOf(page, name)?.click();
   });
+};
+// By somebody who has read what is there.
+const click = (page: HTMLElement, name: string): void => {
+  vi.advanceTimersByTime(500);
+  tapNow(page, name);
+};
+const down = (page: HTMLElement, name: string): void => {
+  buttonOf(page, name)?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 };
 
 test('a new member is kept with one tap, and the next question is there with the focus', () => {
   const { page, answer, tryNow } = show(isNew, isNamed);
   expect(page.textContent).toContain('New member: Kitchen · 1 more to answer');
-  expect(page.textContent).toContain('A computer, added through Attic. Keep it only if');
+  expect(page.textContent).toContain('A computer, added through Attic. Keep: it can work');
   expect(page.textContent).toContain(`Its id: ${kitchen.id}`);
   expect(labels(page)).toEqual(['Keep', 'Remove']);
   click(page, 'Keep');
   expect(answer.mock.calls).toEqual([[{ is: 'keep', member: kitchen.id }]]);
   expect(tryNow).toHaveBeenCalledTimes(1);
-  expect(page.textContent).toContain('Was Kitchen removed?');
+  expect(page.textContent).toContain('Attic says that you removed Kitchen. Did you?');
   expect(document.activeElement).toBe(page.querySelector('aside'));
 });
 
@@ -82,12 +95,74 @@ test('a tap on Remove is not taken over to another question that comes in its pl
   expect(answer).not.toHaveBeenCalled();
 });
 
+test('a second tap in the same place does not answer the next question', () => {
+  const { page, answer } = show(isNew, { ...isNew, member: attic, through: kitchen });
+  click(page, 'Keep');
+  vi.advanceTimersByTime(120);
+  tapNow(page, 'Keep');
+  expect(answer).toHaveBeenCalledTimes(1);
+  expect(page.textContent).toContain('New member: Attic');
+  // Nothing about it is switched off, or it would lose the focus and be read out again.
+  expect(buttonOf(page, 'Keep')?.disabled).toBe(false);
+  click(page, 'Keep');
+  expect(answer).toHaveBeenLastCalledWith({ is: 'keep', member: attic.id });
+});
+
+test('nor does it say yes to "for good?"', () => {
+  const { page, answer } = show(isNew);
+  click(page, 'Remove');
+  tapNow(page, 'Yes, remove it');
+  expect(answer).not.toHaveBeenCalled();
+  expect(page.textContent).toContain('for good?');
+});
+
+test('a tap counts only for the member that was there when the finger went down', () => {
+  const { page, answer, questions } = show(isNew);
+  vi.advanceTimersByTime(500);
+  down(page, 'Keep');
+  act(() => {
+    questions.set([{ ...isNew, member: attic, through: kitchen }]);
+  });
+  click(page, 'Keep');
+  expect(answer).not.toHaveBeenCalled();
+  click(page, 'Keep');
+  expect(answer.mock.calls).toEqual([[{ is: 'keep', member: attic.id }]]);
+});
+
+test('also a name that changes makes it another question', () => {
+  const { page, answer, questions } = show(isNew);
+  vi.advanceTimersByTime(500);
+  act(() => {
+    questions.set([{ ...isNew, member: { ...kitchen, name: 'Barn' } }]);
+  });
+  tapNow(page, 'Keep');
+  expect(answer).not.toHaveBeenCalled();
+});
+
+test('after a finger that slid away a key works', () => {
+  const { page, answer, questions } = show(isNew);
+  vi.advanceTimersByTime(500);
+  down(page, 'Keep');
+  act(() => {
+    questions.set([{ ...isNew, member: attic, through: kitchen }]);
+  });
+  buttonOf(page, 'Keep')?.dispatchEvent(new Event('keydown', { bubbles: true }));
+  click(page, 'Keep');
+  expect(answer).toHaveBeenCalledTimes(1);
+});
+
 test('one that is named can be removed, or the one that names it, and not simply be kept', () => {
   const { page, answer } = show(isNamed);
-  expect(page.textContent).toContain('Attic says so.');
-  expect(labels(page)).toEqual(['Remove Kitchen', 'Remove Attic']);
-  click(page, 'Remove Attic');
+  const no = 'No, I do not trust Attic: remove it';
+  expect(labels(page)).toEqual(['Yes, I removed Kitchen', no]);
+  const said = [...page.querySelectorAll('button')].map(
+    (one) =>
+      page.querySelector(`[id="${String(one.getAttribute('aria-describedby'))}"]`)?.textContent,
+  );
+  expect(said).toEqual([`Id: ${kitchen.id}`, `Id: ${attic.id}`]);
+  click(page, no);
   expect(page.textContent).toContain('Remove Attic for good?');
+  expect(page.textContent).toContain(`Its id: ${attic.id}`);
   click(page, 'Yes, remove it');
   expect(answer.mock.calls).toEqual([[{ is: 'remove', member: attic.id }]]);
 });

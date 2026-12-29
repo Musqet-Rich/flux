@@ -1,7 +1,7 @@
 import type { KeyPair } from '@flux/protocol';
 import { memberId } from '@flux/protocol';
 
-import type { Answer, Member, Question } from '../connection/seam.ts';
+import type { Answer, Member, Question, Who } from '../connection/seam.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import { askToStay } from './ask-to-stay.ts';
@@ -122,9 +122,19 @@ export class Home {
       .filter(({ id }) => !removedBy.includes(id));
   }
 
-  // Whether a box has said that this app was removed, and there is no other to ask.
+  // Whether a box has said that this app was removed, and there is no other to ask, nor one that an
+  // answer of the operator could bring back.
   isRemoved(): boolean {
-    return this.#kept.removedBy.length > 0 && this.boxes().length === 0;
+    const { removedBy } = this.#kept;
+    if (removedBy.length === 0 || this.boxes().length > 0) return false;
+    return operatorWords
+      .questions(this.#kept, this.id)
+      .every(({ member }) => member.type !== 'full' || removedBy.includes(member.id));
+  }
+
+  // The boxes that said so, by what they call themselves.
+  saidRemoved(): Who[] {
+    return this.#kept.removedBy.map((id) => operatorWords.whoIs(this.#kept, this.id, id));
   }
 
   // The list for a box, each record as it came.
@@ -188,6 +198,21 @@ export class Home {
     const next = (kept: Kept): Kept => operatorWords.keptThrough(kept, this.id, through, time);
     if (next(this.#kept) !== this.#kept) this.#change(next);
     return this.#kept.records.flatMap(({ text, by }) => (by.includes(this.id) ? [text] : []));
+  }
+
+  // Takes up what another tab has learnt or was answered. That tab tells nobody, so this is for when
+  // somebody looks at this one again.
+  async reread(): Promise<void> {
+    try {
+      const there = await this.#shelf.read();
+      if (!isKept(there) || there.pair.publicKey !== this.#pair.publicKey) return;
+      this.#kept = keptHome.joined(this.#kept, there);
+    } catch {
+      // It goes on with what it knows.
+      return;
+    }
+    this.#show();
+    for (const heard of this.#hearAnswers) heard();
   }
 
   #change(next: (kept: Kept) => Kept): void {
