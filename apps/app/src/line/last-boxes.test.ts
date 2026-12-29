@@ -123,6 +123,15 @@ test('nor can it name a box that was not kept yet, which tells its name itself',
   expect(home.questions.now()).toMatchObject([{ member: { name: 'Office' } }]);
 });
 
+test('nor in the sentence on who says that this app was removed', async () => {
+  const { home, thief, one } = await withThief(2);
+  const right = [add(one, 'full', thief, { name: 'Office', time: 1 })];
+  await home.take([...right, remove(thief)], one.id);
+  await home.take([add(one, 'full', thief, { name: 'Old laptop', time: 9 })], thief.id);
+  home.removed(one.id);
+  expect(home.saidRemoved()).toMatchObject([{ id: one.id, name: 'Office' }]);
+});
+
 test('an app without a box was not removed for that, if nobody said so', async () => {
   const { home, box } = await world(1, false);
   home.answer({ is: 'remove', member: box.id });
