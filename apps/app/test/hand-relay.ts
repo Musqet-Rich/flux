@@ -16,6 +16,8 @@ const honest: Carry = (data, pass) => {
 
 export class HandRelay {
   isReachable = true;
+  // The rooms it lets nobody into, as when an address has called too often.
+  readonly turnsAway = new Set<string>();
   // Answers a join. Without it nothing is ever said.
   answers = true;
   toBox: Carry = honest;
@@ -45,6 +47,10 @@ export class HandRelay {
   // The ids of the boxes that were called, in order.
   called(): (string | undefined)[] {
     return this.sockets.all.map(({ url }) => roomPath.read(new URL(url).pathname));
+  }
+
+  lets(url: string): boolean {
+    return this.isReachable && !this.turnsAway.has(roomPath.read(new URL(url).pathname) ?? '');
   }
 
   join(socket: HandSocket): void {

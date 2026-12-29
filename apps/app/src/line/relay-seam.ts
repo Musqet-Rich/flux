@@ -8,8 +8,10 @@ import type { Trouble } from './trouble.ts';
 // wait between two tries is up to whoever opens lines.
 export const relaySeam = (home: Home): Seam => {
   const trouble = watched<Trouble>({ state: 'none' });
+  const caution = { asksFirst: false };
   return {
-    open: (events, avoid = []) => new RelayLine({ home, events, avoid, trouble: trouble.set }),
+    open: (events, avoid = []) =>
+      new RelayLine({ home, events, avoid, trouble: trouble.set, caution }),
     members: home.members,
     trouble,
   };
