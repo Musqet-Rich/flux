@@ -241,8 +241,8 @@ test('what is left of a turn does not count for a later owner, not even for this
   expect(terms('msg.user')).toEqual([1, 3]);
 });
 
-test('work of its own that was cut is carried on with, before a message that waits', async () => {
-  const { agent, gave, tell } = handAgent();
+test('work of its own that was cut is carried on with, before a message that was not read', async () => {
+  const { agent, given, gave, tell } = handAgent();
   const kept = { read: new Set<string>(), doubtful: false };
   const box = await runningBox(withHistory(agent, () => Promise.resolve(kept)));
   const { session, id } = box.open('hello');
@@ -250,9 +250,10 @@ test('work of its own that was cut is carried on with, before a message that wai
   // The message came too late for both turns.
   const opened = { kind: 'turn-opened', by: 'agent' } as const;
   tell(opened, ended([]), opened, { kind: 'exited', how: 'died', reason: 'made up' });
-  await gave(2);
+  await gave(3);
   expect(box.state(session)?.turn?.openedBy).toBe('carry_on');
-  expect(box.queue(session)).toMatchObject([{ id, status: 'waiting' }]);
+  expect(given[1]?.text).toContain('carry on');
+  expect(given[2]?.id).toBe(id);
 });
 
 test('the size that an earlier process gives counts no more', async () => {

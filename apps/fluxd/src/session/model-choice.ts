@@ -6,6 +6,7 @@ import type { StartedProcess } from './agent-process.ts';
 import { type ChosenModel, chosenModel } from './chosen-model.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
+import { within } from './within.ts';
 
 export interface ModelChoiceParts {
   readonly log: SessionParts['log'];
@@ -17,6 +18,9 @@ export interface ModelChoiceParts {
 }
 
 type Of = 'model' | 'effort';
+
+// In milliseconds. An agent answers at once, or something is wrong with it.
+const patience = 10_000;
 
 interface Wanted<T> {
   readonly to: T;
@@ -36,6 +40,8 @@ interface Run {
   readonly full: Set<string>;
   // What the agent did not take, though it does not say that it lacks it.
   readonly refused: Set<string>;
+  // It was asked for a change and has yet to answer. Until then it is asked for no other.
+  isLate: boolean;
 }
 
 // Keeps the agent of one session on the model and effort that were chosen, for the session or as
@@ -64,6 +70,7 @@ export class ModelChoice {
       isUnmeasured: !isNew,
       full: new Set(),
       refused: new Set(),
+      isLate: false,
     };
   }
 
@@ -100,7 +107,7 @@ export class ModelChoice {
   }
 
   async #change(run: Run, isBetween: boolean): Promise<void> {
-    if (run.isUnmeasured) await this.#measure(run);
+    if (run.isUnmeasured && !run.isLate) await this.#measure(run);
     await this.#setModel(run);
     if (isBetween) await this.#setEffort(run);
   }
@@ -115,18 +122,19 @@ export class ModelChoice {
     const to = models.find(({ id }) => id === this.#model(run).to);
     const last = models.find(({ runs }) => runs === answered);
     if (answered === undefined || !last || !to || to.runs === answered) return;
-    await this.#try(run, `model ${last.id}`, async () => {
+    await this.#try(run, 'model', last.id, async () => {
       if ((await run.session.setModel(last.id)) === 'set') run.model = last.id;
     });
   }
 
   async #setModel(run: Run): Promise<void> {
+    if (run.isLate) return;
     const { to, why } = this.#model(run);
     if (to === run.model) {
       this.#tell(run, 'model', why);
       return;
     }
-    const isTried = await this.#try(run, `model ${to}`, async () => {
+    const isTried = await this.#try(run, 'model', to, async () => {
       if ((await run.session.setModel(to)) === 'set') run.model = to;
       else run.full.add(to);
     });
@@ -135,27 +143,48 @@ export class ModelChoice {
   }
 
   async #setEffort(run: Run): Promise<void> {
+    if (run.isLate) return;
     const { to, why } = this.#effort(run);
     if (to === run.effort) {
       this.#tell(run, 'effort', why);
       return;
     }
-    const isTried = await this.#try(run, `effort ${String(to)}`, async () => {
+    const isTried = await this.#try(run, 'effort', String(to), async () => {
       await run.session.setEffort(to);
       run.effort = to;
     });
     if (isTried) await this.#setEffort(run);
   }
 
-  // Gives back whether the process is still there to go on with.
-  async #try(run: Run, what: string, change: () => Promise<void>): Promise<boolean> {
+  // Gives back whether the process is there to go on with, and has answered. No turn waits longer.
+  async #try(run: Run, of: Of, to: string, change: () => Promise<void>): Promise<boolean> {
+    const what = `${of} ${to}`;
+    const changing = change();
     try {
-      await change();
+      if (!(await within(changing, patience))) {
+        run.isLate = true;
+        const why = `The agent has not answered to the change of its ${of}, so this session goes on with the one it had. The change holds as soon as the agent answers.`;
+        this.#tell(run, of, why);
+        void this.#catchUp(run, what, changing);
+        return false;
+      }
     } catch (error) {
       if (error instanceof AgentGoneError) return false;
       run.refused.add(what);
     }
     return this.#run === run;
+  }
+
+  // Something else may be wanted by the time it answers.
+  async #catchUp(run: Run, what: string, changing: Promise<void>): Promise<void> {
+    try {
+      await changing;
+    } catch (error) {
+      if (error instanceof AgentGoneError) return;
+      run.refused.add(what);
+    }
+    run.isLate = false;
+    await this.apply(run.session, false);
   }
 
   #chosen(): ChosenModel {

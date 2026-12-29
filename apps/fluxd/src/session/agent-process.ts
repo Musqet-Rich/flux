@@ -14,6 +14,8 @@ interface Run {
   session?: AgentSession;
   // It has read nothing yet, in no process of this session.
   hasReadNothing: boolean;
+  // The messages it dropped unread. It takes none of them again.
+  readonly dropped: Set<string>;
 }
 
 export interface StartedProcess {
@@ -80,6 +82,10 @@ export class AgentProcess {
     return this.#run?.hasReadNothing === true;
   }
 
+  hasDropped(message: string): boolean {
+    return this.#run?.dropped.has(message) === true;
+  }
+
   // To be called before a turn is written. An earlier fluxd may have left word of one that ended in
   // the history: that turn, or the size of the context, which is noted only after one.
   expectHistory(): void {
@@ -98,7 +104,7 @@ export class AgentProcess {
   async start(agreed: AgreedSignIn): Promise<StartedProcess | undefined> {
     // Not tried once more here, as who pays was looked at just now and that can take a while.
     if (!this.#isClear) throw this.#notClear;
-    const run: Run = { agreed, hasReadNothing: false };
+    const run: Run = { agreed, hasReadNothing: false, dropped: new Set() };
     this.#run = run;
     this.#isClear = false;
     const { process, isNew, hasReadNothing, chosen } = await startAgent(
@@ -109,6 +115,7 @@ export class AgentProcess {
       (event) => {
         if (this.#run !== run) return;
         if (event.kind === 'message' && event.state === 'read') run.hasReadNothing = false;
+        if (event.kind === 'message' && event.state === 'dropped') run.dropped.add(event.id);
         if (event.kind === 'exited') {
           this.#run = undefined;
           void this.tidyUp();

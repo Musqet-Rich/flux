@@ -82,15 +82,14 @@ const over = (
     ...(model !== undefined && { answered: { turn: id, model } }),
   });
 
-// `isStart`: no process of the agent runs yet, so none of its background work does either.
-const begin = (
-  log: SessionLog,
-  turn: Turn,
-  { item, message }: GivenMessage,
-  isStart: boolean,
-): Draft[] => [
+const give = (log: SessionLog, turn: Turn, { item, message }: GivenMessage): Draft[] => [
   log.entry('queue', { ...item, status: 'given', turn: turn.id, message: null }),
   log.entry('msg.user', { ...message, id: item.id, from: item.from, turn: turn.id }),
+];
+
+// `isStart`: no process of the agent runs yet, so none of its background work does either.
+const begin = (log: SessionLog, turn: Turn, given: GivenMessage, isStart: boolean): Draft[] => [
+  ...give(log, turn, given),
   working(log, turn, { foundSignIns: null, ...(isStart && { background: null }) }),
 ];
 
@@ -317,6 +316,7 @@ export const turnEntries = {
   lostHistory,
   cameOf,
   working,
+  give,
   begin,
   say,
   end,

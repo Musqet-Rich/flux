@@ -3,12 +3,12 @@ import { stat } from 'node:fs/promises';
 import type { Script, Step } from '../src/agent/script.ts';
 import { scriptedAgent } from '../src/agent/scripted-agent.ts';
 import { random } from '../src/log/test/random.ts';
-import { sessionNames } from '../src/session/session-names.ts';
 import { fullDisk } from './full-disk.ts';
 import { say } from './running-agent.ts';
 import { runningBox } from './running-box.ts';
 import { slowAgent } from './slow-agent.ts';
 import type { RunningBox } from './start-box.ts';
+import { whatItRead } from './what-it-read.ts';
 
 const WORK = '00000000-0000-4000-8000-000000000001';
 
@@ -37,7 +37,7 @@ const pauseOf = (dice: Dice): (() => Promise<void>) => {
 };
 
 // What the agent does goes by the text of the message. Each one is good for one crash.
-const oddScript = (read: string[], pause: () => Promise<void>): Script => {
+const oddScript = (pause: () => Promise<void>): Script => {
   const died = new Set<string>();
   const steps = (id: string, text: string): readonly Step[] => {
     const mayDie = !died.has(id);
@@ -45,12 +45,15 @@ const oddScript = (read: string[], pause: () => Promise<void>): Script => {
       died.add(id);
       return [{ do: 'crash', unsaved: true }];
     }
-    read.push(id);
     if (text === 'crash' && mayDie) {
       died.add(id);
       return [say('I begin.'), { do: 'crash' }];
     }
-    if (text !== 'work') return [say('Here.'), { do: 'wait', until: pause() }, say('Done.')];
+    if (text !== 'work') {
+      // What came by the end of the tool is read in this turn, and what comes after it in the next.
+      const tool = { do: 'tool', tool: 'Bash', output: '', until: pause() } as const;
+      return [say('Here.'), tool, { do: 'wait', until: pause() }, say('Done.')];
+    }
     return [{ do: 'background', id: WORK, until: pause(), reply: [say('It is over.')] }];
   };
   return (messages) => [
@@ -71,7 +74,7 @@ export const randomRun = async (seed: number, steps: number): Promise<RandomRun>
   const dice = random(seed);
   const pause = pauseOf(dice);
   const read: string[] = [];
-  const scripted = scriptedAgent(oddScript(read, pause));
+  const scripted = whatItRead(scriptedAgent(oddScript(pause)), read);
   const { agent, early } = slowAgent(scripted, pause);
   let failed = 0;
   const disk = fullDisk(() => {
@@ -106,9 +109,6 @@ export const randomRun = async (seed: number, steps: number): Promise<RandomRun>
   await goOn(steps);
   disk.full = false;
   await finish(20);
-  // An agent that was ended before its unsaved crash came has kept what it read.
-  const kept = await scripted.history({ session: sessionNames.forAgent(session), env: {} });
-  read.push(...[...(kept?.read ?? [])].filter((id) => !read.includes(id)));
   sent.push(...byFlux(box, session));
   const turns = box.bodies('turn.ended', session);
   const told = {

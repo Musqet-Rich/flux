@@ -49,9 +49,10 @@ test('what waits can be edited, removed or sent now', async () => {
     box.command('queue.now', { message: three }, to),
   ];
   expect(done.map((id) => box.result(id)?.state)).toEqual(['done', 'done', 'done']);
-  expect(box.bodies('queue', session).at(-2)).toMatchObject({ status: 'removed', message: null });
-  // It waits for the turn that runs.
-  expect(texts(box, session)).toEqual(['first']);
+  const removed = box.bodies('queue', session).filter(({ status }) => status === 'removed');
+  expect(removed).toMatchObject([{ id: two, message: null }]);
+  // The turn that runs gets it.
+  expect(texts(box, session)).toEqual(['first', 'three']);
   go();
   await box.turns(session, 4);
   expect(texts(box, session)).toEqual(['first', 'three', 'better', 'four']);
@@ -114,8 +115,9 @@ test('"send now" on a held one lets go of all, and an older steer still goes bef
   box.command('session.stop', { turn: await box.running(session) }, { to: session });
   await box.turns(session, 1);
   box.command('queue.now', { message }, { to: session });
-  await box.turns(session, 4);
-  expect(texts(box, session)).toEqual(['first', 'steer', 'two', 'one']);
+  await box.turns(session, 3);
+  // The agent had the steer before the Stop, and had not read it.
+  expect(texts(box, session)).toEqual(['first', 'steer', 'steer', 'two', 'one']);
 });
 
 test('one that came back unread is as it was edited, and is given once', async () => {

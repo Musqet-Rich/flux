@@ -1,7 +1,7 @@
 import type { SessionState } from '@flux/protocol';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { AgreedSignIn, TurnEnded } from '../agent/agent.ts';
-import type { Draft } from '../log/log-store.ts';
 import { type BoxAccounts, boxAccounts } from './box-accounts.ts';
 import { isStillAgreed } from './is-still-agreed.ts';
 import { judgeSignIn, type Payer, type SignInVerdict } from './judge-sign-in.ts';
@@ -15,10 +15,17 @@ export type { Looked };
 const minute = 60_000;
 // Between two looks that nobody asked for, and the least time that an account counts as out.
 const pause = 5 * minute;
+// After this long what was found may be something else by now.
+const fresh = 1000;
 const outWithoutReset = 30 * minute;
 
 export type MayGo = Extract<SignInVerdict, { go: true }>;
 export type MustWait = Exclude<SignInVerdict, MayGo>;
+
+// What a look came to.
+export interface Judged extends Pick<MayGo, 'agreed' | 'payer'> {
+  readonly looked: Looked;
+}
 
 export interface Running {
   // What the agent that runs was started with, and who paid for its last turn.
@@ -76,6 +83,16 @@ export class SignInGate {
     return verdict;
   }
 
+  // Whether the same would pay as at the look. That is asked again if it was a while ago, as when the
+  // old process took its time to end: somebody may have signed in to something else meanwhile.
+  async isSame({ agreed, payer, looked }: Judged): Promise<boolean> {
+    const age = this.#parts.now() - looked.at;
+    // Below zero if the clock was put back meanwhile.
+    if (age >= 0 && age <= fresh) return true;
+    const verdict = this.judge(await this.look());
+    return verdict.go && isDeepStrictEqual([verdict.agreed, verdict.payer], [agreed, payer]);
+  }
+
   // Whether what a process was started with, and who paid for its last turn, is still what the
   // person wants. By the log alone.
   isStillAgreed({ agreed, payer, hasWork }: Running): boolean {
@@ -107,12 +124,12 @@ export class SignInGate {
   ended(
     event: TurnEnded,
     { account, found }: Payer,
-  ): { state?: Partial<SessionState>; entries: Draft[] } {
+  ): { state?: Partial<SessionState>; entries: MayGo['entries'] } {
     if (event.how !== 'out' || event.why === 'service') return { entries: [] };
     this.shut();
     const now = this.#parts.now();
     const until = Math.max(event.resetsAt ?? now + outWithoutReset, now + pause);
-    const refused = (id: string): Draft[] =>
+    const refused = (id: string): MayGo['entries'] =>
       event.why === 'signed-out'
         ? this.#accounts.signedOut(id)
         : [this.#accounts.ranOut(id, until)];

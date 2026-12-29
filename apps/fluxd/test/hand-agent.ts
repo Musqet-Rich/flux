@@ -26,11 +26,6 @@ export const handAgent = (more: Partial<AgentSession> = {}): HandAgent => {
       return Promise.resolve({
         id: options.session,
         offers: { models: [] },
-        send: (message) => {
-          given.push(message);
-          ring();
-          return 'given';
-        },
         cancel: nothing,
         stop: nothing,
         answer: () => {},
@@ -42,6 +37,11 @@ export const handAgent = (more: Partial<AgentSession> = {}): HandAgent => {
         stopBackground: nothing,
         end: () => Promise.resolve(),
         ...more,
+        send: (message) => {
+          given.push(message);
+          ring();
+          return more.send?.(message) ?? 'given';
+        },
       });
     },
   };

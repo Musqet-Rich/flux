@@ -1,6 +1,7 @@
 import { hostname } from 'node:os';
 
 import { askProgram } from './agent/claude/ask-program.ts';
+import { cutText } from './cut-text.ts';
 import { shownName } from './members/shown-name.ts';
 
 export interface AskComputer {
@@ -17,11 +18,7 @@ const ours: AskComputer = {
 };
 
 // As much as fits into a `box.info`, with no character cut in two.
-const fits = (name: string): string =>
-  name
-    .slice(0, 300)
-    .replace(/[\uD800-\uDBFF]$/u, '')
-    .trim();
+const fits = (name: string): string => cutText(name, 300).trim();
 
 // Node's own way throws if the computer does not say.
 const inNetwork = (host: () => string): string | undefined => {

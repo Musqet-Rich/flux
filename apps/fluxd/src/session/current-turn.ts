@@ -99,6 +99,12 @@ export class CurrentTurn {
     return this.#given.size > 0;
   }
 
+  // A turn runs and goes on, and the agent has all that it was given so far.
+  get takesSteers(): boolean {
+    const given = [...this.#given.values()];
+    return this.#turn !== undefined && !this.isStopping && given.every(({ sent }) => sent);
+  }
+
   get isStopping(): boolean {
     return this.#stopping !== undefined;
   }
@@ -136,6 +142,23 @@ export class CurrentTurn {
     }
     this.#isHeld = false;
     return given;
+  }
+
+  // One more message for the turn that runs. Gives back whether there is one and it has a text here.
+  steer(item: QueueItem): boolean {
+    const turn = this.#turn;
+    const { message } = item;
+    if (!turn || !message) return false;
+    const given: GivenMessage = { item, message, sent: false, saidRead: false };
+    this.write(turnEntries.give(this.#log, turn, given));
+    this.#given.set(item.id, given);
+    return true;
+  }
+
+  // Only the agent can say from now on what became of it.
+  sent(message: string): void {
+    const given = this.#given.get(message);
+    if (given) given.sent = true;
   }
 
   // The agent opened one: that which was begun for a message, or one more, which is its own or for
@@ -211,6 +234,12 @@ export class CurrentTurn {
   told({ id, state }: Extract<AgentEvent, { kind: 'message' }>): void {
     const given = this.#given.get(id);
     if (given && state === 'read') given.saidRead = true;
+    if (given && state === 'read' && !this.#turn) {
+      // It says so late, after the end of the turn that did not name it, and opens none for it.
+      this.#open('message');
+      this.ended({ kind: 'turn-ended', how: 'finished', answered: [id], usage: [] });
+      return;
+    }
     // Unread, and the agent will not come back to it.
     if (!given || state !== 'dropped') return;
     // Whoever wrote after a Stop wants it to go on.
