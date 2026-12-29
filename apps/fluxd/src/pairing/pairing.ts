@@ -12,6 +12,7 @@ import { openPairing } from '@flux/protocol';
 import { listMessages } from '../members/list-messages.ts';
 import type { News } from '../members/member-news.ts';
 import type { Members } from '../members/members.ts';
+import { NotStoredError } from '../members/not-stored-error.ts';
 import { askAbout } from './ask-about.ts';
 import type { Line, Stranger } from './line.ts';
 import type { Outcome, PairingScreen, Question, WhyEnded } from './pairing-screen.ts';
@@ -116,6 +117,11 @@ export class Pairing {
     try {
       news = await this.#options.members.add({ key, type: this.#type, name });
     } catch (error) {
+      if (error instanceof NotStoredError) {
+        // These count all the same, so everybody has to hear of them.
+        const { removals } = error;
+        this.#options.tell({ isEmpty: removals.length === 0, for: () => [...removals] });
+      }
       const why = whyNotAdded(error);
       this.#end(why ?? 'not_stored');
       if (why === undefined) throw error;
