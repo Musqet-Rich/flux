@@ -182,6 +182,18 @@ test('while the operator compares it keeps its line, and after that it has the t
   vi.useRealTimers();
 });
 
+test('let in while a sign of life is being sealed for it, it can read what comes after', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const world = await doorWorld();
+  const { phone, over, approve } = await asked(world);
+  during('encrypt', approve);
+  vi.advanceTimersByTime(25_000);
+  expect(await over).toMatchObject({ type: 'joined' });
+  expect(await phone.read()).toEqual({ type: 'wait' });
+  expect(await phone.read()).toMatchObject({ type: 'members' });
+  vi.useRealTimers();
+});
+
 test('strangers use up none of the answers that members get', async () => {
   const world = await doorWorld();
   const strangers = await Promise.all(Array.from({ length: 40 }, () => person()));

@@ -26,6 +26,8 @@ interface Guest {
   hasSpoken: boolean;
   // Seconds since it called.
   age: number;
+  // It is a member, and its line is not ours any more.
+  isIn: boolean;
   // Frames that are not opened yet.
   waiting: number;
 }
@@ -76,7 +78,7 @@ export class Pairing {
 
   // Somebody who is no member has called.
   take(caller: Caller, line: Line): Stranger {
-    const guest: Guest = { caller, line, hasSpoken: false, age: 0, waiting: 0 };
+    const guest: Guest = { caller, line, hasSpoken: false, isIn: false, age: 0, waiting: 0 };
     this.#guests.add(guest);
     void this.#answer(guest);
     return {
@@ -189,6 +191,7 @@ export class Pairing {
   #letIn(guest: Guest): void {
     const { caller, line, answered } = guest;
     if (answered === undefined || !this.#guests.has(guest) || !this.#isServed(caller.id)) return;
+    guest.isIn = true;
     line.joined(answered.channel);
     // Not ours any more, so it stays open.
     this.#guests.delete(guest);
@@ -221,7 +224,10 @@ export class Pairing {
   async #say(guest: Guest): Promise<void> {
     try {
       const frame = await guest.answered?.channel.seal(stillHere);
-      if (frame !== undefined && this.#guests.has(guest)) guest.line.send(frame);
+      if (frame === undefined) return;
+      // Sealed, it has a number. If one that was let in meanwhile does not get it, it can read
+      // nothing that comes after it.
+      if (guest.isIn || this.#guests.has(guest)) guest.line.send(frame);
     } catch {
       this.#drop(guest);
     }

@@ -28,3 +28,15 @@ test('fluxd ends just as somebody is let in: nobody is, and nothing goes wrong',
   expect(phone.got.size()).toBe(0);
   expect(said).toEqual([]);
 });
+
+test('a stranger that was answered loses its line when fluxd ends, before the room is left', async () => {
+  const { start, relay, box } = await wholeBox();
+  const running = await start();
+  await atTerminal(running.folder, 'pair').until('Ctrl-C');
+  const phone = await callBox(relay, await person(), box);
+  await phone.call();
+  await running.close();
+  // Else it would stay in the room, and only hear that the box has left.
+  await phone.closed;
+  expect(phone.texts.size()).toBe(0);
+});
