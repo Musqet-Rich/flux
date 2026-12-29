@@ -62,7 +62,7 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 - **`ui/`** has the components. They show what they are given. Each session of the list, each message and the open chat is in an `ItemGuard`, so a fault in one leaves the rest.
 - **`styles/theme.css`** has every colour. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.
 
-`start/` is what the page shows first. In a release that is the app if this browser has a key, a pairing if the page was opened with a pairing link, and else how to get one. `pair/` is the app's side of a pairing (3-security, 3.1): `take-link.ts` takes the link out of the address before anything else happens, and `pairing.ts` is one try with one link, one new key and one connection. The old key is replaced only once the box has let the new one in.
+`start/` is what the page shows first. In a release that is the app if this browser has a key, a pairing if the page was opened with a pairing link, and else how to get one. `pair/` is the app's side of a pairing (3-security, 3.1): `take-link.ts` takes the link out of the address before anything else happens, and `pairing.ts` is one try with one link, one new key and one connection. The old key is replaced only once the box has let the new one in. The kept key is read again for each link, and if another tab was paired meanwhile the person is asked before that one is replaced.
 
 `choose-seam.ts` gives the pretend way to a box to a build that has one. `e2e/served-page.test.ts` holds that the page, as the relay serves it, runs its own files only. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
 
@@ -88,7 +88,7 @@ In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1
 In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/open-box.ts` opens this box in it. One fluxd at a time has the folder, by a lock that ends with the process. In it are:
 
 - `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
-- `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
+- `members.db`, the member list: the records as the exact texts that came, and who claims what about whom: a row for each member and step, with a checksum, as a thief can make them millions. One of an older shape or with damage is refused, never read as empty;
 - `fluxd.lock`, always empty;
 - `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` (all, or one with all who let it in or accuse it) and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
 

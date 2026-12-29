@@ -1,9 +1,9 @@
 // Shelves for a page that does not get to the end of what it does. Not a test itself.
-import type { Shelf } from '../src/line/shelf.ts';
+import type { Shelf, Trial } from '../src/line/shelf.ts';
 
 export interface Shelves {
   shelf: Shelf;
-  trial: Shelf;
+  trial: Trial;
 }
 
 const before = ({ shelf, trial }: Shelves, wait: () => Promise<void>): Shelves => {
@@ -17,7 +17,11 @@ const before = ({ shelf, trial }: Shelves, wait: () => Promise<void>): Shelves =
       return change(next);
     },
   });
-  return { shelf: worn(shelf), trial: worn(trial) };
+  const wornTrial: Trial = async (value) => {
+    await wait();
+    return trial(value);
+  };
+  return { shelf: worn(shelf), trial: wornTrial };
 };
 
 // After so many uses of the two, the next one waits until it is let go. `held` is when it does.

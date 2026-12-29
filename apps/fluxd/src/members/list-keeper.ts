@@ -26,6 +26,8 @@ const both = (one: Kept, other: Kept): Kept => ({
 export interface ListKeeper {
   list: () => MemberList;
   change: (more: NewChange) => void;
+  // Whether all that counts is on the disk. If not, any change tries it again, also an empty one.
+  isSaved: () => boolean;
 }
 
 // The list in memory and on the disk, changed together.
@@ -54,5 +56,5 @@ export const listKeeper = (file: MembersFile, first: MemberList, now: () => numb
     list = joined(list, more);
     unsaved = none;
   };
-  return { list: () => list, change };
+  return { list: () => list, change, isSaved: () => unsaved === none };
 };

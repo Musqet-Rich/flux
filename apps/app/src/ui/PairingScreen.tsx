@@ -17,11 +17,13 @@ interface Props {
 
 export const PairingScreen = ({ pairing, isMember, back }: Props): ReactElement => {
   const state = useWatched(pairing);
-  const goBack = isMember ? (
-    <button type="button" className="btn" onClick={back}>
-      Leave it as it was
-    </button>
-  ) : undefined;
+  // Another tab may have been paired since the page was opened. Then it is asked as well.
+  const goBack =
+    isMember || state.is === 'asking' ? (
+      <button type="button" className="btn" onClick={back}>
+        Leave it as it was
+      </button>
+    ) : undefined;
   switch (state.is) {
     case 'asking':
       return <PairAnew start={pairing.start} goBack={goBack} />;

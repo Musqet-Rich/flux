@@ -17,7 +17,7 @@ export class HandSocket extends EventTarget {
     this.#relay = relay;
     this.url = url;
     queueMicrotask(() => {
-      if (relay.isReachable) this.dispatchEvent(new Event('open'));
+      if (relay.lets(url)) this.dispatchEvent(new Event('open'));
       else this.drop();
     });
   }

@@ -7,6 +7,7 @@ import { mount } from '../../test/mount.ts';
 import { person } from '../../test/scripted-box.ts';
 import { Home } from '../line/home.ts';
 import { indexedShelf } from '../line/indexed-shelf.ts';
+import { indexedTrial } from '../line/indexed-trial.ts';
 import { makeKey } from '../line/make-key.ts';
 import { startPage } from './start-page.ts';
 
@@ -54,11 +55,8 @@ test('a release starts with its key, and a build that pretends with the app', as
 test('a wrapped key is kept as it is once the browser can', async () => {
   const database = new HandIndexedDb();
   database.trouble = 'loses keys';
-  const [shelf, trial] = [
-    indexedShelf(database.factory),
-    indexedShelf(database.factory, 'flux.trial'),
-  ];
-  const [box, made] = await Promise.all([person(), makeKey(trial)]);
+  const shelf = indexedShelf(database.factory);
+  const [box, made] = await Promise.all([person(), makeKey(indexedTrial(database.factory))]);
   const at = { id: box.id, key: box.pair.publicKey };
   await Home.keep(shelf, { ...made, relay: 'https://relay.invalid', box: at });
   database.trouble = 'none';

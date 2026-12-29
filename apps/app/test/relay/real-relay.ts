@@ -18,26 +18,29 @@ afterAll(async () => {
   await Promise.all([...running].map((server) => server.close()));
 });
 
-const started = async (port: number): Promise<{ server: RelayServer; port: number }> => {
+const started = async (
+  port: number,
+  connectionsPerMinute: number,
+): Promise<{ server: RelayServer; port: number }> => {
   const server = createRelayServer({
     appFolder: import.meta.dirname,
     trustProxy: false,
-    // All tests come from one address.
-    numbers: { goodbyeMs: 50, connectionsPerMinute: 10_000 },
+    numbers: { goodbyeMs: 50, connectionsPerMinute },
   });
   running.add(server);
   return { server, port: await server.listen(port) };
 };
 
-export const realRelay = async (): Promise<RealRelay> => {
-  let { server, port } = await started(0);
+// All tests come from one address, so most of them need more calls a minute than the relay allows.
+export const realRelay = async (perMinute = 10_000): Promise<RealRelay> => {
+  let { server, port } = await started(0, perMinute);
   return {
     port,
     url: `http://127.0.0.1:${port}`,
     restart: async () => {
       running.delete(server);
       await server.close();
-      ({ server, port } = await started(port));
+      ({ server, port } = await started(port, perMinute));
     },
   };
 };

@@ -9,8 +9,8 @@ export interface PairingBox {
   box: ScriptedBox;
   // Opens a pairing at the box, as `fluxd pair` does, and gives its link.
   link: () => PairingLink;
-  // The operator says yes to the one who called last.
-  approve: () => Promise<void>;
+  // The operator says yes to the one who called last, or to another one.
+  approve: (end?: BoxEnd) => Promise<void>;
 }
 
 // `relay`: where it can be reached.
@@ -24,8 +24,7 @@ export const pairingBox = async (relay: string): Promise<PairingBox> => {
       box.welcome = () => Promise.resolve();
       return { relay, key: box.pair.publicKey, secret: box.pairing.secret };
     },
-    approve: async () => {
-      const { end } = box;
+    approve: async (end = box.end) => {
       await end.got.count(1);
       if (end.candidate === undefined) throw new Error('nobody wants in');
       const { key, name } = end.candidate;

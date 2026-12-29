@@ -1,6 +1,6 @@
 import { isGivenBack } from './is-given-back.ts';
 import { isRecord } from './is-record.ts';
-import type { Shelf } from './shelf.ts';
+import type { Shelf, Trial } from './shelf.ts';
 import type { StoredPair } from './stored-pair.ts';
 import { storedPair } from './stored-pair.ts';
 
@@ -19,7 +19,7 @@ const changePair = async (
   });
 };
 
-const move = async (shelf: Shelf, trial: Shelf): Promise<void> => {
+const move = async (shelf: Shelf, trial: Trial): Promise<void> => {
   const stored = pairOn(await shelf.read());
   if (stored?.wrapped === undefined) return;
   const pair = await storedPair.open(stored);
@@ -41,7 +41,7 @@ const move = async (shelf: Shelf, trial: Shelf): Promise<void> => {
 // Once a browser does not lose keys any more, one that was wrapped is kept as it is and the wrapped
 // one is deleted, with no new pairing. Wherever it is stopped, one of the two is there and works. If
 // it fails, all stays as it was until the next start.
-export const moveKey = async (shelf: Shelf, trial: Shelf): Promise<void> => {
+export const moveKey = async (shelf: Shelf, trial: Trial): Promise<void> => {
   try {
     await move(shelf, trial);
   } catch {

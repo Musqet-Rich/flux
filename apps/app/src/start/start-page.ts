@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { createElement } from 'react';
 
 import type { Seam } from '../connection/seam.ts';
-import { indexedShelf } from '../line/indexed-shelf.ts';
+import { browserStorage } from '../line/browser-storage.ts';
 import { moveKey } from '../line/move-key.ts';
 import { deviceName } from '../pair/device-name.ts';
 import { takeLink } from '../pair/take-link.ts';
@@ -37,8 +37,7 @@ export const startPage = async (
     });
     return createElement(App, { parts });
   }
-  const shelf = indexedShelf(page.indexedDB);
-  const trial = indexedShelf(page.indexedDB, 'flux.trial');
+  const { shelf, trial } = browserStorage(page.indexedDB);
   // Nobody waits for it: the key works either way.
   void moveKey(shelf, trial);
   const start = new AppStart({

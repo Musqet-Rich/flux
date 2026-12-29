@@ -1,6 +1,7 @@
 // As much of IndexedDB as `indexed-shelf.ts` uses. Node has none. It copies what it is given, runs
 // one writing transaction at a time and can fail in the ways browsers do. Real browsers are looked
 // at by hand. Not a test itself.
+
 import { webkitFault } from './webkit-fault.ts';
 
 type Trouble = 'none' | 'throws' | 'refuses' | 'takes no key' | 'loses keys' | 'full';
@@ -52,28 +53,48 @@ export class HandIndexedDb {
     give(asked, database);
   }
 
+  #read(kept: unknown): unknown {
+    const value: unknown = structuredClone(kept);
+    return this.trouble === 'loses keys' ? webkitFault(value) : value;
+  }
+
   #transaction(values: Map<string, unknown>): object {
     const events = new EventTarget();
-    const copy = new Map(values);
+    const writes: (() => void)[] = [];
     let isAborted = false;
     const reading: Asked = new EventTarget();
+    // What the first request gives, once it is the turn of this transaction.
+    let result: (() => unknown) | undefined;
+    const ask = (found: () => unknown): Asked => {
+      result ??= found;
+      return reading;
+    };
     const store = {
-      get: () => reading,
+      get: (key: string) => ask(() => this.#read(values.get(key))),
+      getAllKeys: () => ask(() => [...values.keys()]),
+      delete: (key: string) => {
+        writes.push(() => {
+          values.delete(key);
+        });
+        return ask(() => {});
+      },
       put: (value: unknown, key: string) => {
         if (this.trouble === 'takes no key') throw new Error('DataCloneError: secret things');
-        copy.set(key, structuredClone(value));
+        const copy = structuredClone(value);
+        writes.push(() => {
+          values.set(key, copy);
+        });
       },
     };
     const run = async (before: Promise<void>): Promise<void> => {
       await before;
-      const now: unknown = structuredClone(values.get('home'));
-      give(reading, this.trouble === 'loses keys' ? webkitFault(now) : now);
+      give(reading, result?.());
       await Promise.resolve();
       if (isAborted || this.trouble === 'full') {
         events.dispatchEvent(new Event('abort'));
         return;
       }
-      for (const [key, value] of copy) values.set(key, value);
+      for (const write of writes) write();
       events.dispatchEvent(new Event('complete'));
     };
     this.#last = run(this.#last);

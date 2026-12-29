@@ -210,6 +210,16 @@ test('new records go to each member as the whole list would, and to nobody else'
   expect(news.for(c.id)).toEqual([]);
 });
 
+test('a message with nothing new in it is over at once', async () => {
+  await store.take([{ from: a.id, texts: [removed(t)] }]);
+  const changed = vi.fn<() => void>();
+  store.watch(changed);
+  expect(await bring(a, removed(t), 'no record', 7)).toEqual([]);
+  expect(changed).not.toHaveBeenCalled();
+  expect(await bring(a, removed(c))).toEqual([removed(c)]);
+  expect(changed).toHaveBeenCalledOnce();
+});
+
 test('whoever listens changes nothing about what is stored or said', async () => {
   const later = vi.fn<() => void>();
   store.watch(() => {

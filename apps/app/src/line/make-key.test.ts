@@ -1,10 +1,14 @@
 import { keyPair } from '@flux/protocol';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { HandIndexedDb } from '../../test/hand-indexed-db.ts';
 import { MemoryShelf } from '../../test/memory-shelf.ts';
 import { person } from '../../test/scripted-box.ts';
+import { trials } from '../../test/trials.ts';
 import { Home } from './home.ts';
+import { indexedTrial } from './indexed-trial.ts';
 import { makeKey } from './make-key.ts';
+import type { Trial } from './shelf.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -18,26 +22,24 @@ const inWebkit = (): MemoryShelf => {
 };
 
 test('a browser that gives the key back keeps it as it is', async () => {
-  const [trial, generateKey] = [new MemoryShelf(), vi.spyOn(crypto.subtle, 'generateKey')];
-  const { pair, stored } = await makeKey(trial);
+  const generateKey = vi.spyOn(crypto.subtle, 'generateKey');
+  const { pair, stored } = await makeKey(trials.gives);
   expect(stored).toBe(pair);
   expect(pair.privateKey.extractable).toBe(false);
   // No key that can be copied out was ever made.
   expect(generateKey.mock.calls.map(([, extractable]) => extractable)).not.toContain(true);
-  expect(trial.value).toBeUndefined();
 });
 
 test('one that loses it keeps it wrapped, and nothing there can be copied out', async () => {
-  const [shelf, trial, box] = [inWebkit(), inWebkit(), await person()];
+  const [shelf, box] = [inWebkit(), await person()];
   const { subtle } = crypto;
   const [exported, unwrapped] = [vi.spyOn(subtle, 'exportKey'), vi.spyOn(subtle, 'unwrapKey')];
-  const { pair, stored } = await makeKey(trial);
+  const { pair, stored } = await makeKey(trials.loses);
   expect(pair.privateKey.extractable).toBe(false);
   await expect(subtle.exportKey('pkcs8', pair.privateKey)).rejects.toThrow('extractable');
   const { wrapped, ...rest } = stored;
   expect(rest).toEqual({ publicKey: pair.publicKey });
   expect(wrapped?.key).toMatchObject({ extractable: false, algorithm: { name: 'AES-GCM' } });
-  expect(trial.value).toBeUndefined();
 
   const at = { id: box.id, key: box.pair.publicKey };
   await Home.keep(shelf, { pair, stored, relay: 'https://relay.invalid', box: at });
@@ -51,7 +53,7 @@ test('one that loses it keeps it wrapped, and nothing there can be copied out', 
 });
 
 test('no two wrapped keys share a key or a nonce', async () => {
-  const [one, two] = [await makeKey(inWebkit()), await makeKey(inWebkit())];
+  const [one, two] = [await makeKey(trials.loses), await makeKey(trials.loses)];
   expect(one.stored.wrapped?.iv).not.toEqual(two.stored.wrapped?.iv);
   expect(one.stored.wrapped?.iv).toHaveLength(12);
   expect(one.stored.wrapped?.key).not.toBe(two.stored.wrapped?.key);
@@ -62,69 +64,47 @@ test('a browser that cannot make the key says so, and nothing else is tried', as
     Promise.reject(new Error('NotSupportedError')),
   );
   vi.stubGlobal('crypto', { subtle: { generateKey } });
-  await expect(makeKey(new MemoryShelf())).rejects.toMatchObject({ code: 'no_key' });
+  await expect(makeKey(trials.gives)).rejects.toMatchObject({ code: 'no_key' });
   expect(generateKey).toHaveBeenCalledTimes(1);
   vi.stubGlobal('crypto', {});
-  await expect(makeKey(new MemoryShelf())).rejects.toThrow('cannot make the kind of key');
+  await expect(makeKey(trials.gives)).rejects.toThrow('cannot make the kind of key');
 });
 
 test('one that loses either sort says so, and so does one that cannot wrap', async () => {
-  const trial = inWebkit();
-  trial.read = () => Promise.resolve(null);
-  await expect(makeKey(trial)).rejects.toMatchObject({ code: 'loses_key' });
-  expect(trial.value).toBeUndefined();
+  await expect(makeKey(() => Promise.resolve(null))).rejects.toMatchObject({ code: 'loses_key' });
   vi.spyOn(crypto.subtle, 'wrapKey').mockRejectedValue(new Error('NotSupportedError'));
-  await expect(makeKey(inWebkit())).rejects.toMatchObject({ code: 'loses_key' });
+  await expect(makeKey(trials.loses)).rejects.toMatchObject({ code: 'loses_key' });
 });
 
 test('a key that comes back and is another, or does nothing, is lost', async () => {
-  const trial = new MemoryShelf();
-  const { change } = trial;
   const { privateKey } = await keyPair.make();
-  // The first that is put there is swapped.
-  trial.change = (next) => {
-    trial.change = change;
-    return change((now) => {
-      const { id, pair } = next(now) as { id: string; pair: object };
-      return { id, pair: { ...pair, privateKey } };
-    });
-  };
+  // The first that is tried is swapped.
+  const trial = vi
+    .fn<Trial>(trials.gives)
+    .mockImplementationOnce((pair) => Promise.resolve({ ...(pair as object), privateKey }));
   expect((await makeKey(trial)).stored).toHaveProperty('wrapped');
 });
 
-test.each([false, true])(
-  'two tabs that try at one moment do not mislead each other',
-  async (loses) => {
-    const trial = new MemoryShelf();
-    trial.losesKeys = loses;
+test.each([
+  ['gives', false],
+  ['loses', true],
+] as const)(
+  'two tabs that try at one moment in a browser that %s keys do not mislead each other',
+  async (trouble, isWrapped) => {
+    const database = new HandIndexedDb();
+    database.trouble = ({ gives: 'none', loses: 'loses keys' } as const)[trouble];
+    const trial = indexedTrial(database.factory);
     const made = await Promise.all([makeKey(trial), makeKey(trial), makeKey(trial)]);
-    expect(made.map(({ stored }) => 'wrapped' in stored)).toEqual([loses, loses, loses]);
-    expect(trial.value).toBeUndefined();
+    expect(made.map(({ stored }) => 'wrapped' in stored)).toEqual([
+      isWrapped,
+      isWrapped,
+      isWrapped,
+    ]);
   },
 );
 
-test('what another tab gets back says nothing about ours, and its try is left alone', async () => {
-  const trial = inWebkit();
-  const { read } = trial;
-  const theirs = { id: 'theirs', pair: (await makeKey(inWebkit())).stored };
-  trial.read = () => {
-    trial.read = read;
-    return Promise.resolve(theirs);
-  };
-  expect((await makeKey(trial)).stored).toHaveProperty('wrapped');
-
-  trial.losesKeys = false;
-  trial.read = async () => {
-    const ours = await read();
-    trial.value = theirs;
-    return ours;
-  };
-  expect((await makeKey(trial)).stored).not.toHaveProperty('wrapped');
-  expect(trial.value).toBe(theirs);
-});
-
 test('a key that was wrapped by one that can be copied out is none', async () => {
-  const [shelf, box, made] = [inWebkit(), await person(), await makeKey(inWebkit())];
+  const [shelf, box, made] = [inWebkit(), await person(), await makeKey(trials.loses)];
   const at = { id: box.id, key: box.pair.publicKey };
   await Home.keep(shelf, { ...made, relay: 'https://relay.invalid', box: at });
   const usages = ['wrapKey', 'unwrapKey'] as const;

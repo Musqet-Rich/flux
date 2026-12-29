@@ -6,7 +6,7 @@ import { watched } from '../connection/watched.ts';
 import { Home } from '../line/home.ts';
 import { KeepError } from '../line/keep-error.ts';
 import { relaySeam } from '../line/relay-seam.ts';
-import type { Shelf } from '../line/shelf.ts';
+import type { Shelf, Trial } from '../line/shelf.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { LinkPage } from '../pair/take-link.ts';
 import { takeLink } from '../pair/take-link.ts';
@@ -27,9 +27,9 @@ export interface StartOptions {
   page: LinkPage & { addEventListener: (type: 'hashchange', heard: () => void) => void };
   // What `takeLink` found when the page was opened.
   link: Link | undefined;
-  // Where the key is kept, and one to try whether the browser can.
+  // Where the key is kept, and how to try whether the browser can.
   shelf: Shelf;
-  trial: Shelf;
+  trial: Trial;
   // What this device calls itself.
   name: string;
   open: (seam: Seam) => AppParts;
@@ -42,7 +42,10 @@ export class AppStart implements Watched<StartState> {
   readonly #state: Watchable<StartState> = watched<StartState>({ is: 'opening' });
   // The secrets of the links that were tried on this page. In memory only.
   readonly #tried = new Set<string>();
+  // As it was read last.
   #home: Home | undefined;
+  // Counts the times the key was read. Only the last one counts, and so does the last link.
+  #reads = 0;
   #parts: AppParts | undefined;
   #pairing: Pairing | undefined;
 
@@ -52,7 +55,7 @@ export class AppStart implements Watched<StartState> {
     // A link that is opened in a page that is there already changes only what follows the `#`.
     page.addEventListener('hashchange', () => {
       const next = takeLink(page);
-      if (next !== undefined) this.#pair(next);
+      if (next !== undefined) void this.#begin(next);
     });
     void this.#begin(link);
   }
@@ -65,16 +68,9 @@ export class AppStart implements Watched<StartState> {
     return this.#state.watch;
   }
 
-  // From a pairing to what there was before it.
+  // From a pairing to what this browser is without it.
   readonly back = (): void => {
-    this.#pairing?.close();
-    this.#pairing = undefined;
-    if (this.#home === undefined) {
-      this.#state.set({ is: 'no_key' });
-      return;
-    }
-    this.#parts ??= this.#options.open(relaySeam(this.#home));
-    this.#state.set({ is: 'ready', parts: this.#parts });
+    void this.#begin();
   };
 
   // Somebody looks at the page again, or it has a new network.
@@ -83,44 +79,65 @@ export class AppStart implements Watched<StartState> {
     this.#parts?.connection.returned({ hasNewNetwork });
   }
 
-  async #begin(link: Link | undefined): Promise<void> {
-    let error: unknown;
+  // Reads the key each time: another tab may have paired this browser since, or anew.
+  async #begin(link?: Link): Promise<void> {
+    this.#reads += 1;
+    const read = this.#reads;
+    this.#pairing?.close();
+    this.#pairing = undefined;
+    // Its digits are worth nothing any more.
+    if (this.#state.now().is === 'pairing') this.#state.set({ is: 'opening' });
+    let error: KeepError | undefined;
+    let home: Home | undefined;
     try {
-      this.#home = await Home.open(this.#options.shelf);
+      home = await Home.open(this.#options.shelf);
     } catch (caught) {
-      error = caught;
+      error = caught instanceof KeepError ? caught : new KeepError('no_storage');
     }
-    // Another link may have been opened meanwhile.
-    if (this.#pairing !== undefined) return;
-    if (link !== undefined) this.#pair(link);
-    else if (error === undefined) this.back();
-    else {
-      const known = error instanceof KeepError ? error : new KeepError('no_storage');
-      this.#state.set({ is: 'cannot', error: known });
+    if (read !== this.#reads) return;
+    if (error === undefined) this.#is(home);
+    // A key that is there and cannot be used is none, and a link puts that right. If nobody knows
+    // whether there is one, nothing is done that could replace it.
+    const isKnown = this.#home !== undefined || error === undefined;
+    if (link !== undefined && (isKnown || error?.code === 'damaged')) this.#pair(link);
+    else if (isKnown) this.#show();
+    else if (error !== undefined) this.#state.set({ is: 'cannot', error });
+  }
+
+  // The app that is there stays, as long as it is of the same key.
+  #is(home: Home | undefined): void {
+    if (home?.id === this.#home?.id) return;
+    this.#parts?.connection.close();
+    this.#parts = undefined;
+    this.#home = home;
+  }
+
+  #show(): void {
+    if (this.#home === undefined) {
+      this.#state.set({ is: 'no_key' });
+      return;
     }
+    this.#parts ??= this.#options.open(relaySeam(this.#home));
+    this.#state.set({ is: 'ready', parts: this.#parts });
   }
 
   #pair(link: Link): void {
-    this.#pairing?.close();
     const { shelf, trial, name } = this.#options;
     const wasTried = typeof link !== 'string' && this.#tried.has(link.secret);
     if (typeof link !== 'string') this.#tried.add(link.secret);
-    const pairing = new Pairing({ link: wasTried ? 'used_link' : link, shelf, trial, name });
+    const before = this.#home?.own.pair.publicKey;
+    const given = wasTried ? 'used_link' : link;
+    const pairing = new Pairing({ link: given, shelf, trial, name, before });
     this.#pairing = pairing;
     const isMember = this.#home !== undefined;
     pairing.watch(() => {
       const state = pairing.now();
-      if (state.is === 'joined' && this.#pairing === pairing) this.#joined(state.home);
+      if (state.is !== 'joined') return;
+      this.#is(state.home);
+      this.#show();
     });
     this.#state.set({ is: 'pairing', pairing, isMember });
     // Whoever is a member would leave its network for the one of the link, so that is asked first.
     if (!isMember) pairing.start();
-  }
-
-  #joined(home: Home): void {
-    this.#parts?.connection.close();
-    this.#parts = undefined;
-    this.#home = home;
-    this.back();
   }
 }

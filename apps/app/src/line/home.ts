@@ -86,10 +86,10 @@ export class Home {
     return pair && new Home(shelf, kept, pair, await memberId.of(pair.publicKey));
   }
 
-  // Keeps what a pairing brought, in place of `before`, which is the public key that was there when
-  // it began. If another tab was quicker, what that one kept is given back. What is given back was
-  // read from the browser again: some take a key and lose it. `stored` is the pair in the way this
-  // browser can keep it (`make-key.ts`), if that is another.
+  // Keeps what a pairing brought, in place of `before`: the public key that the person agreed to give
+  // up, if there was one. If there is another by now, from another tab, that one stays and is given
+  // back. What is given back was read from the browser again: some take a key and lose it. `stored` is
+  // the pair in the way this browser can keep it (`make-key.ts`), if that is another.
   static async keep(
     shelf: Shelf,
     { pair, relay, box, stored = pair }: Own & { stored?: StoredPair },

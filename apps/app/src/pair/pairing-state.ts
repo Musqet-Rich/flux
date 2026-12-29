@@ -18,7 +18,8 @@ export type PairingEnd =
   | 'fault';
 
 export type PairingState =
-  // This browser is a member already, so nothing happens before the person says so.
+  // This browser is a member already, or has become one meanwhile, so nothing happens before the
+  // person says so.
   | { is: 'asking' }
   | { is: 'connecting' }
   | { is: 'digits'; digits: string }

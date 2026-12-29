@@ -101,7 +101,7 @@ const refusals: [string, (made: PairingWorld) => Promise<void> | void][] = [
 ];
 test.each(refusals)('when %s the digits go, for good', async (_, happen) => {
   const made = await paired();
-  const pairing = beginPairing(made);
+  const pairing = beginPairing(made, { before: made.key });
   await pairingAt(pairing, 'digits');
   await made.box.end.got.count(1);
   const calls = made.relay.sockets.all.length;
@@ -116,7 +116,7 @@ test.each(refusals)('when %s the digits go, for good', async (_, happen) => {
 
 test('any other fault ends it too', async () => {
   const made = await pairingWorld();
-  made.shelf.isBroken = true;
+  made.trial.mockRejectedValue(new Error('broken'));
   expect(await pairingAt(beginPairing(made), 'ended')).toEqual({ is: 'ended', why: 'fault' });
 });
 

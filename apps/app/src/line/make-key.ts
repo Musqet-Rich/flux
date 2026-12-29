@@ -3,7 +3,7 @@ import { keyPair } from '@flux/protocol';
 
 import { isGivenBack } from './is-given-back.ts';
 import { KeepError } from './keep-error.ts';
-import type { Shelf } from './shelf.ts';
+import type { Trial } from './shelf.ts';
 import type { StoredPair } from './stored-pair.ts';
 import { wrappedKey } from './wrapped-key.ts';
 
@@ -32,7 +32,7 @@ const wrapped = async (): Promise<MadeKey> => {
 
 // A new key that cannot be copied out of this browser, in the way that this browser was seen to give
 // back. Before anybody is asked to let it in. Fails with a `KeepError` if there is no such way.
-export const makeKey = async (trial: Shelf): Promise<MadeKey> => {
+export const makeKey = async (trial: Trial): Promise<MadeKey> => {
   const pair = await plain();
   if (await isGivenBack(trial, pair)) return { pair, stored: pair };
   const made = await wrapped();

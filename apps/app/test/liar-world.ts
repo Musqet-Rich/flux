@@ -1,5 +1,9 @@
 // A box that was removed and has a machine of its own, two others that know, and an app that does
 // not. What the first two say is made up from a seed. Not a test itself.
+import { vi } from 'vitest';
+
+import type { Line } from '../src/connection/seam.ts';
+import type { BoxEnd } from './box-end.ts';
 import { Inbox } from './inbox.ts';
 import type { World } from './line-world.ts';
 import { ask, listen, world } from './line-world.ts';
@@ -20,6 +24,18 @@ export interface LiarWorld extends World {
   told: () => string[];
 }
 
+const callsTo = (boxes: readonly ScriptedBox[]): BoxEnd[] =>
+  boxes.flatMap(({ calls }) => calls.all);
+
+// Whether those that know were called since, and all is said: only the box in reach stays.
+const heardAfterNow = (honest: readonly ScriptedBox[], line: Line): (() => boolean) => {
+  const before = callsTo(honest).length;
+  return () => {
+    const others = honest.filter(({ id }) => id !== line.box?.());
+    return callsTo(honest).length > before && callsTo(others).every(({ isOver }) => isOver);
+  };
+};
+
 export const liarWorld = async (): Promise<LiarWorld> => {
   const made = await world(4, false);
   const [gone, one, two, own] = made.boxes as Four;
@@ -28,6 +44,7 @@ export const liarWorld = async (): Promise<LiarWorld> => {
   for (const box of [gone, one, two]) box.records = [...list];
   await made.home.take(list, gone.id);
   for (const box of [one, two]) box.records.push(remove(gone));
+  const honest: [ScriptedBox, ScriptedBox] = [one, two];
   const works = new Inbox<ScriptedBox>();
   for (const box of made.boxes) {
     box.heard = ({ type }) => {
@@ -38,13 +55,22 @@ export const liarWorld = async (): Promise<LiarWorld> => {
     ...made,
     gone,
     own,
-    honest: [one, two],
+    honest,
     work: async () => {
       const heard = listen();
       const line = made.seam.open(heard);
       line.send(ask('work', 'command.send'));
-      // The clock of the test stands still meanwhile, so nobody is too late.
-      await Promise.race([heard.ends.count(1), works.count(works.all.length + 1)]);
+      const before = works.all.length;
+      // A line that was cut is waited for until five seconds are over. For the test they are, once
+      // those that know have been heard, so that they are never too late.
+      const isHeard = heardAfterNow(honest, line);
+      await vi.waitUntil(
+        () => {
+          if (honest.every(({ isAwake }) => !isAwake) || isHeard()) vi.advanceTimersByTime(100);
+          return heard.ends.all.length > 0 || works.all.length > before;
+        },
+        { interval: 5, timeout: 20_000 },
+      );
       line.close();
     },
     worked: works.all,
