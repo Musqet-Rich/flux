@@ -172,6 +172,8 @@ A `command.result` entry, in the log of the box that acted on it:
 
 `until` by type: `stop`, 2 minutes. Anything else that acts on a box or worktree, 10 minutes. A manager's order, 24 hours (6-director). An update, and the operator's message (steer or queue), new session or `session.model`, 7 days; the app shows "waiting for (box)" with a cancel button.
 
+**Known limit:** once a box has taken a new session for one that is away, only the open page shows it. After a reload the app says nothing of it and cannot take it back, for up to 7 days: there is no session in the list yet, and what was written is gone from the screen. Whoever writes it again gets two sessions. Until a box has taken it, it is held by the page alone, and the app says to keep that open.
+
 **`session.model`** changes the model or effort of an open session. It carries `model` and `effort`, each optional; `null` goes back to the default. It holds from the next turn. It waits as long as a message does, 24 hours from a manager, so it never runs out before one sent with it.
 
 ### 2.6 Features and unknown things

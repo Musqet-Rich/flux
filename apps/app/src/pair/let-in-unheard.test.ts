@@ -78,3 +78,33 @@ test('nobody is asked once the page has gone on', async () => {
   await vi.advanceTimersByTimeAsync(600_000);
   expect(made.relay.sockets.all).toHaveLength(2);
 });
+
+test('a second new network while it asks is no answer', async () => {
+  const { made, pairing } = await unheard();
+  pairing.returned(true);
+  pairing.returned(true);
+  await pairingAt(pairing, 'joined');
+  expect(made.relay.sockets.all).toHaveLength(3);
+});
+
+test('nor is one between two calls, and the old digits are gone', async () => {
+  const { made, pairing } = await unheard();
+  made.relay.isReachable = false;
+  pairing.returned(true);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(pairing.now()).toEqual({ is: 'connecting' });
+  made.relay.isReachable = true;
+  pairing.returned(true);
+  await pairingAt(pairing, 'joined');
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('whoever closes it as it starts to ask is not called for', async () => {
+  const { made, pairing } = await unheard();
+  pairing.watch(() => {
+    pairing.close();
+  });
+  pairing.returned(true);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(made.relay.sockets.all).toHaveLength(1);
+});

@@ -6,7 +6,7 @@ import { useScreenFocus } from '../hooks/useScreenFocus.ts';
 import { useSwipe } from '../hooks/useSwipe.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
-import { ChatScreen } from './ChatScreen.tsx';
+import { Beside } from './Beside.tsx';
 import { InboxScreen } from './InboxScreen.tsx';
 import { PageTop } from './PageTop.tsx';
 import { Toast } from './Toast.tsx';
@@ -19,12 +19,11 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   const isPhone = useWatched(parts.isPhone);
   // A phone that shows the list has no chat on screen that must not jump.
   const view = useInbox(parts, session, isPhone && !isChat ? undefined : session);
-  const { now, text, found, missing, release } = view;
+  const { text, found } = view;
   const isShown = isChat || !isPhone;
   const visible = useWatched(parts.visible);
-  const mode = useWatched(parts.mode);
   const page = useRef<HTMLDivElement>(null);
-  useScreenFocus(page, { isPhone, isChat });
+  useScreenFocus(page, { isPhone, isChat, session });
   const swipe = useSwipe((direction) => {
     if (!isPhone) return;
     if (direction === 'right') navigation.back();
@@ -44,11 +43,7 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
           />
         </nav>
         <main className="mid" aria-label="Conversation" inert={isPhone && !isChat}>
-          <ChatScreen
-            {...{ parts, found, missing, isShown, now, mode }}
-            isOpen={session !== undefined}
-            released={release}
-          />
+          <Beside {...{ parts, view, session, isShown }} />
         </main>
       </div>
       <Toast places={places} />

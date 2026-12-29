@@ -18,6 +18,8 @@ interface Options {
   isVisible?: boolean;
   // What this device has kept of the setting for a send.
   lastMode?: string | null;
+  // The list that the box does not give by itself.
+  leaves?: string;
 }
 
 const none = (): undefined => undefined;
@@ -32,10 +34,17 @@ export interface DrawnPage {
 
 export const drawPage = (
   sessions: SessionRow[],
-  { open, isPhone = false, isTouch = isPhone, isVisible = true, lastMode = null }: Options = {},
+  {
+    open,
+    isPhone = false,
+    isTouch = isPhone,
+    isVisible = true,
+    lastMode = null,
+    leaves = 'sessions.list',
+  }: Options = {},
 ): DrawnPage => {
   const seam = new HandSeam();
-  seam.leaves = 'sessions.list';
+  seam.leaves = leaves;
   const place = watched<Place>({ session: open, isChat: open !== undefined });
   const parts = appParts(new Connection(seam, { version: '3.0.0' }), {
     navigation: {
@@ -43,6 +52,9 @@ export const drawPage = (
       watch: place.watch,
       open: (session) => {
         place.set({ session, isChat: true });
+      },
+      openNew: () => {
+        place.set({ session: undefined, isChat: true });
       },
       back: () => {
         place.set({ ...place.now(), isChat: false });

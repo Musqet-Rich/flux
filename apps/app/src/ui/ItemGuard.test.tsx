@@ -6,6 +6,7 @@ import { madeRow, noon } from '../../test/made-row.ts';
 import { findSession } from '../list/find-session.ts';
 import { ChatScreen } from './ChatScreen.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
+import { ScreenBar } from './ScreenBar.tsx';
 import { SessionItem } from './SessionItem.tsx';
 
 const guard = (of: unknown): ItemGuard =>
@@ -43,7 +44,6 @@ test('the title and the chat of the open session are each in a guard, the way ba
     parts,
     found: findSession(row.session, [row], [], judge),
     missing: '',
-    isOpen: true,
     isShown: true,
     now: noon,
     mode: 'steer',
@@ -51,7 +51,6 @@ test('the title and the chat of the open session are each in a guard, the way ba
   });
   // Each is tried again with another session, or when this one changes.
   const guarded = { type: ItemGuard, props: { of: row } };
-  const title = { props: { children: guarded } };
-  const bar = { props: { children: [{ type: 'button' }, title] } };
+  const bar = { type: ScreenBar, props: { children: guarded } };
   expect(drawn).toMatchObject({ props: { children: [bar, guarded] } });
 });

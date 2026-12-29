@@ -13,8 +13,8 @@ import { wholeBox } from '../../../fluxd/test/whole-box.ts';
 export interface FluxdThatPairs extends Pick<WholeBox, 'said'> {
   // Ends the fluxd that was there from the start.
   stop: () => Promise<void>;
-  // Starts another in the same folder.
-  start: () => Promise<unknown>;
+  // Starts another in the same folder, with the agent or on a box that has none.
+  start: (hasAgent?: boolean) => Promise<{ close: () => Promise<void> }>;
   terminal: AtTerminal;
   link: PairingLink;
   // The digits it shows, once it asks about them.
@@ -23,7 +23,8 @@ export interface FluxdThatPairs extends Pick<WholeBox, 'said'> {
 
 export const fluxdThatPairs = async (): Promise<FluxdThatPairs> => {
   const { said, start: startBox } = await wholeBox();
-  const start = (): ReturnType<WholeBox['start']> => startBox(runs(echoAgent));
+  const start = (hasAgent = true): ReturnType<WholeBox['start']> =>
+    startBox(hasAgent ? runs(echoAgent) : {});
   const { folder, close } = await start();
   const terminal = atTerminal(folder, 'pair');
   const [written] = /https?:\S+#\S+/u.exec(await terminal.until('Ctrl-C')) ?? [];

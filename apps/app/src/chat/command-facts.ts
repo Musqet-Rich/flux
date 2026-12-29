@@ -42,6 +42,7 @@ const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
   'queue.now': 'The message was not sent now',
   'queue.remove': 'The message was not removed',
   cancel: 'The message was not withdrawn',
+  'session.continue': 'It did not go on',
 };
 
 const failureText = ({ name, state }: ListedCommand): string => {
