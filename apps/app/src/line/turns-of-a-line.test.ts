@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { madeCalls } from '../../test/made-calls.ts';
 import { machines } from '../../test/machines.ts';
-import { add, remove } from '../../test/scripted-box.ts';
+import { add, person, remove } from '../../test/scripted-box.ts';
 import { slowBoxes } from '../../test/slow-boxes.ts';
+import { Home } from './home.ts';
 
 const { gotWork, lineOf, silent } = slowBoxes;
 
@@ -66,4 +68,50 @@ test('a line that work went on leaves no longer time behind', async () => {
   honest.isAwake = false;
   const next = lineOf(made);
   expect(await until(() => next.ends.all.length > 0)).toBeLessThan(25);
+});
+
+test('one that named many that are not there, and is gone, does not keep the others out', async () => {
+  const made = await machines(0);
+  const { gone, honest, lines } = made;
+  const nobody = await Promise.all(Array.from({ length: 30 }, () => person()));
+  gone.records = [
+    ...gone.records,
+    ...nobody.map((one) => add(one, 'full', gone)),
+    ...nobody.slice(0, 24).map((one) => remove(one)),
+  ];
+  gone.welcome = async (end) => {
+    await madeCalls.listAndEnd(end);
+    gone.isAwake = false;
+  };
+  madeCalls.takesAMinute(made, 30);
+  // The others are asked first each time, and there are more of them than the relay lets us call.
+  const { took } = await lines(() => gotWork(honest), 600);
+  expect(gotWork(honest)).toBe(true);
+  expect(took).toBeLessThan(300);
+});
+
+test('while the relay lets nobody in, each box keeps its place', async () => {
+  const made = await machines(0);
+  const { gone, home, relay } = made;
+  gone.welcome = madeCalls.listAndEnd;
+  await lineOf(made).ends.count(1);
+  const before = home.boxes();
+  const lets = vi.spyOn(relay, 'lets').mockReturnValue(false);
+  // This one asks the others first.
+  await lineOf(made).ends.count(1);
+  expect(lets).toHaveBeenCalledTimes(1);
+  expect(home.boxes()).toEqual(before);
+});
+
+test('a line that is up when the relay lets nobody else in leaves an order that can be read', async () => {
+  const made = await machines(0);
+  const { gone, honest, home, shelf } = made;
+  honest.isAwake = false;
+  // The first is up, the second is away, and there is no call left for the third.
+  madeCalls.takesAMinute(made, 2);
+  await lineOf(made).ends.count(1);
+  expect(home.boxes().at(-1)?.id).toBe(gone.id);
+  await vi.waitFor(async () => {
+    expect((await Home.open(shelf))?.boxes()).toEqual(home.boxes());
+  });
 });

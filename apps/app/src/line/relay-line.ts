@@ -39,6 +39,8 @@ export class RelayLine implements Line {
   #hasTrouble = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #isOver = false;
+  // The relay let at least one call of this line through.
+  #gotThrough = false;
 
   constructor(options: RelayLineOptions) {
     this.#options = options;
@@ -178,6 +180,7 @@ export class RelayLine implements Line {
       over: (end) => {
         // Also one that is only asked for its list, and one that is away: with many of them the relay
         // would let us call nobody else. The one this line is to may keep its place: see `#end`.
+        if (end.why !== 'unreachable') this.#gotThrough = true;
         if (end.why !== 'unreachable' && box.id !== this.#box) home.hadTurn(box.id);
         parts.over(end);
       },
@@ -248,6 +251,8 @@ export class RelayLine implements Line {
     if (this.#isSure || (!this.#isUp && this.#later === undefined)) return;
     if (this.#others.isRefused) {
       this.#options.caution.asksFirst = true;
+      // It was not called, but if it kept its place the same would be asked before it each time.
+      if (this.#later !== undefined && this.#gotThrough) this.#options.home.hadTurn(this.#later);
       this.#end();
       return;
     }

@@ -22,8 +22,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const isOpen = ({ calls }: ScriptedBox): boolean =>
-  calls.all.some(({ isOver, got }) => !isOver && got.all.length > 0);
+// The calls that go on, of those that have said hello: before that nothing can be said on them.
+const open = ({ calls }: ScriptedBox): BoxEnd[] =>
+  calls.all.filter(({ isOver, got }) => !isOver && got.all.length > 0);
 
 // Each second, until it is so. Gives back how many it took.
 const until = async (isSo: () => boolean, each: () => Promise<void>, took = 0): Promise<number> => {
@@ -47,8 +48,7 @@ test('machines that each name the next one hold a line for three turns', async (
     box.welcome = (end) => end.say({ ...part, records: [...base, ...names] });
   }
   const goOn = async (): Promise<void> => {
-    const open = chain.filter((box) => isOpen(box));
-    await Promise.all(open.map(({ end }) => end.say({ type: 'wait' })));
+    await Promise.all(chain.flatMap((box) => open(box)).map((end) => end.say({ type: 'wait' })));
   };
   const { ends } = lineOf(made);
   expect(await until(() => ends.all.length > 0, goOn)).toBe(60);
