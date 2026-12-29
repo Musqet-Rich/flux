@@ -1,7 +1,9 @@
 import type { Frame, Method, Requests, Topic, TopicData } from '@flux/protocol';
 import { channelMessage, rcFormat, requests, topics } from '@flux/protocol';
 
+import { longestMessage } from '../src/connection/longest-message.ts';
 import type { MemberLine, Serve } from '../src/connection/member-line.ts';
+import { MessageTooLongError } from '../src/connection/message-too-long-error.ts';
 
 // An app on a line that is made by hand: every frame arrives at once, as text.
 export interface HandApp {
@@ -27,6 +29,8 @@ export interface HandLine {
   // What is sent waits until the test says that it has left.
   isHeld?: boolean;
   type?: MemberLine['type'];
+  // Of the member.
+  id?: string;
 }
 
 type Answer = Extract<Frame, { type: 'res' }>;
@@ -42,14 +46,18 @@ const read = (message: object): Frame => {
 
 type Line = Pick<HandApp, 'frames' | 'closed' | 'gone' | 'say' | 'left'>;
 
-const handLine = (serve: Serve, { isHeld = false, type = 'app' }: HandLine): Line => {
+const handLine = (
+  serve: Serve,
+  { isHeld = false, type = 'app', id = 'an-app'.padEnd(22, '_') }: HandLine,
+): Line => {
   const frames: Frame[] = [];
   const waiting: (() => void)[] = [];
   let closes = 0;
   const answering = serve({
-    id: 'an-app'.padEnd(22, '_'),
+    id,
     type,
     send: (sent, left = (): void => {}) => {
+      if (Buffer.byteLength(JSON.stringify(sent)) > longestMessage) throw new MessageTooLongError();
       frames.push(read(sent));
       if (isHeld) waiting.push(left);
       else left();
