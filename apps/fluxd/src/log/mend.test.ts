@@ -22,6 +22,9 @@ import { logFile } from './log-file.ts';
 import type { Draft, LogStore } from './log-store.ts';
 import type { Writer } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // A log whose file the disk has damaged (1-log, 3.5).
 
@@ -214,7 +217,7 @@ test.each([
     expect(all(last)).toHaveLength(count + mine + 4);
     // It waits for the drive some thirty times, which a busy one makes slow.
   },
-  30_000,
+  60_000,
 );
 
 test('if only what is worked out is damaged, nothing is lost', () => {

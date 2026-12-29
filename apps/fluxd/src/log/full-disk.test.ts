@@ -11,6 +11,9 @@ import type { LogFile } from './log-file.ts';
 import { logFile } from './log-file.ts';
 import type { Writer } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // A log on a disk without room (1-log, 3.5): opening it, and what has to be worked out there.
 

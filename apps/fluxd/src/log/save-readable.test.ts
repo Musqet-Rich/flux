@@ -7,6 +7,9 @@ import { expect, onTestFinished, test } from 'vitest';
 import { logFile } from './log-file.ts';
 import { saveReadable } from './save-readable.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 const pageSize = 4096;
 

@@ -6,6 +6,9 @@ import { beforeEach, expect, onTestFinished, test } from 'vitest';
 import { DamagedFileError } from './damaged-file-error.ts';
 import { faults } from './test/faults.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // Damage that the check of the file does not see (1-log, 3.5). It is met when the entries are worked
 // out again, as after an update of fluxd.

@@ -6,6 +6,9 @@ import type { Boxes } from './test/boxes.ts';
 import { testBoxes } from './test/boxes.ts';
 import type { LogWorld } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // All boxes are asked again for a damaged entry once one is removed that had not answered. An answer
 // that was still under way then says nothing of what its box has got since.

@@ -16,6 +16,9 @@ import { DiskFullError } from './disk-full-error.ts';
 import { ForeignFileError } from './foreign-file-error.ts';
 import type { LogFile } from './log-file.ts';
 import { logFile } from './log-file.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 let folder = '';
 let path = '';
