@@ -100,6 +100,20 @@ test('a member whose pairing came to nothing can leave it as it was', async () =
   await startAt(start, 'ready');
 });
 
+test('a member whose browser can keep no new key can leave it as it was', async () => {
+  const made = await pairedStart();
+  made.trial.mockResolvedValue(null);
+  const { start } = made.visit(made.newLink());
+  const page = await show(start, 'paired already');
+  click(page, 'Pair it anew');
+  await vi.waitFor(() => {
+    act(() => {});
+    expect(page.textContent).toContain('This browser cannot keep the kind of key');
+  });
+  click(page, 'Leave it as it was');
+  await startAt(start, 'ready');
+});
+
 test('a browser that was paired in another tab meanwhile can leave that as it is', async () => {
   const made = await startWorld();
   const { start, digits } = await digitsOf(made);
