@@ -3,6 +3,7 @@ import type { PairingDesk } from './pairing/pairing-desk.ts';
 import type { News } from './members/member-news.ts';
 import { membersCommand } from './terminal/members-command.ts';
 import { pairCommand } from './terminal/pair-command.ts';
+import { relayCommand } from './terminal/relay-command.ts';
 import { removeCommand } from './terminal/remove-command.ts';
 import type { TerminalOptions } from './terminal/terminal-server.ts';
 import { terminalServer } from './terminal/terminal-server.ts';
@@ -22,7 +23,7 @@ export interface ServeTerminalOptions {
 // Takes the commands typed at this machine. Gives what ends it.
 export const serveTerminal = async (options: ServeTerminalOptions): Promise<() => void> => {
   const { folder, box, desk, relays, tell, fault, now } = options;
-  const { id: self, members, pair } = box;
+  const { id: self, members, pair, log } = box;
   const run: TerminalOptions['run'] = async (command, terminal, tellFault) => {
     if (command.type === 'pair') {
       await pairCommand(terminal, command.member, {
@@ -33,6 +34,8 @@ export const serveTerminal = async (options: ServeTerminalOptions): Promise<() =
       });
     } else if (command.type === 'members') {
       membersCommand(terminal, members, self, command.id);
+    } else if (command.type === 'relay') {
+      await relayCommand(terminal, command.to, { self, members, store: log.store, relays });
     } else {
       await removeCommand(terminal, command.id, { self, members, tell, now });
     }

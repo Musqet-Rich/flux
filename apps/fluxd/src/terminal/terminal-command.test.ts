@@ -12,6 +12,9 @@ test.each([
   [['members'], { type: 'members' }],
   [['members', id], { type: 'members', id }],
   [['members', 'remove', id], { type: 'remove', id }],
+  [['relay'], { type: 'relay' }],
+  [['relay', 'clear'], { type: 'relay', to: null }],
+  [['relay', 'set', 'https://a.example'], { type: 'relay', to: 'https://a.example' }],
 ])('%j is a command', (args, command) => {
   expect(terminalCommand(args)).toEqual(command);
 });
@@ -27,6 +30,10 @@ test.each([
   [['members', 'remove', id, id]],
   [['members', id.slice(1)]],
   [['members', id, id]],
+  [['relay', 'set']],
+  [['relay', 'https://a.example']],
+  [['relay', 'clear', 'all']],
+  [['relay', 'set', 'https://a.example', 'https://b.example']],
 ])('%j is none', (args) => {
   expect(terminalCommand(args)).toBeUndefined();
 });
