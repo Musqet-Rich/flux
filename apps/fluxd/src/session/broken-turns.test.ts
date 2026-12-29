@@ -77,11 +77,10 @@ test('a message that was not read when the agent died is given again, before all
   const second = box.send(session, 'second');
   const steer = box.send(session, 'steer', 'steer');
   go.resolve();
-  await box.turns(session, 4);
+  await box.turns(session, 3);
   expect(box.bodies('turn.ended', session)).toMatchObject([
     { how: 'cut', read: [], unsure: [] },
-    { how: 'finished', read: [id] },
-    { how: 'finished', read: [steer] },
+    { how: 'finished', read: [id, steer] },
     { how: 'finished', read: [second] },
   ]);
   // Nobody had to look, and nothing says so.

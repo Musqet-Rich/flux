@@ -141,9 +141,14 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 
 1. **Queue:** fluxd keeps it until step 5 of 3.2. It can be edited, removed or sent now, which makes it a steer. An edit carries the whole message as it is to be, its attachments too; for what it lacks the owner writes `null`, so nothing of the old text stays. One per turn, in order, after any steer. The order is that of each message's first entry, so a change does not move it.
 2. **Steer, no turn running:** it goes first and starts a turn.
-3. **Steer, turn running:** write it as `given`, hand it over with priority `next`. The agent reads it when its running tool ends, in the same turn. If it is only writing text, usually in a turn of its own after that **[proved]**.
+3. **Steer, turn running:** write it as `given`, hand it over with priority `next`. The agent reads it when its running tool ends, in the same turn. If it is only writing text, usually in a turn of its own after that **[proved]**. `given` says that the agent has it, not that it read it: the turn that read it names it in its `turn.ended`. Several go in their order, and all that wait when a turn starts go into that turn.
 4. **The turn ends at that moment:** it lands in that turn or opens the next. In 600 tries every message was answered exactly once **[proved]**.
-5. **An edit after it was given** is refused.
+5. **An edit after it was given** is refused, and so are a removal and "send now". One that comes back unread (3.2, 3.4) can be edited again. Given again it has a second `msg.user` with the same id, and the chat shows only the last.
+6. **A steer waits all the same**, and goes before all that is queued:
+   - between two turns, while the agent still holds one that it is about to open a turn with. It goes into that turn;
+   - behind a "carry on" from Flux, or behind a steer that this process dropped before and takes no more. Those start a turn;
+   - once somebody else is to pay than who pays for the running turn (3.8), or during a Stop (3.4);
+   - with an agent that reads nothing during a turn.
 
 ### 3.4 Stop
 
@@ -269,7 +274,7 @@ Current and next account, and the answers about sign-ins that were found, are in
 
 A box that does not know a value goes by 2-messages-versions, 2.6.
 
-Default model and effort are set per agent. A session follows them unless one was chosen for it, at opening or later with `session.model` (2-messages-versions, 2.5); the app says which. A box whose agent does not list the model uses the agent's own default, and the same goes for an effort that the model in use does not have. The session says so with a note, once, and what was chosen stays chosen. A model that the session does not fit into is noted the same way and tried again after each turn and each compaction. A sleeping box applies a change once it has woken and caught up. The app says "(box) applies this when it wakes". Claude accepts a wrong model name in silence when it starts, and when it runs it asks the server first, which is a request **[proved]**. So the app offers only those the agent lists, and a box sets no other.
+Default model and effort are set per agent. A session follows them unless one was chosen for it, at opening or later with `session.model` (2-messages-versions, 2.5); the app says which. A box whose agent does not list the model uses the agent's own default, and the same goes for an effort that the model in use does not have. The session says so with a note, once, and what was chosen stays chosen. No message waits longer than 10 seconds for the agent to take a new model or effort: then it goes on with what it has, says so, and changes once the agent answers. A model that the session does not fit into is noted the same way and tried again after each turn and each compaction. A sleeping box applies a change once it has woken and caught up. The app says "(box) applies this when it wakes". Claude accepts a wrong model name in silence when it starts, and when it runs it asks the server first, which is a request **[proved]**. So the app offers only those the agent lists, and a box sets no other.
 
 **What a box offers** is in its `box.info` (2-messages-versions, 2.6). Claude lists its models, each with its efforts, when it starts, also to somebody who is not signed in; the list differs by how one is signed in **[proved with made-up sign-ins]**. So a box tells what its check of the agent found, until a session has said it for the account it runs on.
 

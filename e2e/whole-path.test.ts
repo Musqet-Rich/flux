@@ -43,11 +43,15 @@ const send = async (page: Page, text: string): Promise<void> => {
   await page.press('Send');
 };
 
-// The chat has these messages, answers and lines, and no others, each with who said it.
+// The messages, answers and lines of the chat, each with who said it, once it has this many.
+const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
+  const shown = await page.texts('.me:not(.words), .ag, .fact', atLeast);
+  return shown.map((text) => text.trim().replace(/^(You|Agent|Flux):\s*/u, '$1: '));
+};
+
+// It has these, and no others.
 const hasChat = async (page: Page, expected: readonly string[]): Promise<void> => {
-  const shown = await page.texts('.me:not(.words), .ag, .fact', expected.length);
-  const texts = shown.map((text) => text.trim().replace(/^(You|Agent|Flux):\s*/u, '$1: '));
-  assert.deepEqual(texts, expected);
+  assert.deepEqual(await chatOf(page, expected.length), expected);
 };
 
 const remove = async (t: TestContext, env: Env, member: string): Promise<void> => {
@@ -98,13 +102,14 @@ const untilStop = [...answered('one'), ...answered('two')].concat(
   'Stopped',
 );
 
-// Kills fluxd in the middle of a turn, with one message that waits for the end of that turn, one
+// Kills fluxd in the middle of a turn, with one message that its agent has not read, one
 // that fluxd may or may not have got, and one that is sent while there is no fluxd.
 const killInTurn = async (page: Page, fluxd: Program): Promise<void> => {
   await send(page, 'wait for ever');
   await page.shows('begun: wait for ever');
   await send(page, 'three');
-  await page.shows('Read as soon as it can be.');
+  // The fifth from the person that fluxd wrote down. The agent has it, and does not read it.
+  assert.match((await page.texts('.me:not(.words)', 5)).at(-1) ?? '', /three$/u);
   await send(page, 'four');
   fluxd.child.kill('SIGKILL');
   await fluxd.ended;
@@ -120,16 +125,40 @@ const afterKill = ['You: wait for ever', 'Its work was cut off', why].concat(
   ['three', 'four', 'five', 'six'].flatMap((text) => answered(text)),
 );
 
+const isAnswer = (text: string): boolean => text.startsWith('Agent: ');
+
+// All of it is there, and once. What waited is given to the agent while it is still at the one
+// before, so a message can come before that answer, but never after its own.
+const hasAllAfterKill = async (page: Page): Promise<void> => {
+  const expected = [...untilStop, ...afterKill];
+  const chat = await chatOf(page, expected.length);
+  assert.deepEqual(chat.slice(0, untilStop.length), untilStop);
+  const after = chat.slice(untilStop.length);
+  assert.deepEqual(
+    after.filter((text) => isAnswer(text)),
+    afterKill.filter((text) => isAnswer(text)),
+  );
+  assert.deepEqual(
+    after.filter((text) => !isAnswer(text)),
+    afterKill.filter((text) => !isAnswer(text)),
+  );
+  for (const [at, text] of after.entries()) {
+    const asked = text.replace(/^Agent: re: /u, '');
+    const from = asked === carryOn ? 'Flux' : 'You';
+    if (isAnswer(text)) assert.ok(after.slice(0, at).includes(`${from}: ${asked}`), text);
+  }
+};
+
 // All is there after the new start, and once.
 const isWhole = async (page: Page, read: MadeUpBox['read'], project: string): Promise<void> => {
   // Whatever was given twice comes before this one.
   await send(page, 'six');
   await page.shows('re: six');
   await page.shows('Finished');
-  await hasChat(page, [...untilStop, ...afterKill]);
+  await hasAllAfterKill(page);
   // What the page still had says nothing of what fluxd has.
   await page.reload();
-  await hasChat(page, [...untilStop, ...afterKill]);
+  await hasAllAfterKill(page);
   assert.deepEqual(await page.texts('.row b', 1), ['one']);
   // The chat shows what fluxd wrote down. This is what the agent was given.
   const given = ['one', 'two', 'wait until I stop you', 'wait for ever', carryOn].concat([

@@ -85,7 +85,7 @@ test('while a turn runs the state says so, and what is live is shown', async () 
   ]);
 });
 
-test('messages get a turn each, in order, and a steer goes before what waits', async () => {
+test('messages get a turn each, in order, and a steer goes into the one that runs', async () => {
   const go = Promise.withResolvers<void>();
   const box = await runningBox(
     scriptedAgent(byText({ first: [{ do: 'wait', until: go.promise }] })),
@@ -95,12 +95,10 @@ test('messages get a turn each, in order, and a steer goes before what waits', a
   const second = box.send(session, 'second');
   const third = box.send(session, 'third');
   const steer = box.send(session, 'steer', 'steer');
-  expect(box.bodies('msg.user', session)).toHaveLength(1);
   go.resolve();
-  await box.turns(session, 4);
+  await box.turns(session, 3);
   expect(box.bodies('turn.ended', session).map(({ read }) => read)).toEqual([
-    [id],
-    [steer],
+    [id, steer],
     [second],
     [third],
   ]);

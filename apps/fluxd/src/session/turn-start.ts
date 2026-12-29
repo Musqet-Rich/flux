@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
-
 import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
 import type { AgentProcess, StartedProcess } from './agent-process.ts';
 import type { CurrentTurn } from './current-turn.ts';
@@ -7,7 +5,8 @@ import { chatInFront } from './chat-in-front.ts';
 import { lacksFeature } from './lacks-feature.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
-import { type Looked, type MayGo, type MustWait, SignInGate } from './sign-in-gate.ts';
+import { type Judged, type Looked, type MayGo, type MustWait, SignInGate } from './sign-in-gate.ts';
+import { Steering, type SteeringParts } from './steering.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
 
 export interface TurnStartParts {
@@ -15,6 +14,7 @@ export interface TurnStartParts {
   readonly log: SessionLog;
   readonly current: CurrentTurn;
   readonly process: AgentProcess;
+  readonly features: SteeringParts['features'];
   // Whether nothing may be written any more.
   readonly isOver: () => boolean;
   // Whether something could not be written, and has to be put right first.
@@ -32,19 +32,13 @@ export interface TurnStartParts {
   readonly stopped: () => Promise<void>;
 }
 
-interface Giving extends Pick<MayGo, 'agreed' | 'payer'> {
-  readonly looked: Looked;
-}
-
-// After this long, in milliseconds, what was found may be something else by now.
-const fresh = 1000;
-
 const textOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 // Takes a session from a message that waits to one the agent has: who pays, then the entries, then
 // a process that signs in as agreed, then the message.
 export class TurnStart {
   readonly #parts: TurnStartParts;
+  readonly #steering: Steering;
   #isLooking = false;
   // What was asked for when something else had to be put right first.
   #isAsked = false;
@@ -53,6 +47,14 @@ export class TurnStart {
 
   constructor(parts: TurnStartParts) {
     this.#parts = parts;
+    const { log, current, process, features, fail } = parts;
+    const { trouble } = parts.parts;
+    this.#steering = new Steering({ log, current, process, features, fail, trouble });
+  }
+
+  // Hands over what need not wait for a turn of its own. Never rejects.
+  steer(): Promise<void> | undefined {
+    return this.#parts.isBroken() ? undefined : this.#steering.give();
   }
 
   // Nothing if no turn is due. What it gives back never rejects.
@@ -132,7 +134,7 @@ export class TurnStart {
     if (given) await this.#give(given, { agreed, payer, looked });
   }
 
-  async #give(given: GivenMessage, how: Giving, isFresh = false): Promise<void> {
+  async #give(given: GivenMessage, how: Judged, isFresh = false): Promise<void> {
     const { log, current, process, settle, fail, stopped } = this.#parts;
     const { turn } = current;
     try {
@@ -164,21 +166,23 @@ export class TurnStart {
         return;
       }
       given.sent = true;
-      if (answer !== 'given') await fail(`The agent did not take the message: ${answer}`);
+      // All that waited beside it goes into the same turn.
+      if (answer === 'given') await this.steer();
+      else await fail(`The agent did not take the message: ${answer}`);
     } catch (error) {
       await this.#notGiven(error, how.looked);
     }
   }
 
   // Nothing if it was let go of meanwhile.
-  async #start(how: Giving): Promise<AgentProcess['session']> {
+  async #start(how: Judged): Promise<AgentProcess['session']> {
     const { agreed } = how;
     const { log, current, process, isOver } = this.#parts;
     await process.end();
     // Can take seconds, so it comes before the question, and not after it in the start.
     await process.tidyUp();
     current.processGone();
-    const isSame = await this.#isSame(how);
+    const isSame = await current.gate.isSame(how);
     if (isOver()) return undefined;
     if (!isSame || !current.mayGoOn(agreed)) {
       await this.#takenBack();
@@ -190,17 +194,6 @@ export class TurnStart {
     this.#parts.started(started);
     if (started.isLost) current.write(turnEntries.lostHistory(log));
     return started.session;
-  }
-
-  // Whether the same would pay as at the look. That is asked again if it was a while ago, as when the
-  // old process took its time to end: somebody may have signed in to something else meanwhile.
-  async #isSame({ agreed, payer, looked }: Giving): Promise<boolean> {
-    const { gate } = this.#parts.current;
-    const age = this.#parts.parts.now() - looked.at;
-    // Below zero if the clock was put back meanwhile.
-    if (age >= 0 && age <= fresh) return true;
-    const verdict = gate.judge(await gate.look());
-    return verdict.go && isDeepStrictEqual([verdict.agreed, verdict.payer], [agreed, payer]);
   }
 
   // The person chose something else while the agent started. The message was not sent, and goes the

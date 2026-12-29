@@ -31,10 +31,10 @@ test('an agent that died in its work is told once what happened, and to carry on
   const box = await runningBox(scriptedAgent(script));
   const { session, id } = box.open('hello');
   await box.running(session);
-  const steer = box.send(session, 'steer', 'steer');
+  const second = box.send(session, 'second');
   go.resolve();
   await box.turns(session, 3);
-  expect(given).toMatchObject(['hello', expect.stringContaining('scripted crash'), 'steer']);
+  expect(given).toMatchObject(['hello', expect.stringContaining('scripted crash'), 'second']);
   expect(given[1]).toContain(WORK);
   expect(given[1]).toMatch(/may or may not have taken effect.*carry on/u);
   const carryOn = box.bodies('msg.user', session)[1];
@@ -42,7 +42,7 @@ test('an agent that died in its work is told once what happened, and to carry on
   expect(box.bodies('turn.ended', session)).toMatchObject([
     { how: 'cut', read: [id] },
     { how: 'finished', read: [carryOn?.id] },
-    { how: 'finished', read: [steer] },
+    { how: 'finished', read: [second] },
   ]);
   const states = box.bodies('session.state', session);
   expect(states.map(({ run }) => run)).not.toContain('needs_you');

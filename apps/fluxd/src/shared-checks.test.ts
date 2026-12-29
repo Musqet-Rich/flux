@@ -11,12 +11,6 @@ const leftOut: Record<string, readonly string[]> = {
   'needs a second box': sharedChecks
     .filter(({ needs }) => needs === 'sleeper')
     .map(({ name }) => name),
-  'needs steers or changes of the queue': [
-    'a steer goes into the turn that runs',
-    'what waits can be edited, removed or sent now',
-    'a turn that opens takes all steers that wait, in order',
-    'the order of the queue goes to who has the session open',
-  ],
   'needs the details of a turn': [
     'a text too long for the log is cut there, and can be fetched whole',
   ],
@@ -45,5 +39,5 @@ test.each(sharedChecks.filter(({ name }) => !notYet.includes(name)))(
 
 test('only checks that exist are left out', () => {
   expect(sharedChecks.map(({ name }) => name)).toEqual(expect.arrayContaining(notYet));
-  expect(notYet).toHaveLength(10);
+  expect(notYet).toHaveLength(6);
 });
