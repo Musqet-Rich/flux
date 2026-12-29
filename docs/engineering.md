@@ -11,6 +11,7 @@ apps/app/           React and Vite. The app in the browser.
 packages/protocol/  Message definitions, guards, framing, encryption. No runtime dependencies.
 packages/pretend-fluxd/  A pretend fluxd inside the page. Development and tests only (ADR 0067).
 e2e/                Tests of the built parts together. Not a package, imports none.
+scripts/            What a person types: `start.ts` for a trial, `adr-next.sh` for a new ADR.
 docs/               This file, architecture.md, design/ (the six design documents), adr/.
 ```
 
@@ -92,7 +93,7 @@ What two apps share lives in `packages/protocol` or does not exist; `packages/pr
 - An app test draws with `react-dom/server`. One that needs a real document (clicks, focus, an error inside React) starts with `// @vitest-environment happy-dom`.
 - No sleeps: await the thing. No snapshots. No `.only`, `.skip` or `.todo`.
 - Tests use a temp folder and a free port, never a real data folder, login or running Flux.
-- `pnpm run e2e` builds everything, starts the built relay and fluxd, and searches the built app for the pretend fluxd.
+- `pnpm run e2e` builds everything, starts the built relay and fluxd, by themselves and by `pnpm start`, and searches the built app for the pretend fluxd.
 - `pnpm run e2e:path` builds everything and goes the whole path: the installed Chrome with the built app, the built relay and fluxd, and a scripted agent that is the only `claude` on fluxd's PATH. It needs Google Chrome, and reaches nothing outside the machine. Each wait is for something the page or fluxd shows. fluxd reads the managed settings of Claude Code on the machine, if its organisation has put any there, and then the path may stop at who pays.
 
 ## Dependencies
