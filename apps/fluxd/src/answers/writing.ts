@@ -4,6 +4,7 @@ import { changeValue } from '../commands/change-value.ts';
 import { DiskFullError } from '../log/disk-full-error.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import type { Answered, Methods, ReadsFrom } from './reading.ts';
+import { refusal as no } from './refusal.ts';
 
 export interface Asker {
   // The id of the app.
@@ -11,8 +12,6 @@ export interface Asker {
   // Gives it entries now, before the answer.
   show: (entries: string[]) => void;
 }
-
-const no = (code: string, text: string): { error: FrameError } => ({ error: { code, text } });
 
 // What cannot be stored was not done, and the app hears why.
 const written = <A extends object>(write: () => A): A | { error: FrameError } => {

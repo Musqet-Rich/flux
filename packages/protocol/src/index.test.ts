@@ -93,13 +93,12 @@ const named = (reader: string): string[] => [
 
 test('there are such examples of every kind, topic and method, and every command that takes something', () => {
   const none = ['box.update', 'session.clear', 'session.continue'];
+  const anyRecord = ['command.send', 'session.leave', 'pairing.answer', 'pairing.cancel', 'give'];
   expect(named('entry').toSorted()).toEqual(entryKinds.all.toSorted());
   expect(named('topic').toSorted()).toEqual(topics.all.toSorted());
   expect([...named('command'), ...none].toSorted()).toEqual(commands.all.toSorted());
   expect([...named('params'), 'sessions.list', 'values.list'].toSorted()).toEqual(
     requests.all.toSorted(),
   );
-  expect([...named('result'), 'command.send', 'session.leave', 'give'].toSorted()).toEqual(
-    requests.all.toSorted(),
-  );
+  expect([...named('result'), ...anyRecord].toSorted()).toEqual(requests.all.toSorted());
 });

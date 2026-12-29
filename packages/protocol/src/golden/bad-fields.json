@@ -1409,6 +1409,105 @@
         "session": ["boxA-boxA_boxA-boxA_01", null],
         "ids": ["m1", ["a b"], [5], null]
       }
+    },
+    {
+      "reader": "params",
+      "of": "pairing.open",
+      "good": {
+        "type": "full"
+      },
+      "bad": {
+        "type": ["box", null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "pairing.answer",
+      "good": {
+        "pairing": "p1",
+        "question": "q1",
+        "same": false
+      },
+      "bad": {
+        "pairing": ["", null],
+        "question": ["", null],
+        "same": ["yes", null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "pairing.cancel",
+      "good": {
+        "pairing": "p1"
+      },
+      "bad": {
+        "pairing": ["", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "pairing.open",
+      "good": {
+        "pairing": "p1",
+        "link": "https://relay.example.com/#made-up",
+        "until": 1800000000000
+      },
+      "bad": {
+        "pairing": ["", null],
+        "link": ["", null],
+        "until": [-1, null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "pairing",
+      "good": {
+        "pairing": "p1",
+        "state": "asks",
+        "question": {
+          "id": "q1",
+          "member": "newA-newA_newA-newA_01",
+          "digits": "012345",
+          "name": "Phone",
+          "type": "app",
+          "warning": "says_nothing"
+        }
+      },
+      "bad": {
+        "pairing": ["", null],
+        "state": ["joined", "ended", null],
+        "question": [null],
+        "question.id": ["", null],
+        "question.member": ["x", null],
+        "question.digits": ["12345", "1234567", "12345a", 123456, null],
+        "question.name": ["", 5, null],
+        "question.type": ["box", null],
+        "question.warning": ["", null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "pairing",
+      "good": {
+        "pairing": "p1",
+        "state": "joined",
+        "member": "newA-newA_newA-newA_01"
+      },
+      "bad": {
+        "member": ["x", null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "pairing",
+      "good": {
+        "pairing": "p1",
+        "state": "ended",
+        "why": "refused"
+      },
+      "bad": {
+        "why": ["", null]
+      }
     }
   ]
 }

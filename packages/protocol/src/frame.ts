@@ -38,7 +38,7 @@ export type Frame =
 // is `away` too if that box goes away after the request was passed on, so it may have been done. An
 // app whose own time for an answer runs out takes that the same way. A `to` that will never come,
 // as it is no member, or a session that nobody knows or that is on a box that is no member, is
-// `not_found`.
+// `not_found`. `disk_full`: nothing was stored. `already_open` and `not_a_full_box` are only for `pairing.open`.
 export type ErrorCode =
   | 'unsupported'
   | 'behind'
@@ -46,7 +46,10 @@ export type ErrorCode =
   | 'bad_request'
   | 'not_found'
   | 'away'
-  | 'failed';
+  | 'failed'
+  | 'disk_full'
+  | 'already_open'
+  | 'not_a_full_box';
 
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 

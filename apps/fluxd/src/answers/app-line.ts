@@ -1,4 +1,4 @@
-import type { Frame, FrameError, Method, SessionRow, Topic, TopicData } from '@flux/protocol';
+import type { Frame, Method, SessionRow, Topic, TopicData } from '@flux/protocol';
 import { channelMessage, rcFormat, requests } from '@flux/protocol';
 
 import type { Answering, MemberLine } from '../connection/member-line.ts';
@@ -7,6 +7,7 @@ import type { Live } from '../session/live.ts';
 import { inParts } from './in-parts.ts';
 import type { Answered, Methods, ReadsFrom } from './reading.ts';
 import { reading } from './reading.ts';
+import { refusal as no } from './refusal.ts';
 import { whereIs } from './where-is.ts';
 import { writing } from './writing.ts';
 
@@ -34,6 +35,8 @@ export interface AppLineOptions {
   // One more question waits. This line may be closed for it.
   waits: () => void;
   gone: () => void;
+  // What else it can ask.
+  more?: { methods: Methods; gone: () => void } | undefined;
   warn: (sentence: string) => void;
 }
 
@@ -43,8 +46,6 @@ const mostWaiting = 256;
 const eachCosts = 1024;
 
 const costOf = (question: Buffer): number => question.length + eachCosts;
-
-const no = (code: string, text: string): { error: FrameError } => ({ error: { code, text } });
 
 // One connected app, or box. Its questions are answered one after the other, and an answer part by
 // part, each once the one before has left: so a slow line does not fill the memory, and what comes
@@ -67,13 +68,12 @@ export class AppLine implements Answering {
 
   constructor(options: AppLineOptions) {
     this.#options = options;
-    const isIncomplete = (session: string): boolean =>
-      options.isLate(session) && !this.#fresh.has(session);
     const show = this.entries.bind(this);
     this.#methods = {
-      ...reading(options.from, isIncomplete),
+      ...reading(options.from, (id) => options.isLate(id) && !this.#fresh.has(id)),
       // Another box copies the log instead, and is not the one who asks for something.
       ...(options.line.type === 'app' && writing(options.from, { app: this.id, show })),
+      ...options.more?.methods,
     };
     options.line.send({ type: 'hello', ...options.hello, rcFormat });
   }
@@ -109,6 +109,7 @@ export class AppLine implements Answering {
   }
 
   gone(): void {
+    this.#options.more?.gone();
     this.#options.gone();
   }
 

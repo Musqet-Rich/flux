@@ -34,6 +34,7 @@ export type {
   SessionMark,
   Setting,
 } from './network-bodies.ts';
+export type { PairingNews, PairingQuestion } from './pairing-asks.ts';
 export type { PairingLink } from './pairing-link.ts';
 export { pairingLink } from './pairing-link.ts';
 export { protocolVersion } from './protocol-version.ts';
