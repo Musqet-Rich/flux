@@ -4,14 +4,24 @@ import type { Words } from '../chat/chat-items.ts';
 import { reasonOf } from '../chat/reason-of.ts';
 import type { ReadWhole } from '../hooks/useWholeText.ts';
 import { useWholeText } from '../hooks/useWholeText.ts';
+import { Markdown } from './Markdown.tsx';
 import { PlainText } from './PlainText.tsx';
 
 // A text that may have been too long for an entry. The rest comes when it is asked for.
-export const LongText = ({ words, read }: { words: Words; read: ReadWhole }): ReactElement => {
+export const LongText = ({
+  words,
+  read,
+  isFormatted = false,
+}: {
+  words: Words;
+  read: ReadWhole;
+  // It is an agent's. A person's is shown letter for letter.
+  isFormatted?: boolean;
+}): ReactElement => {
   const { text, state, code, load } = useWholeText(words, read);
   return (
     <>
-      <PlainText text={text} />
+      {isFormatted ? <Markdown text={text} /> : <PlainText text={text} />}
       {state === 'whole' ? null : (
         <p className="more small muted">
           <output>

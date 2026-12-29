@@ -5,7 +5,7 @@ import type { RunningTurn as Running } from '../chat/running-turn.ts';
 import type { SessionView } from '../connection/live-session.ts';
 import { Icon } from './Icon.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
-import { PlainText } from './PlainText.tsx';
+import { Markdown } from './Markdown.tsx';
 
 interface Props {
   view: Pick<SessionView, 'tools' | 'writing'>;
@@ -48,7 +48,7 @@ const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
 
 const Written = ({ writing }: { writing: NonNullable<SessionView['writing']> }): ReactElement => (
   <div className="ag">
-    <PlainText text={writing.text} />
+    <Markdown text={writing.text} isWriting />
   </div>
 );
 

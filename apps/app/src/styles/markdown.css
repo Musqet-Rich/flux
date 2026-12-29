@@ -1,0 +1,114 @@
+/* What an agent writes. Code and tables scroll by themselves, so the page never does. */
+.ag > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.ag :is(h3, h4, h5, h6) {
+  margin: 6px 0 0;
+  font-size: 1em;
+  font-weight: 650;
+}
+.ag h3 {
+  font-size: 1.25em;
+}
+.ag h4 {
+  font-size: 1.12em;
+}
+.ag :is(strong, th) {
+  font-weight: 650;
+}
+.ag hr {
+  width: 100%;
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.ag :is(ul, ol) {
+  margin: 0;
+  padding-inline-start: 22px;
+}
+.ag ul:not(.steps) {
+  list-style: disc;
+}
+.ag li + li {
+  margin-top: 4px;
+}
+.ag li > * + * {
+  margin-top: 6px;
+}
+.ag li:has(> .words > .check) {
+  list-style: none;
+}
+.ag blockquote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--border);
+  color: var(--muted);
+}
+.ag blockquote > * {
+  min-width: 0;
+}
+.ag :is(.words, td, th) code {
+  padding: 1px 4px;
+  font: 0.9em var(--code);
+  background: var(--panel2);
+  border-radius: 5px;
+}
+.ag a {
+  color: inherit;
+  text-decoration: underline;
+}
+.cb {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.cb > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 11px;
+  background: var(--panel2);
+}
+.cb .btn {
+  border: 0;
+  background: none;
+}
+.cb .code {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+.wide {
+  overflow-x: auto;
+}
+.wide table {
+  border-collapse: collapse;
+}
+.wide :is(td, th) {
+  max-width: 24em;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.wide th {
+  background: var(--panel2);
+}
+.wide .to-left {
+  text-align: left;
+}
+.wide .to-center {
+  text-align: center;
+}
+.wide .to-right {
+  text-align: right;
+}

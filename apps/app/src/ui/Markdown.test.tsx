@@ -1,0 +1,114 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test, vi } from 'vitest';
+
+import { mount } from '../../test/mount.ts';
+import { openChat } from '../../test/open-chat.ts';
+import { Markdown } from './Markdown.tsx';
+
+const drawn = (text: string): string => renderToStaticMarkup(<Markdown text={text} />);
+
+test('draws headings, emphasis, line breaks, quotes and a divider', () => {
+  expect(drawn('# One\n\na **b** *c* ~~d~~ `e`  \nf\ng\n\n> h\n\n---')).toBe(
+    '<h3 class="words" dir="auto">One</h3>' +
+      '<p class="words" dir="auto">a <strong>b</strong> <em>c</em> <del>d</del> <code>e</code><br/>f\ng</p>' +
+      '<blockquote><p class="words" dir="auto">h</p></blockquote><hr/>',
+  );
+});
+
+test('draws lists inside lists, with their numbers and what is done', () => {
+  const page = mount(<Markdown text={'9. a\n   - [x] b\n   - [ ] c\n10. d'} />);
+  expect(page.querySelector('ol')?.getAttribute('start')).toBe('9');
+  expect(page.querySelectorAll('ol > li')).toHaveLength(2);
+  const inner = [...page.querySelectorAll('ol ul > li')].map(({ textContent }) => textContent);
+  expect(inner[0]).toMatch(/^Done: .*b$/u);
+  expect(inner[1]).toMatch(/^To do: .*c$/u);
+});
+
+test('draws a table that scrolls by itself', () => {
+  const page = mount(<Markdown text={'| a | b |\n|---|--:|\n| **c** | `d|` |\n| e |'} />);
+  expect(page.querySelector('.wide > table')).not.toBeNull();
+  expect(page.querySelectorAll('th')).toHaveLength(2);
+  expect(page.querySelectorAll('tbody tr')).toHaveLength(2);
+  expect(page.querySelector('td strong')?.textContent).toBe('c');
+  expect(page.querySelector('td.to-right')).not.toBeNull();
+});
+
+test('code and tables that scroll can be reached with the keys, and have a name', () => {
+  const page = mount(<Markdown text={'```\na\n```\n\n| a |\n|---|\n| b |'} />);
+  const reached = [...page.querySelectorAll('[tabindex="0"]')];
+  expect(reached.map((one) => one.getAttribute('aria-label'))).toEqual(['Code', 'Table']);
+});
+
+test('a link opens elsewhere, and a picture is never loaded', () => {
+  const at = 'https://example.invalid/';
+  expect(drawn(`[a](${at}) ![b](${at}c.png)`)).toBe(
+    `<p class="words" dir="auto"><a href="${at}" target="_blank" rel="noopener noreferrer">a</a> ` +
+      `<a href="${at}c.png" target="_blank" rel="noopener noreferrer">b</a></p>`,
+  );
+  expect(drawn('[a](javascript:alert(1))')).not.toContain('<a');
+  expect(drawn('<img src=x onerror=alert(1)>')).not.toContain('<img');
+});
+
+test('shows the plain text of what cannot be read', () => {
+  const text = `${'> '.repeat(100)}a`;
+  const page = mount(<Markdown text={text} />);
+  expect(page.textContent).toBe(text);
+});
+
+test('code is copied as it was written', async () => {
+  const page = mount(<Markdown text={'```sh\nnpm  test &amp;\n```'} />);
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const button = page.querySelector('button');
+  expect(button?.getAttribute('aria-label')).toBe('Copy code');
+  await act(async () => {
+    button?.click();
+    await Promise.resolve();
+  });
+  expect(writeText).toHaveBeenCalledWith('npm  test &amp;');
+  expect(button?.textContent).toBe('Copied');
+  expect(button?.hasAttribute('aria-label')).toBe(false);
+  writeText.mockRejectedValue(new DOMException('no', 'NotAllowedError'));
+  await act(async () => {
+    button?.click();
+    await Promise.resolve();
+  });
+  expect(button?.textContent).toBe('Not copied');
+  writeText.mockRestore();
+});
+
+test('while a text is written, what is above its end stays the same', () => {
+  const page = mount(null);
+  const root = createRoot(page);
+  const show = (text: string): void => {
+    act(() => {
+      root.render(<Markdown text={text} isWriting />);
+    });
+  };
+  show('# One\n\n```sh\nnpm te');
+  const [heading, code] = [...page.children];
+  expect(code?.querySelector('pre')?.textContent).toBe('npm te');
+  show('# One\n\n```sh\nnpm test\n```\n\nThen\n-');
+  expect([...page.children].slice(0, 2)).toEqual([heading, code]);
+  expect(page.children[0]).toBe(heading);
+  expect(page.children[1]).toBe(code);
+  expect(page.querySelector('h4')).toBeNull();
+  show('# One\n\n```sh\nnpm test\n```\n\nThen\n- a');
+  expect(page.querySelector('li')?.textContent).toBe('a');
+  act(() => {
+    root.unmount();
+  });
+});
+
+test('in a chat the reply is formatted, and what the operator wrote is not', () => {
+  const text = '1. **a**\n\n---\n[b](https://example.invalid/)';
+  const { page } = openChat({}, [
+    ['msg.user', { id: 'message-1', turn: 't1', from: 'operator', text, attachments: [] }],
+    ['msg.agent', { turn: 't1', text }],
+  ]);
+  expect(page.querySelector('.me .words')?.textContent).toBe(text);
+  expect(page.querySelectorAll('.me :is(ol, strong, hr)')).toHaveLength(0);
+  expect(page.querySelectorAll('.ag :is(ol, strong, hr)')).toHaveLength(3);
+});

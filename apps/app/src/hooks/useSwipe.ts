@@ -16,7 +16,8 @@ export const useSwipe = (swiped: (direction: 'left' | 'right') => void): SwipeHa
   return {
     onTouchStart: ({ touches, target }) => {
       const touch = touches.item(0);
-      const isOwn = target instanceof Element && target.closest('pre, textarea, input') !== null;
+      const isOwn =
+        target instanceof Element && target.closest('pre, .wide, textarea, input') !== null;
       const isMenu = document.querySelector(':popover-open') !== null;
       const isSwipe = touch !== null && touches.length === 1 && !isOwn && !isMenu;
       from.current = isSwipe ? { x: touch.clientX, y: touch.clientY } : undefined;
