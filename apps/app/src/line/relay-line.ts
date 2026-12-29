@@ -11,7 +11,7 @@ import type { RelayLineOptions } from './relay-line-options.ts';
 import type { Trouble } from './trouble.ts';
 import type { WhyOver } from './why-over.ts';
 
-const { mostLate, mostUntilUp, mostUntilUpAtAll, mostWait } = lineNumbers;
+const { mostTurns, mostUntilUp, mostUntilUpAtAll, mostWait } = lineNumbers;
 
 // One line of the app: to the first box that can be reached. Once that is up, it stays with it.
 export class RelayLine implements Line {
@@ -23,8 +23,11 @@ export class RelayLine implements Line {
   #box: string | undefined;
   // The box that is called to be the one of this line, from the call on.
   #tries: string | undefined;
-  // So many have not finished their list in time.
-  #late = 0;
+  // So many have had their turn on this line: they took the call, and it ended before their list was
+  // whole.
+  #turns = 0;
+  // One of them would have needed more time.
+  #isTooShort = false;
   #isUp = false;
   // The box that is tried or in reach has brought its list, or a part of it.
   #hasSpoken = false;
@@ -79,6 +82,13 @@ export class RelayLine implements Line {
   #end(): void {
     if (this.#isOver) return;
     this.close();
+    const { home, caution } = this.#options;
+    // The others may need longer than it gave them, so they have their turn before it.
+    if (this.#box !== undefined && !this.#isSure) home.hadTurn(this.#box);
+    // A very long list on a slow line has to come through.
+    if (this.#isTooShort && !this.#isSure) {
+      caution.untilUp = Math.min(caution.untilUp * 2, mostUntilUpAtAll);
+    }
     // What an earlier line said is no news any more.
     if (!this.#hasTrouble) this.#options.trouble({ state: 'none' });
     this.#options.events.closed();
@@ -104,7 +114,7 @@ export class RelayLine implements Line {
     if (home.boxes().length === 0) this.#say({ state: home.isRemoved() ? 'removed' : 'no_box' });
     const box = this.#choose();
     if (box === undefined) {
-      this.#endUnheard();
+      this.#end();
       return;
     }
     this.#tried.add(box.id);
@@ -131,23 +141,22 @@ export class RelayLine implements Line {
     });
   }
 
-  // One that takes the call and never finishes its list would hold the line for good. So would one
-  // that brings a new machine in each part of its list, and each of those the next.
+  // One that takes the call and never finishes its list would hold the line for good.
   #tooLate(box: string): void {
     const { home, caution } = this.#options;
     this.#line?.close();
-    this.#late += 1;
+    this.#isTooShort = true;
     caution.asksFirst = true;
-    home.wasLate(box);
-    if (this.#late < mostLate) this.#next();
-    else this.#endUnheard();
+    home.hadTurn(box);
+    this.#hadTurn();
   }
 
-  // No box got as far as its whole list. If the time was too short for one, there is more next time.
-  #endUnheard(): void {
-    const { caution } = this.#options;
-    if (this.#late > 0) caution.untilUp = Math.min(caution.untilUp * 2, mostUntilUpAtAll);
-    this.#end();
+  // However the call ended. A box could name one made-up machine after another, and each of those the
+  // next, so a line does not go on for ever: the next one goes on where this one ended.
+  #hadTurn(): void {
+    this.#turns += 1;
+    if (this.#turns < mostTurns) this.#next();
+    else this.#end();
   }
 
   #dial(box: Box, parts: DialParts): BoxLine {
@@ -166,7 +175,12 @@ export class RelayLine implements Line {
       },
       up: parts.up,
       frame: parts.frame,
-      over: parts.over,
+      over: (end) => {
+        // Also one that is only asked for its list, and one that is away: with many of them the relay
+        // would let us call nobody else. The one this line is to may keep its place: see `#end`.
+        if (end.why !== 'unreachable' && box.id !== this.#box) home.hadTurn(box.id);
+        parts.over(end);
+      },
     });
   }
 
@@ -185,14 +199,12 @@ export class RelayLine implements Line {
       this.#line?.close();
       // It has brought what it knows, and is not asked again.
       if (this.#line !== undefined) this.#others.add(box, this.#line);
-      this.#next();
+      this.#hadTurn();
       return;
     }
-    const { home, trouble } = this.#options;
     this.#box = box;
     this.#isUp = true;
-    home.used(box);
-    trouble({ state: 'none' });
+    this.#options.trouble({ state: 'none' });
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
       this.#answered();
@@ -207,8 +219,6 @@ export class RelayLine implements Line {
     // some are named as removed: then they may know more than it.
     const mayHide = this.#hasSpoken || home.inDispute().length > 0;
     if (!this.#isSure && mayHide && end.why !== 'unreachable') caution.asksFirst = true;
-    // And they have their turn before it, however long they take.
-    if (this.#isUp && !this.#isSure) home.wasLate(box);
     if (end.why === 'removed') home.removed(box);
     if (end.why === 'refused') this.#say({ state: 'refused', see: end.see });
     if (end.why === 'other_version') this.#say({ state: 'other_version' });
@@ -216,7 +226,8 @@ export class RelayLine implements Line {
     if (this.#isUp || end.why === 'unreachable') {
       if (home.isRemoved()) this.#say({ state: 'removed' });
       this.#end();
-    } else this.#next();
+    } else if (end.why === 'away') this.#next();
+    else this.#hadTurn();
   }
 
   #askFirst(): void {
@@ -256,7 +267,9 @@ export class RelayLine implements Line {
   #sure(): void {
     if (this.#isOver || this.#isSure) return;
     this.#isSure = true;
-    this.#options.caution.untilUp = mostUntilUp;
+    const { home, caution } = this.#options;
+    if (this.#box !== undefined) home.used(this.#box);
+    caution.untilUp = mostUntilUp;
     this.#flush();
   }
 

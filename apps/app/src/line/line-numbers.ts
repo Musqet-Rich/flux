@@ -5,8 +5,8 @@ export const lineNumbers = {
   // gives each twice the time, up to so much: a very long list on a slow line has to come through.
   mostUntilUp: 20_000,
   mostUntilUpAtAll: 300_000,
-  // So many boxes may use up that time on one line. Then the next line asks the others first.
-  mostLate: 3,
+  // So many boxes may have their turn on one line (`turns.ts`).
+  mostTurns: 3,
   // Of the boxes in dispute: so many at one time, those known longest first, and so many on one line. A
   // box that lies can name any number, and the relay lets one address in 30 times a minute. That is
   // enough for one line, and not for several in a minute: see `#isRefused` in `other-boxes.ts`.

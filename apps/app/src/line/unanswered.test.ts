@@ -71,7 +71,7 @@ const cut = async () => {
 };
 
 test('a call that the relay refuses is no answer, and the next line asks the others first', async () => {
-  const { last, one, relay, next, hasWork } = await four();
+  const { last, one, two, relay, next, hasWork } = await four();
   relay.turnsAway.add(one.id);
   const first = next();
   await first.ends.count(1);
@@ -80,14 +80,16 @@ test('a call that the relay refuses is no answer, and the next line asks the oth
 
   relay.turnsAway.clear();
   const { called } = next();
-  await last.calls.count(2);
-  await last.end.got.wait(isWork);
-  expect(called()).toEqual([one.id, last.id]);
-  // Once they have answered all is as before.
-  last.end.end();
+  await one.calls.count(1);
+  await one.end.got.wait(isWork);
+  // The last one had its turn.
+  expect(called()).toEqual([two.id, one.id]);
+  expect(hasWork()).toBe(false);
+  // Once they have answered, the one that got the work is called first.
+  one.end.end();
   const after = next();
-  await last.calls.count(3);
-  expect(after.called()[0]).toBe(last.id);
+  await one.calls.count(2);
+  expect(after.called()[0]).toBe(one.id);
 });
 
 test('while the relay refuses the others, the last box is asked for its list at most', async () => {

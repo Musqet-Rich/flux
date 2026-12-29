@@ -137,27 +137,29 @@ test('the next box has all of its own time', async () => {
   expect(one.calls.all).toHaveLength(1);
 });
 
-test('one that was late comes last, also after a reload, until it has a line again', async () => {
+test('one that was late comes last, also after a reload, until work goes to it again', async () => {
   const made = await world(3);
   const [last, one, two] = made.boxes as [ScriptedBox, ScriptedBox, ScriptedBox];
-  for (const other of [one, two]) other.isAwake = false;
   last.welcome = silent;
-  await lasts(made, last);
+  const { line } = lineOf(made);
+  await last.calls.count(1);
+  await last.end.got.count(1);
+  await drip(last, () => last.end.isOver);
+  await one.end.got.wait(isWork);
+  line.close();
   const isLast = [one.id, two.id, last.id];
   expect(order(made.home)).toEqual(isLast);
   await vi.waitFor(async () => {
     expect(order(await Home.open(made.shelf))).toEqual(isLast);
   });
+  for (const other of [one, two]) other.isAwake = false;
   last.welcome = (end) => end.list();
-  const { line } = lineOf(made);
-  // First it was asked for its list, as the others were.
-  await last.calls.count(3);
+  const calls = last.calls.all.length;
+  const again = lineOf(made).line;
+  await last.calls.count(calls + 1);
   await last.end.got.wait(isWork);
-  line.close();
-  made.home.used(two.id);
-  await vi.waitFor(async () => {
-    expect(order(await Home.open(made.shelf))).toEqual([two.id, last.id, one.id]);
-  });
+  again.close();
+  expect(order(made.home)?.[0]).toBe(last.id);
 });
 
 test('after one was late, those it names are asked before it is called again', async () => {
