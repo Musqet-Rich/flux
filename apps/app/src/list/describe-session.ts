@@ -68,7 +68,7 @@ const mainWords = ({ state, place }: SessionRow, standing: Standing, now: number
   }
 };
 
-const names: Readonly<Record<Standing, string>> = {
+const names: Readonly<Record<Exclude<Standing, 'finished'>, string>> = {
   starting: 'Starting',
   working: 'Working',
   waiting: 'Waiting for account',
@@ -76,11 +76,10 @@ const names: Readonly<Record<Standing, string>> = {
   snoozed: 'Snoozed',
   settled: 'Settled',
   needs_you: 'Needs you',
-  finished: 'Finished',
 };
 
 // A session in a few words: what its row says below the title, and for its own screen the standing
-// and the repo.
+// and the repo. One that is over is called the same in both.
 export const describeSession = (
   row: SessionRow,
   standing: Standing,
@@ -90,7 +89,7 @@ export const describeSession = (
   const main = mainWords(row, standing, now);
   return {
     line: row.queued === 0 ? main : `${main}. ${waiting}`,
-    standing: names[standing],
+    standing: standing === 'finished' ? main : names[standing],
     repo: repoName(row.state?.repo ?? row.repo),
   };
 };

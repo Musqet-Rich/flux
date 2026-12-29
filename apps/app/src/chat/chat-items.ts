@@ -1,6 +1,7 @@
 import type { Attachment, Entry, KnownEntry, TurnEnded } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
+import { countOf } from './count-of.ts';
 import { unsureMessages } from './unsure-messages.ts';
 
 export interface Words {
@@ -31,9 +32,6 @@ const wordsOf = ({ text, whole }: { text: string; whole?: string | null | undefi
   whole: whole ?? undefined,
 });
 
-const count = (many: number, one: string): string =>
-  `${String(many)} ${one}${many === 1 ? '' : 's'}`;
-
 const ending = ({ how, reason }: TurnEnded): string | undefined => {
   switch (how) {
     case 'finished':
@@ -51,15 +49,17 @@ const ending = ({ how, reason }: TurnEnded): string | undefined => {
   }
 };
 
-// What came of a turn. What the box does not say is left out, and is never shown as 0.
+// What came of a turn. What the box does not say is left out, and is never shown as 0. The tools are
+// a sum: the log does not say between which messages they were used, so the words name the turn.
 const turnText = (turn: TurnEnded): string | undefined => {
   const { tools, files } = turn;
-  const parts = [
-    ending(turn),
-    typeof tools === 'number' && tools > 0 ? `Used ${count(tools, 'tool')}` : undefined,
-    typeof files === 'number' && files > 0 ? `Changed ${count(files, 'file')}` : undefined,
+  const did = [
+    typeof tools === 'number' && tools > 0 ? `used ${countOf(tools, 'tool')}` : undefined,
+    typeof files === 'number' && files > 0 ? `changed ${countOf(files, 'file')}` : undefined,
   ].filter((part) => part !== undefined);
-  return parts.length === 0 ? undefined : parts.join(' · ');
+  const sum = did.length === 0 ? undefined : `This turn ${did.join(' and ')}`;
+  const parts = [ending(turn), sum].filter((part) => part !== undefined);
+  return parts.length === 0 ? undefined : parts.join('. ');
 };
 
 const reports = {

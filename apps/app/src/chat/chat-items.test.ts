@@ -47,8 +47,8 @@ test('says how a turn ended, and never a 0 for what is not known', () => {
       ended({ how: 'out' }),
     ),
   ).toEqual([
-    'Used 1 tool · Changed 2 files',
-    'Stopped · Used 3 tools',
+    'This turn used 1 tool and changed 2 files',
+    'Stopped. This turn used 3 tools',
     'Its work was cut off',
     'This turn failed (overloaded)',
     'This turn failed',

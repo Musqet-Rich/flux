@@ -17,7 +17,11 @@ export default defineConfig({
       { extends: true, test: { name: '@flux/pretend-fluxd', root: 'packages/pretend-fluxd' } },
       { extends: true, test: { name: '@flux/fluxd', root: 'apps/fluxd' } },
       { extends: true, test: { name: '@flux/relay', root: 'apps/relay' } },
-      { extends: true, test: { name: '@flux/app', root: 'apps/app' } },
+      {
+        extends: true,
+        // Vitest empties every stylesheet, also one that a test reads as text.
+        test: { name: '@flux/app', root: 'apps/app', css: { include: /\.css\?raw$/u } },
+      },
     ],
     // Coverage is measured and enforced for packages/protocol only (engineering.md § Testing).
     coverage: {

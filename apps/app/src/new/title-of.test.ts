@@ -2,12 +2,49 @@ import { expect, test } from 'vitest';
 
 import { titleOf } from './title-of.ts';
 
-test('the title is the first six words, on one line', () => {
-  expect(titleOf(' Mend\nthe  login page and then the rest')).toBe('Mend the login page and then');
+const long = 'and after that look at every other page that has a form on it, one by one';
+
+test.each([
+  ['a short line is there whole', 'Write a short poem about the sea at night', undefined],
+  ['only the first line counts', '\n Mend  the login page.\nThen the rest', 'Mend the login page'],
+  ['a short line keeps all its sentences', 'Hi. Mend the page!', undefined],
+  ['a full stop in a word ends nothing', 'Look at main.ts', undefined],
+  ['three dots stay', 'Well...', undefined],
+  [
+    'whole sentences of a long line',
+    `Mend the page. Is it slow? Then ${long}`,
+    'Mend the page. Is it slow?',
+  ],
+  [
+    'a number at the start of a point ends nothing',
+    `1. Mend the page 2. Look at it. Then ${long}`,
+    '1. Mend the page 2. Look at it',
+  ],
+  ['nothing written', ' \n ', ''],
+])('%s', (_name, text, title = text) => {
+  expect(titleOf(text)).toBe(title);
 });
 
-test('it is never too long, and ends with a whole letter', () => {
-  expect(titleOf('x'.repeat(200))).toHaveLength(80);
+test('a long sentence is cut between two words, and says so', () => {
+  expect(titleOf(`Mend the page, ${long}`)).toBe(
+    'Mend the page, and after that look at every other page that has a form on it…',
+  );
+  // A greeting alone says nothing.
+  expect(titleOf(`Hi. Mend the page, ${long}`)).toMatch(/^Hi\. Mend the page, and .* a form on…$/u);
+});
+
+test.each([
+  `Look at the docs, e.g. the first page, ${long}`,
+  `Look at the docs, e.g. React, ${long}`,
+  `Mend this (see No. 5 of the list), ${long}`,
+  `Mend the login page 2. Then ${long}`,
+])('a stop inside a sentence does not end it: %s', (text) => {
+  expect(titleOf(text)).toMatch(/^.{50,79}…$/u);
+});
+
+test('it is never longer than 80 letters, and ends with a whole one', () => {
+  expect(titleOf('x'.repeat(80))).toBe('x'.repeat(80));
+  expect(titleOf('x'.repeat(200))).toBe(`${'x'.repeat(79)}…`);
   const face = '\u{1F600}';
-  expect(titleOf(`x${face.repeat(60)}`)).toBe(`x${face.repeat(39)}`);
+  expect(titleOf(`x${face.repeat(90)}`)).toBe(`x${face.repeat(78)}…`);
 });

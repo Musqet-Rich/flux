@@ -18,12 +18,14 @@ const Settle = ({
   found,
   released,
 }: Omit<Props, 'hasQueue'>): ReactElement | null => {
-  const { row, standing, canPutAway } = found;
+  const { row, standing, stands, canPutAway } = found;
   if (!canPutAway || (standing !== 'finished' && standing !== 'settled')) return null;
   const isSettled = standing === 'settled';
   return (
     <div className="fin">
-      <span className="grow">{isSettled ? 'Settled.' : 'Finished. Nothing more to do here?'}</span>
+      <span className="grow">
+        {isSettled ? `${stands}.` : `${stands}. Nothing more to do here?`}
+      </span>
       <button
         type="button"
         className="btn"

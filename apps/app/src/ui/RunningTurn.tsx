@@ -16,6 +16,8 @@ interface Props {
   stop: (turn: string) => void;
 }
 
+// No count: to an app that opens the session, or connects again, in the middle of a turn the box
+// sends only the tools that run then (2-messages-versions, 2.3).
 const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
   const [isOpen, setOpen] = useState(false);
   return (
@@ -28,9 +30,7 @@ const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
         }}
       >
         <Icon name="chevron" />
-        <span className="ell">
-          Used {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
-        </span>
+        <span className="ell">Latest tools of this turn</span>
       </button>
       {isOpen ? (
         <ul className="steps">
@@ -58,7 +58,6 @@ const Turn = (props: Props): ReactElement => {
   const turn = running?.stops;
   return (
     <>
-      {tools.length === 0 ? null : <ToolLines tools={tools} />}
       {writing === undefined ? null : (
         <ItemGuard
           of={writing}
@@ -67,6 +66,8 @@ const Turn = (props: Props): ReactElement => {
           <Written writing={writing} />
         </ItemGuard>
       )}
+      {/* Always last, as in the log, where the count comes when the turn ends. */}
+      {tools.length === 0 ? null : <ToolLines tools={tools} />}
       {running === undefined ? null : (
         <div className="live">
           <i className="dot run" />

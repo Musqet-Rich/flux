@@ -13,7 +13,7 @@ interface Props {
   // The id of what has to be known before it is sent.
   about?: string | undefined;
   field: RefObject<HTMLTextAreaElement | null>;
-  // In place of the arrow, on a screen that begins something.
+  // In place of the arrow, on a screen that begins something. It stands below the text.
   action?: string | undefined;
   // What is written is on its way and cannot be changed.
   isStill?: boolean | undefined;
@@ -40,7 +40,7 @@ export const MessageBox = (props: Props): ReactElement => {
         submit();
       }}
     >
-      <div className="cbox">
+      <div className={action === undefined ? 'cbox' : 'cbox tall'}>
         <MessageField
           {...{ hint, about, text, isStill, isTouch, field, submit }}
           change={draft.set}

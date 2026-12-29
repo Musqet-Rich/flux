@@ -45,7 +45,7 @@ test('a message, a box and a folder begin a session, and it opens once it is the
       to: home,
       args: {
         agent: 'claude',
-        title: 'Mend the login page, and do',
+        title: 'Mend the login page, and do it before noon today',
         message: { text: 'Mend the login page, and do it before noon today' },
         repo: { box: home, folder: '/work/shop' },
       },

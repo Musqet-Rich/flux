@@ -168,6 +168,13 @@
   border: 1px solid var(--border);
   border-radius: 14px;
 }
+/* The button on a line of its own, below the text. */
+.cbox.tall {
+  flex-direction: column;
+}
+.cbox.tall .field {
+  width: 100%;
+}
 .cbox:focus-within {
   border-color: var(--accent);
 }
