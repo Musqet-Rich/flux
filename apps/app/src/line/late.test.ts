@@ -2,10 +2,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { BoxEnd } from '../../test/box-end.ts';
 import type { World } from '../../test/line-world.ts';
-import { ask, listen, world } from '../../test/line-world.ts';
+import { world } from '../../test/line-world.ts';
 import type { ScriptedBox } from '../../test/scripted-box.ts';
 import { add, person, remove } from '../../test/scripted-box.ts';
+import { slowBoxes } from '../../test/slow-boxes.ts';
 import { Home } from './home.ts';
+
+const { carried, drip, gotWork, isWork, lineOf, part, seconds, silent } = slowBoxes;
 
 // A box that takes the call and does not finish its list. Each thing it says is a sign of life, so
 // only a limit on the whole of it lets the others be heard (2-messages-versions, 3.1).
@@ -21,46 +24,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const part = { type: 'members', records: [], more: true };
-const isWork = ({ type }: { type: string }): boolean => type === 'req';
-const gotWork = ({ calls }: ScriptedBox): boolean =>
-  calls.all.some(({ got }) => got.all.some((one) => isWork(one)));
-const silent = (): Promise<void> => Promise.resolve();
 const order = (home: Home | undefined): string[] | undefined => home?.boxes().map(({ id }) => id);
-
-// What was said is sealed, carried and opened in this time, which no timer here can hurry.
-const carried = async (rounds = 20): Promise<void> => {
-  if (rounds === 0) return;
-  await crypto.subtle.digest('SHA-256', new Uint8Array(1000));
-  await carried(rounds - 1);
-};
-
-const seconds = async (count: number): Promise<void> => {
-  await vi.advanceTimersByTimeAsync(count * 1000);
-  await carried();
-};
-
-// Five seconds at a time, and the box says something in each, until the line is over or `until`.
-const drip = async (
-  box: ScriptedBox,
-  isOver: () => boolean,
-  says: (after: number) => object = () => part,
-  after = 5,
-): Promise<number> => {
-  await seconds(5);
-  if (isOver()) return after;
-  await box.end.say(says(after));
-  await carried();
-  return isOver() ? after : drip(box, isOver, says, after + 5);
-};
-
-const lineOf = ({ seam, relay }: World) => {
-  const heard = listen();
-  const before = relay.called().length;
-  const line = seam.open(heard);
-  line.send(ask('work', 'command.send'));
-  return { ...heard, line, called: () => relay.called().slice(before) };
-};
 
 // Its last part comes after 70 seconds.
 const slowly = (after: number): object => ({ ...part, more: after < 70 });
@@ -211,8 +175,9 @@ test('after one was late, those it names are asked before it is called again', a
   expect(gotWork(last)).toBe(false);
 });
 
-// The others were asked first, and said nothing for five seconds. Now the last box is called, and
-// has not said anything yet.
+// The last box named two of the others and left. So the third is to be the box of the next line. The
+// others were asked first and said nothing for five seconds, and now it is called, and has not said
+// anything yet.
 const between = async () => {
   const made = await world(4);
   const [last, one, two, third] = made.boxes as [
@@ -230,37 +195,37 @@ const between = async () => {
   await lineOf(made).ends.count(1);
   last.welcome = silent;
   const next = lineOf(made);
-  await third.calls.count(2);
-  await third.end.got.count(1);
-  await vi.advanceTimersByTimeAsync(5000);
   await last.calls.count(2);
   await last.end.got.count(1);
+  await vi.advanceTimersByTimeAsync(5000);
+  await third.calls.count(2);
+  await third.end.got.count(1);
   return { ...made, ...next, last, third };
 };
 
 test('the box that is called to be the one of the line is not its own second', async () => {
   const { last, third, called } = await between();
-  third.end.end();
+  last.end.end();
   await carried();
-  await last.end.list();
-  await last.end.got.wait(isWork);
-  expect(called().filter((id) => id === last.id)).toHaveLength(1);
+  await third.end.list();
+  await third.end.got.wait(isWork);
+  expect(called().filter((id) => id === third.id)).toHaveLength(1);
 });
 
 test('whoever ends before that box has its list does not make it sure', async () => {
   const { last, third, relay } = await between();
   const stranger = await person();
-  third.end.end();
+  last.end.end();
   await carried();
   // The relay lets the app call the stranger, and then says nothing.
   relay.answers = false;
-  last.records.push(add(stranger, 'full', last), remove(stranger));
-  await last.end.list();
+  third.records.push(add(stranger, 'full', third), remove(stranger));
+  await third.end.list();
   await vi.waitFor(() => {
     expect(relay.called()).toContain(stranger.id);
   });
   await seconds(4);
-  expect(last.end.got.all.some(isWork)).toBe(false);
+  expect(gotWork(third)).toBe(false);
   await seconds(1);
-  await last.end.got.wait(isWork);
+  await third.end.got.wait(isWork);
 });

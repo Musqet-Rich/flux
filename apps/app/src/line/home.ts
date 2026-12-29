@@ -26,7 +26,7 @@ interface Kept extends Own {
   last: string;
   // The boxes that said that this app was removed.
   removedBy: readonly string[];
-  // The boxes that never finished their list when they were called last.
+  // The boxes that did not finish their list when they were called last, or left too early.
   late?: readonly string[];
 }
 
@@ -170,7 +170,8 @@ export class Home {
     this.#change((kept) => ({ ...kept, last: box, late: without(kept.late, box) }));
   }
 
-  // It took the call and never finished its list. Also after a reload it is tried after the others.
+  // It took the call and never finished its list, or left before the others could be heard. Also after
+  // a reload it is tried after them.
   wasLate(box: string): void {
     this.#change((kept) => ({ ...kept, late: [...without(kept.late, box), box] }));
   }
