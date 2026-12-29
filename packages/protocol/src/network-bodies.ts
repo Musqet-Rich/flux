@@ -15,7 +15,7 @@ export interface Setting {
 }
 
 export interface BoxInfo {
-  // As its owner calls it. Until there is one, the app shows the id.
+  // What its computer is called. The setting `box/<box>/name` wins over it.
   name?: string | null | undefined;
   // For people. Only `features` decides what a box can do.
   version: string;

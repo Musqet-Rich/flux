@@ -263,7 +263,7 @@ Not for a session opened on a limited member: its history may have been tampered
 
 Current and next account, and the answers about sign-ins that were found, are in 5-accounts, 2.
 
-**What a box is called.** The app shows the first of these that there is: the name a person gave it, the name of its computer, "Box" with the first characters of its id. fluxd reads the name of the computer when it starts and puts it into `box.info`, which only members get: on a Mac the name in its settings, elsewhere the host name without `.local`. No session may name a box, not even the Director. The name is not an answer about an account, so a box that waits for one does not try again because of it.
+**What a box is called.** The app shows the first of these that there is: the name a person gave it, the name of its computer, "Box" with the first characters of its id. If two boxes go by the same name, the first characters of its id follow each, as in "ubuntu (qByUms)", until one is called something else. fluxd reads the name of the computer when it starts and puts it into `box.info`, which only members get: on a Mac the name in its settings, elsewhere the host name without `.local`. No session may name a box, not even the Director. The name is not an answer about an account, so a box that waits for one does not try again because of it.
 
 **A model's price** is in dollars per million tokens. A kind left out or `null` uses the shipped price, else it is unknown, never 0.
 
