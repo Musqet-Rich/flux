@@ -1,10 +1,12 @@
 import { expect, test } from 'vitest';
 
+import { drafts } from '../../test/drafts.ts';
 import { say } from '../../test/running-agent.ts';
 import type { RunningBox } from '../../test/start-box.ts';
 import { runningBox } from '../../test/running-box.ts';
 import { watchedAgent } from '../../test/watched-agent.ts';
 import { scriptedAgent } from '../agent/scripted-agent.ts';
+import type { Draft } from '../log/log-store.ts';
 
 const agent = scriptedAgent((messages) => messages.map(({ text }) => say(`re: ${text}`)));
 const without = (options: object = {}): Promise<RunningBox> =>
@@ -50,15 +52,57 @@ test('what waited runs exactly once when fluxd next starts with an agent', async
   expect(answers()).toEqual(['re: one', 're: two', 're: three']);
 });
 
-test('a session that is deleted, or has nothing waiting, is left as it is', async () => {
-  const box = await without();
-  const { session } = box.open('one');
-  box.store.append([{ kind: 'session.deleted', session, body: { deleted: true } }]);
-  const count = box.written(session).length;
-  await box.sessions.close();
-  const again = await without({ in: box.folder });
-  again.sessions.look();
-  expect(again.written(session)).toHaveLength(count);
+// Starts without an agent, with this in the log about a session with one message that waits.
+const againWith = async (
+  about: (session: string, id: string) => Draft,
+): Promise<{ box: RunningBox; session: string; count: number }> => {
+  const before = await without();
+  const { session } = before.open('one');
+  const [first] = before.store.queue(session);
+  const state = { run: 'finished', why: null };
+  before.store.append([
+    { kind: 'session.state', session, term: 1, body: state },
+    about(session, first?.body.id ?? ''),
+  ]);
+  const count = before.written(session).length;
+  await before.sessions.close();
+  return { box: await without({ in: before.folder }), session, count };
+};
+
+const another = 'A'.repeat(22);
+
+test.each<[string, Parameters<typeof againWith>[0]]>([
+  ['deleted', (session) => ({ kind: 'session.deleted', session, body: { deleted: true } })],
+  [
+    'of another box',
+    (session) => ({
+      kind: 'session.owner',
+      session,
+      term: 2,
+      body: { box: another, how: 'handed', position: { log: `${another}.one`, seq: 1 } },
+    }),
+  ],
+  ['held', (session, id) => drafts.queued(session, id, { status: 'held' })],
+])('a session that is %s is left as it is', async (_, about) => {
+  const { box, session, count } = await againWith(about);
+  box.sessions.look();
+  expect(box.written(session)).toHaveLength(count);
+  expect(box.state(session)).toMatchObject({ run: 'finished', why: null });
+});
+
+test('a session of an agent that Flux does not know any more says so too', async () => {
+  const before = await againWith((of) => drafts.titled(of, 'A title'));
+  before.box.store.append([
+    {
+      kind: 'session.state',
+      session: before.session,
+      term: 1,
+      body: { run: 'finished', why: null },
+    },
+  ]);
+  await before.box.sessions.close();
+  const box = await without({ in: before.box.folder, agents: new Map() });
+  expect(box.state(before.session)).toMatchObject({ run: 'needs_you', why: 'no_agent' });
 });
 
 test('an agent that Flux does not know is refused as before', async () => {

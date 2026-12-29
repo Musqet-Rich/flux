@@ -1,4 +1,5 @@
 import type { KnownEntry } from '@flux/protocol';
+import { entryKinds } from '@flux/protocol';
 
 import type { CheckApp, ReadPage } from './check-app.ts';
 import { must } from './must.ts';
@@ -10,6 +11,20 @@ const pageSize = 50;
 
 const keys = (entries: readonly KnownEntry[]): string[] =>
   entries.map(({ log, seq }) => `${log} ${String(seq)}`);
+
+// Without the versions of a value that were replaced: the chat shows none of them, so a page need not
+// have them, and they come live all the same.
+const lasting = (entries: readonly KnownEntry[]): KnownEntry[] => {
+  const newest = new Map<string, number>();
+  for (const one of entries) {
+    const key = entryKinds.valueKey(one);
+    if (key !== undefined) newest.set(key, Math.max(one.stamp, newest.get(key) ?? 0));
+  }
+  return entries.filter((one) => {
+    const key = entryKinds.valueKey(one);
+    return key === undefined || newest.get(key) === one.stamp;
+  });
+};
 
 const isSame = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.toSorted().join() === b.toSorted().join();
@@ -49,8 +64,11 @@ export const pageChecks: readonly SharedCheck[] = [
         pages.slice(0, -1).every((page) => messages(page) === pageSize),
         'a page is full',
       );
-      const all = keys(pages.flatMap(({ entries }) => entries));
-      must(isSame(all, keys(app.entries(session))), 'together they are all there is, once');
+      const all = keys(lasting(pages.flatMap(({ entries }) => entries)));
+      must(
+        isSame(all, keys(lasting(app.entries(session)))),
+        'together they are all there is, once',
+      );
 
       const newer = await app.page(session, { seen: early.seen, newer: true });
       must(newer.older, 'it says so if there is more than a page of new ones');
@@ -72,7 +90,10 @@ export const pageChecks: readonly SharedCheck[] = [
       const rest = await (await connect()).page(session, { seen, newer: true });
       const missed = witness.entries(session).filter(({ log, seq }) => seq > (seen[log] ?? 0));
       must(missed.length > 0, 'something was missed');
-      must(isSame(keys(rest.entries), keys(missed)), 'all that is new comes, and nothing else');
+      must(
+        isSame(keys(lasting(rest.entries)), keys(lasting(missed))),
+        'all that is new comes, and nothing else',
+      );
       must(!rest.older, 'and that is all of it');
     },
   ),

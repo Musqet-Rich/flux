@@ -31,7 +31,7 @@ const runBox = async (): Promise<void> => {
   const box = await startBox({ env: process.env, home: homedir(), warn, fault: console.error });
   console.log(`fluxd, protocol ${protocolVersion}, data folder ${box.folder}`);
   await told.promise;
-  box.close();
+  await box.close();
 };
 
 const runCommand = (args: readonly string[]): Promise<number> =>
