@@ -3,10 +3,11 @@ import { DiskFullError } from '../log/disk-full-error.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { writeEntries } from '../session/write-entries.ts';
 import type { CommandEntry } from './command-entry.ts';
-import { doCommand, type RunnerOf } from './do-command.ts';
+import { doCommand } from './do-command.ts';
 import type { CommandParts } from './may-do.ts';
 import { mayDo } from './may-do.ts';
 import type { Outcome } from './outcome.ts';
+import type { RunnerOf } from './session-commands.ts';
 import type { SessionRunners } from './session-runners.ts';
 
 const withResult = (id: string, outcome: Outcome): Draft[] => {
