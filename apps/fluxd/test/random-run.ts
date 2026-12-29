@@ -68,6 +68,18 @@ const byFlux = (box: RunningBox, session: string): ReadonlySet<string> => {
   return new Set(messages.map(({ id }) => id));
 };
 
+// Nothing runs, and nothing would by itself. Between two turns the agent can still hold a message, and
+// opens a turn with it.
+const isQuiet = (box: RunningBox, session: string): boolean => {
+  if (box.state(session)?.doing !== 'none') return false;
+  if (box.queue(session).some(({ status }) => status !== 'held')) return false;
+  const ends = box.bodies('turn.ended', session);
+  const settled = new Set(ends.flatMap(({ read, unsure }) => read.concat(unsure ?? [])));
+  return box.store
+    .values('queue', session)
+    .every(({ body }) => body.status !== 'given' || settled.has(body.id));
+};
+
 // A session to which anything happens at any time: messages, crashes, writes that fail, and agents
 // that take their time to end. In the end all is well again, and nothing waits any more.
 export const randomRun = async (seed: number, steps: number): Promise<RandomRun> => {
@@ -97,13 +109,10 @@ export const randomRun = async (seed: number, steps: number): Promise<RandomRun>
     else box.sessions.look();
     await goOn(left - 1);
   };
-  const isQuiet = (): boolean =>
-    box.state(session)?.doing === 'none' &&
-    box.queue(session).every(({ status }) => status === 'held');
   const finish = async (tries: number): Promise<void> => {
     // It lets go of what is held.
     send('hello');
-    await box.until(isQuiet);
+    await box.until(() => isQuiet(box, session));
     if (tries > 0 && box.queue(session).length > 0) await finish(tries - 1);
   };
   await goOn(steps);

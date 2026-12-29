@@ -143,7 +143,7 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 2. **Steer, no turn running:** it goes first and starts a turn.
 3. **Steer, turn running:** write it as `given`, hand it over with priority `next`. The agent reads it when its running tool ends, in the same turn. If it is only writing text, usually in a turn of its own after that **[proved]**. `given` says that the agent has it, not that it read it: the turn that read it names it in its `turn.ended`. Several go in their order, and all that wait when a turn starts go into that turn.
 4. **The turn ends at that moment:** it lands in that turn or opens the next. In 600 tries every message was answered exactly once **[proved]**.
-5. **An edit after it was given** is refused, and so are a removal and "send now".
+5. **An edit after it was given** is refused, and so are a removal and "send now". One that comes back unread (3.2, 3.4) can be edited again. Given again it has a second `msg.user` with the same id, and the chat shows only the last.
 6. **A steer waits all the same**, and goes before all that is queued:
    - between two turns, while the agent still holds one that it is about to open a turn with. It goes into that turn;
    - behind a "carry on" from Flux, or behind a steer that this process dropped before and takes no more. Those start a turn;
