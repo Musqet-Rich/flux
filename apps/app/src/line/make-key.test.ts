@@ -2,10 +2,7 @@ import { keyPair } from '@flux/protocol';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { HandIndexedDb } from '../../test/hand-indexed-db.ts';
-import { MemoryShelf } from '../../test/memory-shelf.ts';
-import { person } from '../../test/scripted-box.ts';
 import { trials } from '../../test/trials.ts';
-import { Home } from './home.ts';
 import { indexedTrial } from './indexed-trial.ts';
 import { makeKey } from './make-key.ts';
 import type { Trial } from './shelf.ts';
@@ -15,49 +12,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const inWebkit = (): MemoryShelf => {
-  const shelf = new MemoryShelf();
-  shelf.losesKeys = true;
-  return shelf;
-};
-
-test('a browser that gives the key back keeps it as it is', async () => {
-  const generateKey = vi.spyOn(crypto.subtle, 'generateKey');
-  const { pair, stored } = await makeKey(trials.gives);
-  expect(stored).toBe(pair);
-  expect(pair.privateKey.extractable).toBe(false);
-  // No key that can be copied out was ever made.
-  expect(generateKey.mock.calls.map(([, extractable]) => extractable)).not.toContain(true);
-});
-
-test('one that loses it keeps it wrapped, and nothing there can be copied out', async () => {
-  const [shelf, box] = [inWebkit(), await person()];
-  const { subtle } = crypto;
-  const [exported, unwrapped] = [vi.spyOn(subtle, 'exportKey'), vi.spyOn(subtle, 'unwrapKey')];
-  const { pair, stored } = await makeKey(trials.loses);
-  expect(pair.privateKey.extractable).toBe(false);
-  await expect(subtle.exportKey('pkcs8', pair.privateKey)).rejects.toThrow('extractable');
-  const { wrapped, ...rest } = stored;
-  expect(rest).toEqual({ publicKey: pair.publicKey });
-  expect(wrapped?.key).toMatchObject({ extractable: false, algorithm: { name: 'AES-GCM' } });
-
-  const at = { id: box.id, key: box.pair.publicKey };
-  await Home.keep(shelf, { pair, stored, relay: 'https://relay.invalid', box: at });
-  const again = await Home.open(shelf);
-  expect(again?.own.pair.publicKey).toBe(pair.publicKey);
-  expect(again?.own.pair.privateKey.extractable).toBe(false);
-  expect(again?.own).not.toHaveProperty('wrapped');
-  // Public keys only, but for the try above. And what is unwrapped can never be copied out.
-  expect(exported.mock.calls.filter(([format]) => format !== 'raw')).toHaveLength(1);
-  expect(new Set(unwrapped.mock.calls.map((given) => given[5]))).toEqual(new Set([false]));
-});
-
-test('no two wrapped keys share a key or a nonce', async () => {
-  const [one, two] = [await makeKey(trials.loses), await makeKey(trials.loses)];
-  expect(one.stored.wrapped?.iv).not.toEqual(two.stored.wrapped?.iv);
-  expect(one.stored.wrapped?.iv).toHaveLength(12);
-  expect(one.stored.wrapped?.key).not.toBe(two.stored.wrapped?.key);
-});
+test.each([
+  ['gives', 'resolves'],
+  ['loses', 'rejects'],
+] as const)(
+  'in a browser that %s the key no other is made, and none can be copied out',
+  async (way, ends) => {
+    const generateKey = vi.spyOn(crypto.subtle, 'generateKey');
+    const wrapKey = vi.spyOn(crypto.subtle, 'wrapKey');
+    await expect(makeKey(trials[way]))[ends].toBeDefined();
+    expect(generateKey.mock.calls.map(([, extractable]) => extractable)).not.toContain(true);
+    expect(wrapKey).not.toHaveBeenCalled();
+  },
+);
 
 test('a browser that cannot make the key says so, and nothing else is tried', async () => {
   const generateKey = vi.fn<() => Promise<never>>(() =>
@@ -70,49 +37,23 @@ test('a browser that cannot make the key says so, and nothing else is tried', as
   await expect(makeKey(trials.gives)).rejects.toThrow('cannot make the kind of key');
 });
 
-test('one that loses either sort says so, and so does one that cannot wrap', async () => {
-  await expect(makeKey(() => Promise.resolve(null))).rejects.toMatchObject({ code: 'loses_key' });
-  vi.spyOn(crypto.subtle, 'wrapKey').mockRejectedValue(new Error('NotSupportedError'));
-  await expect(makeKey(trials.loses)).rejects.toMatchObject({ code: 'loses_key' });
-});
-
 test('a key that comes back and is another, or does nothing, is lost', async () => {
   const { privateKey } = await keyPair.make();
-  // The first that is tried is swapped.
-  const trial = vi
-    .fn<Trial>(trials.gives)
-    .mockImplementationOnce((pair) => Promise.resolve({ ...(pair as object), privateKey }));
-  expect((await makeKey(trial)).stored).toHaveProperty('wrapped');
+  const trial: Trial = (pair) => Promise.resolve({ ...(pair as object), privateKey });
+  await expect(makeKey(trial)).rejects.toMatchObject({ code: 'loses_key' });
 });
 
-test.each([
-  ['gives', false],
-  ['loses', true],
-] as const)(
-  'two tabs that try at one moment in a browser that %s keys do not mislead each other',
-  async (trouble, isWrapped) => {
-    const database = new HandIndexedDb();
-    database.trouble = ({ gives: 'none', loses: 'loses keys' } as const)[trouble];
-    const trial = indexedTrial(database.factory);
-    const made = await Promise.all([makeKey(trial), makeKey(trial), makeKey(trial)]);
-    expect(made.map(({ stored }) => 'wrapped' in stored)).toEqual([
-      isWrapped,
-      isWrapped,
-      isWrapped,
-    ]);
-  },
-);
+test('two tabs that try at one moment do not mislead each other, and leave nothing', async () => {
+  const database = new HandIndexedDb();
+  const trial = indexedTrial(database.factory);
+  const made = await Promise.all([makeKey(trial), makeKey(trial), makeKey(trial)]);
+  expect(new Set(made.map(({ publicKey }) => publicKey)).size).toBe(3);
 
-test('a key that was wrapped by one that can be copied out is none', async () => {
-  const [shelf, box, made] = [inWebkit(), await person(), await makeKey(trials.loses)];
-  const at = { id: box.id, key: box.pair.publicKey };
-  await Home.keep(shelf, { ...made, relay: 'https://relay.invalid', box: at });
-  const usages = ['wrapKey', 'unwrapKey'] as const;
-  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, usages);
-  const wrapped = { ...made.stored.wrapped, key };
-  shelf.value = { ...(shelf.value as object), pair: { ...made.stored, wrapped } };
-  // Refused before it is used.
-  const unwrapKey = vi.spyOn(crypto.subtle, 'unwrapKey');
-  await expect(Home.open(shelf)).rejects.toMatchObject({ code: 'damaged' });
-  expect(unwrapKey).not.toHaveBeenCalled();
+  database.trouble = 'loses keys';
+  const lost = await Promise.allSettled([makeKey(trial), makeKey(trial)]);
+  expect(lost).toMatchObject([
+    { status: 'rejected', reason: { code: 'loses_key' } },
+    { status: 'rejected', reason: { code: 'loses_key' } },
+  ]);
+  expect([...database.kept.values()].map(({ size }) => size)).toEqual([0]);
 });

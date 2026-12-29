@@ -110,23 +110,13 @@ test('the operator has time, as long as the box says that it is there', async ()
 
 test('a browser that cannot keep the key says so before anybody is asked', async () => {
   const made = await pairingWorld();
-  made.trial.mockResolvedValue(null);
+  made.shelf.losesKeys = true;
+  made.trial.mockImplementation(trials.loses);
   const pairing = beginPairing(made);
   const { error } = await pairingAt(pairing, 'cannot');
   expect(error.code).toBe('loses_key');
+  expect(made.shelf.changes).toBe(0);
   expect(made.relay.sockets.all).toEqual([]);
-});
-
-test('a browser that loses keys as Safari does is paired all the same', async () => {
-  const made = await pairingWorld();
-  const { shelf, trial, box, approve } = made;
-  shelf.losesKeys = true;
-  trial.mockImplementation(trials.loses);
-  const pairing = beginPairing(made);
-  await pairingAt(pairing, 'digits');
-  await approve();
-  await pairingAt(pairing, 'joined');
-  expect(await keyOn(shelf)).toBe(box.calls.all[0]?.candidate?.key);
 });
 
 test('a key that cannot be kept in the end is said, and one that cannot be read is replaced', async () => {
@@ -177,16 +167,15 @@ test('no key, secret or digit is in a log, or in what is kept', async () => {
 });
 
 test.each([
-  ['would call the box', (kept: unknown) => kept, 1],
-  // Both ways of keeping it are tried.
-  ['could not keep the key', () => null, 2],
-])('closed before it %s, it does not', async (_, given, tries) => {
+  ['would call the box', (kept: unknown) => kept],
+  ['could not keep the key', () => null],
+])('closed before it %s, it does not', async (_, given) => {
   const made = await pairingWorld();
   made.trial.mockImplementation((value) => Promise.resolve(given(value)));
   const pairing = beginPairing(made);
   pairing.close();
   await vi.waitFor(() => {
-    expect(made.trial).toHaveBeenCalledTimes(tries);
+    expect(made.trial).toHaveBeenCalledTimes(1);
   });
   // As long as the pairing takes for its next step, and more.
   await memberId.of(made.box.pair.publicKey);

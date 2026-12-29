@@ -1,4 +1,4 @@
-import type { PairingLink } from '@flux/protocol';
+import type { KeyPair, PairingLink } from '@flux/protocol';
 import { memberId } from '@flux/protocol';
 
 import type { Watchable, Watched } from '../connection/watched.ts';
@@ -8,7 +8,6 @@ import { BoxLine } from '../line/box-line.ts';
 import { Home } from '../line/home.ts';
 import { keptHome } from '../line/kept-home.ts';
 import { KeepError } from '../line/keep-error.ts';
-import type { MadeKey } from '../line/make-key.ts';
 import { makeKey } from '../line/make-key.ts';
 import type { Shelf, Trial } from '../line/shelf.ts';
 import type { WhyOver } from '../line/why-over.ts';
@@ -43,7 +42,7 @@ const waits = [1000, 2000, 4000, 8000, 15_000];
 
 interface Newcomer {
   link: PairingLink;
-  made: MadeKey;
+  pair: KeyPair;
   // The id of the box.
   id: string;
 }
@@ -127,7 +126,7 @@ export class Pairing implements Watched<PairingState> {
     const { trial } = this.#options;
     try {
       this.#dead = await keptHome.deadKey(await this.#options.shelf.read());
-      const made = await makeKey(trial);
+      const pair = await makeKey(trial);
       const id = await memberId.of(link.key);
       const { name } = this.#options;
       const newcomer: AsNewcomer = {
@@ -137,7 +136,7 @@ export class Pairing implements Watched<PairingState> {
           this.#set({ is: 'digits', digits });
         },
       };
-      if (!this.#isClosed) this.#dial({ link, made, id }, newcomer);
+      if (!this.#isClosed) this.#dial({ link, pair, id }, newcomer);
     } catch (error) {
       this.#fail(error);
     }
@@ -146,9 +145,8 @@ export class Pairing implements Watched<PairingState> {
   #dial(who: Newcomer, newcomer?: AsNewcomer): void {
     // Whoever heard of the last state may have closed it.
     if (this.#isClosed) return;
-    const { link, made, id } = who;
+    const { link, pair, id } = who;
     const { relay, key } = link;
-    const { pair, stored } = made;
     const records: string[] = [];
     this.#line = new BoxLine({
       relay,
@@ -162,7 +160,7 @@ export class Pairing implements Watched<PairingState> {
       up: () => {
         this.#asks = undefined;
         this.#line?.close();
-        void this.#keep({ pair, stored, relay, box: { id, key } }, records, this.#options.before);
+        void this.#keep({ pair, relay, box: { id, key } }, records, this.#options.before);
       },
       frame: () => {},
       over: ({ why }) => {
@@ -203,11 +201,7 @@ export class Pairing implements Watched<PairingState> {
     }, wait);
   }
 
-  async #keep(
-    own: Home['own'] & MadeKey,
-    records: string[],
-    before: string | undefined,
-  ): Promise<void> {
+  async #keep(own: Home['own'], records: string[], before: string | undefined): Promise<void> {
     try {
       const home = await Home.keep(this.#options.shelf, own, before, this.#dead);
       const now = home.own.pair.publicKey;

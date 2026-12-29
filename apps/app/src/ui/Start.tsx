@@ -4,6 +4,7 @@ import { useWatched } from '../hooks/useWatched.ts';
 import type { AppStart } from '../start/app-start.ts';
 import { App } from './App.tsx';
 import { FirstScreen } from './FirstScreen.tsx';
+import { LosesKey } from './LosesKey.tsx';
 import { NewLink } from './NewLink.tsx';
 import { PairingScreen } from './PairingScreen.tsx';
 
@@ -23,7 +24,9 @@ export const Start = ({ start }: { start: AppStart }): ReactElement | null => {
         </FirstScreen>
       );
     case 'cannot':
-      return (
+      return state.error.code === 'loses_key' ? (
+        <LosesKey />
+      ) : (
         <FirstScreen title="Flux cannot start here">
           <p>{state.error.message}</p>
         </FirstScreen>

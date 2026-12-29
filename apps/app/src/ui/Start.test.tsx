@@ -6,6 +6,7 @@ import { mount } from '../../test/mount.ts';
 import { pairingAt } from '../../test/pairing-world.ts';
 import type { StartWorld } from '../../test/start-world.ts';
 import { pairedStart, startAt, startWorld } from '../../test/start-world.ts';
+import { trials } from '../../test/trials.ts';
 import type { AppStart } from '../start/app-start.ts';
 import { Start } from './Start.tsx';
 
@@ -108,7 +109,7 @@ test('a member whose browser can keep no new key can leave it as it was', async 
   click(page, 'Pair it anew');
   await vi.waitFor(() => {
     act(() => {});
-    expect(page.textContent).toContain('This browser cannot keep the kind of key');
+    expect(page.querySelector('h2')?.textContent).toContain("Flux can't pair");
   });
   click(page, 'Leave it as it was');
   await startAt(start, 'ready');
@@ -137,10 +138,13 @@ test('a browser that cannot keep a key says so in plain words', async () => {
   const made = await startWorld();
   made.trial.mockResolvedValue(null);
   const { start } = made.visit(made.newLink());
-  const page = await show(start, 'Not paired');
-  await vi.waitFor(() => {
-    expect(page.textContent).toContain('This browser cannot keep the kind of key');
-  });
+  const page = await show(start, "This browser can't store the secure key Flux needs.");
+  // A page of its own that a screen reader reads out, and no way on that leads nowhere.
+  expect(page.querySelector('[role=alert] h2')?.textContent).toContain("Flux can't pair");
+  expect(page.textContent).not.toContain('fluxd pair');
+  expect(page.querySelector('button, a')).toBeNull();
+
+  made.trial.mockImplementation(trials.gives);
   made.shelf.value = 'broken';
   const other = await show(made.visit().start, 'Flux cannot start here');
   expect(other.textContent).toContain('cannot be read any more');
