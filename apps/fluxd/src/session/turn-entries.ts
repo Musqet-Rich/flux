@@ -185,8 +185,13 @@ const titlesOf = (log: SessionLog): string =>
   (log.state()?.background ?? []).map(({ title }) => title).join(', ');
 
 // From Flux, and before all others: `TurnStart` sees to that. `why`: what stopped the last turn.
-const carryOn = (log: SessionLog, id: string, why = 'Your last turn was stopped.'): Draft => {
-  const titles = titlesOf(log);
+// `isGone`: the agent is, and what it had left running with it.
+const carryOn = (
+  log: SessionLog,
+  id: string,
+  { why = 'Your last turn was stopped.', isGone }: { why?: string | undefined; isGone: boolean },
+): Draft => {
+  const titles = isGone ? titlesOf(log) : '';
   const text = [
     'This is from Flux.',
     why,
@@ -231,7 +236,7 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
     ...(text === undefined ? [] : [noteText(log, text)]),
     ...unread.map((one) => takeBack(log, one, hold ? 'held' : 'waiting')),
     ...(hold ? holdAll(log) : []),
-    ...(next === undefined ? [] : [carryOn(log, next, text)]),
+    ...(next === undefined ? [] : [carryOn(log, next, { why: text, isGone: true })]),
     over(log, turn, how, {
       ...(hold && how !== 'stopped'
         ? { run: 'needs_you', why: how }

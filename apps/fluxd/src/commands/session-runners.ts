@@ -3,6 +3,8 @@ import { type SessionLog, sessionLog } from '../session/session-log.ts';
 import { sessionNames } from '../session/session-names.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
+import { sayNoAgent } from '../session/say-no-agent.ts';
+import { keepTrying } from './keep-trying.ts';
 
 // Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
 // leaves it alone.
@@ -16,10 +18,18 @@ const hasMore = (log: SessionLog): boolean => {
 export class SessionRunners {
   readonly #parts: SessionParts;
   readonly #runners = new Map<string, SessionRunner>();
+  readonly #poking: ReturnType<typeof keepTrying>;
+  readonly #takingUp: ReturnType<typeof keepTrying>;
   #isClosed = false;
 
   constructor(parts: SessionParts) {
     this.#parts = parts;
+    this.#poking = keepTrying((session) => {
+      this.#goOn(session);
+    }, parts);
+    this.#takingUp = keepTrying((session) => {
+      if (hasMore(sessionLog(parts, session))) this.#goOn(session);
+    }, parts);
   }
 
   of(session: string): SessionRunner | undefined {
@@ -28,47 +38,67 @@ export class SessionRunners {
 
   // Somebody wants this one to go on.
   poke(session: string): void {
-    const here = this.#agentOf(session);
-    if (here === undefined) return;
-    const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
-    this.#runners.set(session, runner);
-    runner.next(true);
+    this.#poking.now(session);
   }
 
   // Those that the last fluxd left open are closed, and what waited goes on.
   takeUp(): void {
-    for (const session of this.#sessions()) {
+    for (const session of this.#sessions()) this.#takingUp.now(session);
+  }
+
+  // Something may have kept one waiting that is gone now, such as a full disk.
+  next(): void {
+    this.#takingUp.again();
+    this.#poking.again();
+    for (const runner of this.#runners.values()) {
       try {
-        if (hasMore(sessionLog(this.#parts, session))) this.poke(session);
+        runner.next();
       } catch (error) {
-        // The others are not to wait for it. It is looked at anew when somebody writes in it.
+        // The others are not to wait for it: one of them may have to be ended.
         this.#parts.trouble(error);
       }
     }
   }
 
-  // Something may have kept one waiting that is gone now, such as a full disk.
-  next(): void {
-    for (const runner of this.#runners.values()) runner.next();
-  }
-
   async renewHistories(): Promise<void> {
-    const sessions = this.#sessions().values();
     // One by one, as there can be thousands.
-    const renew = async (): Promise<void> => {
+    const renew = async (sessions: ArrayIterator<string>): Promise<void> => {
       const { value: session, done } = sessions.next();
       if (done === true || this.#isClosed) return;
-      const agent = this.#agentOf(session)?.agent;
-      const place = { ...this.#parts.signIn(), session: sessionNames.forAgent(session) };
-      await Promise.allSettled([agent?.renewHistory(place)]);
-      await renew();
+      await this.#renewHistory(session);
+      await renew(sessions);
     };
-    await renew();
+    try {
+      await renew(this.#sessions().values());
+    } catch (error) {
+      this.#parts.trouble(error);
+    }
   }
 
   async close(): Promise<void> {
     this.#isClosed = true;
     await Promise.all([...this.#runners.values()].map((runner) => runner.close()));
+  }
+
+  async #renewHistory(session: string): Promise<void> {
+    try {
+      const agent = this.#agentOf(session)?.agent;
+      const place = { ...this.#parts.signIn(), session: sessionNames.forAgent(session) };
+      await agent?.renewHistory(place);
+    } catch {
+      // Another time, and the others now.
+    }
+  }
+
+  #goOn(session: string): void {
+    const here = this.#agentOf(session);
+    if (here === undefined) {
+      sayNoAgent(this.#parts, session);
+      return;
+    }
+    const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
+    this.#runners.set(session, runner);
+    runner.next(true);
   }
 
   #agentOf(session: string): AgentHere | undefined {

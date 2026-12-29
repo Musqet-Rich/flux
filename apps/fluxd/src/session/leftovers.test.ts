@@ -2,16 +2,22 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { expect, onTestFinished, test } from 'vitest';
 
+import { isAlive, openApp } from '../../test/open-app.ts';
 import { leftovers } from './leftovers.ts';
 import { type ProcessRow, processTable } from './process-table.ts';
 
-const { marker, of, end } = leftovers;
+const { marker, environment, of, end } = leftovers;
 
 const row = (pid: number, parent: number, mark?: string): ProcessRow => ({
   pid,
   parent,
   born: 'then',
   ...(mark !== undefined && { mark }),
+});
+// The same as an app that was opened, or something that kept its environment.
+const opened = (...given: Parameters<typeof row>): ProcessRow => ({
+  ...row(...given),
+  app: 'application.x',
 });
 const pids = (rows: readonly ProcessRow[]): number[] => rows.map(({ pid }) => pid);
 
@@ -38,6 +44,27 @@ test('a fluxd that was started in a session ends neither itself nor what it stan
   expect(pids(of('a', [...rows, row(24, 20, 'a')], 22))).toEqual([24]);
 });
 
+test('an app that a session opened is spared, with all that runs in it', () => {
+  const rows = [
+    row(20, 1, 'a'),
+    opened(30, 1, 'a'),
+    // A shell in it, what somebody runs there, and one of its helpers that lost its parent.
+    row(31, 30, 'a'),
+    row(32, 31),
+    row(33, 32, 'a'),
+    opened(34, 1, 'a'),
+  ];
+  expect(pids(of('a', rows, 10))).toEqual([20]);
+});
+
+test('an app in which fluxd itself runs keeps none of its sessions from being ended', () => {
+  // The person opened the first one, and an agent the other.
+  for (const app of [opened(30, 1), opened(30, 1, 'b')]) {
+    const rows = [app, row(31, 30), row(32, 31), row(33, 32, 'a'), row(34, 33)];
+    expect(pids(of('a', rows, 32))).toEqual([33, 34]);
+  }
+});
+
 test('on a Mac a command that only names the variable is not taken for one that has it', () => {
   const at = 'Mon Dec 28 10:00:00 2026';
   const list = [
@@ -47,6 +74,8 @@ test('on a Mac a command that only names the variable is not taken for one that 
     `   23    20 Ss   ${at} /bin/sleep 9`,
     // It became another program between the two looks.
     `   24     1 S    ${at} sh`,
+    `   25     1 S    ${at} /A/B C.app/B`,
+    `   26    25 S    ${at} node`,
     '',
   ];
   const environments = [
@@ -55,12 +84,16 @@ test('on a Mac a command that only names the variable is not taken for one that 
     '   22 (node)',
     '   23 /bin/sleep 9',
     '   24 grep MARK=a',
+    '   25 /A/B C.app/B MARK=a XPC_SERVICE_NAME=application.x.1.2 HOME=/x',
+    '   26 node MARK=a XPC_SERVICE_NAME=0',
   ];
   expect(processTable.parseMac(list, environments, 'MARK')).toEqual([
     { pid: 20, parent: 1, born: at, mark: 'a' },
     { pid: 21, parent: 1, born: at },
     { pid: 23, parent: 20, born: at },
     { pid: 24, parent: 1, born: at },
+    { pid: 25, parent: 1, born: at, mark: 'a', app: 'application.x.1.2' },
+    { pid: 26, parent: 25, born: at, mark: 'a' },
   ]);
 });
 
@@ -101,3 +134,19 @@ test('all of a session is ended, also what does not want to, and nothing of anot
   const left = await processTable.read(marker);
   expect(left.filter(({ mark }) => mark === mine)).toEqual([]);
 });
+
+test.runIf(process.platform === 'darwin')(
+  'an app that a session opened lives on, and what it left behind beside it does not',
+  async () => {
+    const mine = `test-${process.pid}-c`;
+    const left = await started(mine, '');
+    const app = await openApp({ PATH: '/usr/bin:/bin', ...environment(mine) });
+    // Both have its mark.
+    const marked = (await processTable.read(marker)).filter(({ mark }) => mark === mine);
+    expect(pids(marked)).toEqual(expect.arrayContaining([left.child.pid, ...app]));
+    await end(mine, 1500);
+    await left.gone;
+    expect(app.map((pid) => isAlive(pid))).toEqual([true, true]);
+  },
+  20_000,
+);

@@ -1,6 +1,6 @@
 import { chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { Running } from '../test/fluxd-program.ts';
 import { fluxdProgram, typedProgram } from '../test/fluxd-program.ts';
@@ -108,6 +108,17 @@ test('what is no command gets the list of them', async () => {
   const { code, out, error } = await fluxd('fly').ended;
   expect({ code, out }).toEqual({ code: 2, out: '' });
   expect(error).toContain('fluxd members remove <id>');
+});
+
+test('it runs without its relay, and says once in plain words that it is away', async () => {
+  const { child, errors, ended } = await started();
+  await vi.waitFor(() => {
+    expect(errors()).toMatch(/^fluxd: the relay cannot be reached\. .*\n$/u);
+  });
+  expect(errors()).not.toContain('127.0.0.1');
+  expect(await fluxd('members').ended).toMatchObject({ code: 0, error: '' });
+  child.kill('SIGTERM');
+  expect(await ended).toMatchObject({ code: 0, error: '' });
 });
 
 const startAndStop = async (): Promise<string> => {

@@ -20,13 +20,32 @@ const ownLine = (rows: readonly ProcessRow[], self: number): Set<number> => {
   return line;
 };
 
+// An agent can open an app, such as a browser, and that hands its mark on. The app is the person's
+// from then on, with all that runs in it.
+const openedApps = (
+  rows: readonly ProcessRow[],
+  children: ReadonlyMap<number, readonly ProcessRow[]>,
+  own: ReadonlySet<number>,
+): Set<number> => {
+  const spared = new Set<number>();
+  const add = ({ pid }: ProcessRow): void => {
+    if (spared.has(pid)) return;
+    spared.add(pid);
+    for (const child of children.get(pid) ?? []) add(child);
+  };
+  // If fluxd itself runs in one, so do its agents.
+  for (const row of rows) if (row.app !== undefined && !own.has(row.pid)) add(row);
+  return spared;
+};
+
 // What this session has started: all with its mark, and what those started that shows no mark.
 const of = (session: string, rows: readonly ProcessRow[], self = process.pid): ProcessRow[] => {
-  const spared = ownLine(rows, self);
+  const own = ownLine(rows, self);
   const children = Map.groupBy(rows, ({ parent }) => parent);
+  const apps = openedApps(rows, children, own);
   const found = new Map<number, ProcessRow>();
   const add = (row: ProcessRow): void => {
-    if (spared.has(row.pid) || found.has(row.pid)) return;
+    if (own.has(row.pid) || apps.has(row.pid) || found.has(row.pid)) return;
     found.set(row.pid, row);
     for (const child of children.get(row.pid) ?? []) if (child.mark === undefined) add(child);
   };
@@ -80,4 +99,11 @@ const end = async (session: string, killAfterMs = 5000): Promise<void> => {
   await round();
 };
 
-export const leftovers = { marker, of, end };
+// What an agent is started with, so that all it starts is found again and no app that it opens.
+const environment = (session: string): Record<string, string> => ({
+  [marker]: session,
+  // What fluxd has itself may be that of an app.
+  [processTable.serviceName]: '0',
+});
+
+export const leftovers = { marker, environment, of, end };

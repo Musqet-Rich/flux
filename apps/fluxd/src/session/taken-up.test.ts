@@ -197,7 +197,7 @@ test('every agent has the mark of its session, by which it is found again', asyn
   const box = await runningBox(watched);
   const { session } = box.open('hello');
   await box.turns(session, 1);
-  expect(starts[0]?.env).toEqual({ FLUXD_SESSION: session });
+  expect(starts[0]?.env).toEqual({ FLUXD_SESSION: session, XPC_SERVICE_NAME: '0' });
 });
 
 test('on a full disk it is put right once there is room', async () => {

@@ -20,6 +20,7 @@ const reasons = words({
   no_answer: 'Claude Code does not say which account it uses',
   service: 'The service cannot be reached',
   no_account: 'No account can be used now',
+  no_agent: 'Its box has nothing that can run its agent',
 });
 
 const doings = words({

@@ -18,8 +18,9 @@ export interface SignInHere {
 export interface SessionParts {
   readonly box: string;
   readonly log: LogStore;
-  // By the name that `session.created` gives.
-  readonly agents: ReadonlyMap<string, AgentHere>;
+  // By the name that `session.created` gives. Nothing for one that Flux knows and this box cannot
+  // run: its messages wait.
+  readonly agents: ReadonlyMap<string, AgentHere | undefined>;
   readonly signIn: () => SignInHere;
   // Where the agent of a session without a repo starts.
   readonly reposFolder: string;
