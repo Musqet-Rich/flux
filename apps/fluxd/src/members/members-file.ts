@@ -2,8 +2,10 @@ import { chmodSync, closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 import { StartError } from '../start-error.ts';
+import { claimRows } from './claim-rows.ts';
 import { DamagedListError } from './damaged-list-error.ts';
 import { NotStoredError } from './not-stored-error.ts';
+import { OldListError } from './old-list-error.ts';
 import type { Claim } from './standings.ts';
 
 // The SQLite file of the member list, beside the log and not in it. A step may only add a table or
@@ -40,14 +42,17 @@ export interface MembersFile {
 // "FLXM", at byte 68 of the file, for `isOurFolder`.
 const applicationId = 0x46_4c_58_4d;
 
+// One before this was never released, and had another table of claims.
+const version = 2;
+
 // SQLite holds the columns of a primary key twice, and `integrity_check` compares the two. So a bit
-// that goes wrong in a text or a claim shows when the file is opened.
+// that goes wrong in a text shows when the file is opened.
 const tables = `
   CREATE TABLE box (id TEXT NOT NULL) STRICT;
   CREATE TABLE records (text TEXT NOT NULL PRIMARY KEY, heard INTEGER NOT NULL) STRICT;
-  CREATE TABLE claims (by TEXT NOT NULL, of TEXT NOT NULL, PRIMARY KEY (by, of)) STRICT;
+  ${claimRows.table}
   PRAGMA application_id = ${applicationId};
-  PRAGMA user_version = 1;`;
+  PRAGMA user_version = ${version};`;
 
 const diskFull = 13;
 
@@ -67,25 +72,33 @@ const inOneStep = (db: DatabaseSync, run: () => void): void => {
 const insert = (db: DatabaseSync, { records, claims, settled }: Change): void => {
   const record = db.prepare('INSERT OR IGNORE INTO records (text, heard) VALUES (?, ?)');
   for (const { text, heard } of records) record.run(text, heard);
-  const claim = db.prepare('INSERT OR IGNORE INTO claims (by, of) VALUES (?, ?)');
-  for (const { by, of } of claims) claim.run(by, of);
-  const settle = db.prepare('DELETE FROM claims WHERE by = ?');
-  for (const by of settled) settle.run(by);
+  claimRows.insert(db, claims);
+  claimRows.forget(db, settled);
+};
+
+const isEmpty = (db: DatabaseSync): boolean =>
+  db.prepare('SELECT 1 FROM sqlite_schema').get() === undefined;
+
+// A list that this cannot read must never look like an empty one: that would let in whoever was
+// removed. A later 3.x may count on, as all it may do is add.
+const refuseOther = (db: DatabaseSync, path: string): void => {
+  if (isEmpty(db)) return;
+  const id = db.prepare('PRAGMA application_id').get()?.['application_id'];
+  if (id !== applicationId) throw new DamagedListError(path);
+  if (Number(db.prepare('PRAGMA user_version').get()?.['user_version']) < version) {
+    throw new OldListError(path);
+  }
 };
 
 const readAll = (db: DatabaseSync): Stored => {
-  const isEmpty = db.prepare('SELECT 1 FROM sqlite_schema').get() === undefined;
-  if (isEmpty) return { box: undefined, records: [], claims: [] };
+  if (isEmpty(db)) return { box: undefined, records: [], claims: [] };
   return {
     box: String(db.prepare('SELECT id FROM box').get()?.['id']),
     records: db
       .prepare('SELECT text, heard FROM records ORDER BY rowid')
       .all()
       .map(({ text, heard }) => ({ text: String(text), heard: Number(heard) })),
-    claims: db
-      .prepare('SELECT by, of FROM claims ORDER BY rowid')
-      .all()
-      .map(({ by, of }) => ({ by: String(by), of: String(of) })),
+    claims: claimRows.read(db),
   };
 };
 
@@ -102,6 +115,7 @@ const open = (path: string): DatabaseSync => {
 const unusable = new Set([5, 6, 8, 10, 13, 14, 23]);
 
 const explain = (error: unknown, path: string): StartError => {
+  if (error instanceof StartError) return error;
   const code =
     error instanceof Error && 'errcode' in error && typeof error.errcode === 'number'
       ? error.errcode % 256
@@ -115,9 +129,11 @@ export const membersFile = (path: string): MembersFile => {
   const db = open(path);
   try {
     // A commit returns when the drive has it. On a Mac an ordinary fsync does not wait for that.
-    db.exec('PRAGMA synchronous = EXTRA; PRAGMA fullfsync = 1');
+    // The large pages count for a new file only. A step that changes much then takes few writes.
+    db.exec('PRAGMA page_size = 65536; PRAGMA synchronous = EXTRA; PRAGMA fullfsync = 1');
     const check = db.prepare('PRAGMA integrity_check').get();
     if (check?.['integrity_check'] !== 'ok') throw new DamagedListError(path);
+    refuseOther(db, path);
     readAll(db);
   } catch (error) {
     db.close();
