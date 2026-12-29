@@ -23,7 +23,7 @@ export const ChatMessage = ({ item, read }: { item: ChatItem; read: ReadWhole })
       </div>
     );
   }
-  const { from, words, files } = item;
+  const { from, words, files, isUnsure } = item;
   return (
     <div className="me">
       <span className={from === 'operator' ? 'unseen' : 'small muted'}>{senders[from]}:</span>
@@ -33,6 +33,7 @@ export const ChatMessage = ({ item, read }: { item: ChatItem; read: ReadWhole })
           Attached: {name}
         </p>
       ))}
+      {isUnsure ? <p className="small muted">The agent may not have read this.</p> : null}
     </div>
   );
 };

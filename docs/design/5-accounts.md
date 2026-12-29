@@ -183,6 +183,7 @@ Everything found is shown in one question, with who pays for the combination. At
 8. **Each try while the service is down adds a short "carry on" to the session's history,** up to 12 an hour.
 9. **Money figures are estimates.** The split uses today's prices, also for old turns, so "other" can be large or below zero after a price change. A price we do not have leaves a gap in the month, which the page names.
 10. **If the person signs an account's folder in to an API account while an agent runs,** the turns that this agent opens by itself are not looked at: fluxd asks who is signed in only before the turns it starts, and at those it stops. It asks right before it starts a new process, and once more if that is more than a second ago by then, as when the old process took its time to end. So a sign-in within that second, or while the process starts, is seen only before the turn after. Whether a running Claude takes up such a sign-in is **not tested**.
+11. **The same name agreed to in one place and refused in a repo's file is asked about again after each no,** because the name stays free for the yes, so the repo's could win. Nothing is sent meanwhile. A no to the other one, or taking it out of the repo, ends it; the app does not say so.
 
 ## 5. Left out on purpose
 

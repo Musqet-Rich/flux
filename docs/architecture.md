@@ -53,6 +53,8 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 
 **`apps/app/src/new/`** is a session that is not there yet. `new-session.ts` keeps what is written until a session has it, and lets one start run at a time, so two taps or a lost answer never open two. `who-pays-text.ts` says before each start which Claude sign-in the box uses and who pays for it, from what the box has said (`box-accounts.ts`). Why a session waits afterwards is in `chat/why-waits.ts`.
 
+**Why a session waits** is said in its chat: `chat/why-waits.ts` has the words for each reason of the protocol and what helps, `chat/found-text.ts` those for a sign-in that was found (5-accounts, 3.6). `chat/box-answers.ts` saves the operator's yes, no or pick for exactly what was in sight, with the stamp of what it replaces. A tap counts only on what was in sight for a while (`hooks/useSettledTap.ts`).
+
 `packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions, and lines that break, go silent or slow down on request. It is never in a release. Its `sharedChecks` say, frame by frame, what the design promises an app; they run against it now and against the real fluxd once there is one.
 
 ## The app's screens

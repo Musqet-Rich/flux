@@ -2,6 +2,7 @@
 import type { Mock } from 'vitest';
 import { vi } from 'vitest';
 
+import type { Agent } from '../../../fluxd/src/agent/agent.ts';
 import type { Connection } from '../../src/connection/connection.ts';
 import { watched } from '../../src/connection/watched.ts';
 import type { NewSession } from '../../src/new/new-session.ts';
@@ -18,8 +19,8 @@ export interface LetIn extends NewAtFluxd {
   opened: Mock<(session: string) => void>;
 }
 
-export const letIn = async (): Promise<LetIn> => {
-  const fluxd = await newAtFluxd();
+export const letIn = async (agent?: Agent): Promise<LetIn> => {
+  const fluxd = await newAtFluxd(agent);
   fluxd.terminal.type('yes');
   await pairingAt(fluxd.pairing, 'joined');
   const connection = await fluxd.visit();
