@@ -1,0 +1,56 @@
+import type { SessionRow } from '@flux/protocol';
+import { settings } from '@flux/protocol';
+import type { ReactElement } from 'react';
+
+import { useSettledTap } from '../hooks/useSettledTap.ts';
+import { useWatched } from '../hooks/useWatched.ts';
+import { accountPays } from '../new/account-pays.ts';
+import type { BoxAccount } from '../new/box-accounts.ts';
+import type { AppParts } from '../page/app-parts.ts';
+import { AnswerState } from './AnswerState.tsx';
+
+interface Props {
+  parts: Pick<AppParts, 'connection' | 'answers'>;
+  row: Pick<SessionRow, 'owner'>;
+  all: readonly BoxAccount[];
+}
+
+// The accounts that the operator can pick for a box, each by its name and with who pays before the
+// button. None is chosen beforehand.
+export const PickAccount = ({ parts, row, all }: Props): ReactElement => {
+  const { answers, connection } = parts;
+  const { values } = useWatched(connection.values);
+  const isUp = useWatched(connection).state === 'ready';
+  const setting = settings.writeName({ sort: 'current', box: row.owner });
+  const state = useWatched(answers.standing).get(setting);
+  const seen = values.find((one) => one.kind === 'setting' && one.body.name === setting)?.stamp;
+  const { take, hears } = useSettledTap(JSON.stringify(all.map(({ id, name }) => [id, name])));
+  return (
+    <div {...hears}>
+      <ul className="found" aria-label="Accounts to pick from">
+        {all.map(({ id, name, type }) => (
+          <li key={id}>
+            <p dir="auto">
+              <b>{name}</b>
+            </p>
+            <p className={type === 'subscription' ? undefined : 'costs'}>{accountPays(type)}</p>
+            <button
+              type="button"
+              className="btn"
+              aria-disabled={state?.is === 'sent'}
+              onClick={() => {
+                take(() => {
+                  answers.give(setting, id, seen ?? null);
+                });
+              }}
+            >
+              Use {name}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p>It is then the account of every session on this box.</p>
+      <AnswerState state={state} isUp={isUp} />
+    </div>
+  );
+};

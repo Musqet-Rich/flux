@@ -1,6 +1,8 @@
 import type { Attachment, Entry, KnownEntry, TurnEnded } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
+import { unsureMessages } from './unsure-messages.ts';
+
 export interface Words {
   text: string;
   // The detail with all of it, if `text` was cut.
@@ -16,6 +18,8 @@ export type ChatItem = { key: string } & (
       from: 'operator' | 'flux' | 'session';
       words: Words;
       files: readonly Pick<Attachment, 'id' | 'name'>[];
+      // The agent went, and may not have read it.
+      isUnsure: boolean;
     }
   | { kind: 'answer'; words: Words }
   // A line of Flux's own. `bad`: something went wrong.
@@ -69,13 +73,18 @@ const reports = {
 const sender = (from: string): 'operator' | 'flux' | 'session' =>
   from === 'operator' || from === 'flux' ? from : 'session';
 
-const known = (entry: KnownEntry, key: string): ChatItem | undefined => {
+const known = (
+  entry: KnownEntry,
+  key: string,
+  unsure: ReadonlySet<string>,
+): ChatItem | undefined => {
   const line = (text: string, isBad = false): ChatItem => ({ key, kind: 'line', text, isBad });
   const { kind } = entry;
   if (kind === 'msg.user') {
     const { id, from, attachments } = entry.body;
     const words = wordsOf(entry.body);
-    return { key, kind: 'said', id, from: sender(from), words, files: attachments ?? [] };
+    const files = attachments ?? [];
+    return { key, kind: 'said', id, from: sender(from), words, files, isUnsure: unsure.has(id) };
   }
   if (kind === 'msg.agent') return { key, kind: 'answer', words: wordsOf(entry.body) };
   if (kind === 'turn.ended') {
@@ -89,26 +98,31 @@ const known = (entry: KnownEntry, key: string): ChatItem | undefined => {
   return undefined;
 };
 
-const make = (entry: Entry): ChatItem | undefined => {
+const make = (entry: Entry, unsure: ReadonlySet<string>): ChatItem | undefined => {
   const key = `${entry.log} ${String(entry.seq)}`;
-  if (entryKinds.understands(entry)) return known(entry, key);
+  if (entryKinds.understands(entry)) return known(entry, key, unsure);
   // One of a kind we know that makes no sense is not used (2-messages-versions, 2.6).
   if (entryKinds.has(entry.kind)) return undefined;
   const text = 'Something newer happened here. Reload this page, or update Flux on your box.';
   return { key, kind: 'line', text, isBad: false };
 };
 
-// An entry never changes, so neither does what is shown of it, and React can leave it alone.
-const made = new WeakMap<Entry, { item: ChatItem | undefined }>();
+// An entry never changes, so what is shown of it is the same thing for as long as nothing else is
+// known of it, and React can leave it alone.
+const made = new WeakMap<Entry, { item: ChatItem | undefined; isUnsure: boolean }>();
 
-const itemOf = (entry: Entry): ChatItem | undefined => {
+const itemOf = (entry: Entry, unsure: ReadonlySet<string>): ChatItem | undefined => {
+  const isUnsure =
+    entryKinds.understands(entry) && entry.kind === 'msg.user' && unsure.has(entry.body.id);
   const before = made.get(entry);
-  if (before !== undefined) return before.item;
-  const item = make(entry);
-  made.set(entry, { item });
+  if (before?.isUnsure === isUnsure) return before.item;
+  const item = make(entry, unsure);
+  made.set(entry, { item, isUnsure });
   return item;
 };
 
 // What a chat shows of its entries, in the order the box has them.
-export const chatItems = (entries: readonly Entry[]): readonly ChatItem[] =>
-  entries.flatMap((entry) => itemOf(entry) ?? []);
+export const chatItems = (entries: readonly Entry[]): readonly ChatItem[] => {
+  const unsure = unsureMessages(entries);
+  return entries.flatMap((entry) => itemOf(entry, unsure) ?? []);
+};

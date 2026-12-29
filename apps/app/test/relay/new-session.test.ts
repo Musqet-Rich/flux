@@ -68,7 +68,7 @@ test(
     const { stop, start, connection, fresh } = await letIn();
     await stop();
     await reached(connection, ({ state }) => state !== 'ready');
-    const without = await start(false);
+    const without = await start('none');
     connection.tryNow();
     await reached(connection, ({ state }) => state === 'ready');
     begin(connection, fresh);

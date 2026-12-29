@@ -6,7 +6,7 @@ import { SessionWaits } from './SessionWaits.tsx';
 
 interface Props {
   found: FoundSession;
-  parts: Pick<AppParts, 'actions' | 'clock' | 'connection' | 'places'>;
+  parts: Pick<AppParts, 'actions' | 'answers' | 'clock' | 'connection' | 'places'>;
   // The session no longer has to stay where it was in the list.
   released: () => void;
 }

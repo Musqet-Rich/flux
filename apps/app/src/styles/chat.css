@@ -257,3 +257,33 @@
   display: block;
   font-family: var(--code);
 }
+.found {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.found li {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--panel);
+  border-radius: 10px;
+}
+.found .btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.found .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.found .costs {
+  color: var(--need);
+  font-weight: 600;
+}

@@ -95,3 +95,13 @@ test('offers the last answers of the agent until a later message is there', () =
   expect(openChoices(madeEntries(offer('a'), said('m1'), ['from.later', {}]))).toEqual([]);
   expect(openChoices([])).toEqual([]);
 });
+
+test('a message that the agent may not have read is marked, also if that comes later', () => {
+  const all = madeEntries(said('m1'), ended({ how: 'cut', unsure: ['m1'] }), said('m2'));
+  const [before] = chatItems(all.slice(0, 1));
+  expect(before).toMatchObject({ isUnsure: false });
+  const [first, , last] = chatItems(all);
+  expect([first, last]).toMatchObject([{ isUnsure: true }, { isUnsure: false }]);
+  // The same thing for as long as nothing changes, or a long chat is drawn anew each time.
+  expect(chatItems(all)[0]).toBe(first);
+});
