@@ -104,3 +104,14 @@ test('the name of one box is not that of another', () => {
   expect(valuesNow.boxName(some, box)).toBe('desk');
   expect(valuesNow.boxName(some, other)).toBe('Harbour');
 });
+
+test('two boxes that are called the same can be told apart', () => {
+  const other = 'boxB-boxB_boxB-boxB_02';
+  const ofOther = values(info).map((one) => Object.assign(one, { box: other }));
+  const both = [...values(info), ...ofOther];
+  expect(valuesNow.boxName(both, box)).toBe(`desk (${box.slice(0, 6)})`);
+  expect(valuesNow.boxName(both, other)).toBe('desk (boxB-b)');
+  const renamed = [...values(named('Harbour')), ...both];
+  expect(valuesNow.boxName(renamed, box)).toBe('Harbour');
+  expect(valuesNow.boxName(renamed, other)).toBe('desk');
+});

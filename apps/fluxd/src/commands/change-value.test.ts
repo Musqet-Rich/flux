@@ -75,6 +75,7 @@ test.each<[string, Change]>([
   ['an account that nobody knows', ofBox('current', 'other')],
   ['an answer about a sign-in', ofBox('sign-in', null)],
   ['what a box is called', ofBox('name', 'Harbour')],
+  ['that a box goes by its computer again', ofBox('name', null)],
   ['whether a box leaves an account that costs money', ofBox('go-back-from-api', false)],
   ['who the Director is', setting('director', null)],
   ['a name that means nothing', setting('made/up', 1)],

@@ -16,7 +16,7 @@ const setting = <K extends 'send' | 'settle-after' | 'director'>(
 };
 
 // As a person calls it, or else its computer. The first is known of a box that is asleep as well.
-const boxName = (values: readonly Value[], box: string): string | undefined => {
+const ownName = (values: readonly Value[], box: string): string | undefined => {
   const name = settings.writeName({ sort: 'name', box });
   const given = values.find((one) => one.kind === 'setting' && one.body.name === name);
   const chosen =
@@ -24,6 +24,17 @@ const boxName = (values: readonly Value[], box: string): string | undefined => {
   const info = values.find((one) => one.kind === 'box.info' && one.box === box);
   const own = info?.kind === 'box.info' ? info.body.name : undefined;
   return shownName(chosen ?? undefined) ?? shownName(own ?? undefined);
+};
+
+// Computers are often called the same, so then the first characters of its id tell which box it is.
+const boxName = (values: readonly Value[], box: string): string | undefined => {
+  const name = ownName(values, box);
+  const isShared =
+    name !== undefined &&
+    values.some(
+      (one) => one.kind === 'box.info' && one.box !== box && ownName(values, one.box) === name,
+    );
+  return isShared ? `${name} (${box.slice(0, 6)})` : name;
 };
 
 // The session that is the Director. `null`: there is none, which is known once a box has given all
