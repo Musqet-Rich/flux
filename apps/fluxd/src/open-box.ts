@@ -31,7 +31,13 @@ export const openBox = async (
   const release = holdFolder(folder);
   let file: MembersFile | undefined;
   let log: BoxLog | undefined;
+  let isClosed = false;
+  // What is still under way then finds the box closed, which is no news for the operator.
+  const say = (sentence: string): void => {
+    if (!isClosed) warn(sentence);
+  };
   const close = (): void => {
+    isClosed = true;
     log?.store.close();
     log = undefined;
     file?.close();
@@ -42,8 +48,8 @@ export const openBox = async (
     const path = join(folder, 'members.db');
     file = membersFile(path);
     const { id, pair } = await findKey(folder, file, now());
-    const list = await members(file, id, path, now, warn);
-    log = openLog(folder, { box: id, version, members: list, warn });
+    const list = await members(file, id, path, now, say);
+    log = openLog(folder, { box: id, version, members: list, warn: say });
     return { id, pair, members: list, log, close };
   } catch (error) {
     close();

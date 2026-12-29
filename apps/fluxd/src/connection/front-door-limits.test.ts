@@ -3,8 +3,9 @@ import { handshake } from '@flux/protocol';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import type { DoorWorld, Visitor } from '../../test/door-world.ts';
+import type { DoorWorld } from '../../test/door-world.ts';
 import { doorWorld } from '../../test/door-world.ts';
+import type { Visitor } from '../../test/hand-room.ts';
 import type { Person } from '../../test/people.ts';
 import { person, removed } from '../../test/people.ts';
 import { NotStoredError } from '../members/not-stored-error.ts';

@@ -47,9 +47,9 @@ test('a wrong FLUXD_RELAY stops the start and leaves the folder free', async () 
   (await openBox(join(home, '.fluxd'))).close();
 });
 
-test('if the last but one thing cannot start, all before it is ended again', async () => {
+test('if the last thing cannot start, all before it is ended again', async () => {
   const home = await tempFolder();
-  // Too long for the socket of the terminal, which comes after nearly everything else.
+  // Too long for the socket of the terminal, which comes after everything else.
   const folder = join(home, 'a'.repeat(100));
   const env = { FLUXD_RELAY: 'http://127.0.0.1:9', FLUXD_DATA: folder };
   const said: string[] = [];
@@ -61,7 +61,7 @@ test('if the last but one thing cannot start, all before it is ended again', asy
   // It had begun with its log.
   expect(box.log.store.values('box.info')).toHaveLength(1);
   box.close();
-  // The relay was never dialled.
+  // It has let go of the relay at once, and says nothing of it.
   expect(said).toEqual([]);
 });
 

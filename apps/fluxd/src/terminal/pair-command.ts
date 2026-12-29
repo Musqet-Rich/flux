@@ -35,7 +35,9 @@ const whyEnded: Record<WhyEnded, string> = {
 const becomes: Record<MemberType, string> = {
   app: 'It becomes an app: it sees everything and can do everything.',
   full: 'It becomes a full box: it holds everything, and lets others in.',
-  limited: 'It becomes a limited box: it gets only what it works on.',
+  limited:
+    'It becomes a limited box: it gets only what it works on.\n' +
+    'This box cannot serve a limited box yet. It becomes a member, and its connection closes.',
 };
 
 const warnings: Record<NonNullable<Question['warning']>, string> = {

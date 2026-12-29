@@ -1,31 +1,32 @@
-import type { Answered, ChannelMessage, Frame, KeyPair } from '@flux/protocol';
-import { channelMessage, handshake } from '@flux/protocol';
+import type { Caller, ChannelMessage, Frame, SecureChannel } from '@flux/protocol';
+import { channelMessage } from '@flux/protocol';
 
 import { listMessages } from '../members/list-messages.ts';
 import type { ListPart } from '../members/member-news.ts';
-import type { Members } from '../members/members.ts';
+import { typeOf } from '../members/type-of.ts';
+import type { Line, Stranger } from '../pairing/line.ts';
+import type { GreetOptions } from './greet-caller.ts';
+import { greetCaller } from './greet-caller.ts';
 import type { Answering, Serve } from './member-line.ts';
 import { longestMessage } from './longest-message.ts';
 import { MessageTooLongError } from './message-too-long-error.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
-export interface GuestLineOptions {
+export interface GuestLineOptions extends GreetOptions {
   // This box.
   self: string;
-  own: KeyPair;
-  members: Members;
   // `left` is called once, when it does not wait here any more.
   send: (sealed: Bytes, left: () => void) => void;
   // The guest is to be thrown out.
   drop: () => void;
-  // Whether one more may be answered now.
-  mayAnswer: () => boolean;
   // It has shown that it holds the key of this member.
   proved: (id: string) => void;
   // A member brought these records.
   brought: (from: string, records: readonly string[]) => Promise<void>;
   serve: Serve;
+  // Where somebody goes whom the list of members does not know.
+  stranger: (caller: Caller, line: Line) => Stranger;
   warn: (sentence: string) => void;
 }
 
@@ -48,7 +49,9 @@ const eachCosts = 1024;
 export class GuestLine {
   readonly #options: GuestLineOptions;
   #id: string | undefined;
-  #answered: Answered | undefined;
+  #channel: SecureChannel | undefined;
+  // As long as it is with the pairing desk, which minds it alone.
+  #stranger: Stranger | undefined;
   #hasProved = false;
   #answering: Answering | undefined;
   #isOver = false;
@@ -89,6 +92,7 @@ export class GuestLine {
   }
 
   tick(): void {
+    if (this.#stranger) return;
     this.#age += 1;
     this.#silent += 1;
     const isLate = this.#hasProved ? this.#silent >= silentSeconds : this.#age >= provesWithin;
@@ -107,7 +111,8 @@ export class GuestLine {
   gone(): void {
     this.#isOver = true;
     // Frames that wait already are not opened any more.
-    this.#answered?.channel.close();
+    this.#channel?.close();
+    this.#stranger?.gone();
     this.#leave();
   }
 
@@ -134,11 +139,15 @@ export class GuestLine {
   }
 
   async #take(sealed: Bytes): Promise<void> {
-    if (this.#answered === undefined) {
+    if (this.#stranger) {
+      this.#stranger.data(sealed);
+      return;
+    }
+    if (this.#channel === undefined) {
       await this.#hello(sealed);
       return;
     }
-    const text = await this.#answered.channel.open(sealed);
+    const text = await this.#channel.open(sealed);
     this.#silent = 0;
     const isFirst = !this.#hasProved;
     this.#hasProved = true;
@@ -156,32 +165,38 @@ export class GuestLine {
   }
 
   async #hello(data: Bytes): Promise<void> {
-    const { members, own, mayAnswer } = this.#options;
-    const caller = await handshake.receive(data);
-    // It may have been sent for the connection we had before, and its hello for this one is still
-    // to come (2-messages-versions, 2.2).
-    if (caller.type === 'bad') return;
-    if (caller.type === 'other_version') {
-      this.#send(caller.hello);
+    const greeted = await greetCaller(data, this.#options);
+    // It may have left meanwhile. And what is no hello may have been sent for the connection we had
+    // before, so the hello for this one is still to come (2-messages-versions, 2.2).
+    if (this.#isOver || greeted.type === 'bad') return;
+    if (greeted.type === 'stranger') {
+      this.#handOver(greeted.caller);
+      return;
+    }
+    if (greeted.hello) this.#send(greeted.hello);
+    if (greeted.type === 'refused') {
       this.end();
       return;
     }
-    const isKnown =
-      members.standing(caller.id) !== 'stranger' && this.#typeOf(caller.id) !== 'limited';
-    const answered = isKnown && mayAnswer() ? await caller.answer(own) : undefined;
-    // It may have left meanwhile. Nobody would close the channel then.
-    if (this.#isOver) return;
-    if (answered?.type !== 'secured') {
-      this.end();
-      return;
-    }
-    this.#id = caller.id;
-    this.#answered = answered;
-    this.#send(answered.hello);
+    this.#id = greeted.id;
+    this.#channel = greeted.channel;
   }
 
-  #typeOf(id: string): string | undefined {
-    return this.#options.members.all().find((one) => one.id === id)?.type;
+  // To the desk, which closes the line at once unless a pairing is open (3-security, 3.1).
+  #handOver(caller: Caller): void {
+    this.#stranger = this.#options.stranger(caller, {
+      send: this.#send.bind(this),
+      close: this.end.bind(this),
+      joined: (channel) => {
+        this.#stranger = undefined;
+        this.#id = caller.id;
+        this.#channel = channel;
+        this.#hasProved = true;
+        // From here on it is a member like any other, and this box does not serve a limited one yet.
+        if (typeOf(this.#options.members, caller.id) === 'limited') this.end();
+        else this.#welcome();
+      },
+    });
   }
 
   #welcome(): void {
@@ -233,20 +248,18 @@ export class GuestLine {
     const id = this.#id ?? '';
     return this.#options.serve({
       id,
-      type: this.#typeOf(id) === 'full' ? 'full' : 'app',
+      type: typeOf(this.#options.members, id) === 'full' ? 'full' : 'app',
       send: (frame, left) => {
         const message = JSON.stringify(frame);
         if (Buffer.byteLength(message) > longestMessage) throw new MessageTooLongError();
         void this.#say(message, left);
       },
-      close: () => {
-        this.end();
-      },
+      close: this.end.bind(this),
     });
   }
 
   async #say(message: string, left = (): void => {}): Promise<void> {
-    const channel = this.#answered?.channel;
+    const channel = this.#channel;
     if (channel === undefined) return;
     const cost = Buffer.byteLength(message) + eachCosts;
     this.#waiting += cost;
@@ -280,7 +293,7 @@ export class GuestLine {
     const { members, self } = this.#options;
     const isRemoved = this.#id !== undefined && members.standing(this.#id) === 'removed';
     const word = isRemoved ? { type: 'removed' } : { type: 'refused', see: self };
-    const sealed = await this.#answered?.channel.seal(JSON.stringify(word)).catch(() => null);
+    const sealed = await this.#channel?.seal(JSON.stringify(word)).catch(() => null);
     if (sealed) this.#send(sealed);
     this.end();
   }

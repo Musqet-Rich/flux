@@ -1,8 +1,9 @@
 import { limits, rcFormat } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
-import type { DoorWorld, Visitor } from '../../test/door-world.ts';
+import type { DoorWorld } from '../../test/door-world.ts';
 import { doorWorld } from '../../test/door-world.ts';
+import type { Visitor } from '../../test/hand-room.ts';
 import { drafts } from '../../test/drafts.ts';
 import type { Serve } from '../connection/member-line.ts';
 import type { LogStore } from '../log/log-store.ts';
