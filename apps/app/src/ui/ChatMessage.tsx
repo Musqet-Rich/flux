@@ -19,7 +19,7 @@ export const ChatMessage = ({ item, read }: { item: ChatItem; read: ReadWhole })
     return (
       <div className="ag">
         <span className="unseen">Agent:</span>
-        <LongText words={item.words} read={read} />
+        <LongText words={item.words} read={read} isFormatted />
       </div>
     );
   }

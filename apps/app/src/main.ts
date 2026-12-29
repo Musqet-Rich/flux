@@ -9,6 +9,7 @@ import './styles/first.css';
 import './styles/list.css';
 import './styles/page.css';
 import './styles/chat.css';
+import './styles/markdown.css';
 import './styles/new.css';
 import './styles/phone.css';
 import { PageGuard } from './ui/PageGuard.tsx';
