@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { onTestFinished, vi } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 
 import { tempFolder } from './temp-folder.ts';
 
@@ -46,6 +46,9 @@ export const openApp = async (env: Record<string, string>): Promise<number[]> =>
   const pids = await vi.waitFor(
     async (): Promise<number[]> => {
       const text = await readFile(join(folder, 'pids'), 'utf8');
+      // It can be there and still be empty. That would give 0, and to kill 0 is to kill all of one's
+      // own process group: the tests and what runs them.
+      expect(text).toMatch(/^[1-9]\d* [1-9]\d* $/u);
       return text.trimEnd().split(' ').map(Number);
     },
     { timeout: 10_000 },
