@@ -68,12 +68,14 @@ const byAccount = (
     const signedOut = using === null ? [] : accounts.signedOut(using);
     return wait('waiting_for_account', 'no_account', signedOut);
   }
-  // Only that agent has it. One that has to be started anew signs in with what is found.
-  if (kept && isDeepStrictEqual(kept.agreed, agreed)) {
-    return { go: true, agreed, payer: { account: kept.account }, entries: [] };
-  }
   const id = accountId(account);
   const picked = accounts.current();
+  // Only that agent has it. One that has to be started anew signs in with what is found. If that is
+  // neither the one it keeps nor the picked one, it may have taken up what nobody agreed to.
+  const isKnown = id !== undefined && (id === kept?.account || id === picked);
+  if (kept && isKnown && isDeepStrictEqual(kept.agreed, agreed)) {
+    return { go: true, agreed, payer: { account: kept.account }, entries: [] };
+  }
   const expected = picked ?? using;
   if (id === undefined) return wait('needs_you', 'other_account');
   // Written down, so that the app can offer it.

@@ -6,10 +6,8 @@ import { chatInFront } from './chat-in-front.ts';
 import { lacksFeature } from './lacks-feature.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
-import { type Looked, SignInGate } from './sign-in-gate.ts';
+import { type Looked, type MayGo, SignInGate } from './sign-in-gate.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
-
-type MayGo = Extract<SignInVerdict, { go: true }>;
 
 export interface TurnStartParts {
   readonly parts: SessionParts;
@@ -147,7 +145,7 @@ export class TurnStart {
       const answer = session.send({ id, text });
       if (answer === 'resume-first' && !isFresh) {
         // It dropped this message before, as at a Stop, and only another process takes it again.
-        current.write([...turnEntries.lost(log), turnEntries.background(log, [])]);
+        current.noBackground();
         await process.end();
         await this.#give(given, how, true);
         return;
@@ -165,6 +163,7 @@ export class TurnStart {
     await process.end();
     // Can take seconds, so it comes before the question, and not after it in the start.
     await process.tidyUp();
+    current.processGone();
     if (isOver()) return undefined;
     if (!current.mayGoOn(agreed)) {
       await this.#takenBack();
