@@ -15,7 +15,8 @@ export interface LeftOpen {
 }
 
 // What the log says of a session that no agent runs: what a fluxd that is gone did not close. An
-// agent has one message at a time, so all before one that is settled is settled as well.
+// agent can hold several messages, and need not read them in the order they were given. But it
+// reads all it holds within a turn, so before a turn of which all is settled, all is settled as well.
 export const leftOpen = (log: SessionLog): LeftOpen => {
   const { doing, turn } = log.state() ?? {};
   const isOpen = doing === 'turn' || doing === 'stop';
@@ -24,6 +25,9 @@ export const leftOpen = (log: SessionLog): LeftOpen => {
   const given = new Map<string, GivenMessage>();
   let said = '';
   let hasHistory = false;
+  // The turn whose messages are looked at, and whether all of them are settled so far.
+  let group: string | undefined;
+  let isSettled = false;
   for (const { kind, body } of log.chat()) {
     if (kind === 'turn.ended') {
       for (const id of [...body.read, ...(body.unsure ?? [])]) settled.add(id);
@@ -31,9 +35,14 @@ export const leftOpen = (log: SessionLog): LeftOpen => {
     } else if (kind === 'msg.agent' && body.turn === turn?.id) {
       said ||= body.text;
     } else if (kind === 'msg.user') {
-      const { id, from: _from, turn: _turn, ...message } = body;
+      const { id, from: _from, turn: of, ...message } = body;
+      if (of !== group) {
+        if (isSettled && hasHistory) break;
+        group = of;
+        isSettled = true;
+      }
+      isSettled &&= settled.has(id);
       const item = items.get(id);
-      if (settled.has(id) && hasHistory) break;
       if (!item || settled.has(id) || given.has(id)) continue;
       // Whether it got as far as the agent nobody knows, so its history has to say.
       given.set(id, { item, message, sent: true, saidRead: false });

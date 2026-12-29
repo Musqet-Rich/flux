@@ -105,3 +105,15 @@ test('a message that the agent may not have read is marked, also if that comes l
   // The same thing for as long as nothing changes, or a long chat is drawn anew each time.
   expect(chatItems(all)[0]).toBe(first);
 });
+
+test('a message that was given again is shown once, where it was given last', () => {
+  const items = chatItems(
+    madeEntries(said('m1'), said('m2'), ended({ how: 'stopped' }), said('m2'), said('m3')),
+  );
+  expect(items).toMatchObject([
+    { kind: 'said', id: 'm1' },
+    { kind: 'line', text: 'Stopped' },
+    { kind: 'said', id: 'm2' },
+    { kind: 'said', id: 'm3' },
+  ]);
+});

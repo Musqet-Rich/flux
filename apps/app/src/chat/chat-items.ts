@@ -121,8 +121,23 @@ const itemOf = (entry: Entry, unsure: ReadonlySet<string>): ChatItem | undefined
   return item;
 };
 
+// A message that the agent had and did not read, as at a Stop, is given to it again under the same id.
+// It is shown once, where it was given last.
+const givenAgain = (entries: readonly Entry[]): ReadonlySet<Entry> => {
+  const last = new Map<string, Entry>();
+  const again = new Set<Entry>();
+  for (const entry of entries) {
+    if (!entryKinds.understands(entry) || entry.kind !== 'msg.user') continue;
+    const before = last.get(entry.body.id);
+    if (before) again.add(before);
+    last.set(entry.body.id, entry);
+  }
+  return again;
+};
+
 // What a chat shows of its entries, in the order the box has them.
 export const chatItems = (entries: readonly Entry[]): readonly ChatItem[] => {
   const unsure = unsureMessages(entries);
-  return entries.flatMap((entry) => itemOf(entry, unsure) ?? []);
+  const again = givenAgain(entries);
+  return entries.flatMap((entry) => (again.has(entry) ? [] : (itemOf(entry, unsure) ?? [])));
 };

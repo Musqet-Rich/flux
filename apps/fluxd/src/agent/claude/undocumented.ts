@@ -1,5 +1,6 @@
 import type { OfferedModel } from '@flux/protocol';
 
+import { cutText } from '../../cut-text.ts';
 import type { AgentOffers } from '../agent.ts';
 import { list } from './list.ts';
 import { record } from './record.ts';
@@ -33,7 +34,7 @@ const modelIn = (one: unknown): OfferedModel[] => {
     {
       id,
       name: isName(name) ? name : id,
-      ...(typeof about === 'string' && about !== '' && { about: about.slice(0, most.about) }),
+      ...(typeof about === 'string' && about !== '' && { about: cutText(about, most.about) }),
       ...(isName(runs) && { runs }),
       efforts: list(efforts)
         .filter((effort) => isName(effort))

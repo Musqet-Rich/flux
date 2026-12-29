@@ -71,6 +71,7 @@ export class SessionRunner {
       log: this.#log,
       current: this.#current,
       process: this.#process,
+      features: here.agent.features,
       started: (started) => {
         this.#choice.started(started);
       },
@@ -98,6 +99,7 @@ export class SessionRunner {
     }
     this.#dropUnagreed();
     this.#alsoWait(this.#choice.apply(this.#process.session, !this.#current.isBusy));
+    this.#alsoWait(this.#start.steer());
     this.#alsoWait(this.#start.next(again));
   }
 
@@ -215,7 +217,8 @@ export class SessionRunner {
         this.#process.session?.answer(event.id, { allow: false, reason: noPermission });
         return;
       case 'turn-opened':
-        if (this.#current.opened(event.by)) this.#alsoWait(this.#halt());
+        // What came since the last one ended goes into it, unless it is to be stopped.
+        this.#alsoWait(this.#current.opened(event.by) ? this.#halt() : this.#start.steer());
         return;
       case 'text-part':
         turn?.stream(event.text);
@@ -238,7 +241,7 @@ export class SessionRunner {
         this.next();
         return;
       case 'message':
-        this.#current.told(event);
+        this.#told(event);
         return;
       case 'background':
         this.#current.background(event.work);
@@ -254,6 +257,12 @@ export class SessionRunner {
         break;
       case 'model':
     }
+  }
+
+  #told(event: Extract<AgentEvent, { kind: 'message' }>): void {
+    this.#current.told(event);
+    // Between turns it may have been the last that the agent held.
+    if (event.state !== 'waiting' && !this.#current.isBusy) this.next();
   }
 
   // Also without a turn, as a subagent in the background goes on after the one it began in.

@@ -343,7 +343,13 @@ test('it lists its models and their efforts as it gave them when it was started'
   };
   claude.answers['initialize'] = () => ({
     claude_code_version: '9.8.7',
-    models: [model, model, { value: 'small' }, { displayName: 'No name to choose it by' }, 'odd'],
+    models: [
+      model,
+      model,
+      { value: 'small', description: `${'a'.repeat(299)}🙂` },
+      { displayName: 'No name to choose it by' },
+      'odd',
+    ],
   });
   await claude.session.ready(() => Promise.resolve());
   expect(claude.session.offers).toEqual({
@@ -356,7 +362,8 @@ test('it lists its models and their efforts as it gave them when it was started'
         runs: 'large-1',
         efforts: ['low', 'high'],
       },
-      { id: 'small', name: 'small', efforts: [] },
+      // No character of it is cut in two.
+      { id: 'small', name: 'small', about: 'a'.repeat(299), efforts: [] },
     ],
   });
 });

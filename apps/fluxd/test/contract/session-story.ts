@@ -17,6 +17,7 @@ const answerTo = ({ marks, result, notice }: Said): Answer => {
   if (marks.includes('one') && !result) {
     return { tool: 'Write', input: { file_path: 'made.txt', content: 'made' } };
   }
+  if (marks.includes('two') && !result) return scenarioParts.shell('sleep 1');
   if (marks.includes('four') && !result) {
     return scenarioParts.shell('sleep 1', { run_in_background: true });
   }
@@ -34,7 +35,8 @@ const idsFrom = (start: number): (() => string) => {
   };
 };
 
-// Its first fluxd: four messages, of which the last leaves work behind that ends after its turn.
+// Its first fluxd: four messages. One comes while a tool runs and is read in that turn, and the last
+// leaves work behind that ends after its turn.
 const begin = async (box: RunningBox, told: string[]): Promise<void> => {
   const { session } = box.open('MARK-one');
   await box.until(() => box.state(session)?.why === 'sign_in');
@@ -48,8 +50,11 @@ const begin = async (box: RunningBox, told: string[]): Promise<void> => {
   box.sessions.look();
   await box.running(session);
   box.send(session, 'MARK-two');
+  await box.until(() =>
+    box.live.some(({ topic, data }) => topic === 'tool' && 'name' in data && data.name === 'Bash'),
+  );
   box.send(session, 'MARK-three', 'steer');
-  await box.turns(session, 3);
+  await box.turns(session, 2);
   box.send(session, 'MARK-four');
   await box.until(() => (box.state(session)?.background ?? []).length > 0);
   told.push(
@@ -58,7 +63,7 @@ const begin = async (box: RunningBox, told: string[]): Promise<void> => {
       ?.background?.map(({ title }) => title)
       .join(' ')}`,
   );
-  await box.turns(session, 5);
+  await box.turns(session, 4);
   await box.until(() => typeof box.state(session)?.context === 'number');
 };
 
@@ -66,7 +71,7 @@ const begin = async (box: RunningBox, told: string[]): Promise<void> => {
 const goOn = async (box: RunningBox): Promise<void> => {
   const [{ session = '' } = {}] = box.store.values('session.created');
   box.send(session, 'MARK-five');
-  await box.turns(session, 6);
+  await box.turns(session, 5);
 };
 
 const run = async (place: RunScenario): Promise<string[]> => {
@@ -106,8 +111,8 @@ const run = async (place: RunScenario): Promise<string[]> => {
 
 const first = [
   'MARK-one: answer to that | finished, read 1, tools 1, files 1, sonnet 20+10',
-  'MARK-three: answer to three | finished, read 1, tools 0, files 0, sonnet 10+5',
-  'MARK-two: answer to two | finished, read 1, tools 0, files 0, sonnet 10+5',
+  // One turn read both.
+  'MARK-two MARK-three: answer to three | finished, read 2, tools 1, files 0, sonnet 20+10',
   'MARK-four: answer to that | finished, read 1, tools 1, files 0, sonnet 20+10',
   'by itself: It ended. Is that all? | finished, read 0, tools 0, files 0, sonnet 10+5',
 ];

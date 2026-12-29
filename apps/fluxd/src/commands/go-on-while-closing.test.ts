@@ -234,7 +234,9 @@ test('it is tried again if the session cannot be read once the command is done',
 
 test('a "send now" from before the turn went wrong does not count for it', async () => {
   const hand = handAgent();
-  const box = await runningBox({ ...hand.agent, history: known });
+  // One that reads nothing during a turn, so that it still waits.
+  const features = { ...hand.agent.features, steer: false };
+  const box = await runningBox({ ...hand.agent, features, history: known });
   const { session, second } = await both(box, hand);
   box.command('queue.now', { message: second }, { to: session });
   hand.tell(died);

@@ -13,6 +13,8 @@ export interface ChoosyAgent {
   // Models that what its sessions hold does not fit into, and what it refuses though it lists it.
   readonly tooSmall: Set<string>;
   readonly refuses: Set<string>;
+  // It answers to these only once their promise resolves.
+  readonly slow: Map<string, Promise<void>>;
 }
 
 export const offers: AgentOffers = {
@@ -29,14 +31,16 @@ export const choosyAgent = (script: Script, offered: AgentOffers = offers): Choo
   const asked: string[] = [];
   const tooSmall = new Set<string>();
   const refuses = new Set<string>();
+  const slow = new Map<string, Promise<void>>();
   const { ring, until } = bell();
   const note = (what: string): void => {
     asked.push(what);
     ring();
   };
-  const ask = (what: string): Promise<void> => {
+  const ask = async (what: string): Promise<void> => {
     note(what);
-    return refuses.has(what) ? Promise.reject(new AgentRefusedError('made up')) : Promise.resolve();
+    if (slow.has(what)) await slow.get(what);
+    if (refuses.has(what)) throw new AgentRefusedError('made up');
   };
   const inner = scriptedAgent(script, { offers: offered });
   const start: Agent['start'] = async (options) => {
@@ -56,5 +60,5 @@ export const choosyAgent = (script: Script, offered: AgentOffers = offers): Choo
     } satisfies Partial<AgentSession>);
   };
   const hasAsked = (count: number): Promise<void> => until(() => asked.length >= count);
-  return { agent: { ...inner, start }, asked, hasAsked, tooSmall, refuses };
+  return { agent: { ...inner, start }, asked, hasAsked, tooSmall, refuses, slow };
 };
