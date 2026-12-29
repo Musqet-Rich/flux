@@ -6,9 +6,11 @@ import type { Draft, LogStore } from '../src/log/log-store.ts';
 import { logStore } from '../src/log/log-store.ts';
 import type { Box } from '../src/open-box.ts';
 import { openBox } from '../src/open-box.ts';
+import type { Repos } from '../src/repos/open-repos.ts';
 import type { HandApp, HandLine } from './hand-app.ts';
 import { handApp } from './hand-app.ts';
 import { noDetails } from './no-details.ts';
+import { noRepos } from './no-repos.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export interface AnswersWorld {
@@ -45,7 +47,7 @@ const testBox = async (
 };
 
 // A box with a real log and a real list of members, and what answers its apps.
-export const answersWorld = async (): Promise<AnswersWorld> => {
+export const answersWorld = async (repos: Pick<Repos, 'list'> = noRepos): Promise<AnswersWorld> => {
   let time = 1_000_000;
   const now = (): number => time;
   const { box, store, file } = await testBox(now);
@@ -64,6 +66,7 @@ export const answersWorld = async (): Promise<AnswersWorld> => {
     store,
     members: box.members,
     details: noDetails,
+    repos,
     now,
     version: '3.0.0',
     features: ['x'],

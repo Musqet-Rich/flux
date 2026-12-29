@@ -1,0 +1,86 @@
+import { repoName } from '@flux/protocol';
+import { realpath } from 'node:fs/promises';
+
+import type { AboutRepo } from './about-repo.ts';
+import { aboutRepo } from './about-repo.ts';
+import type { ClonePlace } from './clone-repo.ts';
+import { cloneRepo } from './clone-repo.ts';
+import { findRepos } from './find-repos.ts';
+import { halfClones } from './half-clones.ts';
+import type { Git, GitRun } from './open-git.ts';
+import { inBatches } from './in-batches.ts';
+import { RepoError } from './repo-error.ts';
+
+export interface Looked {
+  readonly repos: readonly AboutRepo[];
+  // There may be more.
+  readonly isCut: boolean;
+}
+
+const atOnce = 8;
+
+// The repos in one folder, looked for anew each time, as a person may add and take away some.
+export class KnownRepos {
+  readonly #git: Git;
+  readonly #place: ClonePlace;
+  // By name, in small letters, so that two who want one get one clone.
+  readonly #wanted = new Map<string, Promise<AboutRepo>>();
+  #looking: Promise<Looked> | undefined;
+  #cleared: Promise<void> | undefined;
+
+  constructor(git: Git, place: ClonePlace) {
+    this.#git = git;
+    this.#place = place;
+  }
+
+  // Those who ask while it looks get the same answer.
+  async all(): Promise<Looked> {
+    this.#looking ??= this.#look();
+    try {
+      return await this.#looking;
+    } finally {
+      this.#looking = undefined;
+    }
+  }
+
+  // The one of this name, cloned if it is not here. Rejects with RepoError.
+  named(name: string, mark: GitRun['mark']): Promise<AboutRepo> {
+    const key = name.toLowerCase();
+    const getting = this.#wanted.get(key) ?? this.#get(name, mark);
+    this.#wanted.set(key, getting);
+    return getting;
+  }
+
+  // The one in this folder. Rejects with RepoError.
+  async in(folder: string): Promise<AboutRepo> {
+    const real = await realpath(folder).catch(() => folder);
+    const about = await aboutRepo(this.#git, real);
+    if (about === undefined) throw new RepoError(`There is no git repo in ${folder}.`);
+    return about;
+  }
+
+  async #look(): Promise<Looked> {
+    const { folders, isCut } = await findRepos(this.#place);
+    const all = await inBatches(folders, atOnce, (folder) => aboutRepo(this.#git, folder));
+    return { repos: all.filter((one) => one !== undefined), isCut };
+  }
+
+  async #get(name: string, mark: GitRun['mark']): Promise<AboutRepo> {
+    try {
+      const { repos } = await this.#look();
+      const here = repos.find(
+        ({ remote }) => remote?.names.some((one) => repoName.isSame(one, name)) === true,
+      );
+      return here ?? (await this.#clone(name, mark));
+    } finally {
+      this.#wanted.delete(name.toLowerCase());
+    }
+  }
+
+  async #clone(name: string, mark: GitRun['mark']): Promise<AboutRepo> {
+    await (this.#cleared ??= halfClones.clear(this.#place.top, this.#place.box));
+    const about = await aboutRepo(this.#git, await cloneRepo(this.#git, this.#place, name, mark));
+    if (about?.remote === undefined) throw new RepoError('What was cloned is no repo.');
+    return about;
+  }
+}

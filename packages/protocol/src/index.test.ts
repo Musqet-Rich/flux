@@ -31,6 +31,7 @@ test('exports exactly the public names', () => {
     'rcFormat',
     'readJson',
     'relayMessage',
+    'repoName',
     'requests',
     'roomPath',
     'settings',
@@ -99,7 +100,7 @@ test('there are such examples of every kind, topic and method, and every command
   expect(named('entry').toSorted()).toEqual(entryKinds.all.toSorted());
   expect(named('topic').toSorted()).toEqual(topics.all.toSorted());
   expect([...named('command'), ...none].toSorted()).toEqual(commands.all.toSorted());
-  expect([...named('params'), 'sessions.list', 'values.list'].toSorted()).toEqual(
+  expect([...named('params'), 'box.repos', 'sessions.list', 'values.list'].toSorted()).toEqual(
     requests.all.toSorted(),
   );
   expect([...named('result'), ...anyRecord].toSorted()).toEqual(requests.all.toSorted());

@@ -96,6 +96,15 @@ test('a box that makes no sense is left out and given beside it, and the values 
   expect(requests.readResult('values.list', { entries: [7], boxes: [good] })).toBeUndefined();
 });
 
+test('a repo that makes no sense is left out and given beside it, and the others stand', () => {
+  const good = { repo: { remote: 'example.com/team/web' }, folder: '/code/web' };
+  const bad = { ...good, repo: { remote: 7 } };
+  expect(requests.readResult('box.repos', { repos: [bad, good], cut: true })).toEqual({
+    result: { repos: [good], cut: true },
+    leftOut: [bad],
+  });
+});
+
 test('nothing is left out of any other answer', () => {
   expect(requests.readResult('search', { hits: [], sessions: [null] })).toEqual({
     result: { hits: [], sessions: [null] },
