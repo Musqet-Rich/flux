@@ -53,6 +53,8 @@ await test('starts all, sends fluxd to the relay here, and Ctrl-C ends all', lim
   const seen = execFileSync('ps', ['eww', '-p', String(fluxdOf(all))], { encoding: 'utf8' });
   assert.match(seen, / FLUX_DATA_DIR=/u);
   assert.doesNotMatch(seen, / FLUX_VERSION=/u);
+  // Else a relay that was stored earlier would come first.
+  assert.match(seen, / FLUXD_RELAY_ONLY=1(?: |$)/mu);
   // Ctrl-C at a terminal goes to a whole group, and is not for fluxd and its agents.
   const group = execFileSync('ps', ['-o', 'pgid=', '-p', String(fluxdOf(all))]);
   assert.equal(Number(group), fluxdOf(all));
