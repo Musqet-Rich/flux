@@ -42,6 +42,10 @@ const patience = 15_000;
 const firstRetry = 500;
 const nothing = (): void => {};
 const lastRetry = 15_000;
+// After a few lines in a row that ended sooner than this, the waits grow as if none had come up.
+// Else one that always breaks as soon as it is up would be made again twice a second.
+const goodLine = 10_000;
+const fewShort = 3;
 
 // The app's side of a connection, the same over the real way to a box and over a pretend one. Its
 // methods can be handed on without it.
@@ -61,6 +65,8 @@ export class Connection implements Watched<LineState> {
   #isUp = false;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #delay = firstRetry;
+  #upSince = 0;
+  #short = 0;
 
   // Who is in the network, and how to add or remove one. Both missing if there is no such thing, as
   // with a pretend box.
@@ -170,6 +176,12 @@ export class Connection implements Watched<LineState> {
     this.#open();
   };
 
+  // The page is looked at again, or has a new network. A line from before may be dead.
+  readonly returned = ({ hasNewNetwork = false }: { hasNewNetwork?: boolean } = {}): void => {
+    this.#line?.check?.(hasNewNetwork);
+    this.tryNow();
+  };
+
   readonly close = (): void => {
     clearTimeout(this.#retry);
     this.#line?.close();
@@ -234,7 +246,7 @@ export class Connection implements Watched<LineState> {
       return;
     }
     this.#isUp = true;
-    this.#delay = firstRetry;
+    this.#upSince = Date.now();
     const ahead = clock - Date.now();
     this.#asker.ready(line.send);
     this.#commander.ready(ahead);
@@ -245,6 +257,10 @@ export class Connection implements Watched<LineState> {
   }
 
   #lost(): void {
+    if (this.#isUp) {
+      this.#short = Date.now() - this.#upSince < goodLine ? this.#short + 1 : 0;
+      if (this.#short <= fewShort) this.#delay = firstRetry;
+    }
     this.#line = undefined;
     this.#isUp = false;
     this.#asker.lost();
