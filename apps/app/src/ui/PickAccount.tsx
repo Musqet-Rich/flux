@@ -14,11 +14,13 @@ interface Props {
   parts: Pick<AppParts, 'connection' | 'answers'>;
   row: Pick<SessionRow, 'owner'>;
   all: readonly BoxAccount[];
+  // Which question this is.
+  asked: string;
 }
 
 // The accounts that the operator can pick for a box, each by its name and with who pays before the
 // button. None is chosen beforehand.
-export const PickAccount = ({ parts, row, all }: Props): ReactElement => {
+export const PickAccount = ({ parts, row, all, asked }: Props): ReactElement => {
   const pays = useId();
   const { answers, connection } = parts;
   const { values } = useWatched(connection.values);
@@ -48,7 +50,7 @@ export const PickAccount = ({ parts, row, all }: Props): ReactElement => {
               aria-disabled={state?.is === 'sent'}
               onClick={() => {
                 take(() => {
-                  answers.give(setting, id, seen ?? null);
+                  answers.give(setting, id, { seen: seen ?? null, asked });
                 });
               }}
             >
@@ -57,7 +59,7 @@ export const PickAccount = ({ parts, row, all }: Props): ReactElement => {
           </li>
         ))}
       </ul>
-      <AnswerState state={state} isUp={isUp} />
+      <AnswerState {...{ state, isUp, asked }} />
     </div>
   );
 };

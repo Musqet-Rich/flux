@@ -26,7 +26,7 @@ const textsOf = (connection: Connection): FoundText[] => {
 const answer = (connection: Connection, which: 'use' | 'leave'): void => {
   const { give } = boxAnswers(connection);
   for (const { setting, seen, [which]: value } of textsOf(connection)) {
-    give(setting, value ?? 'none', seen);
+    give(setting, value ?? 'none', { seen, asked: '' });
   }
 };
 

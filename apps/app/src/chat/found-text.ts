@@ -71,6 +71,20 @@ const answersTo = ({
   };
 };
 
+// The box asks again about what ran out or was refused, however it was answered before.
+const beforeText = (
+  { stamp }: Value,
+  { answer }: SignInAnswer,
+  state: Value | undefined,
+): string => {
+  if (answer !== 'use') return 'Your last answer: no.';
+  if (state?.kind !== 'account.state' || state.stamp <= stamp) return 'Your last answer: yes.';
+  if (!state.body.signedIn) return 'You said yes to it, but it was refused since then.';
+  return typeof state.body.outUntil === 'number'
+    ? 'You said yes to it, but it was used up since then.'
+    : 'Your last answer: yes.';
+};
+
 // Something the box found that Claude would use, in words: what, where and who would pay. A box
 // never says more of it than its name, so there is no key here to show (5-accounts, 3.6).
 export const foundText = (
@@ -84,6 +98,13 @@ export const foundText = (
   const said =
     before?.kind === 'setting' ? settings.resolve('sign-in', before.body.value, 'full') : null;
   const payer = payerOf(found);
+  // What it came to stands there as if it was an account of its box.
+  const state = values.find(
+    (one) =>
+      one.kind === 'account.state' &&
+      one.box === owner &&
+      one.body.account === `${owner}.${found.id}`,
+  );
   return {
     setting,
     seen: before?.stamp ?? null,
@@ -93,7 +114,7 @@ export const foundText = (
     costs: payer !== 'account',
     reach: [
       reachText(found.from, box),
-      ...(said === null ? [] : [`Your last answer: ${said.answer === 'use' ? 'yes' : 'no'}.`]),
+      ...(before === undefined || said === null ? [] : [beforeText(before, said, state)]),
     ],
     ...answersTo(found),
   };

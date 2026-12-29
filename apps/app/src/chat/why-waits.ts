@@ -68,7 +68,7 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
   [
     'sign_in',
     (name, hasQueue) => ({
-      text: `Claude Code on ${name} would use something that you have not agreed to. Nothing is sent before you answer.${hasQueue ? '' : ' No message waits, so tap "Look again" after your answer to let it go on.'}`,
+      text: `Claude Code on ${name} would use something that needs your yes or no. Nothing is sent before you answer.${hasQueue ? '' : ' No message waits, so tap "Look again" after your answer to let it go on.'}`,
       goOn: lookAgain,
     }),
   ],

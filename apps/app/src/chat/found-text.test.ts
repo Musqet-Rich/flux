@@ -52,6 +52,7 @@ test('an address: where the sign-in would go, and the answer names it', () => {
 
 test.each([
   ['no origin', { ...address, origin: null, hash: null }, 'an address that is not shown.'],
+  ['a hash but no origin', { ...address, origin: null }, 'an address that is not shown.'],
   ['more in it than may be shown', { ...address, hash: null }, 'https://gateway.invalid'],
 ])('an address with %s cannot be agreed to', (_name, given, text) => {
   const said = textOf({ ...base, address: given });
@@ -86,4 +87,20 @@ test('the answer from before is said, and is the one that a new one replaces', (
   const said = textOf(key, ['setting', { name: setting, value }]);
   expect(said.reach.at(-1)).toBe('Your last answer: no.');
   expect(said.seen).toEqual(expect.any(Number));
+});
+
+test.each([
+  ['was refused', { signedIn: false }, 'it was refused since then'],
+  ['ran out', { signedIn: true, outUntil: 5 }, 'it was used up since then'],
+  ['is in use', { signedIn: true, outUntil: null }, 'Your last answer: yes.'],
+])('something agreed to that %s is asked about with that', (_name, more, text) => {
+  const value = { answer: 'use', name: key.name, place: key.place, from: key.from };
+  const yes: [string, object] = ['setting', { name: setting, value }];
+  const state: [string, object] = [
+    'account.state',
+    { account: `${box}.${id}`, readAt: 1, ...more },
+  ];
+  expect(textOf(key, yes, state).reach.at(-1)).toContain(text);
+  // A yes after that is a new one.
+  expect(textOf(key, state, yes).reach.at(-1)).toBe('Your last answer: yes.');
 });

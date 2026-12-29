@@ -40,7 +40,10 @@ export const firstSession = (connection: Connection): FirstSession => {
         whyWaits({ state, owner }, values, 0)?.accounts ?? [];
       await reached(connection.values, ({ values }) => offered(values).length > 0);
       const [first] = offered(connection.values.now().values);
-      boxAnswers(connection).give(`box/${owner}/current`, String(first?.id), null);
+      boxAnswers(connection).give(`box/${owner}/current`, String(first?.id), {
+        seen: null,
+        asked: '',
+      });
       return first;
     },
   };

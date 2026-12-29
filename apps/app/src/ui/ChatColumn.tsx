@@ -47,6 +47,9 @@ export const ChatColumn = (props: Props): ReactElement => {
   const { row, line } = found;
   const { session } = row;
   const turn = running?.stops;
+  // Until the messages are here the list knows it, or the chat would say what is not true.
+  const isLoaded = view.state === 'ready' || view.state === 'catching_up';
+  const hasQueue = isLoaded ? view.queue.length > 0 : row.queued > 0;
   return (
     <>
       <Older shown={shown} parts={parts} />
@@ -80,7 +83,7 @@ export const ChatColumn = (props: Props): ReactElement => {
         <QueueList {...{ session, out, late, actions }} queue={view.queue} />
       )}
       <SendList {...{ session, out, actions, toBox }} />
-      <ChatEnd {...{ parts, found, released }} hasQueue={view.queue.length > 0} />
+      <ChatEnd {...{ parts, found, released, hasQueue }} />
     </>
   );
 };

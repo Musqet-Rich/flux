@@ -14,14 +14,16 @@ interface Props {
   parts: Pick<AppParts, 'connection' | 'answers'>;
   row: Pick<SessionRow, 'owner'>;
   all: readonly FoundSignIn[];
+  // Which question this is.
+  asked: string;
 }
 
-interface OneProps extends Pick<Props, 'parts'> {
+interface OneProps extends Pick<Props, 'parts' | 'asked'> {
   one: FoundText;
   answer: (value: SignInAnswer) => void;
 }
 
-const Found = ({ parts: { answers, connection }, one, answer }: OneProps): ReactElement => {
+const Found = ({ parts: { answers, connection }, one, asked, answer }: OneProps): ReactElement => {
   const title = useId();
   const pays = useId();
   const state = useWatched(answers.standing).get(one.setting);
@@ -64,13 +66,13 @@ const Found = ({ parts: { answers, connection }, one, answer }: OneProps): React
           ),
         )}
       </div>
-      <AnswerState state={state} isUp={isUp} />
+      <AnswerState {...{ state, isUp, asked }} />
     </li>
   );
 };
 
 // What Claude would use though nobody picked it, and the operator's yes or no to each.
-export const FoundSignIns = ({ parts, row: { owner }, all }: Props): ReactElement => {
+export const FoundSignIns = ({ parts, row: { owner }, all, asked }: Props): ReactElement => {
   const { values } = useWatched(parts.connection.values);
   const box = valuesNow.boxName(values, owner) ?? 'its box';
   const texts = all.map((one) => foundText(one, values, owner, box));
@@ -83,10 +85,10 @@ export const FoundSignIns = ({ parts, row: { owner }, all }: Props): ReactElemen
         {texts.map((one) => (
           <Found
             key={one.setting}
-            {...{ parts, one }}
+            {...{ parts, one, asked }}
             answer={(value) => {
               take(() => {
-                parts.answers.give(one.setting, value, one.seen);
+                parts.answers.give(one.setting, value, { seen: one.seen, asked });
               });
             }}
           />
