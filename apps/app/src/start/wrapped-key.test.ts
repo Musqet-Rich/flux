@@ -7,6 +7,7 @@ import { startAt, startWorld } from '../../test/start-world.ts';
 import { trials } from '../../test/trials.ts';
 import type { WrappedValue } from '../../test/wrapped-value.ts';
 import { wrappedValue } from '../../test/wrapped-value.ts';
+import { KeepError } from '../line/keep-error.ts';
 
 // A device that a build for trials paired with an encrypted key (3-security, 2.3).
 
@@ -35,6 +36,13 @@ test('without a link, in one that was mended: pair this device again', async () 
   const { visit, shelf, value } = await old('gives');
   const { error } = await startAt(visit().start, 'cannot');
   expect(error.message).toContain('Pair this device again');
+  expect(shelf.value).toBe(value);
+});
+
+test('without a link, if storage fails as it is tried: that, and no word of lost keys', async () => {
+  const { visit, shelf, value, trial } = await old('gives');
+  trial.mockRejectedValue(new KeepError('no_storage'));
+  expect((await startAt(visit().start, 'cannot')).error.code).toBe('no_storage');
   expect(shelf.value).toBe(value);
 });
 

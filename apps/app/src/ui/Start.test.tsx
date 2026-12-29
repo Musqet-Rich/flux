@@ -144,8 +144,12 @@ test('a browser that cannot keep a key says so in plain words', async () => {
   expect(page.textContent).not.toContain('fluxd pair');
   expect(page.querySelector('button, a')).toBeNull();
 
-  made.trial.mockImplementation(trials.gives);
   made.shelf.value = 'broken';
+  // Also for one that was paired once, and has no link.
+  const old = await show(made.visit().start, "This browser can't store the secure key Flux needs.");
+  expect(old.querySelector('[role=alert] h2')?.textContent).toContain("Flux can't pair");
+
+  made.trial.mockImplementation(trials.gives);
   const other = await show(made.visit().start, 'Flux cannot start here');
   expect(other.textContent).toContain('cannot be read any more');
 });

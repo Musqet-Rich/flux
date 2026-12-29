@@ -8,6 +8,7 @@ import { makeKey } from './make-key.ts';
 import type { Trial } from './shelf.ts';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -41,6 +42,22 @@ test('a key that comes back and is another, or does nothing, is lost', async () 
   const { privateKey } = await keyPair.make();
   const trial: Trial = (pair) => Promise.resolve({ ...(pair as object), privateKey });
   await expect(makeKey(trial)).rejects.toMatchObject({ code: 'loses_key' });
+});
+
+test('a try that is not there any more is no lost key, and there is no pair', async () => {
+  const trial = vi.fn<Trial>(() => Promise.resolve());
+  await expect(makeKey(trial)).rejects.toMatchObject({ code: 'no_storage' });
+});
+
+test('nor is one that does not end, and nobody waits for it for ever', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const trial = vi.fn<Trial>(() => Promise.withResolvers<unknown>().promise);
+  const making = Promise.allSettled([makeKey(trial)]);
+  await vi.waitFor(() => {
+    expect(trial).toHaveBeenCalled();
+  });
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(await making).toMatchObject([{ status: 'rejected', reason: { code: 'no_storage' } }]);
 });
 
 test('two tabs that try at one moment do not mislead each other, and leave nothing', async () => {

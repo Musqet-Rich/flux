@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { beginPairing } from '../../test/begin-pairing.ts';
 import { keyOn, paired } from '../../test/paired.ts';
-import { pairingAt } from '../../test/pairing-world.ts';
+import { pairingAt, pairingWorld } from '../../test/pairing-world.ts';
 import { Home } from '../line/home.ts';
 
 // A key that has the right shape and does not work, or not for a moment.
@@ -67,6 +67,22 @@ test('nor is the key of another tab that fails just as the box says yes', async 
   // All that is left is to keep it.
   failsOnce();
   await made.approve();
-  await pairingAt(pairing, 'cannot');
+  // It is no browser that loses keys, and is not told so.
+  expect((await pairingAt(pairing, 'cannot')).error.code).toBe('damaged');
   expect(await keyOn(shelf)).toBe(made.key);
+});
+
+test('a browser that was cleared just as the box says yes is not said to lose keys', async () => {
+  const made = await pairingWorld();
+  const { shelf } = made;
+  const pairing = beginPairing(made);
+  await pairingAt(pairing, 'digits');
+  const { change } = shelf;
+  shelf.change = async (next) => {
+    const value = await change(next);
+    shelf.value = undefined;
+    return value;
+  };
+  await made.approve();
+  expect((await pairingAt(pairing, 'cannot')).error.code).toBe('no_storage');
 });
