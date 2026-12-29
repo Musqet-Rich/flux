@@ -7,10 +7,8 @@ import type { SignInVerdict } from './judge-sign-in.ts';
 import { lacksFeature } from './lacks-feature.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
-import { type Looked, SignInGate } from './sign-in-gate.ts';
+import { type Looked, type MayGo, SignInGate } from './sign-in-gate.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
-
-type MayGo = Extract<SignInVerdict, { go: true }>;
 
 export interface TurnStartParts {
   readonly parts: SessionParts;
@@ -123,7 +121,7 @@ export class TurnStart {
   }
 
   async #give(given: GivenMessage, how: Giving, isFresh = false): Promise<void> {
-    const { log, current, process, fail, stopped } = this.#parts;
+    const { current, process, fail, stopped } = this.#parts;
     const { turn } = current;
     try {
       const session = process.isFor(how.agreed) ? process.session : await this.#start(how);
@@ -141,7 +139,7 @@ export class TurnStart {
       const answer = session.send({ id: given.item.id, text: given.message.text });
       if (answer === 'resume-first' && !isFresh) {
         // It dropped this message before, as at a Stop, and only another process takes it again.
-        current.write([...turnEntries.lost(log), turnEntries.background(log, [])]);
+        current.noBackground();
         await process.end();
         await this.#give(given, how, true);
         return;
@@ -157,6 +155,7 @@ export class TurnStart {
   async #start({ agreed }: Giving): Promise<AgentProcess['session']> {
     const { log, current, process, isOver } = this.#parts;
     await process.end();
+    current.processGone();
     if (isOver()) return undefined;
     if (!current.mayGoOn(agreed)) {
       await this.#takenBack();

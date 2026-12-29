@@ -177,7 +177,7 @@ export class SessionRunner {
         this.#current.told(event);
         return;
       case 'background':
-        this.#current.write([turnEntries.background(this.#log, event.work)]);
+        this.#current.background(event.work);
         return;
       case 'compacted':
         this.#current.write([

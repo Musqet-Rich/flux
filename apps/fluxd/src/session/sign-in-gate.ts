@@ -15,10 +15,20 @@ const minute = 60_000;
 const pause = 5 * minute;
 const outWithoutReset = 30 * minute;
 
+export type MayGo = Extract<SignInVerdict, { go: true }>;
+
 export interface Looked {
   readonly found?: SignInFound;
   // Why there is no answer, if it is not just that the agent gave none.
   readonly trouble?: string;
+}
+
+export interface Running {
+  // What the agent that runs was started with, and who paid for its last turn.
+  readonly agreed: AgreedSignIn;
+  readonly payer: Payer;
+  // It has left something running, or has yet to hear that this is over.
+  readonly hasWork: boolean;
 }
 
 // Stands before every turn of a session: looks at who would pay, and lets it start only with what
@@ -60,14 +70,10 @@ export class SignInGate {
     }
   }
 
-  // `running`: what the agent that runs was started with, and who paid for its last turn.
-  judge(
-    { found }: Looked,
-    running?: { readonly agreed: AgreedSignIn; readonly payer: Payer },
-  ): SignInVerdict {
+  judge({ found }: Looked, running?: Running): SignInVerdict {
     const { log, box } = this.#parts;
     const accounts = this.#accounts;
-    const account = running && keptAccount.of({ log, accounts }, running.payer, this.#hasWork());
+    const account = running && keptAccount.of({ log, accounts }, running.payer, running.hasWork);
     const kept = running && account !== undefined ? { ...running, account } : undefined;
     const verdict = judgeSignIn({ log, box, accounts }, found, kept);
     this.#shut = undefined;
@@ -76,9 +82,9 @@ export class SignInGate {
 
   // Whether what a process was started with, and who paid for its last turn, is still what the
   // person wants. By the log alone.
-  isStillAgreed(agreed: AgreedSignIn, payer: Payer): boolean {
+  isStillAgreed({ agreed, payer, hasWork }: Running): boolean {
     const { log, box } = this.#parts;
-    return isStillAgreed({ log, box, accounts: this.#accounts }, agreed, payer, this.#hasWork());
+    return isStillAgreed({ log, box, accounts: this.#accounts }, agreed, payer, hasWork);
   }
 
   // It let no turn start, and why is written down.
@@ -113,11 +119,6 @@ export class SignInGate {
       // Nobody but the person can say what is to pay in its place.
       ...(found && { state: { run: 'needs_you', why: 'sign_in', foundSignIns: [found] } }),
     };
-  }
-
-  // Whether the agent has left something running.
-  #hasWork(): boolean {
-    return (this.#log.state()?.background ?? []).length > 0;
   }
 
   // Grows with each choice the operator makes for this box.

@@ -51,10 +51,14 @@ test('a subscription is kept while its work runs, and left once the agent heard 
   expect(box.bodies('note', session)).toEqual([]);
 });
 
-test('so it is after a look, if the work ended and the agent says nothing of it', async () => {
-  const { box, session, running } = await working();
+test('so it is a while later, if the work ended and the agent says nothing of it', async () => {
+  const { box, session, running, pass } = await working();
   box.command('task.stop', { task: WORK }, { to: session });
   await box.until(() => box.state(session)?.background === null);
+  box.sessions.look();
+  // It may still have to hear of it.
+  expect(running()).toBe(1);
+  pass(10_000);
   box.sessions.look();
   expect(running()).toBe(0);
   expect(box.bodies('note', session)).toEqual([]);
@@ -91,6 +95,25 @@ test('once it runs out it is not kept any more, and the chat says what was lost'
   box.send(session, 'three');
   await box.turns(session, 3);
   expect(accounts(box, session)[2]).toBe(idOf(other));
+});
+
+test('nor is it kept once it was signed out', async () => {
+  const { box, session, running } = await working(idOf(other));
+  const account = idOf(subscription);
+  box.store.append([{ kind: 'account.state', body: { account, signedIn: false, readAt: 0 } }]);
+  box.sessions.look();
+  expect(running()).toBe(0);
+  expect(box.bodies('note', session).at(-1)?.text).toContain(WORK);
+});
+
+test('a third account that is signed in by now is asked about, and nothing is sent', async () => {
+  const { box, session, finds, running } = await working();
+  finds(api);
+  box.send(session, 'two');
+  await waits(box, session, 'other_account');
+  expect(accounts(box, session)).toHaveLength(1);
+  // The work goes on.
+  expect(running()).toBe(1);
 });
 
 test('an account that costs money for each turn may be picked meanwhile, and is not used yet', async () => {

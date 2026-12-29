@@ -1,16 +1,20 @@
 import type { QueueItem } from '@flux/protocol';
 
-import type { AgentEvent, AgentHistory, AgreedSignIn, TurnEnded } from '../agent/agent.ts';
+import type {
+  AgentEvent,
+  AgentHistory,
+  AgreedSignIn,
+  BackgroundWork,
+  TurnEnded,
+} from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
-import type { SignInVerdict } from './judge-sign-in.ts';
+import { LeftRunning } from './left-running.ts';
 import type { SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
-import { type Looked, SignInGate } from './sign-in-gate.ts';
+import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
 import { Turn } from './turn.ts';
 import { type Cut, type GivenMessage, turnEntries } from './turn-entries.ts';
 import { writeEntries } from './write-entries.ts';
-
-type MayGo = Extract<SignInVerdict, { go: true }>;
 
 export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly item: QueueItem;
@@ -32,6 +36,7 @@ interface Cutting {
 // answered. Every change is written to the log first, and counts only once it is.
 export class CurrentTurn {
   readonly #parts: SessionParts;
+  readonly #leftRunning: LeftRunning;
   readonly #log: SessionLog;
   // Before each of its turns.
   readonly gate: SignInGate;
@@ -51,6 +56,7 @@ export class CurrentTurn {
     this.#parts = parts;
     this.#log = log;
     this.gate = new SignInGate(parts, here, log);
+    this.#leftRunning = new LeftRunning(log);
   }
 
   get turn(): Turn | undefined {
@@ -59,13 +65,13 @@ export class CurrentTurn {
 
   // Whether an agent that was started with this may open turns by itself.
   mayGoOn(agreed: AgreedSignIn): boolean {
-    return this.gate.isStillAgreed(agreed, this.#payer);
+    return this.gate.isStillAgreed(this.#running(agreed));
   }
 
   // Whether the next turn may start with what was found. `running`: what an agent that runs was
   // started with.
-  judge(looked: Looked, running: AgreedSignIn | undefined): SignInVerdict {
-    return this.gate.judge(looked, running && { agreed: running, payer: this.#payer });
+  judge(looked: Looked, running: AgreedSignIn | undefined): ReturnType<SignInGate['judge']> {
+    return this.gate.judge(looked, running && this.#running(running));
   }
 
   // A message the agent still holds opens a turn by itself.
@@ -104,7 +110,9 @@ export class CurrentTurn {
   // a message that came too late for the turn it was given in. Gives back whether to stop it.
   opened(by: Turn['openedBy']): boolean {
     if (this.#turn) return false;
-    this.write([turnEntries.working(this.#log, this.#open(by))]);
+    const turn = this.#open(by);
+    this.write([turnEntries.working(this.#log, turn)]);
+    if (by === 'agent') this.#leftRunning.opened(turn);
     if (!this.#isHeld) return false;
     this.#stopping = {};
     return true;
@@ -176,10 +184,22 @@ export class CurrentTurn {
     this.#close(turn);
   }
 
+  // What the agent has left running by now.
+  background(work: readonly BackgroundWork[]): void {
+    this.#leftRunning.changed(() => {
+      this.write([turnEntries.background(this.#log, work)]);
+    });
+  }
+
   // Its background work went with the process.
   noBackground(): void {
     if (!this.#log.state()?.background) return;
     this.write([...turnEntries.lost(this.#log), turnEntries.background(this.#log, [])]);
+  }
+
+  // No process runs, and the next one hears nothing of what this one left.
+  processGone(): void {
+    this.#leftRunning.gone();
   }
 
   write(drafts: readonly Draft[]): void {
@@ -193,6 +213,10 @@ export class CurrentTurn {
       : [{ kind: 'command.result', body: { id, state: 'done', code: null } }];
   }
 
+  #running(agreed: AgreedSignIn): Running {
+    return { agreed, payer: this.#payer, hasWork: this.#leftRunning.matters };
+  }
+
   #open(openedBy: Turn['openedBy']): Turn {
     const { newId, live } = this.#parts;
     this.#turn = new Turn(this.#log.session, { id: newId(), openedBy }, live);
@@ -201,6 +225,7 @@ export class CurrentTurn {
 
   #close(turn: Turn): void {
     turn.over();
+    this.#leftRunning.closed(turn);
     this.#turn = undefined;
     this.#stopping = undefined;
   }
