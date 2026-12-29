@@ -21,7 +21,16 @@ export interface Change {
   kinds: Set<string>;
   // That have more entries than before.
   logs: Set<string>;
+  // Entries that were damaged and are good again. They may be far below the last of their log.
+  mended: Place[];
 }
+
+const noChange = (): Change => ({
+  sessions: new Set(),
+  kinds: new Set(),
+  logs: new Set(),
+  mended: [],
+});
 
 // What is worked out from the entries: which count (1-log, 2.3), and which version of each value is
 // in force. It depends on the entries alone, not on the order in which they came: an entry that
@@ -33,6 +42,8 @@ export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   // To be called in the step that turned these entries into holes: all of a deleted session, and what
   // is about it.
   forget: (session: string, places: readonly Place[]) => void;
+  // To be called in the step that put a good copy in the place of a damaged entry, before `rebuild`.
+  mended: (place: Place) => void;
   highestStamp: () => number;
   // Entries of known kinds that make no sense here, stored ones that cannot be read any more, and
   // those of them that were given up, as nobody has them.
@@ -287,7 +298,7 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     owned: owners(file),
     versions: values,
     about: about(file),
-    changed: { sessions: new Set(), kinds: new Set(), logs: new Set() },
+    changed: noChange(),
   };
   return {
     replacedBy: values.replacedBy,
@@ -298,6 +309,9 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     },
     forget: (session, places) => {
       forget(desk, session, places);
+    },
+    mended: ({ log, seq }) => {
+      desk.changed.mended.push({ log, seq });
     },
     rebuild: (version) => {
       rebuild(desk, version);
@@ -310,7 +324,7 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     },
     changes: () => {
       const { changed } = desk;
-      desk.changed = { sessions: new Set(), kinds: new Set(), logs: new Set() };
+      desk.changed = noChange();
       return changed;
     },
     highestStamp: () => {

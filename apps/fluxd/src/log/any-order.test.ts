@@ -6,6 +6,9 @@ import type { LogWorld, Writer } from './test/logs.ts';
 import { logs } from './test/logs.ts';
 import type { Random } from './test/random.ts';
 import { random } from './test/random.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // What is worked out must follow from the entries alone. So whatever the order in which a box gets
 // them, and after working all of it out again, every table is the same.
@@ -86,7 +89,7 @@ const everything = (store: LogStore): Record<string, unknown> => {
 };
 
 // It waits for the drive a lot, and other tests may keep that busy.
-test.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i', { timeout: 30_000 }, (seed) => {
+test.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i', { timeout: 60_000 }, (seed) => {
   const dice = random(seed);
   const written = history(dice);
   const inOrder = world.open();

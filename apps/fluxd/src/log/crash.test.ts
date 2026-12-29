@@ -67,7 +67,7 @@ test('a write cut off at any point leaves a file with whole steps only', () => {
   }
   // The test is worth something only if the cuts fell inside most of the steps.
   expect(seen.size).toBeGreaterThan(4);
-}, 30_000);
+}, 60_000);
 
 const said = async (child: ChildProcess, enough: number): Promise<string> => {
   let latest = '';
@@ -97,5 +97,5 @@ test.each([1, 2, 7, 30])(
     store.close();
     expect(integrity(file)).toBe('ok');
   },
-  30_000,
+  60_000,
 );

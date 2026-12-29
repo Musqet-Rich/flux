@@ -4,6 +4,9 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { LogStore } from './log-store.ts';
 import type { LogWorld, Writer } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 let world: LogWorld;
 let store: LogStore;
