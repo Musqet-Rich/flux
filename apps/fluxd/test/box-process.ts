@@ -13,6 +13,10 @@ const door = new FrontDoor({
   own: box.pair,
   members: box.members,
   warn,
+  stranger: (_, line) => {
+    line.close();
+    return { data: () => {}, gone: () => {} };
+  },
   serve: (line) => ({
     frame: () => {
       for (const _ of Array.from({ length: 700 })) {

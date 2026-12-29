@@ -44,6 +44,6 @@ test('a limited box adds nobody', async () => {
   const limited = await person();
   await members.add({ key: limited.key, type: 'limited' });
   const screen = { ask: () => {}, over: () => {} };
-  const options = { own: pair, members, tell: () => {}, joined: () => {} };
+  const options = { own: pair, members, tell: () => {} };
   expect(() => pairingDesk(limited.id, options).open('app', screen)).toThrow('only a full box');
 });

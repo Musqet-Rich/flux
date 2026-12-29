@@ -54,7 +54,8 @@ const endAll = async (ends: End[]): Promise<void> => {
 };
 
 // Everything that works on an open box, in the order in which each needs the ones before it. The
-// relay comes last, so whoever calls finds all of it, and goes first when it ends.
+// relay comes after all that answers there, so whoever calls finds it. Before it ends, the terminal
+// and the pairing at it do.
 const startAll = async (
   folder: string,
   box: Box,
@@ -70,10 +71,10 @@ const startAll = async (
   started(info.close);
   started(mendFromOthers(parts));
   const { serve, live } = answerApps({ ...parts, version });
-  const room = boxRoom({ ...parts, own, serve, relays: at });
+  const { desk, pass: tell, open } = boxRoom({ ...parts, own, serve, relays: at });
   started(boxSessions({ ...parts, ...runs, live, reposFolder: home }));
-  started(await serveTerminal({ folder, box, relays: at, tell: room.pass, fault, now }));
-  started(room.open());
+  started(open());
+  started(await serveTerminal({ folder, box, desk, relays: at, tell, fault, now }));
 };
 
 // fluxd, from its data folder to the apps that reach it. It runs until it is closed.

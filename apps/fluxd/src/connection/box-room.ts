@@ -1,23 +1,25 @@
 import type { News } from '../members/member-news.ts';
-import type { FrontDoorOptions } from './front-door.ts';
-import { FrontDoor } from './front-door.ts';
+import type { DoorWithDesk, DoorWithDeskOptions } from './door-with-desk.ts';
+import { doorWithDesk } from './door-with-desk.ts';
 import type { RelayOfBoxOptions } from './relay-of-box.ts';
 import { relayOfBox } from './relay-of-box.ts';
 
-export type BoxRoomOptions = FrontDoorOptions & Pick<RelayOfBoxOptions, 'relays' | 'store'>;
+export type BoxRoomOptions = DoorWithDeskOptions & Pick<RelayOfBoxOptions, 'relays' | 'store'>;
 
 export interface BoxRoom {
   // To every member that is connected.
   pass: (news: News) => void;
+  desk: DoorWithDesk['desk'];
   // Lets them come. Gives what ends that, and all their lines with it.
   open: () => () => void;
 }
 
 // This box's room at its relay, with the front door in it.
 export const boxRoom = ({ relays, store, ...options }: BoxRoomOptions): BoxRoom => {
-  const door = new FrontDoor(options);
+  const { door, desk } = doorWithDesk(options);
   const { self: box, own, warn } = options;
   return {
+    desk,
     pass: (news) => {
       door.pass(news);
     },
