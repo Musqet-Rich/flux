@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { LogWorld } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 const [me, other] = [logs.boxId('me'), logs.boxId('other')];
 

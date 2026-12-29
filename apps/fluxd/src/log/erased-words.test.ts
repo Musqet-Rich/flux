@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { LogWorld } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // SQLite only marks what is taken away as free, and has a side file besides. So these look into the
 // files themselves.
@@ -21,10 +24,9 @@ const files = (): string[] => logs.filesWith(world.folder, 'secret');
 test('the words of an erased session are in no file, neither while the store is open nor later', () => {
   const by = logs.writer('a');
   const first = world.open({ now: () => 1e12 });
-  for (let at = 1; at <= 50; at += 1) {
-    const body = { turn: 't', text: `secret ${'x'.repeat(900)}` };
-    logs.give(first, by.text('msg.agent', body, { session, term: 1 }));
-  }
+  const body = { turn: 't', text: `secret ${'x'.repeat(900)}` };
+  const say = (): string => by.text('msg.agent', body, { session, term: 1 });
+  logs.give(first, ...Array.from({ length: 50 }, say));
   first.close();
   const store = world.open({ now: () => 1e12 });
   logs.give(store, by.text('session.deleted', { deleted: true }, { session, time: 1 }));

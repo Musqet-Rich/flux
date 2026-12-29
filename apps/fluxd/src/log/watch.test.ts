@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { LogStore } from './log-store.ts';
 import type { LogWorld } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 const [session, other] = [logs.session('a'), logs.session('a', 's2')];
 const now = 1e12;
