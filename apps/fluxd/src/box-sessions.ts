@@ -1,6 +1,7 @@
 import { ids } from '@flux/protocol';
 import { randomUUID } from 'node:crypto';
 
+import { accountsAtStart } from './accounts-at-start.ts';
 import { checkAgents } from './check-agents.ts';
 import type { CommandParts } from './commands/may-do.ts';
 import { runSessions } from './commands/run-sessions.ts';
@@ -120,14 +121,17 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
   const renew = (): void => void running.renewHistories();
   renew();
   const endChecks = checkAgents({ agents: parts.agents, env: parts.signIn().env, warn });
+  // After the check has begun, as it waits for that.
+  const endLooks = accountsAtStart({ ...parts, box: self, log: store, trouble: troubles.say });
   const clocks = [setInterval(look, minute), setInterval(renew, betweenRenewals)];
   return async () => {
     unwatch();
     for (const clock of clocks) clearInterval(clock);
     // Or one that hangs would be waited for, and whoever ends fluxd may not wait that long.
     for (const here of parts.agents.values()) here?.agent.close();
+    const looked = endLooks();
     // The sessions first, so that none goes on while a check is waited for.
     await running.close();
-    await endChecks();
+    await Promise.all([endChecks(), looked]);
   };
 };

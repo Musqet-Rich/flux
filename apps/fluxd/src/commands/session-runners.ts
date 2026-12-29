@@ -1,3 +1,4 @@
+import { backgroundGone } from '../session/background-gone.ts';
 import { leftOpen } from '../session/left-open.ts';
 import { type SessionLog, sessionLog } from '../session/session-log.ts';
 import { sessionNames } from '../session/session-names.ts';
@@ -18,6 +19,8 @@ const next = (runner: SessionRunner): void => {
   runner.next(true);
 };
 
+const betweenTries = 30_000;
+
 // The runners of this box, each made when its session first has something to do.
 export class SessionRunners {
   readonly #parts: SessionParts;
@@ -27,6 +30,9 @@ export class SessionRunners {
   readonly #takingUp: ReturnType<typeof keepTrying>;
   // Of the sessions that no agent of this box can run, the end of what the last fluxd left of them.
   readonly #tidied = new Map<string, Promise<void>>();
+  // Those for which that did not work, to be tried again.
+  // With when that was.
+  readonly #untidied = new Map<string, number>();
   #isClosed = false;
 
   constructor(parts: SessionParts) {
@@ -66,6 +72,15 @@ export class SessionRunners {
 
   // Something may have kept one waiting that is gone now, such as a full disk.
   next(): void {
+    // What goes wrong once more is for the next time.
+    for (const [session, at] of new Map(this.#untidied)) {
+      // Each look reads all processes of the box, and every entry brings one.
+      const waited = this.#parts.now() - at;
+      if (waited >= 0 && waited < betweenTries) continue;
+      this.#untidied.delete(session);
+      this.#tidied.delete(session);
+      this.#endLeftovers(session);
+    }
     this.#takingUp.again();
     this.#poking.again();
     this.#freeing.again();
@@ -129,7 +144,9 @@ export class SessionRunners {
     const end = async (): Promise<void> => {
       try {
         await this.#parts.endLeftovers(session);
+        backgroundGone(this.#parts, session);
       } catch (error) {
+        this.#untidied.set(session, this.#parts.now());
         this.#parts.trouble(error);
       }
     };
