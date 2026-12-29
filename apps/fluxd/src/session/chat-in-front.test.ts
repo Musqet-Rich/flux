@@ -1,3 +1,4 @@
+import type { Message } from '@flux/protocol';
 import { expect, onTestFinished, test } from 'vitest';
 
 import { BOX, boxLog } from '../../test/box-log.ts';
@@ -87,28 +88,34 @@ test('a message that may not have been read is told so, and in full however old'
   expect(text).toContain('z'.repeat(61_000));
 });
 
+const queued = (id: string, status: 'waiting' | 'removed', message: Message | null): Draft => ({
+  kind: 'queue',
+  session,
+  term: 1,
+  body: { id, from: 'operator', mode: 'steer', status, turn: null, reports: null, message },
+});
+
+test('one that came back unread and was removed is not told', async () => {
+  const text = await textOf(
+    user('a', 'Hi.'),
+    ended(['a']),
+    user('r', 'Removed.'),
+    ended([]),
+    queued('r', 'removed', null),
+    user('next', 'And now?'),
+  );
+  expect(text).toContain('The person: Hi.');
+  expect(text).not.toContain('Removed.');
+});
+
 test('one that waits, or was given twice, is not told twice', async () => {
-  const waits: Draft = {
-    kind: 'queue',
-    session,
-    term: 1,
-    body: {
-      id: 'w',
-      from: 'operator',
-      mode: 'steer',
-      status: 'waiting',
-      turn: null,
-      reports: null,
-      message: { text: 'Waits.' },
-    },
-  };
   const text = await textOf(
     user('a', 'Twice.'),
     ended([]),
     user('a', 'Twice.'),
     ended(['a']),
     user('w', 'Waits.'),
-    waits,
+    queued('w', 'waiting', { text: 'Waits.' }),
   );
   expect(text.split('Twice.')).toHaveLength(2);
   expect(text).not.toContain('Waits.');

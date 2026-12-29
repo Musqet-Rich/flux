@@ -198,7 +198,8 @@ export class CurrentTurn {
     // read. After a Stop that person did.
     const isNew = ({ id }: QueueItem): boolean => waited.every((one) => one.id !== id);
     const hasNew =
-      !(how === 'cut' && cameOf === 'unsure') && this.#log.waiting().some((item) => isNew(item));
+      !(how !== 'stopped' && cameOf === 'unsure') &&
+      this.#log.waiting().some((item) => isNew(item));
     const hold = !goOn && !mayTryAgain && !mayCarryOn && !hasNew;
     this.write([
       ...turnEntries.cut(this.#log, turn, { how, text, given, history, hold, account, carryOn }),

@@ -45,6 +45,8 @@ export class SessionRunner {
   #broken: Broken | undefined;
   // It has looked for what a fluxd that is gone left open.
   #hasTakenUp = false;
+  // Somebody asked for it to go on after a turn went wrong, and that is not closed yet.
+  #isWanted = false;
   // It writes no more, as fluxd is ending.
   #isOver = false;
   // Every step that waits for the agent. It never rejects.
@@ -87,6 +89,13 @@ export class SessionRunner {
     this.#alsoWait(this.#start.next(again));
   }
 
+  // The person lets go of what is held. If a turn that went wrong is still to be closed, that is not
+  // to hold it again. A new message is no such word, as that person may not know what went wrong.
+  goOn(): void {
+    this.#isWanted = this.#isCutting || !this.#hasTakenUp;
+    this.next(true);
+  }
+
   // What it takes to stop this turn. Nothing if it does not run any more.
   stop(turn: string, command: string): Step | undefined {
     if (this.#current.turn?.id !== turn || !this.#canStop()) return undefined;
@@ -120,6 +129,8 @@ export class SessionRunner {
         this.#alsoWait(this.#process.tidyUp());
       }
       this.#hasTakenUp = true;
+      // There may be nothing to close.
+      this.#isWanted &&= this.#current.isBusy;
     } catch (error) {
       this.#parts.trouble(error);
     }
@@ -253,9 +264,16 @@ export class SessionRunner {
       const history = await this.#process.history();
       // Another one may have closed it meanwhile, after a failed write.
       if (this.#isOver || this.#current.turn !== turn || !this.#current.isBusy) return;
-      this.#current.cut(how, { history, waited, goOn, ...(text !== undefined && { text }) });
+      const isFree = goOn || this.#isWanted;
+      this.#current.cut(how, {
+        history,
+        waited,
+        goOn: isFree,
+        ...(text !== undefined && { text }),
+      });
       this.#isCutting = false;
-      this.next(goOn);
+      this.#isWanted = false;
+      this.next(isFree);
     } catch (error) {
       // What waited before the first try to write this still counts.
       this.#broken = { waited, text: text ?? notStored };
