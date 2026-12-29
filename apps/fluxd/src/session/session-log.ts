@@ -1,7 +1,14 @@
-import type { EntryBodies, QueueItem, SessionCreated, SessionState } from '@flux/protocol';
+import type {
+  EntryBodies,
+  KnownEntry,
+  QueueItem,
+  SessionCreated,
+  SessionState,
+} from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
+import { chatBack } from './chat-back.ts';
 import type { SessionParts } from './session-parts.ts';
 
 type OwnersKind = 'queue' | 'msg.user' | 'msg.agent' | 'turn.ended' | 'note' | 'session.state';
@@ -15,6 +22,10 @@ export interface SessionLog {
   readonly queue: () => QueueItem[];
   // The part of the queue that need not wait for the person.
   readonly waiting: () => QueueItem[];
+  // The messages that an agent was given last, whatever came of them.
+  readonly given: () => QueueItem[];
+  // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
+  readonly chat: () => Iterable<KnownEntry>;
   readonly isDeleted: () => boolean;
   // Whether this box is its owner, so that what it writes counts (4-session-life, 2.4).
   readonly isOurs: () => boolean;
@@ -27,7 +38,7 @@ export interface SessionLog {
 }
 
 export const sessionLog = (
-  { box, log, reads, now }: Pick<SessionParts, 'box' | 'log' | 'reads' | 'now'>,
+  { box, log, now }: Pick<SessionParts, 'box' | 'log' | 'now'>,
   session: string,
 ): SessionLog => {
   const owner = (): { box: string; term: number } => {
@@ -35,14 +46,21 @@ export const sessionLog = (
     return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
   };
   let { term } = owner();
+  const queue = (): QueueItem[] => log.queue(session).map(({ body }) => body);
   const state = (): SessionState | undefined => log.values('session.state', session)[0]?.body;
   return {
     session,
     now,
     created: () => log.values('session.created', session)[0]?.body,
     state,
-    queue: () => reads.queue(session),
-    waiting: () => reads.queue(session).filter(({ status }) => status === 'waiting'),
+    queue,
+    waiting: () => queue().filter(({ status }) => status === 'waiting'),
+    given: () =>
+      log
+        .values('queue', session)
+        .map(({ body }) => body)
+        .filter(({ status }) => status === 'given'),
+    chat: () => chatBack(log, session),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     isOurs: () => owner().box === box,
     renewTerm: () => {

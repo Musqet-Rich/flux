@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { LogWorld } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // Entries that a member meaning harm might write. Whatever they hold, they are kept, have no
 // effect, and hold up neither their log nor what came with them.

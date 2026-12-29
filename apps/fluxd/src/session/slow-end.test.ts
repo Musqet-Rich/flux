@@ -43,9 +43,10 @@ test('after a failed write in a turn, a look waits until the agent is gone', asy
   expect(box.bodies('turn.ended', session)).toEqual([]);
   // Nobody has to call for another look.
   gone.resolve();
-  await box.turns(session, 2);
+  await box.turns(session, 3);
   expect(box.bodies('turn.ended', session)).toMatchObject([
     { how: 'cut', read: [id], unsure: [] },
+    { how: 'finished' },
     { how: 'finished', read: [more] },
   ]);
   expect(starts).toHaveLength(2);
@@ -67,7 +68,7 @@ test('after a failed write between turns, a message waits until the agent is gon
   await box.until(() => box.troubles.length > 0);
   disk.full = false;
   const more = box.send(session, 'more');
-  expect(box.reads.queue(session)).toMatchObject([{ id: more, status: 'waiting' }]);
+  expect(box.queue(session)).toMatchObject([{ id: more, status: 'waiting' }]);
   gone.resolve();
   await box.turns(session, 2);
   expect(box.bodies('turn.ended', session)).toMatchObject([
@@ -223,21 +224,23 @@ test('nothing starts any more when fluxd ends while an agent is being ended', as
   const box = await runningBox(watched, { around: disk.around });
   const { session, id } = box.open('hello');
   await gave(1);
-  tell(opened, ended([id]));
+  tell(opened, background, ended([id]));
   disk.full = true;
-  tell(background);
-  disk.full = false;
+  tell({ kind: 'background', work: [] });
   box.send(session, 'more');
   const closed = box.sessions.close();
+  disk.full = false;
+  const before = box.written(session);
   gone.resolve();
   await closed;
   expect(starts).toHaveLength(1);
+  expect(box.written(session)).toEqual(before);
   expect(box.bodies('msg.user', session)).toHaveLength(1);
 });
 
 test('no turn begins before what went wrong between turns is put right', async () => {
   const { agent, gave, tell } = handAgent();
-  const disk = fullDisk((kinds) => kinds.join(' ') === 'session.state');
+  const disk = fullDisk((kinds) => /^(?:note )?session\.state$/u.test(kinds.join(' ')));
   disk.full = false;
   const box = await runningBox(agent, { around: disk.around });
   const { session, id } = box.open('hello');
@@ -247,7 +250,7 @@ test('no turn begins before what went wrong between turns is put right', async (
   tell({ kind: 'background', work: [] });
   await box.until(() => box.troubles.length > 1);
   const more = box.send(session, 'more');
-  expect(box.reads.queue(session)).toMatchObject([{ id: more, status: 'waiting' }]);
+  expect(box.queue(session)).toMatchObject([{ id: more, status: 'waiting' }]);
   disk.full = false;
   box.sessions.look();
   await gave(2);

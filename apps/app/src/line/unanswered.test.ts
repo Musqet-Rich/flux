@@ -71,7 +71,7 @@ const cut = async () => {
 };
 
 test('a call that the relay refuses is no answer, and the next line asks the others first', async () => {
-  const { last, one, relay, next, hasWork } = await four();
+  const { last, one, two, relay, next, hasWork } = await four();
   relay.turnsAway.add(one.id);
   const first = next();
   await first.ends.count(1);
@@ -80,25 +80,29 @@ test('a call that the relay refuses is no answer, and the next line asks the oth
 
   relay.turnsAway.clear();
   const { called } = next();
-  await last.calls.count(2);
-  await last.end.got.wait(isWork);
-  expect(called()).toEqual([one.id, last.id]);
-  // Once they have answered all is as before.
-  last.end.end();
+  await one.calls.count(1);
+  await one.end.got.wait(isWork);
+  // The last one had its turn.
+  expect(called()).toEqual([two.id, one.id]);
+  expect(hasWork()).toBe(false);
+  // Once they have answered, the one that got the work is called first.
+  one.end.end();
   const after = next();
-  await last.calls.count(3);
-  expect(after.called()[0]).toBe(last.id);
+  await one.calls.count(2);
+  expect(after.called()[0]).toBe(one.id);
 });
 
-test('while the relay refuses the others, the last box is not called again', async () => {
-  const { last, one, two, relay, next } = await cut();
+test('while the relay refuses the others, the last box is asked for its list at most', async () => {
+  const { last, one, two, third, relay, next } = await cut();
   for (const { id } of [one, two]) relay.turnsAway.add(id);
   const [before, calls] = [relay.called().length, last.calls.all.length];
   await next().ends.count(1);
   await next().ends.count(1);
   await next().ends.count(1);
   expect(relay.called().length).toBeGreaterThan(before);
-  expect(last.calls.all).toHaveLength(calls);
+  for (const { calls: made } of [last, third]) {
+    expect(made.all.slice(calls).some(({ got }) => got.all.some(isWork))).toBe(false);
+  }
 });
 
 test('after a refused call those that are open may still answer', async () => {
@@ -142,14 +146,17 @@ test('a box that is gone before the others have answered is not called before th
   expect(hasWork()).toBe(false);
 });
 
-test('so it is with one that has named nobody', async () => {
-  const { last, one, next } = await four();
+test('so it is with one that has named nobody: another gets the line', async () => {
+  const { last, one, two, next, hasWork } = await four();
   last.welcome = dropsAfterList;
   one.welcome = silent;
   await next().ends.count(1);
+  one.welcome = (end) => end.list();
   const { called } = next();
   await one.calls.count(2);
-  expect(called()).toEqual([one.id]);
+  await one.end.got.wait(isWork);
+  expect(called().slice(0, 2)).toEqual([two.id, one.id]);
+  expect(hasWork()).toBe(false);
 });
 
 test('without the relay no box hides another, and the order stays', async () => {
@@ -162,13 +169,13 @@ test('without the relay no box hides another, and the order stays', async () => 
   expect(again.called()).toEqual([last.id]);
 });
 
-test('the last box has five seconds of its own after the others were asked', async () => {
-  const { last, one, two, relay, next, hasWork } = await cut();
+test('the box of the line has five seconds of its own after the others were asked', async () => {
+  const { one, two, third, relay, next } = await cut();
   const stranger = await person();
-  last.welcome = async (end) => {
+  third.welcome = async (end) => {
     // The relay lets the app call the stranger, and then says nothing at all.
     relay.answers = false;
-    last.records.push(add(stranger, 'full', last), remove(stranger));
+    third.records.push(add(stranger, 'full', third), remove(stranger));
     await end.list();
   };
   const { called, line } = next();
@@ -180,21 +187,22 @@ test('the last box has five seconds of its own after the others were asked', asy
     expect(called()).toContain(stranger.id);
   });
   await vi.advanceTimersByTimeAsync(4000);
-  await isPassed(line, last);
-  expect(hasWork()).toBe(false);
+  await isPassed(line, third);
+  expect(third.end.got.all.some(isWork)).toBe(false);
   await vi.advanceTimersByTimeAsync(1000);
-  await last.end.got.wait(isWork);
+  await third.end.got.wait(isWork);
 });
 
-test('others that stay silent are waited for five seconds, and then the last box is called', async () => {
-  const { last, one, two, next } = await cut();
+test('others that stay silent are waited for five seconds, and then the next box is called', async () => {
+  const { one, two, third, next, hasWork } = await cut();
   const { called } = next();
   await Promise.all([one, two].map(({ calls }) => calls.count(2)));
   await vi.advanceTimersByTimeAsync(4900);
-  expect(called()).not.toContain(last.id);
+  expect(called()).not.toContain(third.id);
   await vi.advanceTimersByTimeAsync(100);
-  await last.calls.count(2);
-  await last.end.got.wait(isWork);
+  await third.calls.count(2);
+  await third.end.got.wait(isWork);
+  expect(hasWork()).toBe(false);
 });
 
 test('a new network while the others are asked first ends the line, and leaves no timer', async () => {

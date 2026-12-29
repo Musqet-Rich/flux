@@ -1,11 +1,14 @@
 import type { Frame, FrameError, Method, SessionRow, Topic, TopicData } from '@flux/protocol';
-import { rcFormat, requests } from '@flux/protocol';
+import { channelMessage, rcFormat, requests } from '@flux/protocol';
 
 import type { Answering, MemberLine } from '../connection/member-line.ts';
+import { MessageTooLongError } from '../connection/message-too-long-error.ts';
 import type { Live } from '../session/live.ts';
+import { inParts } from './in-parts.ts';
 import type { Answered, Methods, ReadsFrom } from './reading.ts';
 import { reading } from './reading.ts';
 import { whereIs } from './where-is.ts';
+import { writing } from './writing.ts';
 
 type Request = Extract<Frame, { type: 'req' }>;
 
@@ -14,7 +17,7 @@ interface Answer {
   // The parts that have not gone.
   frames: Frame[];
   // Of a page that opens a session: the ids of its queue.
-  page?: { session: string; ids: string };
+  page?: { session: string; ids: string; isFresh: boolean };
   // Of the list: the lines that have changed since it was worked out.
   rows?: Map<string, SessionRow>;
 }
@@ -22,16 +25,24 @@ interface Answer {
 export interface AppLineOptions {
   line: MemberLine;
   // What this box says first.
-  hello: Extract<Frame, { type: 'hello' }>;
+  hello: Pick<Extract<Frame, { type: 'hello' }>, 'version' | 'features' | 'clock'>;
   from: ReadsFrom;
   // What is under way in a session.
   soFar: (session: string) => Live[];
+  // Whether something of this session counted late.
+  isLate: (session: string) => boolean;
+  // One more question waits. This line may be closed for it.
+  waits: () => void;
   gone: () => void;
   warn: (sentence: string) => void;
 }
 
 // Questions that wait for their turn. An app asks a few at once.
 const mostWaiting = 256;
+// What each costs besides its text.
+const eachCosts = 1024;
+
+const costOf = (question: Buffer): number => question.length + eachCosts;
 
 const no = (code: string, text: string): { error: FrameError } => ({ error: { code, text } });
 
@@ -42,16 +53,39 @@ const no = (code: string, text: string): { error: FrameError } => ({ error: { co
 export class AppLine implements Answering {
   readonly #options: AppLineOptions;
   readonly #methods: Methods;
-  readonly #waiting: Request[] = [];
+  // As text, since what is made of it can take fifty times as much memory: a list of empty lists does.
+  readonly #waiting: Buffer[] = [];
   // The sessions it has open, and what it was last told of the queue of each.
   readonly #opened = new Map<string, string>();
+  // Of these it was given the end on this line, and all that is new or late since.
+  readonly #fresh = new Set<string>();
+  // Of these the operator was told that their queue is too long.
+  readonly #tooLong = new Set<string>();
   #isGreeted = false;
+  #kept = 0;
   #answer: Answer | undefined;
 
   constructor(options: AppLineOptions) {
     this.#options = options;
-    this.#methods = reading(options.from);
-    options.line.send(options.hello);
+    const isIncomplete = (session: string): boolean =>
+      options.isLate(session) && !this.#fresh.has(session);
+    const show = this.entries.bind(this);
+    this.#methods = {
+      ...reading(options.from, isIncomplete),
+      // Another box copies the log instead, and is not the one who asks for something.
+      ...(options.line.type === 'app' && writing(options.from, { app: this.id, show })),
+    };
+    options.line.send({ type: 'hello', ...options.hello, rcFormat });
+  }
+
+  // Of the member.
+  get id(): string {
+    return this.#options.line.id;
+  }
+
+  // The bytes of the questions that wait.
+  get kept(): number {
+    return this.#kept;
   }
 
   // Only once it has said hello, and never one of another release candidate (2-messages-versions,
@@ -63,26 +97,59 @@ export class AppLine implements Answering {
   frame(frame: Frame): void {
     if (frame.type === 'hello') this.#isGreeted = frame.rcFormat === rcFormat;
     if (frame.type !== 'req' || !this.#isGreeted) return;
-    if (this.#waiting.length === mostWaiting) {
-      this.close();
+    if (this.#answer === undefined) {
+      this.#start(frame);
       return;
     }
-    this.#waiting.push(frame);
-    this.#next();
+    const question = Buffer.from(JSON.stringify(frame));
+    this.#waiting.push(question);
+    this.#kept += costOf(question);
+    if (this.#waiting.length > mostWaiting) this.close();
+    else this.#options.waits();
   }
 
   gone(): void {
-    this.#waiting.length = 0;
     this.#options.gone();
   }
 
+  // It may be a while until the line is gone.
   close(): void {
+    this.#waiting.length = 0;
+    this.#kept = 0;
     this.#options.line.close();
   }
 
   // Whether it understands all of this is checked by types: it goes out as it is.
   tell<K extends Topic>(topic: K, data: TopicData[K]): void {
     if (this.#isGreeted) this.#options.line.send({ type: 'live', topic, data });
+  }
+
+  entries(texts: readonly string[]): void {
+    for (const entries of inParts(texts)) this.tell('entries', { entries });
+  }
+
+  // The end of each session that it has open, one after the other and part by part. Gives which.
+  pagesAgain(): string[] {
+    const { page } = this.#answer ?? {};
+    const sessions = [...this.#opened.keys(), ...(page ? [page.session] : [])];
+    this.#pagesOf([...sessions], []);
+    return sessions;
+  }
+
+  #pagesOf(sessions: string[], parts: string[][]): void {
+    const entries = parts.shift();
+    if (entries !== undefined) {
+      this.#options.line.send({ type: 'live', topic: 'entries', data: { entries } }, () => {
+        this.#safely(() => {
+          this.#pagesOf(sessions, parts);
+        });
+      });
+      return;
+    }
+    const session = sessions.shift();
+    if (session === undefined) return;
+    const page = this.#options.from.store.page({ session, seen: {} });
+    this.#pagesOf(sessions, typeof page === 'string' ? [] : inParts(page.entries));
   }
 
   // Of a session that it has open.
@@ -107,7 +174,21 @@ export class AppLine implements Answering {
     const ids = this.#ids(session);
     if (ids.join() === last) return;
     this.#opened.set(session, ids.join());
-    this.tell('queue', { session, ids });
+    try {
+      this.tell('queue', { session, ids });
+    } catch (error) {
+      if (!(error instanceof MessageTooLongError)) throw error;
+      this.#sayTooLong(session);
+    }
+  }
+
+  // Everything else about that session goes on, and a page of it still has the queue, in parts.
+  #sayTooLong(session: string): void {
+    if (this.#tooLong.has(session)) return;
+    this.#tooLong.add(session);
+    this.#options.warn(
+      'so many messages wait in one session that an app cannot be told of a change in their order. It sees them as they are when it opens the session again.',
+    );
   }
 
   // Of what waits in a session, in order.
@@ -116,9 +197,14 @@ export class AppLine implements Answering {
   }
 
   #next(): void {
-    if (this.#answer !== undefined) return;
-    const request = this.#waiting.shift();
-    if (request === undefined) return;
+    const question = this.#waiting.shift();
+    if (question === undefined) return;
+    this.#kept -= costOf(question);
+    const read = channelMessage(question.toString());
+    if (read.ok && read.value.type === 'req') this.#start(read.value);
+  }
+
+  #start(request: Request): void {
     this.#answer = this.#workOut(request);
     this.#part(this.#answer);
   }
@@ -133,16 +219,18 @@ export class AppLine implements Answering {
       return;
     }
     this.#options.line.send(frame, () => {
-      this.#left(answer);
+      this.#safely(() => {
+        this.#part(answer);
+      });
     });
     if (answer.frames.length === 0) this.#after(answer);
   }
 
   // Whoever says that a part has left is the connection to the relay, and nothing may go wrong for
   // it. The app comes again, and asks again.
-  #left(answer: Answer): void {
+  #safely(step: () => void): void {
     try {
-      this.#part(answer);
+      step();
     } catch {
       this.#options.warn('an answer to an app broke off, and it has to connect again.');
       this.close();
@@ -157,6 +245,7 @@ export class AppLine implements Answering {
     for (const row of rows?.values() ?? []) this.tell('session', row);
     if (page === undefined) return;
     this.#opened.set(page.session, page.ids);
+    if (page.isFresh) this.#fresh.add(page.session);
     for (const live of this.#options.soFar(page.session)) this.show(live);
     this.queue(page.session);
   }
@@ -179,11 +268,12 @@ export class AppLine implements Answering {
       if (method === 'sessions.list') return { frames, rows: new Map() };
       if (method === 'session.leave' && requests.isParams(method, params)) {
         this.#opened.delete(params.session);
+        this.#fresh.delete(params.session);
       }
       const isOpening = method === 'session.page' && requests.isParams(method, params);
       if (!isOpening || params.before !== undefined) return { frames };
-      const { session } = params;
-      return { frames, page: { session, ids: this.#ids(session).join() } };
+      const { session, newer } = params;
+      return { frames, page: { session, ids: this.#ids(session).join(), isFresh: newer !== true } };
     } catch {
       this.#options.warn('a question of an app could not be answered.');
       const { error } = no('failed', 'something went wrong on this box');

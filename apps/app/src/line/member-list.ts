@@ -149,6 +149,12 @@ const inDispute = (held: readonly HeldRecord[]): Box[] => {
   return [...new Map(boxes).values()];
 };
 
+// Every full box that anybody ever told of, the one known longest first.
+const toldOf = (held: readonly HeldRecord[]): string[] =>
+  read(held).flatMap(({ record }) =>
+    record.kind === 'add' && record.type === 'full' ? [record.id] : [],
+  );
+
 // Whether any record is about this member.
 const names = (held: readonly HeldRecord[], id: string): boolean =>
   read(held).some(({ record }) => record.kind !== 'unknown' && record.id === id);
@@ -181,7 +187,8 @@ export const memberList: {
   take: typeof take;
   fullBoxes: typeof fullBoxes;
   inDispute: typeof inDispute;
+  toldOf: typeof toldOf;
   names: typeof names;
   members: typeof members;
   toPassOn: typeof toPassOn;
-} = { take, fullBoxes, inDispute, names, members, toPassOn };
+} = { take, fullBoxes, inDispute, toldOf, names, members, toPassOn };

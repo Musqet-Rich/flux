@@ -132,7 +132,7 @@ const pages: Broken[] = [
     check: 'the pages of a session, newest first, leave nothing out',
     toApp: results((result) =>
       result['older'] === true
-        ? { ...result, entries: result.entries?.toSpliced(3, 1) ?? [] }
+        ? { ...result, entries: withoutOneMessage(result.entries ?? []) }
         : result,
     ),
   },
@@ -149,6 +149,12 @@ const pages: Broken[] = [
     toBox: params('session.page', (rest) => ({ ...rest, session: `${network.harbour}-guide` })),
   },
 ];
+
+const withoutOneMessage = (page: readonly string[]): string[] =>
+  page.toSpliced(
+    page.findIndex((text) => text.includes('"kind":"msg.')),
+    1,
+  );
 
 export const brokenVersions: readonly Broken[] = [
   ...line,

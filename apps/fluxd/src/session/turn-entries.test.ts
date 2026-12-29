@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
+import type { SessionLog } from './session-log.ts';
 import { Turn } from './turn.ts';
 
 const A = '00000000-0000-4000-8000-00000000000a';
@@ -21,13 +22,24 @@ const givenMessage = (id: string): GivenMessage => ({
 });
 
 test.each([
-  ['none of two was read', [A, B], [], true],
-  ['one was read and one was not', [A, B], [A], false],
-  ['both were read', [A, B], [A, B], false],
-  ['nothing was given', [], [], false],
-])('whether a cut turn may be tried again: %s', (_, ids, read, isUntouched) => {
-  const turn = new Turn('a session', { id: 'a turn', openedBy: 'message' }, () => {});
+  ['none of two was read', 'message', [A, B], [], 'nothing'],
+  ['one was read and one was not', 'message', [A, B], [A], 'some'],
+  ['both were read', 'message', [A, B], [A, B], 'some'],
+  ['nothing was given', 'message', [], [], 'some'],
+  // Its own work was cut, whatever it held besides.
+  ['the agent opened it, and none was read', 'agent', [A], [], 'some'],
+] as const)('what came of a cut turn: %s', (_, openedBy, ids, read, cameOf) => {
+  const turn = new Turn('a session', { id: 'a turn', openedBy }, () => {});
   const given = ids.map((id) => givenMessage(id));
-  const history = { read: new Set(read), doubtful: false };
-  expect(turnEntries.isUntouched(turn, { given, history })).toBe(isUntouched);
+  const history = { read: new Set<string>(read), doubtful: false };
+  expect(turnEntries.cameOf(turn, { given, history })).toBe(cameOf);
+});
+
+test('why a session waits is written once, and again when it is something else', () => {
+  const state = { run: 'waiting_for_account', why: 'no_account', doing: 'none' } as const;
+  const kinds = { change: () => ({ kind: 'session.state' }), entry: () => ({ kind: 'note' }) };
+  const log = { state: () => state, ...kinds } as unknown as SessionLog;
+  const { run, why } = state;
+  expect(turnEntries.waits(log, { run, why }, 'More about it.')).toEqual([]);
+  expect(turnEntries.waits(log, { run, why: 'service' }, 'More about it.')).toHaveLength(2);
 });

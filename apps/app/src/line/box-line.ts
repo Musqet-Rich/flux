@@ -169,7 +169,8 @@ export class BoxLine {
     if (!reading.ok) return;
     const { value } = reading;
     if (value.type === 'joined') await this.#hello();
-    else if (value.type === 'no_host' || value.type === 'host_left') this.#end({ why: 'away' });
+    else if (value.type === 'no_host') this.#end({ why: 'away' });
+    else if (value.type === 'host_left') this.#end({ why: 'left' });
     // The box has come again, and knows nothing of this line.
     else if (value.type === 'host_joined') this.#end({ why: 'lost' });
     else if (value.type === 'not_joined') {

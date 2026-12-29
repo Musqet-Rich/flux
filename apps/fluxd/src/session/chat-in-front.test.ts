@@ -1,0 +1,124 @@
+import { expect, onTestFinished, test } from 'vitest';
+
+import { BOX, boxLog } from '../../test/box-log.ts';
+import { tempFolder } from '../../test/temp-folder.ts';
+import type { Draft } from '../log/log-store.ts';
+import { chatInFront } from './chat-in-front.ts';
+import { sessionLog } from './session-log.ts';
+
+const session = `${BOX}-one`;
+const now = (): number => 1000;
+const user = (id: string, text: string, from = 'operator'): Draft => ({
+  kind: 'msg.user',
+  session,
+  term: 1,
+  body: { id, text, from, turn: 't' },
+});
+const agent = (text: string): Draft => ({
+  kind: 'msg.agent',
+  session,
+  term: 1,
+  body: { turn: 't', text },
+});
+const ended = (read: string[], unsure: string[] = []): Draft => ({
+  kind: 'turn.ended',
+  session,
+  term: 1,
+  body: { turn: 't', how: 'finished', read, unsure, account: null, usage: [] },
+});
+
+// What the agent gets of this log with the message `next`.
+const textOf = async (...drafts: Draft[]): Promise<string> => {
+  const { store } = boxLog(await tempFolder(), now);
+  onTestFinished(store.close);
+  store.append(drafts);
+  return chatInFront(sessionLog({ box: BOX, log: store, now }, session), {
+    id: 'next',
+    text: 'And now?',
+  });
+};
+
+test('as long as no agent has read anything, there is nothing to tell', async () => {
+  expect(await textOf(user('a', 'Hi.'), ended([]), user('next', 'And now?'))).toBe('And now?');
+});
+
+test('nobody knows whether it read the only message, so it is told', async () => {
+  const text = await textOf(user('a', 'Hi.'), ended([], ['a']), user('next', 'And now?'));
+  expect(text).toContain('The person (it may not have been acted on): Hi.');
+});
+
+test('the chat comes first, by who said it, and the message last and once', async () => {
+  const note: Draft = { kind: 'note', session, term: 1, body: { text: 'Work ended.' } };
+  const text = await textOf(
+    user('a', 'Hi.'),
+    agent('Hello.'),
+    ended(['a']),
+    note,
+    user('b', 'Go on.', 'flux'),
+    user('c', 'Report.', `session:${session}`),
+    ended(['b', 'c']),
+    user('next', 'And now?'),
+  );
+  const lines = text.split('\n\n');
+  expect(lines.slice(1)).toEqual([
+    '<chat>',
+    'The person: Hi.',
+    'You: Hello.',
+    'Flux: Work ended.',
+    'Flux: Go on.',
+    'Another session: Report.',
+    '</chat>',
+    'The message for you now:',
+    'And now?',
+  ]);
+});
+
+test('a message that may not have been read is told so, and in full however old', async () => {
+  const long = 'x'.repeat(5000);
+  const text = await textOf(
+    user('a', long),
+    ended([], ['a']),
+    user('b', `${long}y`),
+    agent('z'.repeat(61_000)),
+    ended(['b']),
+  );
+  expect(text).toContain(`The person (it may not have been acted on): ${long}\n`);
+  expect(text).toContain(`The person: ${'x'.repeat(300)} [shortened]\n`);
+  expect(text).toContain('z'.repeat(61_000));
+});
+
+test('one that waits, or was given twice, is not told twice', async () => {
+  const waits: Draft = {
+    kind: 'queue',
+    session,
+    term: 1,
+    body: {
+      id: 'w',
+      from: 'operator',
+      mode: 'steer',
+      status: 'waiting',
+      turn: null,
+      reports: null,
+      message: { text: 'Waits.' },
+    },
+  };
+  const text = await textOf(
+    user('a', 'Twice.'),
+    ended([]),
+    user('a', 'Twice.'),
+    ended(['a']),
+    user('w', 'Waits.'),
+    waits,
+  );
+  expect(text.split('Twice.')).toHaveLength(2);
+  expect(text).not.toContain('Waits.');
+});
+
+test('of a long chat what is oldest is left out, and says so', async () => {
+  const drafts = Array.from({ length: 400 }, (_, at) => agent(`${at} ${'y'.repeat(1000)}`));
+  const text = await textOf(user('a', 'The very first.'), ...drafts, ended(['a']));
+  expect(text).toContain('[What was before this is left out.]');
+  expect(text).not.toContain('The very first.');
+  expect(text).toContain('You: 399 ');
+  expect(text.length).toBeLessThan(120_000);
+});
