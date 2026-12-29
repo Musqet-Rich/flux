@@ -5,6 +5,7 @@ import type { Pairing } from '../pair/pairing.ts';
 import { whyEnded } from '../pair/why-ended.ts';
 import { Digits } from './Digits.tsx';
 import { FirstScreen } from './FirstScreen.tsx';
+import { LosesKey } from './LosesKey.tsx';
 import { NewLink } from './NewLink.tsx';
 import { PairAnew } from './PairAnew.tsx';
 
@@ -50,7 +51,9 @@ export const PairingScreen = ({ pairing, isMember, back }: Props): ReactElement 
         </FirstScreen>
       );
     case 'cannot':
-      return (
+      return state.error.code === 'loses_key' ? (
+        <LosesKey actions={goBack} />
+      ) : (
         <FirstScreen title="Not paired" actions={goBack}>
           <p>{state.error.message}</p>
         </FirstScreen>

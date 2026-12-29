@@ -2,26 +2,15 @@ import type { KeyPair } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import { isRecord } from './is-record.ts';
-import type { WrappedKey } from './wrapped-key.ts';
-import { wrappedKey } from './wrapped-key.ts';
-
-// A pair as the browser keeps it: with the private key as it is, or wrapped where the browser would
-// lose it. With both for a moment, while it goes from the second way to the first (`move-key.ts`).
-export interface StoredPair {
-  publicKey: string;
-  privateKey?: CryptoKey;
-  wrapped?: WrappedKey;
-}
 
 // A key that can be copied out, or that cannot be used, is none.
 const isPrivate = (value: unknown): value is CryptoKey =>
   value instanceof CryptoKey && !value.extractable && value.usages.includes('deriveBits');
 
-const isStored = (value: unknown): value is StoredPair => {
-  if (!isRecord(value)) return false;
-  const { publicKey, privateKey, wrapped } = value;
-  return ids.isKey(publicKey) && (isPrivate(privateKey) || wrappedKey.isWrapped(wrapped));
-};
+// Builds for trials kept `wrapped`, an encrypted key, where the browser lost the normal one. With
+// nothing but that it is no pair any more, and the device is paired again.
+const isStored = (value: unknown): value is KeyPair =>
+  isRecord(value) && ids.isKey(value['publicKey']) && isPrivate(value['privateKey']);
 
 const bytesOf = (key: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(
@@ -52,25 +41,15 @@ const belongs = async (publicKey: string, privateKey: CryptoKey): Promise<boolea
   return one === two;
 };
 
-const tried = async (
-  publicKey: string,
-  find: () => CryptoKey | Promise<CryptoKey>,
-): Promise<KeyPair | undefined> => {
+// The pair to use, if what came back still is one and works.
+const open = async (value: unknown): Promise<KeyPair | undefined> => {
+  if (!isStored(value)) return undefined;
+  const { publicKey, privateKey } = value;
   try {
-    const privateKey = await find();
     return (await belongs(publicKey, privateKey)) ? { publicKey, privateKey } : undefined;
   } catch {
     return undefined;
   }
-};
-
-// The pair to use, if either way still gives the right key.
-const open = async (value: unknown): Promise<KeyPair | undefined> => {
-  if (!isStored(value)) return undefined;
-  const { publicKey, privateKey, wrapped } = value;
-  const plain = isPrivate(privateKey) ? await tried(publicKey, () => privateKey) : undefined;
-  if (plain !== undefined || !wrappedKey.isWrapped(wrapped)) return plain;
-  return tried(publicKey, () => wrappedKey.open(wrapped));
 };
 
 export const storedPair: { isStored: typeof isStored; open: typeof open } = { isStored, open };
