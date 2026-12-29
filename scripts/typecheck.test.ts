@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 // The real script and the real tsc, over a small workspace of the same shape as this one.
 
@@ -12,6 +12,9 @@ const base = { module: 'ESNext', moduleResolution: 'bundler', target: 'ES2024', 
 // The smallest library, as reading a larger one is most of the time tsc takes here.
 const options = { ...base, isolatedModules: true, skipLibCheck: true, lib: ['ES5'], types: [] };
 let root = '';
+
+// Up to nine runs of tsc in one test, on a machine that may be busy with others.
+vi.setConfig({ testTimeout: 60_000 });
 
 const write = (file: string, text: string): void => {
   mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -84,4 +87,11 @@ test('it finds an export of the protocol whose type cannot be written down', asy
   expect(code).toBe(1);
   expect(said).toContain('packages/protocol, declarations: has errors\n');
   expect(said).toContain('TS4094');
+});
+
+test('it looks for packages in every folder that the workspace has them in', () => {
+  const workspace = readFileSync(join(import.meta.dirname, '../pnpm-workspace.yaml'), 'utf8');
+  // One more here needs one more in `typecheck.ts`, or its types are never checked.
+  const listed = 'packages:\n  - apps/*\n  - packages/*\n';
+  expect(workspace.split(/^(?=\S)/mu).map((part) => part.trimEnd())).toContain(listed.trimEnd());
 });
