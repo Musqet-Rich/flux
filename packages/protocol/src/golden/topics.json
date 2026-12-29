@@ -199,6 +199,22 @@
       "good": true
     },
     {
+      "name": "a pairing that asks with a warning of a later version",
+      "of": "pairing",
+      "value": {
+        "pairing": "p1",
+        "state": "asks",
+        "question": {
+          "id": "q1",
+          "member": "newA-newA_newA-newA_01",
+          "digits": "012345",
+          "type": "app",
+          "warning": "says_toaster"
+        }
+      },
+      "good": true
+    },
+    {
       "name": "a pairing that asks about one without a name",
       "of": "pairing",
       "value": {

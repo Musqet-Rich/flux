@@ -79,6 +79,8 @@ export const appPairing = (options: AppPairingOptions): AppPairing => {
   };
   const methods: Methods = {
     'pairing.open': ({ type }) => {
+      // Nobody could end it again, and it would keep all others from pairing.
+      if (isGone) return refusal('failed', 'this connection has ended');
       try {
         last = start(options, type, tell);
       } catch (error) {

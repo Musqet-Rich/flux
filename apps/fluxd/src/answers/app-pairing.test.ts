@@ -147,6 +147,18 @@ test('its pairing ends with its line, and nothing more is sent there', async () 
   app().open();
 });
 
+test('an app that has left opens nothing by a question that still waited', async () => {
+  const { app } = await appsThatPair();
+  const one = app({ isHeld: true });
+  one.request('sessions.list', {});
+  one.request('pairing.open', { type: 'full' });
+  one.gone();
+  // As if whoever holds the line had gone on after its end.
+  one.left();
+  expect(one.frames.at(-1)).toMatchObject({ type: 'res', ok: false, error: { code: 'failed' } });
+  app().open();
+});
+
 test('after a yes the new member gets in, though the line of the app ends', async () => {
   const { app, asked, box, events } = await appsThatPair();
   const one = app();

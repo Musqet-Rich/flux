@@ -68,6 +68,15 @@ const asked = async (whole: WholeBox): Promise<Asked> => {
   return { app, who, phone, called, pairing, digits, question: news.data.question };
 };
 
+// The new device goes on with the line it was let in on.
+const isIn = async (phone: Caller): Promise<void> => {
+  expect(await next(phone)).toMatchObject({ type: 'members' });
+  await phone.say({ type: 'members', records: [] });
+  await phone.say(hello);
+  expect(await next(phone)).toMatchObject({ type: 'hello' });
+  expect(await ask(phone, 'sessions.list', {})).toEqual({ sessions: [] });
+};
+
 test('an app lets a new device in, which then reads the sessions on the same line', async () => {
   const whole = await wholeBox();
   await whole.start();
@@ -79,11 +88,7 @@ test('an app lets a new device in, which then reads the sessions on the same lin
     method: 'pairing.answer',
     params: { pairing, question: question['id'], same: true },
   });
-  expect(await next(phone)).toMatchObject({ type: 'members' });
-  await phone.say({ type: 'members', records: [] });
-  await phone.say(hello);
-  expect(await next(phone)).toMatchObject({ type: 'hello' });
-  expect(await ask(phone, 'sessions.list', {})).toEqual({ sessions: [] });
+  await isIn(phone);
   // The app hears of the new member in its list too.
   const told = [await next(app), await next(app), await next(app)];
   expect(new Set(told.map(({ type }) => type))).toEqual(new Set(['live', 'members', 'res']));
@@ -101,6 +106,19 @@ test('an app whose line drops loses its pairing, and can open another', async ()
   await phone.closed;
   const again = await greeted(whole);
   expect(await ask(again, 'pairing.open', { type: 'app' })).toHaveProperty('link');
+});
+
+test('after a yes the new device gets in, though the line of the app drops', async () => {
+  const whole = await wholeBox();
+  await whole.start();
+  const { app, phone, pairing, question } = await asked(whole);
+  // Its answer says that the yes was heard, and may come before the new device is stored.
+  await ask(app, 'pairing.answer', { pairing, question: question['id'], same: true });
+  app.close();
+  await isIn(phone);
+  const again = await greeted(whole);
+  expect(await ask(again, 'pairing.open', { type: 'app' })).toHaveProperty('link');
+  expect(whole.said).toEqual([]);
 });
 
 test('an app that is removed loses its pairing', async () => {

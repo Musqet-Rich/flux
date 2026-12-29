@@ -274,7 +274,8 @@ export class GuestLine {
       if (this.#isServed()) {
         this.#send(sealed, () => {
           this.#waiting -= cost;
-          left();
+          // Not after the end, or what still waits would be asked by nobody.
+          if (!this.#isOver) left();
         });
       } else this.end();
     } catch {
