@@ -80,7 +80,7 @@ test('the default branch is the one that the remote has by now', async () => {
 test('a branch that is named is the one of the remote, and a push goes back there', async () => {
   const { web, main, git, open } = await withClone();
   web.commit('old', 'topic');
-  git(main, 'fetch', '--quiet');
+  web.fetchedBy(main, 'topic');
   git(main, 'branch', '--quiet', 'topic', 'origin/topic');
   web.commit('new', 'topic');
   const { folder, branch } = await open().worktree(wanted(web.name, { branch: 'topic' }));
@@ -137,8 +137,9 @@ test('a checkout without a commit gets none, though its branch is the one that i
 test('a named branch that follows another remote keeps that, and stays where it is', async () => {
   const world = await withClone();
   const { web, main, git, open } = world;
-  git(main, 'remote', 'add', 'fork', `https://${world.filled('me/web').name}`);
-  git(main, 'fetch', '--quiet', 'fork');
+  const fork = world.filled('me/web');
+  git(main, 'remote', 'add', 'fork', `https://${fork.name}`);
+  fork.fetchedBy(main, 'main', 'fork');
   git(main, 'branch', '--quiet', '--track', 'topic', 'fork/main');
   web.commit('two', 'topic');
   const { branch } = await open().worktree(wanted(web.name, { branch: 'topic' }));
@@ -161,7 +162,7 @@ test.each([
 test('a named branch in the middle of a rebase is left alone', async () => {
   const { web, main, git, open } = await withClone();
   web.commit('two', 'topic');
-  git(main, 'fetch', '--quiet');
+  web.fetchedBy(main, 'topic');
   git(main, 'checkout', '--quiet', 'topic');
   // It stops there, and the branch is checked out nowhere by its name.
   const todo = 'sequence.editor=echo break >';
@@ -205,12 +206,16 @@ test('a remote that cannot be reached gives no old code', async () => {
   expect(git(main, 'branch', '--list', 'flux-*')).toBe('');
 });
 
-test.each(['ls-remote', 'fetch'])('one that never answers a %s is given up', async (step) => {
+test.each([
+  ['ls-remote', 500],
+  // It answers what comes before that, which takes a moment.
+  ['fetch', 1000],
+])('one that never answers a %s is given up', async (step, fetchWithin) => {
   const { web, before, open } = await withClone();
   web.commit('two');
   before(`case "$*" in *" ${step} "*) exec sleep 1000;; esac`);
-  const asking = open({ fetchWithin: 1500 }).worktree(wanted(web.name));
-  await expect(asking).rejects.toThrow('The server did not answer within 2 seconds.');
+  const asking = open({ fetchWithin }).worktree(wanted(web.name));
+  await expect(asking).rejects.toThrow('The server did not answer within 1 seconds.');
 });
 
 test('a fetch that was turned away does no harm if its commit is there', async () => {
