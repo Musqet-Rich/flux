@@ -78,17 +78,22 @@ const readTable = async (): Promise<ProcessRow[]> => {
 const end = async (session: string, killAfterMs = 5000): Promise<void> => {
   const asked = new Map<string, ProcessRow>();
   const begun = Date.now();
+  let killedAt = Infinity;
   const round = async (): Promise<void> => {
     const rows = await readTable();
     // What one of them had started shows no mark, and no parent either once that is gone.
     const still = rows.filter((row) => asked.has(nameOf(row)));
     const found = of(session, rows).filter((row) => !asked.has(nameOf(row)));
     if (still.length + found.length === 0) return;
-    const waited = Date.now() - begun;
-    if (waited > 2 * killAfterMs) throw new LeftoversError('it does not end');
+    const now = Date.now();
+    // Not before it was killed, however long nobody looked: the computer may have slept.
+    if (now - killedAt > killAfterMs) throw new LeftoversError('it does not end');
     try {
       for (const row of found) tell(row, 'SIGTERM');
-      if (waited > killAfterMs) for (const row of still) tell(row, 'SIGKILL');
+      if (now - begun > killAfterMs && still.length > 0) {
+        for (const row of still) tell(row, 'SIGKILL');
+        killedAt = Math.min(killedAt, now);
+      }
     } catch (error) {
       throw new LeftoversError(errorCode(error) ?? 'unknown');
     }
