@@ -1,6 +1,7 @@
-import type { Serve } from '../connection/member-line.ts';
+import type { MemberLine, Serve } from '../connection/member-line.ts';
 import type { Change } from '../log/facts.ts';
 import type { Live } from '../session/live.ts';
+import type { AppLineOptions } from './app-line.ts';
 import { AppLine } from './app-line.ts';
 import { boxPresences } from './box-presences.ts';
 import { changedRows } from './changed-rows.ts';
@@ -13,6 +14,8 @@ export interface AnswersOptions extends ReadsFrom {
   // As in the `box.info` of this box.
   version: string;
   features: readonly string[];
+  // What an app can ask besides, on a line of its own.
+  more?: (line: MemberLine) => AppLineOptions['more'];
   // A sentence for the operator, with nothing of what is in the log.
   warn: (sentence: string) => void;
 }
@@ -55,7 +58,7 @@ export class Answers {
 
   // For the front door.
   readonly serve: Serve = (line) => {
-    const { version, features, now, warn } = this.#options;
+    const { version, features, now, warn, more } = this.#options;
     const app = new AppLine({
       line,
       hello: { version, features: [...features], clock: now() },
@@ -65,6 +68,8 @@ export class Answers {
       waits: () => {
         this.#limit(line.id);
       },
+      // A box has no screen, on which digits could be compared.
+      more: line.type === 'app' ? more?.(line) : undefined,
       gone: () => {
         this.#apps.delete(app);
         this.#lines.delete(app);

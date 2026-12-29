@@ -157,6 +157,7 @@ test('refuses what it does not know, cannot read, or has not', () => {
   const app = new TestApp();
   expect(app.code('weather.get', {})).toBe('unsupported');
   expect(app.code('log.have', { logs: {} })).toBe('unsupported');
+  expect(app.code('pairing.open', { type: 'app' })).toBe('unsupported');
   expect(app.code('session.page', { session: 7, seen: {} })).toBe('bad_request');
   expect(app.code('session.page', { session: `${network.harbour}-no`, seen: {} })).toBe(
     'not_found',

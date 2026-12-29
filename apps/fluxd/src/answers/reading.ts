@@ -4,6 +4,7 @@ import type { LogStore } from '../log/log-store.ts';
 import type { Members } from '../members/members.ts';
 import { boxPresences } from './box-presences.ts';
 import { inParts } from './in-parts.ts';
+import { refusal as no } from './refusal.ts';
 import { sessionRows } from './session-rows.ts';
 import { valuesInForce } from './values-in-force.ts';
 
@@ -22,8 +23,6 @@ export interface ReadsFrom {
   members: Members;
   now: () => number;
 }
-
-const no = (code: string, text: string): { error: FrameError } => ({ error: { code, text } });
 
 // For so long a session that was settled by hand stays in the list (1-log, 3.3).
 const settledFor = 30 * 24 * 60 * 60 * 1000;

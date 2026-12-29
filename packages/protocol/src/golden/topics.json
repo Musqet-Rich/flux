@@ -180,6 +180,83 @@
         "session": "boxA-boxA_boxA-boxA_01-s1"
       },
       "good": false
+    },
+    {
+      "name": "a pairing that asks",
+      "of": "pairing",
+      "value": {
+        "pairing": "p1",
+        "state": "asks",
+        "question": {
+          "id": "q1",
+          "member": "newA-newA_newA-newA_01",
+          "digits": "012345",
+          "name": "Phone",
+          "type": "app",
+          "warning": "says_nothing"
+        }
+      },
+      "good": true
+    },
+    {
+      "name": "a pairing that asks with a warning of a later version",
+      "of": "pairing",
+      "value": {
+        "pairing": "p1",
+        "state": "asks",
+        "question": {
+          "id": "q1",
+          "member": "newA-newA_newA-newA_01",
+          "digits": "012345",
+          "type": "app",
+          "warning": "says_toaster"
+        }
+      },
+      "good": true
+    },
+    {
+      "name": "a pairing that asks about one without a name",
+      "of": "pairing",
+      "value": {
+        "pairing": "p1",
+        "state": "asks",
+        "question": {
+          "id": "q1",
+          "member": "newA-newA_newA-newA_01",
+          "digits": "012345",
+          "type": "app"
+        }
+      },
+      "good": true
+    },
+    {
+      "name": "a pairing through which one joined",
+      "of": "pairing",
+      "value": {
+        "pairing": "p1",
+        "state": "joined",
+        "member": "newA-newA_newA-newA_01"
+      },
+      "good": true
+    },
+    {
+      "name": "a pairing that ended for a reason of a later version",
+      "of": "pairing",
+      "value": {
+        "pairing": "p1",
+        "state": "ended",
+        "why": "tired"
+      },
+      "good": true
+    },
+    {
+      "name": "a pairing in a state that nobody knows",
+      "of": "pairing",
+      "value": {
+        "pairing": "p1",
+        "state": "sleeps"
+      },
+      "good": false
     }
   ]
 }

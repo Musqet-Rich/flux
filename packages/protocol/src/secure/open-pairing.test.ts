@@ -80,6 +80,17 @@ test('every opening has a new secret that fits a link', async () => {
   expect(one.pairing.secret).not.toBe(two.pairing.secret);
 });
 
+test('it says until when somebody can come', async () => {
+  const { now, set } = clock();
+  const { box, pairing } = await make(now);
+  expect(pairing.until).toBe(now() + 10 * minute);
+  const { caller } = await callTo(box);
+  set(pairing.until - 1);
+  expect(await pairing.answer(caller)).toBeDefined();
+  set(pairing.until);
+  expect(await pairing.answer(caller)).toBeUndefined();
+});
+
 test('whoever has the link is asked about, with the digits of its own screen', async () => {
   const { box, pairing } = await make();
   const ends = await connect(box, pairing);

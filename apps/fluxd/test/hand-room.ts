@@ -20,13 +20,16 @@ export interface Visitor extends Talk {
 export interface HandRoom {
   room: Room;
   visit: (who: Person, box: string, events: RoomEvents) => Visitor;
+  // From here on nothing that is sent leaves, until it is free again.
   jam: () => void;
+  free: () => void;
 }
 
 // A room without a relay.
 export const handRoom = (): HandRoom => {
   const visitors = new Map<number, { got: Inbox<Bytes>; drop: () => void }>();
   let isJammed = false;
+  const held: (() => void)[] = [];
   const visit = (who: Person, box: string, events: RoomEvents): Visitor => {
     const number = visitors.size;
     const got = inbox<Bytes>();
@@ -50,7 +53,8 @@ export const handRoom = (): HandRoom => {
     room: {
       send: (guest, sealed, left) => {
         visitors.get(guest)?.got.put(sealed);
-        if (!isJammed) left();
+        if (isJammed) held.push(left);
+        else left();
       },
       drop: (guest) => {
         visitors.get(guest)?.drop();
@@ -58,6 +62,10 @@ export const handRoom = (): HandRoom => {
     },
     jam: () => {
       isJammed = true;
+    },
+    free: () => {
+      isJammed = false;
+      for (const left of held.splice(0)) left();
     },
   };
 };

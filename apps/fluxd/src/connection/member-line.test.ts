@@ -75,6 +75,24 @@ test('whoever sends hears once that a message has left, and not of one that wait
   expect(first).toHaveBeenCalledOnce();
 });
 
+test('whoever sends does not hear that a message has left once the line has ended', async () => {
+  const { member, visit, served, events, jam, free } = await doorWorld();
+  const [app, other] = [visit(await member()), visit(await member())];
+  const [gone, there] = [vi.fn<() => void>(), vi.fn<() => void>()];
+  await app.greet();
+  const { line } = await served.next();
+  await other.greet();
+  const { line: stays } = await served.next();
+  jam();
+  line.send(ask('1'), gone);
+  stays.send(ask('1'), there);
+  await Promise.all([app.read(), other.read()]);
+  events.left(app.number);
+  free();
+  expect(there).toHaveBeenCalledOnce();
+  expect(gone).not.toHaveBeenCalled();
+});
+
 test('an answer that is too long ends the line, and the operator hears that it did', async () => {
   const { member, visit, warnings } = await doorWorld({
     serve: (line) => ({

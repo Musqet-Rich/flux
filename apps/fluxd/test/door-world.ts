@@ -36,8 +36,9 @@ export interface BoxDoor extends DoorWithDesk {
 export interface DoorWorld extends BoxDoor {
   events: RoomEvents;
   visit: (who: Person) => Visitor;
-  // From here on nothing that is sent leaves.
+  // From here on nothing that is sent leaves, until it is free again.
   jam: () => void;
+  free: () => void;
 }
 
 // A box with its front door, which has no room yet.
@@ -68,12 +69,13 @@ export const doorOfBox = async (options: Partial<DoorWithDeskOptions> = {}): Pro
 // The same, in a room without a relay.
 export const doorWorld = async (options: Partial<DoorWithDeskOptions> = {}): Promise<DoorWorld> => {
   const world = await doorOfBox(options);
-  const { room, visit, jam } = handRoom();
+  const { room, visit, jam, free } = handRoom();
   const events = world.door.host(room);
   return {
     ...world,
     events,
     jam,
+    free,
     visit: (who) => visit(who, world.box.pair.publicKey, events),
   };
 };

@@ -11,6 +11,8 @@ import { pairingProof } from './pairing-proof.ts';
 export interface OpenPairing {
   // For the link.
   secret: string;
+  // When it ends by itself, by `now`.
+  until: number;
   // Answers a stranger. Nothing, and so silence, once pairing has ended.
   answer: (caller: Caller) => Promise<Answered | Bad | undefined>;
   // Takes the first message of a connection that `answer` made here, and refuses any other. A
@@ -106,5 +108,5 @@ export const openPairing = (own: KeyPair, now: () => number = Date.now): OpenPai
     end = 'used';
     return found;
   };
-  return { secret, answer, check, ended };
+  return { secret, until: start + lasts, answer, check, ended };
 };
