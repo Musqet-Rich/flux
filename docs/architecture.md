@@ -86,6 +86,8 @@ An entry that a box does not understand is kept as its text and passed on.
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
+`scripts/start.ts` (`pnpm start`) runs the built relay and fluxd together on one machine, for a trial: [try-it.md](try-it.md) has the steps. It always sends fluxd to that relay, by `FLUXD_RELAY` and with `FLUXD_RELAY_ONLY=1`, which leaves the setting `relays` aside. It leaves V2's variables out of its environment, and refuses to start in a session of V2. `scripts/fluxd.ts` (`pnpm fluxd`) hands a command to that fluxd, and never starts one.
+
 The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SIGTERM, and takes the commands typed at its terminal. It is in its room at the relay, answers its apps and does what they ask. Its agent is the Claude Code that is installed on the box. If there is none on the PATH when it starts, or it does not do what Flux needs, it says so, a message waits and its session says why. Whoever opens a link of `fluxd pair` can be let in, and the app opens one.
 
 The app shows the session list and the chat of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has the real way to a box only.

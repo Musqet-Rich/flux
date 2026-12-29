@@ -35,6 +35,9 @@ test('the setting comes first, as it is at that moment', async () => {
   expect(now()).toEqual([local]);
   set('relays', ['https://two.example.com', 'https://one.example.com/']);
   expect(now()).toEqual(['https://two.example.com', 'https://one.example.com']);
+  // A trial on one machine stays there.
+  const trial = { FLUXD_RELAY: local, FLUXD_RELAY_ONLY: '1' };
+  expect(relays(box.log.store, trial)()).toEqual([local]);
   set('relays', null);
   expect(now()).toEqual([local]);
   box.close();

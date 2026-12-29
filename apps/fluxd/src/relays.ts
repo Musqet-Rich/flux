@@ -12,6 +12,8 @@ export const relays = (
   env: NodeJS.ProcessEnv,
 ): (() => readonly string[]) => {
   const unset = unsetRelay(env).address;
+  // For a trial on one machine (scripts/start.ts): whatever is stored, it goes nowhere else.
+  if (env['FLUXD_RELAY_ONLY'] === '1') return () => [unset];
   return () => {
     const set = store.values('setting').find(({ body }) => body.name === 'relays')?.body.value;
     const addresses = settings.resolve('relays', set, 'full') ?? [];

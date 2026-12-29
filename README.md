@@ -2,7 +2,7 @@
 
 Run a team of coding agents on your own machines and steer them from your phone. Everything between your phone and your boxes is end-to-end encrypted; the relay in the middle passes bytes it cannot read.
 
-**V3 is being built and there is nothing to use yet.** The Flux you can install is V2, on the [`main`](https://github.com/Musqet-Rich/flux/tree/main) branch.
+**V3 is being built.** You can try one chat on your own Mac, beside V2: [`docs/try-it.md`](docs/try-it.md) has the steps. There is no release yet. The Flux you can install is V2, on the [`main`](https://github.com/Musqet-Rich/flux/tree/main) branch.
 
 ## Working on it
 
