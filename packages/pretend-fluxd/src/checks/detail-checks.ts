@@ -1,16 +1,11 @@
 import type { ToolDetail } from '@flux/protocol';
 import { toolDetails } from '@flux/protocol';
 
+import { bytesOf } from '../bytes-of.ts';
 import type { CheckApp } from './check-app.ts';
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
-
-const bytesOf = (data: string): Uint8Array =>
-  Uint8Array.from(
-    atob(data.replaceAll('-', '+').replaceAll('_', '/')),
-    (one) => one.codePointAt(0) ?? 0,
-  );
 
 type Sort = 'text' | 'tools';
 

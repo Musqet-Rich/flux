@@ -1139,6 +1139,25 @@
     },
     {
       "reader": "params",
+      "of": "attachment.put",
+      "good": { "id": "a1", "from": 0, "data": "AAAA", "size": 3 },
+      "bad": {
+        "id": ["a b", null],
+        "from": [-1, null],
+        "data": ["a+b/=", null],
+        "size": [-1, null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "attachment.put",
+      "good": { "has": 3 },
+      "bad": {
+        "has": [-1, null]
+      }
+    },
+    {
+      "reader": "params",
       "of": "give",
       "good": {
         "entries": ["x"],

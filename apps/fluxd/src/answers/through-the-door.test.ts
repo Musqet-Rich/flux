@@ -1,11 +1,12 @@
 import { limits, rcFormat } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
+import { besideLog } from '../../test/beside-log.ts';
 import type { DoorWorld } from '../../test/door-world.ts';
 import { doorWorld } from '../../test/door-world.ts';
 import type { Visitor } from '../../test/hand-room.ts';
 import { drafts } from '../../test/drafts.ts';
-import { bareBox } from '../../test/bare-box.ts';
+import { tempFolder } from '../../test/temp-folder.ts';
 import type { Serve } from '../connection/member-line.ts';
 import type { LogStore } from '../log/log-store.ts';
 import { Answers } from './answers.ts';
@@ -32,7 +33,7 @@ const reader = async (write: (store: LogStore, session: string) => void): Promis
   const body = { agent: 'claude', title: 'x', message: { text: 'x' } };
   store.append([{ kind: 'session.created', session, body }]);
   write(store, session);
-  const own = { self: box.id, store, members: box.members, ...bareBox };
+  const own = { self: box.id, store, members: box.members, ...besideLog(await tempFolder()) };
   const rest = { ...own, now: () => 1000, warn };
   ({ serve } = new Answers({ ...rest, version: '3.0.0', features: [] }));
   const who = await member();

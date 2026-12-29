@@ -4,6 +4,7 @@ import type { Clock } from './clocks.ts';
 import { freshState } from './fresh-state.ts';
 import { network } from './network.ts';
 import { PretendDetails } from './pretend-details.ts';
+import { PretendFiles } from './pretend-files.ts';
 import type { Draft } from './pretend-log.ts';
 import type { Reply } from './pretend-reply.ts';
 import { pretendReply } from './pretend-reply.ts';
@@ -27,6 +28,10 @@ type Told = Pick<QueueItem, 'id' | 'mode' | 'message'>;
 // entries gives them back, so that they are written in one go with the result of the command.
 export class PretendRunner {
   readonly details = new PretendDetails();
+  // Whoever waited for one goes on.
+  readonly files = new PretendFiles(() => {
+    for (const { session } of this.#parts.sessions.rows()) this.look(session);
+  });
   readonly #parts: RunnerParts;
   readonly #turns = new Map<string, PretendTurn>();
 
@@ -87,11 +92,29 @@ export class PretendRunner {
   // As a steer: into the turn that runs, or among the steers for the next one.
   now(session: string, item: QueueItem): Draft[] {
     const turn = this.#turns.get(session);
-    if (turn?.takesSteers() !== true) {
+    const waits = [
+      ...this.#queued(session, 'waiting').filter(({ mode }) => mode === 'steer'),
+      item,
+    ];
+    if (turn?.takesSteers() !== true || !waits.every((one) => this.#hasFiles(one))) {
       return [this.item(session, { ...item, mode: 'steer', status: 'waiting' })];
     }
     turn.steer(item);
     return this.#given(session, { ...item, mode: 'steer' }, turn.id);
+  }
+
+  // Gives what waited for a file and need not any more: into the turn that runs, or in one of its own.
+  look(session: string): void {
+    const turn = this.#turns.get(session);
+    if (turn?.takesSteers() !== true) {
+      this.next(session);
+      return;
+    }
+    const steers = this.#due(session).filter(({ mode }) => mode === 'steer');
+    for (const item of steers) {
+      turn.steer(item);
+      this.#parts.write(this.#given(session, item, turn.id));
+    }
   }
 
   item(session: string, body: QueueItem): Draft {
@@ -102,7 +125,7 @@ export class PretendRunner {
   // into it at once, in order, so that no later one can get before them (4-session-life, 3.3).
   next(session: string): void {
     const { clock, pace, stream, tool, write } = this.#parts;
-    const [first, ...rest] = this.#queued(session, 'waiting');
+    const [first, ...rest] = this.#due(session);
     if (first === undefined || this.#turns.has(session)) return;
     const steers = rest.filter(({ mode }) => mode === 'steer');
     const id = crypto.randomUUID();
@@ -187,6 +210,18 @@ export class PretendRunner {
 
   #queued(session: string, status: QueueItem['status']): QueueItem[] {
     return this.#parts.sessions.queue(session).filter((item) => item.status === status);
+  }
+
+  // Up to the first whose files are not all here (4-session-life, 3.2). A real box lets the others past
+  // it after a while.
+  #due(session: string): QueueItem[] {
+    const waiting = this.#queued(session, 'waiting');
+    const end = waiting.findIndex((item) => !this.#hasFiles(item));
+    return end === -1 ? waiting : waiting.slice(0, end);
+  }
+
+  #hasFiles({ message }: QueueItem): boolean {
+    return (message?.attachments ?? []).every((one) => this.files.has(one));
   }
 
   #given(session: string, item: QueueItem, turn: string): Draft[] {

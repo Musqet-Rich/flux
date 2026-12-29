@@ -17,14 +17,15 @@ const carryOns = (log: SessionLog): Draft[] => {
 };
 
 // A message from the operator joins the queue. That also lets go of what was held
-// (4-session-life, 3.4).
+// (4-session-life, 3.4). `hasFiles`: all that belong to it are here, so that it can go.
 export const messageEntries = (
   log: SessionLog,
   id: string,
   { message, mode }: CommandArgs['session.send'],
+  hasFiles = true,
 ): Draft[] => [
   ...turnEntries.letGo(log),
-  ...carryOns(log),
+  ...(hasFiles ? carryOns(log) : []),
   log.entry('queue', {
     id,
     from: 'operator',
