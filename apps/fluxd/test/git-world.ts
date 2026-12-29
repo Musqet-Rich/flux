@@ -1,0 +1,119 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll } from 'vitest';
+
+import { findProgram } from '../src/find-program.ts';
+import type { Repos, ReposOptions } from '../src/repos/open-repos.ts';
+import { openRepos } from '../src/repos/open-repos.ts';
+import { BOX } from './box-log.ts';
+import type { FirstRepo, KeptRepo, Remote } from './git-remotes.ts';
+import { firstRepo, keepFirst, remoteIn } from './git-remotes.ts';
+import { tempFolder } from './temp-folder.ts';
+
+export interface GitWorld {
+  readonly home: string;
+  // The folder that holds the repos.
+  readonly top: string;
+  // The data folder.
+  readonly data: string;
+  readonly env: Readonly<Record<string, string>>;
+  // Runs the real git here, as a person would. Gives what it says.
+  readonly git: (folder: string, ...args: string[]) => string;
+  // A repo that only a server has.
+  readonly remote: (path: string) => Remote;
+  // The same with one commit in it, "one" on `main`. It is copied, so no git runs for it.
+  readonly filled: (path: string) => FirstRepo;
+  // Puts a program before all others.
+  readonly program: (name: string, script: string) => void;
+  // From now on this line of a shell script runs before git does, whose arguments it can see.
+  readonly before: (line: string) => void;
+  readonly open: (options?: Partial<ReposOptions>) => Repos;
+}
+
+const config = (remotes: string): string => `[user]
+	name = A Person
+	email = person@example.invalid
+[init]
+	defaultBranch = main
+[url "${remotes}/"]
+	insteadOf = https://example.invalid/
+[url "${remotes}/ssh/"]
+	insteadOf = git@only-ssh.invalid:
+[url "${remotes}/nothing/"]
+	insteadOf = https://only-ssh.invalid/
+	insteadOf = git@example.invalid:
+`;
+
+// Takes the place of ssh, whose settings are those of whoever runs the test. It knows one alias.
+const ssh = `#!/bin/sh
+[ "$1" = -G ] || exit 255
+[ "$3" = work ] && echo "hostname example.invalid" || echo "hostname $3"
+`;
+
+let kept: KeptRepo = { folder: '', work: '', clone: '', first: '' };
+
+const worldIn = (root: string): GitWorld => {
+  const [home, bin, remotes] = [join(root, 'home'), join(root, 'bin'), join(root, 'remotes')];
+  const [top, data] = [join(home, 'code'), join(root, 'data')];
+  for (const folder of [top, bin, data, remotes]) mkdirSync(folder, { recursive: true });
+  const settings = join(home, '.gitconfig');
+  writeFileSync(settings, config(remotes));
+  const env = {
+    PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+    HOME: home,
+    GIT_CONFIG_GLOBAL: settings,
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  const git: GitWorld['git'] = (folder, ...args) =>
+    execFileSync('git', args, { cwd: folder, env, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
+  const program: GitWorld['program'] = (name, script) => {
+    writeFileSync(join(bin, name), script, { mode: 0o755 });
+  };
+  program('ssh', ssh);
+  const real = findProgram('git', process.env['PATH']) ?? '';
+  return {
+    home,
+    top,
+    data,
+    env,
+    git,
+    remote: (path) => remoteIn(root, git, path),
+    filled: (path) => firstRepo(kept, root, git, path),
+    program,
+    before: (line) => {
+      program('git', `#!/bin/sh\n${line}\nexec ${real} "$@"\n`);
+    },
+    open: (options = {}) =>
+      openRepos({ env, folder: data, box: BOX, reposFolder: top, home, ...options }),
+  };
+};
+
+// Once for all tests of a file that uses this one.
+let keptIn = '';
+beforeAll(() => {
+  keptIn = realpathSync(mkdtempSync(join(tmpdir(), 'fluxd-test-')));
+  kept = keepFirst(keptIn, worldIn(keptIn).git);
+});
+afterAll(() => {
+  rmSync(keptIn, { recursive: true, force: true });
+});
+
+// Real git in throwaway folders. Two servers are folders as well, so nothing goes over a network.
+export const gitWorld = async (): Promise<GitWorld> =>
+  // The system's temp folder may be behind a link.
+  worldIn(realpathSync(await tempFolder()));
+
+// The clone that a person made, in a folder of this name.
+export const personsClone = (
+  { git, top }: GitWorld,
+  remote: Remote | FirstRepo,
+  as = remote.name.split('/').at(-1) ?? '',
+): string => {
+  const folder = join(top, as);
+  mkdirSync(dirname(folder), { recursive: true });
+  if ('cloneInto' in remote) remote.cloneInto(folder);
+  else git(top, 'clone', '--quiet', `https://${remote.name}`, folder);
+  return folder;
+};

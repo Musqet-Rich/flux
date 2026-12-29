@@ -1,6 +1,6 @@
 import type { BoxPresence } from './box-presence.ts';
 import { boxPresence } from './box-presence.ts';
-import type { Place } from './fields.ts';
+import type { Place, Repo } from './fields.ts';
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
@@ -23,6 +23,16 @@ export interface Spent {
   account: string;
   month: string;
   dollars: number;
+}
+
+export interface BoxRepo {
+  // What `session.open` takes.
+  repo: Repo;
+  // Its main checkout, also if it has a remote.
+  folder: string;
+  // The default one of the remote as this box last knew it, or of the repo itself if it has none.
+  // Missing if not known. A new session asks the remote.
+  branch?: string | null | undefined;
 }
 
 export interface Requests extends PairingRequests {
@@ -70,6 +80,14 @@ export interface Requests extends PairingRequests {
   search: {
     params: { text: string };
     result: { hits: { session: string; place: Place; text: string }[] };
+  };
+  // The repos in the folder of this box that holds them, each once. `cut`: there may be more, as
+  // looking took too long. It takes a moment, so the answers to later questions may come before it.
+  // A repo that makes no sense is left out like a row of `sessions.list`. A box of 3.0 says
+  // `unsupported`.
+  'box.repos': {
+    params: Record<string, unknown>;
+    result: { repos: BoxRepo[]; cut?: boolean | undefined };
   };
   // The bytes from `from` on, as base64url, and the size of the whole. One part per question, never
   // with `more` in the frame: the app asks again from where it is until it has `size`, also after a
@@ -125,15 +143,18 @@ export interface Requests extends PairingRequests {
 
 export type Method = keyof Requests;
 
-const { isShape, isOneOf, isOptional, isEither, isList, isText, isString, isBoolean } = guards;
+const { isShape, isOneOf, isOptional, isEither, isList, isText, isString, isBoolean, isMaybe } =
+  guards;
 const { isRecord, isNumber } = guards;
-const { isCount, isHeld, isPlace, isName, isTime } = fields;
+const { isCount, isHeld, isPlace, isName, isTime, isRepo, isFolder } = fields;
 
 const isNull = (value: unknown): value is null => value === null;
 const isAnything = (value: unknown): value is unknown => value !== undefined;
 const isTexts = isList(isString);
 const isData = guards.isMatch(/^[\w-]*$/u);
 const isLogs = isShape<{ logs: Held }>({ logs: isHeld });
+
+const isBoxRepo = isShape<BoxRepo>({ repo: isRepo, folder: isFolder, branch: isMaybe(isName) });
 
 const isMonth = guards.isMatch(/^\d{4}-(?:0[1-9]|1[0-2])$/u);
 
@@ -164,6 +185,7 @@ const params: Half<'params'> = {
   }),
   'session.leave': isShape<{ session: string }>({ session: ids.isSession }),
   search: isShape<{ text: string }>({ text: isText(1000) }),
+  'box.repos': isRecord,
   'detail.get': isShape<Requests['detail.get']['params']>({
     sort: isOneOf(['tools', 'text', 'attachment', 'pack']),
     id: ids.isRandom,
@@ -222,6 +244,10 @@ const results: Half<'result'> = {
       }),
     ),
   }),
+  'box.repos': isShape<Requests['box.repos']['result']>({
+    repos: isList(isBoxRepo),
+    cut: isOptional(isBoolean),
+  }),
   'detail.get': isShape<Requests['detail.get']['result']>({ data: isData, size: isCount }),
   'command.send': isRecord,
   'value.set': isShape<{ stamp: number }>({ stamp: isCount }),
@@ -248,6 +274,7 @@ export interface ReadResult<M extends Method> {
 const rowsOf = new Map<Method, { field: string; isRow: (row: unknown) => boolean }>([
   ['sessions.list', { field: 'sessions', isRow: sessionRow }],
   ['values.list', { field: 'boxes', isRow: boxPresence }],
+  ['box.repos', { field: 'repos', isRow: isBoxRepo }],
 ]);
 
 const withoutBadRows = (method: Method, value: unknown): { value: unknown; leftOut: unknown[] } => {

@@ -1,0 +1,29 @@
+import { type BoxDetails, openDetails } from './open-details.ts';
+import { type Repos, openRepos } from './repos/open-repos.ts';
+import { reposFolder } from './repos-folder.ts';
+
+type Options = Parameters<typeof openDetails>[1] & {
+  readonly self: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly home: string;
+};
+
+export interface Holdings extends BoxDetails {
+  // Ended by whoever runs the sessions, together with these.
+  readonly repos: Repos;
+  // The folder that holds the repos.
+  readonly reposFolder: string;
+}
+
+// What a box has beside its log: the details of the tools, its repos and the worktrees of them.
+export const openHoldings = (
+  folder: string,
+  { self, env, home, ...options }: Options,
+): Holdings => {
+  const top = reposFolder(env, home, options.warn);
+  return {
+    ...openDetails(folder, options),
+    repos: openRepos({ env, folder, box: self, home, reposFolder: top }),
+    reposFolder: top,
+  };
+};

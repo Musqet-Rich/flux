@@ -86,6 +86,13 @@ A box checks that it is the owner after every start of fluxd, and before each tu
 
 The box writes `session.created`, `session.state` and the command's result in one go. With a repo: 3.5 from step 2. Without one the agent starts in the folder that holds the repos, which is chosen on each box. Then a turn.
 
+- **The folder that holds the repos** is the home folder, or what `FLUXD_REPOS` says. The repos in it are those up to four levels down. Hidden folders are passed over, and in the home of a Mac also those that it asks the person about, such as Documents.
+- **A repo the box lacks** is cloned into that folder: under a hidden name first, so that half a clone is never taken for a repo, and under its own once it is whole. Half a clone that a killed fluxd left goes at the next start. Two sessions that want it at once share one clone.
+- **Until the worktree is there** the state has `doing: worktree` and no folder, and no agent starts. If it fails, `why` is `worktree_failed` and a note has the reason, in Flux's own words: what git says can hold a password. "Try again", a new message or a restart begins again.
+- **A named branch** that is checked out somewhere on the box, has commits there that the remote lacks, or follows another one, is left alone. So is one whose name differs from another only in capitals, as many disks take the two for one. The worktree then gets a branch with a few letters more in its name, from what the remote has, and the note says so.
+- **Submodules** are not fetched, as each may come from any server that the repo names. The note says so if the repo has any.
+- **Hooks of the repo do not run** while it is cloned and its worktree is made.
+
 ### 3.2 A turn
 
 1. Look at which sign-in Claude would use (5-accounts, 3.6). If the person must be asked, nothing is sent and the message stays in the queue. Then compact if the size asks for it (3.9). Then write in one go: the message as `given`, its `msg.user`, and Working with `doing: turn`.
@@ -321,7 +328,8 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 18. **"Send now" or "go on" is forgotten if fluxd is killed right after it, while a turn that went wrong is still being closed,** and the agent's history does not say whether the message of that turn was read. Rare: closing takes seconds. After the restart the queue is held and the session needs you; "go on" gives what waits. Nothing is lost.
 19. **If the computer sleeps in the moment after fluxd has killed what a session left running,** fluxd can give up on it once it wakes, though it is only just going. That message fails once, and the next try works.
 20. **A "carry on" that a Stop takes out is told to the person only.** After a crash it was also what told the agent that its background work is gone and that a command may be half done, so whoever writes next has to say that if it matters.
-21. **A long job that goes on after its account was used up, or the service failed, is a "carry on" turn** (5-accounts, 3.4). If its agent dies in that turn, the session goes to Needs you and not on by itself (3.2).
+21. **If fluxd is killed while git makes a worktree, on a Mac that git goes on for a moment,** as it is one of Apple's programs (16). The next fluxd may then find the repo busy. It says so, and "Try again" works.
+22. **A long job that goes on after its account was used up, or the service failed, is a "carry on" turn** (5-accounts, 3.4). If its agent dies in that turn, the session goes to Needs you and not on by itself (3.2).
 
 ## 5. Left out on purpose
 

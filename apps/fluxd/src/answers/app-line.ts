@@ -4,6 +4,7 @@ import { channelMessage, rcFormat, requests } from '@flux/protocol';
 import type { Answering, MemberLine } from '../connection/member-line.ts';
 import { MessageTooLongError } from '../connection/message-too-long-error.ts';
 import type { Live } from '../session/live.ts';
+import { askingRepos } from './asking-repos.ts';
 import { inParts } from './in-parts.ts';
 import type { Answered, Methods, ReadsFrom } from './reading.ts';
 import { reading } from './reading.ts';
@@ -45,6 +46,16 @@ const mostWaiting = 256;
 // What each costs besides its text.
 const eachCosts = 1024;
 
+const partsOf = (id: string, parts: readonly unknown[]): Answer => ({
+  frames: parts.map((result, at): Frame => ({
+    type: 'res',
+    id,
+    ok: true,
+    result,
+    more: at < parts.length - 1,
+  })),
+});
+
 const costOf = (question: Buffer): number => question.length + eachCosts;
 
 // One connected app, or box. Its questions are answered one after the other, and an answer part by
@@ -65,6 +76,11 @@ export class AppLine implements Answering {
   #isGreeted = false;
   #kept = 0;
   #answer: Answer | undefined;
+  // Answers that took a while and are there now. They go before the next question is looked at.
+  readonly #ready: Answer[] = [];
+  // So many are still being worked out.
+  #working = 0;
+  #isGone = false;
 
   constructor(options: AppLineOptions) {
     this.#options = options;
@@ -72,7 +88,10 @@ export class AppLine implements Answering {
     this.#methods = {
       ...reading(options.from, (id) => options.isLate(id) && !this.#fresh.has(id)),
       // Another box copies the log instead, and is not the one who asks for something.
-      ...(options.line.type === 'app' && writing(options.from, { app: this.id, show })),
+      ...(options.line.type === 'app' && {
+        ...writing(options.from, { app: this.id, show }),
+        ...askingRepos(options.from),
+      }),
       ...options.more?.methods,
     };
     options.line.send({ type: 'hello', ...options.hello, rcFormat });
@@ -109,12 +128,15 @@ export class AppLine implements Answering {
   }
 
   gone(): void {
+    this.#isGone = true;
     this.#options.more?.gone();
     this.#options.gone();
   }
 
   // It may be a while until the line is gone.
   close(): void {
+    this.#isGone = true;
+    this.#ready.length = 0;
     this.#waiting.length = 0;
     this.#kept = 0;
     this.#options.line.close();
@@ -198,6 +220,12 @@ export class AppLine implements Answering {
   }
 
   #next(): void {
+    const ready = this.#ready.shift();
+    if (ready) {
+      this.#answer = ready;
+      this.#part(ready);
+      return;
+    }
     const question = this.#waiting.shift();
     if (question === undefined) return;
     this.#kept -= costOf(question);
@@ -207,7 +235,32 @@ export class AppLine implements Answering {
 
   #start(request: Request): void {
     this.#answer = this.#workOut(request);
-    this.#part(this.#answer);
+    if (this.#answer) this.#part(this.#answer);
+    else this.#next();
+  }
+
+  // What takes a while holds up nothing: it is put in line once it is there.
+  async #later(id: string, answered: Extract<Answered, { later: unknown }>): Promise<void> {
+    this.#working += 1;
+    if (this.#working > mostWaiting) this.close();
+    let answer: Answer;
+    try {
+      answer = partsOf(id, (await answered.later).parts);
+    } catch {
+      answer = this.#failed(id);
+    }
+    this.#working -= 1;
+    if (this.#isGone) return;
+    this.#ready.push(answer);
+    this.#safely(() => {
+      if (!this.#answer) this.#next();
+    });
+  }
+
+  #failed(id: string): Answer {
+    this.#options.warn('a question of an app could not be answered.');
+    const { error } = no('failed', 'something went wrong on this box');
+    return { frames: [{ type: 'res', id, ok: false, error }] };
   }
 
   // The next part goes once this one has left, so that what comes live never waits behind a whole
@@ -251,21 +304,19 @@ export class AppLine implements Answering {
     this.queue(page.session);
   }
 
-  #workOut(request: Request): Answer {
+  // Nothing if it comes later.
+  #workOut(request: Request): Answer | undefined {
     const { id, method, params } = request;
     try {
       const answered = this.#ask(request);
       if ('error' in answered) {
         return { frames: [{ type: 'res', id, ok: false, error: answered.error }] };
       }
-      const last = answered.parts.length - 1;
-      const frames = answered.parts.map((result, at): Frame => ({
-        type: 'res',
-        id,
-        ok: true,
-        result,
-        more: at < last,
-      }));
+      if ('later' in answered) {
+        void this.#later(id, answered);
+        return undefined;
+      }
+      const { frames } = partsOf(id, answered.parts);
       if (method === 'sessions.list') return { frames, rows: new Map() };
       if (method === 'session.leave' && requests.isParams(method, params)) {
         this.#opened.delete(params.session);
@@ -276,9 +327,7 @@ export class AppLine implements Answering {
       const { session, newer } = params;
       return { frames, page: { session, ids: this.#ids(session).join(), isFresh: newer !== true } };
     } catch {
-      this.#options.warn('a question of an app could not be answered.');
-      const { error } = no('failed', 'something went wrong on this box');
-      return { frames: [{ type: 'res', id, ok: false, error }] };
+      return this.#failed(id);
     }
   }
 
