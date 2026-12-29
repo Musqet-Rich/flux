@@ -211,11 +211,14 @@ test.each([
   // It answers what comes before that, which takes a moment.
   ['fetch', 1000],
 ])('one that never answers a %s is given up', async (step, fetchWithin) => {
-  const { web, before, open } = await withClone();
+  const { web, home, before, open } = await withClone();
   web.commit('two');
-  before(`case "$*" in *" ${step} "*) exec sleep 1000;; esac`);
+  const reached = join(home, 'reached');
+  before(`case "$*" in *" ${step} "*) touch "${reached}"; exec sleep 1000;; esac`);
   const asking = open({ fetchWithin }).worktree(wanted(web.name));
   await expect(asking).rejects.toThrow('The server did not answer within 1 seconds.');
+  // The words are the same if an earlier step took all the time.
+  expect(existsSync(reached)).toBe(true);
 });
 
 test('a fetch that was turned away does no harm if its commit is there', async () => {
