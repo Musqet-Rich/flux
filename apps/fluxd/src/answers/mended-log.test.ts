@@ -65,6 +65,6 @@ test('an entry that was missing after the log was mended reaches an app that has
   store.take(texts);
   expect(store.odd().damaged).toBe(0);
   expect(app.live('entries').flatMap(({ entries }) => entries)).toEqual(
-    texts.filter((text) => text.includes('two')),
+    texts.filter((text) => text.includes('"two"')),
   );
 });
