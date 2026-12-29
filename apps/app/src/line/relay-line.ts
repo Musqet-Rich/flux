@@ -1,38 +1,15 @@
 import type { Frame } from '@flux/protocol';
 
-import type { Line, LineEvents } from '../connection/seam.ts';
+import type { Line } from '../connection/seam.ts';
 import { BoxLine } from './box-line.ts';
-import type { Home } from './home.ts';
+import { givesWork } from './gives-work.ts';
+import { lineNumbers } from './line-numbers.ts';
 import type { Box } from './member-list.ts';
+import type { RelayLineOptions } from './relay-line-options.ts';
 import type { Trouble } from './trouble.ts';
 import type { WhyOver } from './why-over.ts';
 
-export interface RelayLineOptions {
-  home: Home;
-  events: LineEvents;
-  avoid: readonly string[];
-  trouble: (trouble: Trouble) => void;
-  // One for all lines of the app, one after the other.
-  caution: Caution;
-}
-
-export interface Caution {
-  // The line before ended and the others had not all answered. A box that was removed can bring that
-  // about each time, so the others are now asked before any box is given the line.
-  asksFirst: boolean;
-}
-
-// How long a second box is waited for (2-messages-versions, 3.1).
-const mostWait = 5000;
-// Of the boxes in dispute: so many at one time, those known longest first, and so many on one line. A
-// box that lies can name any number, and the relay lets one address in 30 times a minute. That is
-// enough for one line, and not for several in a minute: see `#isRefused`.
-const mostAtOnce = 8;
-const mostInDispute = 24;
-
-// What gives a box work or changes something. A box that was removed must not get it.
-const givesWork = (frame: Frame): boolean =>
-  frame.type === 'req' && (frame.method === 'command.send' || frame.method === 'value.set');
+const { mostWait, mostAtOnce, mostInDispute } = lineNumbers;
 
 // One line of the app: to the first box that can be reached. Once that is up, it stays with it.
 export class RelayLine implements Line {
