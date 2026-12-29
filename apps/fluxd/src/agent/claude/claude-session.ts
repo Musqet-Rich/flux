@@ -109,14 +109,14 @@ export class ClaudeSession implements AgentSession {
     else this.#stream.hear(message);
   }
 
-  send({ id, text }: AgentMessage): 'given' | 'repeat' | 'resume-first' {
+  send({ id, text, pictures }: AgentMessage): 'given' | 'repeat' | 'resume-first' {
     this.#mustLive();
     const known = this.#stream.messages.get(id);
     // Claude keeps the id of what it dropped, and would only say this one back.
     if (known === 'dropped') return 'resume-first';
     if (known || this.#parts.read?.has(id) === true) return 'repeat';
     this.#stream.messages.set(id, 'waiting');
-    this.#parts.process.write(undocumented.userMessage(id, text));
+    this.#parts.process.write(undocumented.userMessage(id, text, pictures));
     this.#emit({ kind: 'message', id, state: 'waiting' });
     return 'given';
   }

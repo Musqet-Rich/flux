@@ -48,13 +48,17 @@ export class TurnStart {
   constructor(parts: TurnStartParts) {
     this.#parts = parts;
     const { log, current, process, features, fail } = parts;
-    const { trouble } = parts.parts;
-    this.#steering = new Steering({ log, current, process, features, fail, trouble });
+    this.#steering = new Steering({ parts: parts.parts, log, current, process, features, fail });
   }
 
   // Hands over what need not wait for a turn of its own. Never rejects.
   steer(): Promise<void> | undefined {
     return this.#parts.isBroken() ? undefined : this.#steering.give();
+  }
+
+  // What the person is to know of what waits.
+  word(): string | undefined {
+    return this.#steering.waiting.word();
   }
 
   // Nothing if no turn is due. What it gives back never rejects.
@@ -83,9 +87,9 @@ export class TurnStart {
       !log.needsWorktree() &&
       !lacksFeature(parts);
     if (!isReady) return undefined;
-    const waiting = log.waiting();
+    const due = this.#steering.waiting.due();
     // The turn that was cut is over only once the agent has carried on.
-    return waiting.find(({ from }) => from === 'flux') ?? waiting[0];
+    return due.find(({ from }) => from === 'flux') ?? due[0];
   }
 
   async #look(isAsked: boolean): Promise<void> {
@@ -127,11 +131,13 @@ export class TurnStart {
   async #begin(item: GivenMessage['item'], verdict: MayGo, looked: Looked): Promise<void> {
     const { log, current, process } = this.#parts;
     const { agreed, payer } = verdict;
+    const files = item.message && this.#steering.waiting.take(item.message);
+    if (!files) return;
     const isStart = !process.isFor(agreed);
     const lost = process.agreed && isStart ? turnEntries.lost(log) : [];
     process.expectHistory();
     const entries = [...verdict.entries, ...lost];
-    const given = current.begin({ ...verdict, item, entries, isStart });
+    const given = current.begin({ ...verdict, item, entries, isStart, note: files.note });
     if (given) await this.#give(given, { agreed, payer, looked });
   }
 
@@ -155,10 +161,12 @@ export class TurnStart {
         return;
       }
       const { id } = given.item;
-      const text = process.hasReadNothing
-        ? chatInFront(log, { id, text: given.message.text })
-        : given.message.text;
-      const answer = session.send({ id, text });
+      const { text, pictures } = this.#steering.waiting.given(given.message);
+      const answer = session.send({
+        id,
+        text: process.hasReadNothing ? chatInFront(this.#parts.parts, log, { id, text }) : text,
+        pictures,
+      });
       if (answer === 'resume-first' && !isFresh) {
         // It dropped this message before, as at a Stop, and only another process takes it again.
         current.noBackground();

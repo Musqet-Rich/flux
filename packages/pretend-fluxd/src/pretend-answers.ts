@@ -2,6 +2,7 @@ import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } fro
 
 import type { LongTexts } from './long-texts.ts';
 import type { PretendDetails } from './pretend-details.ts';
+import type { PretendFiles } from './pretend-files.ts';
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
@@ -131,13 +132,14 @@ const search = (
 // The next piece, for as long as whoever asks has not got it all.
 const detail = (
   long: LongTexts,
-  details: PretendDetails,
+  { details, files }: { details: PretendDetails; files: PretendFiles },
   params: Requests['detail.get']['params'],
 ): Answered<'detail.get'> => {
   const { sort, id, from } = params;
   const piece =
     (sort === 'text' ? long.piece(id, from) : undefined) ??
-    (sort === 'text' || sort === 'tools' ? details.piece(params) : undefined);
+    (sort === 'text' || sort === 'tools' ? details.piece(params) : undefined) ??
+    (sort === 'attachment' ? files.piece(id, from) : undefined);
   return piece === undefined
     ? no('not_found', 'the pretend box does not have that')
     : { parts: [piece] };

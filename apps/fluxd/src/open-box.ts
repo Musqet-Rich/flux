@@ -1,6 +1,7 @@
 import type { KeyPair } from '@flux/protocol';
 import { join } from 'node:path';
 
+import { features } from './features.ts';
 import { findKey } from './find-key.ts';
 import { holdFolder } from './hold-folder.ts';
 import type { Members } from './members/members.ts';
@@ -21,6 +22,8 @@ export interface Box {
   warn: (sentence: string) => void;
   // Of this fluxd, as its log has it.
   version: string;
+  // As it tells them to whoever connects.
+  features: readonly string[];
   // Lets another fluxd have the folder. Twice is as good as once.
   close: () => void;
 }
@@ -54,7 +57,7 @@ export const openBox = async (
     const { id, pair } = await findKey(folder, file, now());
     const list = await members(file, id, path, now, say);
     log = openLog(folder, { box: id, version, members: list, warn: say });
-    return { id, pair, members: list, log, version, warn: say, close };
+    return { id, pair, members: list, log, version, features, warn: say, close };
   } catch (error) {
     close();
     throw startTrouble(error, folder);

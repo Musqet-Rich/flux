@@ -4,8 +4,8 @@ import { commands } from '@flux/protocol';
 import type { Draft } from '../log/log-store.ts';
 import type { SessionLog } from '../session/session-log.ts';
 import { turnEntries } from '../session/turn-entries.ts';
-import { isWhole } from './is-whole.ts';
 import type { Outcome } from './outcome.ts';
+import { whyNotTaken } from './why-not-taken.ts';
 
 const names = ['queue.edit', 'queue.remove', 'queue.now'] as const;
 
@@ -23,9 +23,9 @@ const reasons = new Set<unknown>([
 const waitsForNothing = ({ why, turn }: Partial<SessionState>): boolean =>
   reasons.has(why) && turn?.how !== 'out';
 
-const edit = (log: SessionLog, item: QueueItem, { text }: Message): Draft[] => [
+const edit = (log: SessionLog, item: QueueItem, { text, attachments = null }: Message): Draft[] => [
   // Nothing of the old one stays.
-  log.entry('queue', { ...item, message: { text, attachments: null, whole: null } }),
+  log.entry('queue', { ...item, message: { text, attachments, whole: null } }),
 ];
 
 const remove = (log: SessionLog, item: QueueItem): Draft[] => [
@@ -47,7 +47,8 @@ const now = (log: SessionLog, item: QueueItem): Draft[] => [
 const toQueue = (log: SessionLog, name: string, args: unknown): Outcome => {
   const find = (id: string): QueueItem | undefined => log.queue().find((one) => one.id === id);
   if (name === 'queue.edit' && commands.understands(name, args)) {
-    if (!isWhole(args.edited)) return { refused: 'unsupported' };
+    const refused = whyNotTaken(args.edited);
+    if (refused !== undefined) return { refused };
     const item = find(args.message);
     return item ? { entries: edit(log, item, args.edited) } : { refused: 'not_possible' };
   }

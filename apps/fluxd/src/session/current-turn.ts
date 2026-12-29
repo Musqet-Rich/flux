@@ -20,6 +20,8 @@ export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly item: QueueItem;
   // No process of the agent runs yet that could take it.
   readonly isStart: boolean;
+  // For the person, about the files of the message.
+  readonly note?: string | undefined;
 }
 
 interface Left {
@@ -121,13 +123,14 @@ export class CurrentTurn {
   }
 
   // Nothing for a message that has no text here.
-  begin({ item, payer, entries, isStart }: Beginning): GivenMessage | undefined {
+  begin({ item, payer, entries, isStart, note }: Beginning): GivenMessage | undefined {
     const { message } = item;
     if (!message) return undefined;
     const given: GivenMessage = { item, message, sent: false, saidRead: false };
     const turn = this.#open(item.from === 'flux' ? 'carry_on' : 'message');
     try {
-      this.write([...entries, ...turnEntries.begin(this.#log, turn, given, isStart)]);
+      const begun = turnEntries.begin(this.#log, turn, given, isStart);
+      this.write([...entries, ...begun, ...this.#say(note)]);
     } catch (error) {
       // Not written, so not given. It still waits in the queue.
       this.#turn = undefined;
@@ -144,13 +147,13 @@ export class CurrentTurn {
     return given;
   }
 
-  // One more message for the turn that runs. Gives back whether there is one and it has a text here.
-  steer(item: QueueItem): boolean {
+  // One more message for the turn that runs. Gives back whether there is one, and it has a text here.
+  steer(item: QueueItem, note?: string): boolean {
     const turn = this.#turn;
     const { message } = item;
     if (!turn || !message) return false;
     const given: GivenMessage = { item, message, sent: false, saidRead: false };
-    this.write(turnEntries.give(this.#log, turn, given));
+    this.write([...turnEntries.give(this.#log, turn, given), ...this.#say(note)]);
     this.#given.set(item.id, given);
     return true;
   }
@@ -208,11 +211,14 @@ export class CurrentTurn {
     const isPaidTry =
       event.how === 'out' && event.why === 'service' && this.gate.mayCost(this.#payer);
     const tries = isPaidTry ? this.#paidTries + 1 : 0;
-    const isEnough = tries >= mostPaid && this.#log.queue().length === 0;
+    const { attachments } = this.#parts;
+    const waiting = this.#log.queue().filter((one) => attachments.hasAll(one.message?.attachments));
+    const isEnough = tries >= mostPaid && waiting.length === 0;
     // A message that the agent still holds opens a turn by itself.
     const mayCarryOn = !this.isStopping && !isEnough && read.length === this.#given.size;
     const end = {
       read,
+      waiting,
       account: this.#payer.account ?? null,
       ...(state && { state }),
       ...(isEnough && { state: { run: 'needs_you' } as const }),
@@ -321,6 +327,10 @@ export class CurrentTurn {
 
   write(drafts: readonly Draft[]): void {
     writeEntries(this.#parts, drafts);
+  }
+
+  #say(note: string | undefined): Draft[] {
+    return note === undefined ? [] : [turnEntries.note(this.#log, note)];
   }
 
   #stopResult(): Draft[] {

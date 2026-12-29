@@ -90,7 +90,7 @@ test('a message that the agent held between two turns is given again', async () 
   const next = handAgent();
   await runningBox(next.agent, { in: box.folder });
   await next.gave(1);
-  expect(next.given).toEqual([{ id, text: 'hello' }]);
+  expect(next.given).toEqual([{ id, text: 'hello', pictures: [] }]);
 });
 
 test('work that was left running is told as ended, though no turn was cut', async () => {
