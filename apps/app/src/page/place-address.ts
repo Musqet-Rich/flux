@@ -6,17 +6,22 @@ export interface Place {
   session: string | undefined;
   // On a phone: whether that screen is shown and not the list.
   isChat: boolean;
+  // Whether the details of that session are open over its chat.
+  isDetails?: true | undefined;
   // The settings window, if it is open over all that. Without a page it is at its menu.
   settings?: { page: string | undefined } | undefined;
 }
 
 const start = '#/session/';
+const forDetails = '/details';
 const forNew = '#/new';
 const forSettings = '#/settings';
 
-const readSession = (hash: string): string | undefined => {
-  const id = hash.startsWith(start) ? hash.slice(start.length) : '';
-  return ids.isSession(id) ? id : undefined;
+const readSession = (hash: string): Pick<Place, 'session' | 'isDetails'> => {
+  const rest = hash.startsWith(start) ? hash.slice(start.length) : '';
+  const isDetails = rest.endsWith(forDetails) || undefined;
+  const id = isDetails === true ? rest.slice(0, -forDetails.length) : rest;
+  return ids.isSession(id) ? { session: id, isDetails } : { session: undefined };
 };
 
 const readSettings = (hash: string): Place['settings'] => {
@@ -29,17 +34,18 @@ const readSettings = (hash: string): Place['settings'] => {
 const read = (hash: string, before: Place): Place => {
   const settings = readSettings(hash);
   if (settings !== undefined) return { ...before, settings };
-  const session = readSession(hash);
+  const { session, isDetails } = readSession(hash);
   const isChat = session !== undefined || hash === forNew;
-  return { session: isChat ? session : before.session, isChat, settings: undefined };
+  return { session: isChat ? session : before.session, isChat, isDetails, settings: undefined };
 };
 
-const write = ({ session, isChat, settings }: Place): string => {
+const write = ({ session, isChat, isDetails, settings }: Place): string => {
   if (settings !== undefined) {
     return settings.page === undefined ? forSettings : `${forSettings}/${settings.page}`;
   }
   if (!isChat) return '#/';
-  return session === undefined ? forNew : `${start}${session}`;
+  if (session === undefined) return forNew;
+  return `${start}${session}${isDetails === true ? forDetails : ''}`;
 };
 
 // Where the page is, in the address after the `#`. That part is never sent to a server.

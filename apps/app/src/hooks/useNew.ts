@@ -8,6 +8,8 @@ import type { Starting } from '../new/new-session.ts';
 import type { PaysLine } from '../new/who-pays-text.ts';
 import { whoPaysText } from '../new/who-pays-text.ts';
 import type { AppParts } from '../page/app-parts.ts';
+import type { NewModel } from './useNewModel.ts';
+import { useNewModel } from './useNewModel.ts';
 import { useWatched } from './useWatched.ts';
 
 export interface NewView {
@@ -16,6 +18,7 @@ export interface NewView {
   folder: string;
   // What is wrong with the folder.
   wrong: string | undefined;
+  model: NewModel;
   pays: readonly PaysLine[];
   starting: Starting;
   // What is written is on its way.
@@ -47,6 +50,7 @@ export const useNew = (
   useEffect(() => {
     if (isBegun && chosen === null && first !== undefined) fresh.box.set(first);
   }, [fresh, isBegun, chosen, first]);
+  const model = useNewModel({ connection, fresh }, meant?.box);
   const wrong = folderText(folder);
   // Without all that the box has said, nobody can see who pays.
   const isKnown = state === 'ready' || state === 'catching_up';
@@ -56,12 +60,13 @@ export const useNew = (
     meant,
     folder,
     wrong,
+    model,
     pays: box === undefined ? waiting : whoPaysText(boxAccounts(values, box), now),
     starting,
     isStill: starting.is === 'sent' && starting.state !== 'no_answer',
     isUp,
     start: () => {
-      if (box !== undefined && wrong === undefined) fresh.start(box);
+      if (box !== undefined && wrong === undefined) fresh.start(box, model.choice);
     },
   };
 };

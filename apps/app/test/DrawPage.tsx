@@ -3,9 +3,10 @@ import type { SessionRow } from '@flux/protocol';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { Connection } from '../src/connection/connection.ts';
-import type { Watched } from '../src/connection/watched.ts';
+import type { Watchable, Watched } from '../src/connection/watched.ts';
 import { watched } from '../src/connection/watched.ts';
 import type { DeviceLook, LightOrDark } from '../src/page/device-look.ts';
+import type { Navigation } from '../src/page/navigation.ts';
 import type { Place } from '../src/page/place-address.ts';
 import type { AppParts } from '../src/page/app-parts.ts';
 import { appParts } from '../src/page/app-parts.ts';
@@ -21,6 +22,8 @@ interface Options {
   lastMode?: string | null;
   // Whether the settings are open.
   settings?: Place['settings'];
+  // Whether the details of the session are.
+  isDetails?: true;
   // The list that the box does not give by itself.
   leaves?: string;
 }
@@ -31,6 +34,35 @@ const plainLook = (): DeviceLook => {
   const [mode, size] = [watched<LightOrDark>('system'), watched(15)];
   return { mode, setMode: mode.set, size, setSize: size.set };
 };
+
+const handNavigation = (place: Watchable<Place>): Navigation => ({
+  now: place.now,
+  watch: place.watch,
+  open: (session) => {
+    place.set({ ...place.now(), session, isChat: true });
+  },
+  openNew: () => {
+    place.set({ ...place.now(), session: undefined, isChat: true });
+  },
+  back: () => {
+    place.set({ ...place.now(), isChat: false });
+  },
+  openDetails: () => {
+    place.set({ ...place.now(), isDetails: true });
+  },
+  closeDetails: () => {
+    place.set({ ...place.now(), isDetails: undefined });
+  },
+  openSettings: (page) => {
+    place.set({ ...place.now(), settings: { page } });
+  },
+  backToMenu: () => {
+    place.set({ ...place.now(), settings: { page: undefined } });
+  },
+  closeSettings: () => {
+    place.set({ ...place.now(), settings: undefined });
+  },
+});
 
 const fixed = <T,>(value: T): Watched<T> => ({ now: () => value, watch: () => none });
 
@@ -49,35 +81,15 @@ export const drawPage = (
     isVisible = true,
     lastMode = null,
     settings,
+    isDetails,
     leaves = 'sessions.list',
   }: Options = {},
 ): DrawnPage => {
   const seam = new HandSeam();
   seam.leaves = leaves;
-  const place = watched<Place>({ session: open, isChat: open !== undefined, settings });
+  const place = watched<Place>({ session: open, isChat: open !== undefined, isDetails, settings });
   const parts = appParts(new Connection(seam, { version: '3.0.0' }), {
-    navigation: {
-      now: place.now,
-      watch: place.watch,
-      open: (session) => {
-        place.set({ ...place.now(), session, isChat: true });
-      },
-      openNew: () => {
-        place.set({ ...place.now(), session: undefined, isChat: true });
-      },
-      back: () => {
-        place.set({ ...place.now(), isChat: false });
-      },
-      openSettings: (page) => {
-        place.set({ ...place.now(), settings: { page } });
-      },
-      backToMenu: () => {
-        place.set({ ...place.now(), settings: { page: undefined } });
-      },
-      closeSettings: () => {
-        place.set({ ...place.now(), settings: undefined });
-      },
-    },
+    navigation: handNavigation(place),
     isPhone: fixed(isPhone),
     isTouch: fixed(isTouch),
     isVisible: fixed(isVisible),

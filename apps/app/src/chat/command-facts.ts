@@ -41,6 +41,7 @@ const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
   'session.stop': 'It was not stopped',
   'queue.now': 'The message was not sent now',
   'queue.remove': 'The message was not removed',
+  'session.model': 'The model or effort was not changed',
   cancel: 'The message was not withdrawn',
   'session.continue': 'It did not go on',
 };

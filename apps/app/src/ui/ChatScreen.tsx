@@ -4,6 +4,7 @@ import type { FoundSession } from '../list/find-session.ts';
 import { describeSession } from '../list/describe-session.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { Chat } from './Chat.tsx';
+import { DetailsButton } from './DetailsButton.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 import { ScreenBar } from './ScreenBar.tsx';
 
@@ -52,7 +53,10 @@ export const ChatScreen = (props: Props): ReactElement => {
   const { parts, found, missing, isShown, now, mode, released } = props;
   return (
     <>
-      <ScreenBar back={parts.navigation.back}>
+      <ScreenBar
+        back={parts.navigation.back}
+        end={found === undefined ? null : <DetailsButton open={parts.navigation.openDetails} />}
+      >
         <ItemGuard of={found?.row} instead={plain}>
           <Heading found={found} now={now} />
         </ItemGuard>

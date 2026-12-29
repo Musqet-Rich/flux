@@ -19,6 +19,11 @@ export type Starting =
   | { is: 'sent'; id: string; box: string; state: CommandState['state']; isWithdrawn: boolean }
   | { is: 'refused'; box: string; folder: string; code: string };
 
+interface Choice {
+  model: string | null;
+  effort: string | null;
+}
+
 // What is written for a session that is not there yet, and its start. It outlives the screen, and
 // what is written stays until there is a session that has it.
 export interface NewSession {
@@ -26,9 +31,11 @@ export interface NewSession {
   folder: Watchable<string>;
   // The box that was chosen, if any was.
   box: Watchable<string | null>;
+  // The model and effort that were chosen, `null` for the default.
+  choice: Watchable<Choice>;
   starting: Watched<Starting>;
   // Does nothing while another start is on its way, or with nothing written.
-  start: (box: string) => void;
+  start: (box: string, choice?: Choice) => void;
   // If the box has not begun by then. What is written stays.
   withdraw: () => void;
 }
@@ -42,6 +49,7 @@ interface Parts {
 interface Written {
   text: string;
   path: string;
+  choice: Choice;
 }
 
 const isEnded = (starting: Starting): boolean =>
@@ -56,18 +64,26 @@ const isOnScreen = (
   isPhone: boolean,
 ): boolean => session === undefined && settings === undefined && (isChat || !isPhone);
 
-const argsOf = ({ text, path }: Written, box: string): CommandArgs['session.open'] => ({
+const byDefault: Choice = { model: null, effort: null };
+
+const argsOf = ({ text, path, choice }: Written, box: string): CommandArgs['session.open'] => ({
   agent: 'claude',
   title: titleOf(text),
   message: { text },
   ...(path === '' ? {} : { repo: { box, folder: path } }),
+  ...(choice.model !== null && { model: choice.model }),
+  ...(choice.effort !== null && { effort: choice.effort }),
 });
 
 // What was written after its time had run out is for another one.
-const empty = ({ draft, folder }: Pick<NewSession, 'draft' | 'folder'>, sent: string): void => {
+const empty = (
+  { draft, folder, choice }: Pick<NewSession, 'draft' | 'folder' | 'choice'>,
+  sent: string,
+): void => {
   if (cutEnds(draft.now()) !== sent) return;
   draft.set('');
   folder.set('');
+  choice.set(byDefault);
 };
 
 const takeBack = (connection: Parts['connection'], starting: Watchable<Starting>): void => {
@@ -86,15 +102,14 @@ const follow = (sent: Watched<CommandState>, hears: (state: CommandState) => voi
 };
 
 export const newSession = ({ connection, navigation, isPhone }: Parts): NewSession => {
-  const draft = watched('');
-  const folder = watched('');
-  const box = watched<string | null>(null);
+  const [draft, folder] = [watched(''), watched('')];
+  const [box, choice] = [watched<string | null>(null), watched(byDefault)];
   const starting = watched<Starting>({ is: 'nothing' });
   dropMended({ folder, box, starting });
 
   const begun = (id: string, text: string, session?: string): void => {
     if (!sentAs(id, starting.now())) return;
-    empty({ draft, folder }, text);
+    empty({ draft, folder, choice }, text);
     starting.set({ is: 'nothing' });
     if (session !== undefined && isOnScreen(navigation.now(), isPhone.now()))
       navigation.open(session);
@@ -120,9 +135,10 @@ export const newSession = ({ connection, navigation, isPhone }: Parts): NewSessi
     draft,
     folder,
     box,
+    choice,
     starting,
-    start: (to) => {
-      const written = { text: cutEnds(draft.now()), path: folder.now().trim() };
+    start: (to, picked = byDefault) => {
+      const written = { text: cutEnds(draft.now()), path: folder.now().trim(), choice: picked };
       if (!isEnded(starting.now()) || written.text === '') return;
       const sent = connection.command('session.open', to, argsOf(written, to));
       starting.set({ is: 'sent', id: sent.id, box: to, state: 'sending', isWithdrawn: false });
