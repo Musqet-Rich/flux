@@ -140,3 +140,15 @@ test('what a joining box leaves behind is told with all that stays', () => {
   store.keepSessionsOnly();
   expect(seen).toEqual([{ sessions: [mine], kinds: ['note'] }]);
 });
+
+test('the logs that go on are named, also if the entry was not the first of its log', () => {
+  const named: string[][] = [];
+  store.watch(({ logs: those }) => {
+    named.push([...those].toSorted());
+  });
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  logs.give(store, a.text('note', { text: 'x' }, at), b.text('note', { text: 'x' }, at));
+  logs.give(store, a.text('note', { text: 'y' }, at));
+  store.append([{ kind: 'setting', body: { name: 'send', value: 'queue' } }]);
+  expect(named).toEqual([[a.log, b.log], [a.log], [store.log]]);
+});

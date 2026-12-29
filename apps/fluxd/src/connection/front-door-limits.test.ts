@@ -160,6 +160,18 @@ test('a member that reads too slowly is thrown out at 8 MiB, and what has left d
   await gone;
 });
 
+test('what waits for a member is counted in bytes, and not in letters', async () => {
+  const world = await doorWorld();
+  const app = await greeted(world);
+  const { line } = await world.served.next();
+  world.jam();
+  const wide: Frame = { type: 'live', topic: 'weather', data: 'あ'.repeat(333_000) };
+  for (const _ of Array.from({ length: 8 })) line.send(wide);
+  expect(app.isDropped()).toBe(false);
+  line.send(wide);
+  expect(app.isDropped()).toBe(true);
+});
+
 test('a removal that cannot be stored counts all the same, and the others hear of it', async () => {
   const world = await doorWorld();
   const who = await world.member();
