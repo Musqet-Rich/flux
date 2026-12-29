@@ -1,6 +1,7 @@
 import type { Agent } from '../agent/agent.ts';
 import type { Details } from '../details/details.ts';
 import type { LogStore } from '../log/log-store.ts';
+import type { Repos } from '../repos/open-repos.ts';
 import type { Live } from './live.ts';
 
 export interface AgentHere {
@@ -25,6 +26,8 @@ export interface SessionParts {
   readonly signIn: () => SignInHere;
   // Where the agent of a session without a repo starts.
   readonly reposFolder: string;
+  // Makes the folder of a session that works in a repo.
+  readonly repos: Pick<Repos, 'worktree'>;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
   // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects

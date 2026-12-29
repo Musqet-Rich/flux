@@ -1,0 +1,190 @@
+{
+  "about": "Written by hand from docs/design (4-session-life, 2.1), not captured. An example may be added. One that is here never changes: two boxes that name one repo in two ways would take it for two.",
+  "addresses": [
+    {
+      "address": "https://example.com/team/web.git",
+      "name": "example.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "https://example.com/team/web/",
+      "name": "example.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "https://Example.COM:8443/Team/Web.git/",
+      "name": "example.com/Team/Web",
+      "ssh": false
+    },
+    {
+      "address": "https://someone:made-up@example.com/team/web",
+      "name": "example.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "https://made-up@with-an-at@example.com/team/web",
+      "name": "example.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "https://example.com/team/web?token=made-up#x",
+      "name": "example.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "http://192.0.2.7/web",
+      "name": "192.0.2.7/web",
+      "ssh": false
+    },
+    {
+      "address": "ssh://git@example.com:2222/team/web.git",
+      "name": "example.com/team/web",
+      "ssh": true
+    },
+    {
+      "address": "ssh://git@[2001:db8::1]:22/web",
+      "name": "[2001:db8::1]/web",
+      "ssh": true
+    },
+    {
+      "address": "git@example.com:team/web.git",
+      "name": "example.com/team/web",
+      "ssh": true
+    },
+    {
+      "address": "git@example.com:/srv/web",
+      "name": "example.com/srv/web",
+      "ssh": true
+    },
+    {
+      "address": "work:team/web",
+      "name": "work/team/web",
+      "ssh": true
+    },
+    {
+      "address": "git@[2001:db8::1]:web",
+      "name": "[2001:db8::1]/web",
+      "ssh": true
+    },
+    {
+      "address": "git://example.com//team//web",
+      "name": "example.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "https://example.com/~someone/web",
+      "name": "example.com/~someone/web",
+      "ssh": false
+    },
+    {
+      "address": "https://example.com/a/b/c/web.js",
+      "name": "example.com/a/b/c/web.js",
+      "ssh": false
+    },
+    {
+      "address": "/srv/web.git",
+      "name": null
+    },
+    {
+      "address": "../web",
+      "name": null
+    },
+    {
+      "address": "~/web",
+      "name": null
+    },
+    {
+      "address": "./a:b",
+      "name": null
+    },
+    {
+      "address": "file:///srv/web",
+      "name": null
+    },
+    {
+      "address": "C:\\work\\web",
+      "name": null
+    },
+    {
+      "address": "c:/work/web",
+      "name": null
+    },
+    {
+      "address": "ext::sh -c something",
+      "name": null
+    },
+    {
+      "address": "https://example.com/",
+      "name": null
+    },
+    {
+      "address": "https://example.com",
+      "name": null
+    },
+    {
+      "address": "https:///team/web",
+      "name": null
+    },
+    {
+      "address": "",
+      "name": null
+    },
+    {
+      "address": "web",
+      "name": null
+    },
+    {
+      "address": "https://someone:1/2@example.com/web",
+      "name": null
+    },
+    {
+      "address": "https://example.com/../web",
+      "name": null
+    },
+    {
+      "address": "git@-oProxyCommand=x:web",
+      "name": null
+    },
+    {
+      "address": "git@example.com:-web",
+      "name": null
+    },
+    {
+      "address": "https://example.com/team/a b",
+      "name": null
+    },
+    {
+      "address": "foo://example.com/team/web",
+      "name": null
+    },
+    {
+      "address": "https://example.com/.git",
+      "name": null
+    }
+  ],
+  "notNames": [
+    null,
+    7,
+    "",
+    "example.com",
+    "example.com/",
+    "/team/web",
+    "example.com/team/web.git",
+    "example.com/team/",
+    "example.com//web",
+    "example.com/team/../web",
+    "example.com/./web",
+    "example.com/..",
+    "-example.com/web",
+    "example.com/-web",
+    "someone@example.com/web",
+    "example.com/web@x",
+    "example.com:22/web",
+    "example.com/web?x",
+    "example.com/web#x",
+    "example.com/a b",
+    "example.com/a\nb",
+    "example.com/a\\b",
+    "https://example.com/web"
+  ]
+}

@@ -6,8 +6,8 @@ import { boxRoom } from './connection/box-room.ts';
 import { mendFromOthers } from './mend-from-others.ts';
 import type { Box } from './open-box.ts';
 import { openBox } from './open-box.ts';
-import { openDetails } from './open-details.ts';
 import { openDataFolder } from './open-data-folder.ts';
+import { openHoldings } from './open-holdings.ts';
 import { relays } from './relays.ts';
 import { sayBoxInfo } from './say-box-info.ts';
 import { serveTerminal } from './serve-terminal.ts';
@@ -46,7 +46,7 @@ const nothingRuns: Runs = {
 };
 
 // What this box can do beyond 3.0 (2-messages-versions, 2.6).
-const features: readonly string[] = [];
+const features: readonly string[] = ['worktree'];
 
 // What was started last ends first, and what goes wrong with one keeps none of the others.
 const endAll = async (ends: End[]): Promise<void> => {
@@ -83,16 +83,16 @@ const startAll = async (
   const info = sayBoxInfo({ ...about, store: log.store, warn });
   const { store } = info;
   started(info.close);
-  const { details, close } = openDetails(folder, { store, now, warn });
+  const { close, ...held } = openHoldings(folder, { store, now, warn, self, env, home });
   started(close);
-  const parts = { self, store, members, details, features, now, warn };
+  const parts = { self, store, ...held, members, features, now, warn };
   started(mendFromOthers(parts));
   const { serve, live } = answerApps({ ...parts, version, more: (line) => room.pairs(line) });
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
   const { desk, pass: tell, open } = room;
   const here = await runs(folder);
   const agents = info.tellOf(here.agents);
-  started(boxSessions({ ...parts, ...here, agents, live, reposFolder: home }));
+  started(boxSessions({ ...parts, ...here, agents, live }));
   started(open());
   started(await serveTerminal({ folder, box, store, env, desk, relays: at, tell, fault, now }));
 };
