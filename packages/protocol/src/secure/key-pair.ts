@@ -15,8 +15,8 @@ export interface KeyPair {
 const basePoint = new Uint8Array(32);
 basePoint[0] = 9;
 
-// The private key cannot be copied out, unless `copyable`: only a box needs that, once, to write
-// its key to disk.
+// The private key cannot be copied out, unless `copyable`. A box needs that, once, to write its key to
+// disk, and an app whose browser would lose the key, to have it encrypted there.
 const make = async ({ copyable = false }: { copyable?: boolean } = {}): Promise<KeyPair> => {
   const pair = await crypto.subtle.generateKey('X25519', copyable, ['deriveBits']);
   // Always a pair for X25519, but the types that Node comes with do not say so.

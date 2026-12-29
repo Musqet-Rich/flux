@@ -15,7 +15,8 @@ export const indexedShelf = (factory: IDBFactory | undefined): Shelf => ({
       ask,
       make: (found, kept) => {
         const value = next(found);
-        kept.put(value, slot);
+        // What a browser cannot read now, a later version of it may, so nothing is put in its place.
+        if (value !== found) kept.put(value, slot);
         return value;
       },
     }),

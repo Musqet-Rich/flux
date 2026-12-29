@@ -42,7 +42,8 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 **`apps/app/src/line/`** is the real way, below the seam. The relay is not trusted: whatever it leaves out, repeats, reorders or makes up ends a line at most, and the next one asks again.
 
-- `home.ts` is what this browser is in the network: its key, the relay, the member records as they came, the box used last. It is one value in IndexedDB (`indexed-shelf.ts`), changed in one transaction, so two tabs undo nothing of each other. The private key cannot be copied out. A browser that cannot make or keep such a key gets a `KeepError` with a sentence for the operator, and nothing weaker is tried.
+- `home.ts` is what this browser is in the network: its key, the relay, the member records as they came, and the order in which the boxes are called (`turns.ts`). `kept-home.ts` says what of it is kept and whether it is whole. It is one value in IndexedDB (`indexed-shelf.ts`), changed in one transaction, so two tabs undo nothing of each other. The private key cannot be copied out. A browser that cannot make or keep such a key gets a `KeepError` with a sentence for the operator.
+- `make-key.ts` makes the key and finds out how this browser can keep it, by trying (`is-given-back.ts`): as it is, or wrapped (`wrapped-key.ts`) in one that loses it, as WebKit does (3-security, 2.3). `stored-pair.ts` knows both forms and proves what comes back. `move-key.ts` goes from the second to the first at a start after the browser was mended. When no browser in use has the fault any more, these go, and `home.ts` keeps the pair itself again.
 - `member-list.ts` has the rules for the records: a removal wins, one type for good, and nothing that only a removed box brought is used.
 - `box-line.ts` is one connection to one box, from dialling to its end: handshake, both lists, then frames. `pulse.ts` says when it is dead, by the clock, as the timers of a phone that sleeps stand still.
 - `relay-line.ts` finds the first box that can be reached, and holds commands and changed values until a second full box has said who is a member, if there is one. `relay-seam.ts` is the seam, with `trouble`: why no box can be reached, if it is more than one that is away.
@@ -63,7 +64,7 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 
 `start/` is what the page shows first. In a release that is the app if this browser has a key, a pairing if the page was opened with a pairing link, and else how to get one. `pair/` is the app's side of a pairing (3-security, 3.1): `take-link.ts` takes the link out of the address before anything else happens, and `pairing.ts` is one try with one link, one new key and one connection. The old key is replaced only once the box has let the new one in. The kept key is read again for each link, and if another tab was paired meanwhile the person is asked before that one is replaced.
 
-`choose-seam.ts` gives the pretend way to a box to a build that has one. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
+`choose-seam.ts` gives the pretend way to a box to a build that has one. `e2e/served-page.test.ts` holds that the page, as the relay serves it, runs its own files only. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
 
 ## What exists today
 
