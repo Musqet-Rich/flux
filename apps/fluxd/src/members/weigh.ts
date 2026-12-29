@@ -25,6 +25,22 @@ export interface Weighed extends OneType {
 const removesIn = (records: readonly KeptMemberRecord[]): string[] =>
   records.flatMap(({ record }) => (record.kind === 'remove' ? [record.id] : []));
 
+// What those who are not believed say, as far as it is new. By accuser, as there can be millions.
+const newClaims = (doubted: readonly Brought[], stored: readonly Claim[]): Claim[] => {
+  const known = new Map(doubted.map(({ from }) => [from, new Set<string>()]));
+  for (const { by, of } of stored) known.get(by)?.add(of);
+  const claims: Claim[] = [];
+  for (const { from: by, records } of doubted) {
+    const named = known.get(by);
+    for (const of of removesIn(records)) {
+      if (named?.has(of) !== false) continue;
+      named.add(of);
+      claims.push({ by, of });
+    }
+  }
+  return claims;
+};
+
 // Once for all that came during the wait (1-log, 3.2), and after it for each time one member brings
 // something.
 export const weigh = (self: string, list: MemberList, brought: readonly Brought[]): Weighed => {
@@ -58,13 +74,9 @@ export const weigh = (self: string, list: MemberList, brought: readonly Brought[
       .flatMap(({ from, records }) => records.map((one) => [one.text, { from, one }])),
   );
   for (const { text } of list.records) texts.delete(text);
-  const claims = new Map(
-    heard
-      .filter((one) => !isBelieved(one))
-      .flatMap(({ from, records }) =>
-        removesIn(records).map((of) => [`${from} ${of}`, { by: from, of }]),
-      ),
+  const claims = newClaims(
+    heard.filter((one) => !isBelieved(one)),
+    list.claims,
   );
-  for (const { by, of } of list.claims) claims.delete(`${by} ${of}`);
-  return { ...oneType(list.records, [...texts.values()]), claims: [...claims.values()] };
+  return { ...oneType(list.records, [...texts.values()]), claims };
 };
