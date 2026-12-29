@@ -11,6 +11,7 @@ import type { BoxOptions, RunningBox } from '../../test/start-box.ts';
 import type { Agent } from '../agent/agent.ts';
 import { scriptedAgent } from '../agent/scripted-agent.ts';
 
+const OTHER = 'other-box'.padEnd(22, '_');
 const repo = { remote: 'example.invalid/team/web' };
 const underWay = { run: 'working', why: null, doing: 'worktree', folder: null };
 const hasFailed = { run: 'needs_you', why: 'worktree_failed', doing: 'none', folder: null };
@@ -198,6 +199,31 @@ test('a session that is deleted meanwhile keeps its worktree, and does not start
   await box.until(() => box.state(session)?.doing === 'none');
   expect(box.state(session)?.folder).toBe('/a/worktree');
   expect(folders).toEqual([]);
+});
+
+test.each([
+  ['is deleted', { kind: 'session.deleted', body: { deleted: true } }],
+  [
+    'has gone to another box',
+    { kind: 'session.owner', term: 2, body: { box: OTHER, how: 'taken' } },
+  ],
+] as const)('one that %s while no fluxd ran gets no worktree', async (_, { body, ...draft }) => {
+  const { box, agent, asked, failed } = await world();
+  const { session } = box.open('hello', { repo });
+  await box.until(() => asked.length === 1);
+  const position = { log: box.store.log, seq: box.store.last(box.store.log) };
+  const closing = box.sessions.close();
+  failed();
+  await closing;
+  box.store.append([{ ...draft, session, body: { position, ...body } }]);
+  const hand = handRepos();
+  const again = await runningBox(agent, { in: box.folder, repos: hand.repos });
+  // As it was left: a worktree is under way.
+  expect(again.state(session)).toMatchObject(underWay);
+  again.sessions.look();
+  // Time for one to be asked for where it must not.
+  await rounds(50);
+  expect(hand.asked).toEqual([]);
 });
 
 test('if the leftovers cannot be ended, no worktree is made beside them', async () => {

@@ -7,12 +7,15 @@ import { isLookedInto } from './is-looked-into.ts';
 
 export interface FindReposOptions extends ReposTop {
   readonly now?: () => number;
+  // Looks until it has seen all, however long that takes.
+  readonly isWhole?: boolean;
+  readonly signal?: AbortSignal;
 }
 
 export interface FoundRepos {
   // Their main checkouts, the nearest first.
   readonly folders: readonly string[];
-  // It took too long, so there may be more.
+  // It took too long or was told to end, so there may be more.
   readonly isCut: boolean;
 }
 
@@ -62,8 +65,9 @@ const below = async (
 // The repos in this folder and a few levels below it. It only looks, and runs nothing. What cannot be
 // read is passed over. The top itself is none, as somebody may keep a home folder in git.
 export const findRepos = async (options: FindReposOptions): Promise<FoundRepos> => {
-  const { now = Date.now } = options;
-  const until = now() + longest;
+  const { now = Date.now, isWhole = false, signal } = options;
+  const until = isWhole ? Infinity : now() + longest;
+  const most = isWhole ? Infinity : mostFolders;
   let looked = 0;
   let isCut = false;
   const look = async (
@@ -71,7 +75,7 @@ export const findRepos = async (options: FindReposOptions): Promise<FoundRepos> 
     isTop: boolean,
   ): Promise<{ isRepo: boolean; more: string[] }> => {
     looked += 1;
-    if (looked > mostFolders || now() > until) {
+    if (looked > most || now() > until || signal?.aborted === true) {
       isCut = true;
       return { isRepo: false, more: [] };
     }

@@ -1,3 +1,4 @@
+import type { Dirent } from 'node:fs';
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -8,11 +9,18 @@ const remove = (path: string): Promise<void> =>
 // takes a clone that this one is making for a leftover.
 const beginning = (box: string): string => `.fluxd-clone-${box}-`;
 
-// What a fluxd that is gone had not finished.
+const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u;
+
+// What a fluxd that is gone had not finished: only a folder whose name is in every letter one that
+// this box gives.
 const clear = async (top: string, box: string): Promise<void> => {
-  const names = await readdir(top).catch((): string[] => []);
-  const left = names.filter((name) => name.startsWith(beginning(box)));
-  await Promise.allSettled(left.map((name) => remove(join(top, name))));
+  const start = beginning(box);
+  const all = await readdir(top, { withFileTypes: true }).catch((): Dirent[] => []);
+  const left = all.filter(
+    (one) =>
+      one.isDirectory() && one.name.startsWith(start) && uuid.test(one.name.slice(start.length)),
+  );
+  await Promise.allSettled(left.map(({ name }) => remove(join(top, name))));
 };
 
 // A clone while it is being made: a folder beside the repos.

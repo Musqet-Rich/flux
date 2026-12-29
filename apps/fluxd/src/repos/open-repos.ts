@@ -16,6 +16,8 @@ export interface ReposOptions extends GitOptions {
   readonly home: string;
   // For what a remote is asked, in milliseconds. Only tests say something else.
   readonly fetchWithin?: number;
+  // The clock by which a search for repos takes too long. The same.
+  readonly now?: () => number;
 }
 
 export interface WorktreeWanted {
@@ -55,9 +57,9 @@ const once = (repos: readonly AboutRepo[]): AboutRepo[] => {
 
 // The repos of this box: which there are, a clone of one it lacks, and worktrees of them.
 export const openRepos = (options: ReposOptions): Repos => {
-  const { folder: data, box, reposFolder: top, home, fetchWithin } = options;
+  const { folder: data, box, reposFolder: top, home, fetchWithin, now } = options;
   const git = openGit(options);
-  const known = new KnownRepos(git, { top, home, box });
+  const known = new KnownRepos(git, { top, home, box, ...(now && { now }) });
   const turns = inTurn();
   return {
     list: async () => {
@@ -85,6 +87,7 @@ export const openRepos = (options: ReposOptions): Repos => {
       return { ...made, repo: nameOf(box, made.repo) };
     },
     close: () => {
+      known.close();
       git.close();
     },
   };

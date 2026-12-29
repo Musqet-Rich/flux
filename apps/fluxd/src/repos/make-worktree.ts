@@ -1,5 +1,5 @@
-import { mkdir, rm } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { lstat, mkdir, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import type { AboutRepo } from './about-repo.ts';
 import type { Git, GitRun } from './open-git.ts';
@@ -74,8 +74,17 @@ const textOf = ({ repo, branch: wanted }: WorktreeAsk, own: string, from: string
   return `This session has a folder of its own, on the branch "${own}". ${begins}${other}`;
 };
 
+// They are left out, as each may come from any server that the repo names.
+const onSubmodules = async (path: string): Promise<string> => {
+  const found = await lstat(join(path, '.gitmodules')).catch(() => null);
+  return found?.isFile() === true
+    ? ' The repo has submodules. They were not fetched, so their folders are empty.'
+    : '';
+};
+
 // Makes a worktree of a repo on this box. Neither the main checkout nor another worktree changes.
-// Rejects with RepoError, and then nothing of it is left.
+// Rejects with RepoError, and then its folder is gone. A branch that was made or moved ahead for it can
+// stay, and the next try uses that.
 export const makeWorktree = async (git: Git, ask: WorktreeAsk): Promise<Worktree> => {
   const { path, repo, branch, mark, fetchWithin } = ask;
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -89,7 +98,8 @@ export const makeWorktree = async (git: Git, ask: WorktreeAsk): Promise<Worktree
     await clear(git, ask);
     try {
       const own = await add(git, ask, start);
-      return { folder: path, repo, branch: own, text: textOf(ask, own, start.branch) };
+      const text = textOf(ask, own, start.branch) + (await onSubmodules(path));
+      return { folder: path, repo, branch: own, text };
     } catch (error) {
       await clear(git, ask).catch(() => {});
       throw error;

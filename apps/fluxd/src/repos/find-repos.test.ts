@@ -31,6 +31,17 @@ test('it says so if it took too long to look at all', async () => {
   expect(await findRepos({ top, home: '/home', now })).toEqual({ folders: [], isCut: true });
 });
 
+test('it looks on for one that wants all of them, until it is told to end', async () => {
+  const top = await withRepos('one');
+  let time = 0;
+  const now = (): number => (time += 4000);
+  const whole = { top, home: '/home', now, isWhole: true };
+  const { folders, isCut } = await findRepos(whole);
+  expect([names(folders), isCut]).toEqual([['one'], false]);
+  const ended = await findRepos({ ...whole, signal: AbortSignal.abort() });
+  expect(ended).toEqual({ folders: [], isCut: true });
+});
+
 test('it does not go down for ever', async () => {
   const top = await withRepos('a/b/c/near', 'a/b/c/d/far');
   expect(names((await findRepos({ top, home: '/home' })).folders)).toEqual(['near']);

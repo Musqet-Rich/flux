@@ -87,9 +87,10 @@ A box checks that it is the owner after every start of fluxd, and before each tu
 The box writes `session.created`, `session.state` and the command's result in one go. With a repo: 3.5 from step 2. Without one the agent starts in the folder that holds the repos, which is chosen on each box. Then a turn.
 
 - **The folder that holds the repos** is the home folder, or what `FLUXD_REPOS` says. The repos in it are those up to four levels down. Hidden folders are passed over, and in the home of a Mac also those that it asks the person about, such as Documents.
-- **A repo the box lacks** is cloned into that folder: under a hidden name first, so that half a clone is never taken for a repo, and under its own once it is whole. Two sessions that want it at once share one clone.
+- **A repo the box lacks** is cloned into that folder: under a hidden name first, so that half a clone is never taken for a repo, and under its own once it is whole. Half a clone that a killed fluxd left goes at the next start. Two sessions that want it at once share one clone.
 - **Until the worktree is there** the state has `doing: worktree` and no folder, and no agent starts. If it fails, `why` is `worktree_failed` and a note has the reason, in Flux's own words: what git says can hold a password. "Try again", a new message or a restart begins again.
 - **A named branch** that is checked out somewhere on the box, has commits there that the remote lacks, or follows another one, is left alone. So is one whose name differs from another only in capitals, as many disks take the two for one. The worktree then gets a branch with a few letters more in its name, from what the remote has, and the note says so.
+- **Submodules** are not fetched, as each may come from any server that the repo names. The note says so if the repo has any.
 - **Hooks of the repo do not run** while it is cloned and its worktree is made.
 
 ### 3.2 A turn

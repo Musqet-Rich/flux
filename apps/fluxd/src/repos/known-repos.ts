@@ -19,6 +19,9 @@ export interface Looked {
 
 const atOnce = 8;
 
+const withName = (repos: readonly AboutRepo[], name: string): AboutRepo | undefined =>
+  repos.find(({ remote }) => remote?.names.some((one) => repoName.isSame(one, name)) === true);
+
 // The repos in one folder, looked for anew each time, as a person may add and take away some.
 export class KnownRepos {
   readonly #git: Git;
@@ -26,11 +29,20 @@ export class KnownRepos {
   // By name, in small letters, so that two who want one get one clone.
   readonly #wanted = new Map<string, Promise<AboutRepo>>();
   #looking: Promise<Looked> | undefined;
+  readonly #ending = new AbortController();
+  // What an earlier fluxd had not finished goes at the start, as it may be large.
+  readonly #clearedAtStart: Promise<void>;
   #cleared: Promise<void> | undefined;
 
   constructor(git: Git, place: ClonePlace) {
     this.#git = git;
-    this.#place = place;
+    this.#place = { ...place, signal: this.#ending.signal };
+    this.#clearedAtStart = this.#clear();
+  }
+
+  // Looks no further.
+  close(): void {
+    this.#ending.abort();
   }
 
   // Those who ask while it looks get the same answer.
@@ -59,26 +71,33 @@ export class KnownRepos {
     return about;
   }
 
-  async #look(): Promise<Looked> {
-    const { folders, isCut } = await findRepos(this.#place);
+  #clear(): Promise<void> {
+    return halfClones.clear(this.#place.top, this.#place.box);
+  }
+
+  async #look(isWhole = false): Promise<Looked> {
+    const { folders, isCut } = await findRepos({ ...this.#place, isWhole });
     const all = await inBatches(folders, atOnce, (folder) => aboutRepo(this.#git, folder));
     return { repos: all.filter((one) => one !== undefined), isCut };
   }
 
   async #get(name: string, mark: GitRun['mark']): Promise<AboutRepo> {
     try {
-      const { repos } = await this.#look();
-      const here = repos.find(
-        ({ remote }) => remote?.names.some((one) => repoName.isSame(one, name)) === true,
-      );
-      return here ?? (await this.#clone(name, mark));
+      const { repos, isCut } = await this.#look();
+      const here = withName(repos, name);
+      if (here) return here;
+      // One that was not come to in time is not to be cloned a second time.
+      const later = isCut ? withName((await this.#look(true)).repos, name) : undefined;
+      return later ?? (await this.#clone(name, mark));
     } finally {
       this.#wanted.delete(name.toLowerCase());
     }
   }
 
   async #clone(name: string, mark: GitRun['mark']): Promise<AboutRepo> {
-    await (this.#cleared ??= halfClones.clear(this.#place.top, this.#place.box));
+    await this.#clearedAtStart;
+    // Once more: at the start a git of that fluxd may still have been at work.
+    await (this.#cleared ??= this.#clear());
     const about = await aboutRepo(this.#git, await cloneRepo(this.#git, this.#place, name, mark));
     if (about?.remote === undefined) throw new RepoError('What was cloned is no repo.');
     return about;

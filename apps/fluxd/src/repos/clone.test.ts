@@ -7,11 +7,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { BOX } from '../../test/box-log.ts';
 import { gitWorld, personsClone } from '../../test/git-world.ts';
 import { wanted } from '../../test/wanted.ts';
+
+// The name of a clone that this box is making.
+const halfOf = (box: string): string => `.fluxd-clone-${box}-11111111-2222-4333-8444-555555555555`;
 
 test('a repo that the box lacks is cloned beside the others, and the session gets a worktree', async () => {
   const world = await gitWorld();
@@ -125,17 +128,47 @@ test('a name in other capitals is the same repo', async () => {
 
 test('a half clone is no repo', async () => {
   const world = await gitWorld();
-  personsClone(world, world.filled('team/web'), `.fluxd-clone-${BOX}-1`);
+  personsClone(world, world.filled('team/web'), halfOf(BOX));
   expect(await world.open().list()).toEqual({ repos: [] });
+});
+
+test('what a killed fluxd left of a clone goes at the start, and nothing that only looks like it', async () => {
+  const world = await gitWorld();
+  const web = world.filled('team/web');
+  const half = personsClone(world, web, halfOf(BOX));
+  const kept = [halfOf('other'), `.fluxd-clone-${BOX}-mine`, `.fluxd-clone-${BOX}-`, 'code'];
+  for (const name of kept) mkdirSync(join(world.top, name));
+  const file = halfOf(BOX).replace('1111', '9999');
+  writeFileSync(join(world.top, file), 'mine');
+  const repos = world.open();
+  await vi.waitFor(() => {
+    expect(existsSync(half)).toBe(false);
+  });
+  // A clone waits until all of that is over.
+  await repos.worktree(wanted(web.name));
+  expect(readdirSync(world.top).toSorted()).toEqual([...kept, file, 'web'].toSorted());
+});
+
+test('a repo that is not found in time is looked for to the end, and not cloned again', async () => {
+  const world = await gitWorld();
+  const web = world.filled('team/web');
+  personsClone(world, web, 'mine');
+  let time = 0;
+  const repos = world.open({ now: () => (time += 4000) });
+  expect(await repos.list()).toEqual({ repos: [], cut: true });
+  await repos.worktree(wanted(web.name));
+  expect(readdirSync(world.top)).toEqual(['mine']);
 });
 
 test('a half clone goes when the next clone is made, but none of another fluxd', async () => {
   const world = await gitWorld();
   const web = world.filled('team/web');
-  // As a fluxd leaves it that is killed.
-  const half = personsClone(world, web, `.fluxd-clone-${BOX}-1`);
-  const others = personsClone(world, web, '.fluxd-clone-other-1');
-  await world.open().worktree(wanted(web.name));
+  const repos = world.open();
+  await repos.list();
+  // As if a git of the killed fluxd had gone on after the start of this one.
+  const half = personsClone(world, web, halfOf(BOX));
+  const others = personsClone(world, web, halfOf('other'));
+  await repos.worktree(wanted(web.name));
   expect(existsSync(half)).toBe(false);
   expect(existsSync(others)).toBe(true);
   expect(existsSync(join(world.top, 'web'))).toBe(true);

@@ -22,7 +22,7 @@ const steps: [string, (left: Left) => void | Promise<unknown>][] = [
   [
     'in the middle of the clone',
     ({ top, git }) => {
-      git(top, 'init', '--quiet', `.fluxd-clone-${BOX}-1`);
+      git(top, 'init', '--quiet', `.fluxd-clone-${BOX}-11111111-2222-4333-8444-555555555555`);
     },
   ],
   [
