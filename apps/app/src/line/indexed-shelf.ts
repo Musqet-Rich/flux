@@ -35,8 +35,9 @@ const changed = (database: IDBDatabase, next?: (now: unknown) => unknown): Promi
     value = asked.result;
     if (next === undefined) return;
     try {
-      value = next(value);
-      transaction.objectStore(store).put(value, slot);
+      value = next(asked.result);
+      // What a browser cannot read now, a later version of it may, so nothing is put in its place.
+      if (value !== asked.result) transaction.objectStore(store).put(value, slot);
     } catch {
       // Such as a browser that has the storage and does not take a key in it.
       transaction.abort();

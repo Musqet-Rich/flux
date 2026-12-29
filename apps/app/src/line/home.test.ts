@@ -54,7 +54,6 @@ test('the private key cannot be read out of what is kept', async () => {
   const { pair } = shelf.value as Own;
   expect(pair.privateKey.extractable).toBe(false);
   await expect(crypto.subtle.exportKey('pkcs8', pair.privateKey)).rejects.toThrow('extractable');
-  expect(await Home.makeKey()).toMatchObject({ privateKey: { extractable: false } });
   expect(app.id).toHaveLength(22);
 });
 
@@ -69,24 +68,12 @@ test('a key that can be copied out is not kept', async () => {
   await expect(Home.open(shelf)).rejects.toMatchObject({ code: 'damaged' });
 });
 
-test('a browser that cannot make the key says so, and nothing weaker is tried', async () => {
-  const generateKey = vi.fn<() => Promise<never>>(() =>
-    Promise.reject(new Error('NotSupportedError')),
-  );
-  vi.stubGlobal('crypto', { subtle: { generateKey } });
-  await expect(Home.makeKey()).rejects.toMatchObject({ code: 'no_key' });
-  expect(generateKey).toHaveBeenCalledTimes(1);
-  vi.stubGlobal('crypto', {});
-  await expect(Home.makeKey()).rejects.toThrow('cannot make the kind of key');
-});
-
 test('a browser that takes the key and loses it says so', async () => {
   const [app, box, shelf] = [await person(), await person(), new MemoryShelf()];
   shelf.change = () => {
     shelf.value = { ...ownOf(app, box), pair: { publicKey: app.pair.publicKey, privateKey: null } };
     return Promise.resolve();
   };
-  // As Safari does.
   await expect(Home.keep(shelf, ownOf(app, box))).rejects.toMatchObject({ code: 'loses_key' });
 });
 

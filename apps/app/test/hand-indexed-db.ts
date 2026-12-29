@@ -1,8 +1,9 @@
 // As much of IndexedDB as `indexed-shelf.ts` uses. Node has none. It copies what it is given, runs
 // one writing transaction at a time and can fail in the ways browsers do. Real browsers are looked
 // at by hand. Not a test itself.
+import { webkitFault } from './webkit-fault.ts';
 
-type Trouble = 'none' | 'throws' | 'refuses' | 'takes no key' | 'full';
+type Trouble = 'none' | 'throws' | 'refuses' | 'takes no key' | 'loses keys' | 'full';
 
 type Asked = EventTarget & { result?: unknown };
 
@@ -65,7 +66,8 @@ export class HandIndexedDb {
     };
     const run = async (before: Promise<void>): Promise<void> => {
       await before;
-      give(reading, structuredClone(values.get('home')));
+      const now: unknown = structuredClone(values.get('home'));
+      give(reading, this.trouble === 'loses keys' ? webkitFault(now) : now);
       await Promise.resolve();
       if (isAborted || this.trouble === 'full') {
         events.dispatchEvent(new Event('abort'));

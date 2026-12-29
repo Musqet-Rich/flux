@@ -1,4 +1,4 @@
-import type { KeyPair, PairingLink } from '@flux/protocol';
+import type { PairingLink } from '@flux/protocol';
 import { memberId } from '@flux/protocol';
 
 import type { Watchable, Watched } from '../connection/watched.ts';
@@ -6,6 +6,8 @@ import { watched } from '../connection/watched.ts';
 import { BoxLine } from '../line/box-line.ts';
 import { Home } from '../line/home.ts';
 import { KeepError } from '../line/keep-error.ts';
+import type { MadeKey } from '../line/make-key.ts';
+import { makeKey } from '../line/make-key.ts';
 import type { Shelf } from '../line/shelf.ts';
 import type { WhyOver } from '../line/why-over.ts';
 import type { PairingEnd, PairingState } from './pairing-state.ts';
@@ -89,10 +91,9 @@ export class Pairing implements Watched<PairingState> {
     const { shelf, trial } = this.#options;
     try {
       const before = await keyIn(shelf);
-      const pair = await Home.makeKey();
-      await Home.tryKeeping(trial, pair);
+      const made = await makeKey(trial);
       const id = await memberId.of(link.key);
-      if (!this.#isClosed) this.#dial(link, { pair, before, id });
+      if (!this.#isClosed) this.#dial(link, { ...made, before, id });
     } catch (error) {
       this.#fail(error);
     }
@@ -100,7 +101,7 @@ export class Pairing implements Watched<PairingState> {
 
   #dial(
     { relay, key, secret }: PairingLink,
-    { pair, before, id }: { pair: KeyPair; before: string | undefined; id: string },
+    { pair, stored, before, id }: MadeKey & { before: string | undefined; id: string },
   ): void {
     const records: string[] = [];
     this.#line = new BoxLine({
@@ -114,7 +115,7 @@ export class Pairing implements Watched<PairingState> {
       },
       up: () => {
         this.#line?.close();
-        void this.#keep({ pair, relay, box: { id, key } }, before, records);
+        void this.#keep({ pair, stored, relay, box: { id, key } }, before, records);
       },
       frame: () => {},
       over: ({ why }) => {
@@ -131,7 +132,11 @@ export class Pairing implements Watched<PairingState> {
     });
   }
 
-  async #keep(own: Home['own'], before: string | undefined, records: string[]): Promise<void> {
+  async #keep(
+    own: Home['own'] & MadeKey,
+    before: string | undefined,
+    records: string[],
+  ): Promise<void> {
     try {
       const home = await Home.keep(this.#options.shelf, own, before);
       await home.take(records, own.box.id);

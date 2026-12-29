@@ -110,19 +110,31 @@ test('the operator has time, as long as the box says that it is there', async ()
 test('a browser that cannot keep the key says so before anybody is asked', async () => {
   const made = await pairingWorld();
   const { trial } = made;
-  const { read } = trial;
-  trial.read = async () => ({ ...((await read()) as object), privateKey: null });
+  trial.read = () => Promise.resolve(null);
   const pairing = beginPairing(made);
   const { error } = await pairingAt(pairing, 'cannot');
   expect(error.code).toBe('loses_key');
   expect(made.relay.sockets.all).toEqual([]);
-  expect(trial.value).toBeNull();
+  expect(trial.value).toBeUndefined();
+});
+
+test('a browser that loses keys as Safari does is paired all the same', async () => {
+  const made = await pairingWorld();
+  const { shelf, trial, box, approve } = made;
+  shelf.losesKeys = true;
+  trial.losesKeys = true;
+  const pairing = beginPairing(made);
+  await pairingAt(pairing, 'digits');
+  await approve();
+  await pairingAt(pairing, 'joined');
+  expect(await keyOn(shelf)).toBe(box.calls.all[0]?.candidate?.key);
+  expect(trial.value).toBeUndefined();
 });
 
 test('nothing of the trial is left', async () => {
   const { trial } = await paired();
   expect(trial.changes).toBe(2);
-  expect(trial.value).toBeNull();
+  expect(trial.value).toBeUndefined();
 });
 
 test('a key that cannot be kept in the end is said, and one that cannot be read is replaced', async () => {
@@ -180,16 +192,17 @@ test('no key, secret or digit is in a log, or in what is kept', async () => {
 });
 
 test.each([
-  ['would call the box', (kept: unknown) => kept],
-  ['could not keep the key', () => null],
-])('closed before it %s, it does not', async (_, given) => {
+  ['would call the box', (kept: unknown) => kept, 2],
+  // Both ways of keeping it are tried.
+  ['could not keep the key', () => null, 8],
+])('closed before it %s, it does not', async (_, given, changes) => {
   const made = await pairingWorld();
   const { read } = made.trial;
   made.trial.read = async () => given(await read());
   const pairing = beginPairing(made);
   pairing.close();
   await vi.waitFor(() => {
-    expect(made.trial.changes).toBe(2);
+    expect(made.trial.changes).toBe(changes);
   });
   // As long as the pairing takes for its next step, and more.
   await memberId.of(made.box.pair.publicKey);
