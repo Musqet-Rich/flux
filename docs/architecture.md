@@ -107,7 +107,7 @@ After a crash or a restart, `left-open.ts` reads in the log what the last fluxd 
 - `entries`, the exact texts, `clocks`, how far each box's clock is off, and `lost`, the places of damaged entries that nobody had. A step in `open-file.ts` may only add to these, so an older 3.x can go on with the file of a newer one;
 - `d_...`, everything worked out from the entries: which count, what is in force. It is thrown away and made again after every change of fluxd's version. Change these tables freely.
 
-`open-file.ts` opens the file, also on a full disk, where it can then only be read. `log-file.ts` runs the steps, and keeps in memory what is worked out until there is room for it. `mend.ts` puts a damaged file aside and saves what can be read of it. If a step meets an entry that has been damaged since, `steps.ts` works everything out again without it and repeats the step.
+`open-file.ts` opens the file, also on a full disk, where it can then only be read. `log-file.ts` runs the steps, and keeps in memory what is worked out until there is room for it. `mend.ts` puts a damaged file aside, and `save-readable.ts` takes what can be read of it into a new one. If a step meets an entry that has been damaged since, `steps.ts` works everything out again without it and repeats the step.
 
 `src/open-log.ts` opens it after the members, in `log.db`, and has it work itself out again when somebody turns out to be a full box or not.
 
