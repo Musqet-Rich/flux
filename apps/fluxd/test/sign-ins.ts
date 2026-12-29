@@ -50,7 +50,7 @@ export const signIns = {
   managed: { kind: 'other', name: 'A_POLICY', from: 'managed', file: '/managed.json' } as Found,
   // The same account, with all this beside it.
   and: (...others: Found[]): SignInFound => ({ ...subscription, others }),
-  idOf: ({ account }: typeof subscription | typeof api): string =>
+  idOf: ({ account }: { account: Record<'organisation' | 'email' | 'pays', string> }): string =>
     [account.organisation, account.email, account.pays].join('/'),
   // As an app writes what the person chose for all that this session asks about, or asked before.
   // Gives that back.

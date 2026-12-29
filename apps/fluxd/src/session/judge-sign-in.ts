@@ -1,4 +1,5 @@
 import type { FoundSignIn, SessionState } from '@flux/protocol';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { AgreedSignIn, SignInFound } from '../agent/agent.ts';
 import type { Draft, LogStore } from '../log/log-store.ts';
@@ -15,6 +16,12 @@ export interface Payer {
 }
 
 type Waits = Required<Pick<SessionState, 'run' | 'why' | 'foundSignIns'>>;
+
+// An agent that runs, and the account that it keeps for now, whatever is picked.
+export interface Kept {
+  readonly agreed: AgreedSignIn;
+  readonly account: string;
+}
 
 export type SignInVerdict =
   // `entries` go into the log with the turn.
@@ -50,6 +57,7 @@ const byAccount = (
   accounts: BoxAccounts,
   { account }: SignInFound,
   agreed: AgreedSignIn,
+  kept: Kept | undefined,
 ): SignInVerdict => {
   const using = accounts.using();
   if (account === undefined) {
@@ -59,6 +67,10 @@ const byAccount = (
     }
     const signedOut = using === null ? [] : accounts.signedOut(using);
     return wait('waiting_for_account', 'no_account', signedOut);
+  }
+  // Only that agent has it. One that has to be started anew signs in with what is found.
+  if (kept && isDeepStrictEqual(kept.agreed, agreed)) {
+    return { go: true, agreed, payer: { account: kept.account }, entries: [] };
   }
   const id = accountId(account);
   const picked = accounts.current();
@@ -93,12 +105,13 @@ const ask = ({ ask: all }: Agreement): SignInVerdict => ({
 export const judgeSignIn = (
   { log, box, accounts }: { log: LogStore; box: string; accounts: BoxAccounts },
   found: SignInFound | undefined,
+  kept?: Kept,
 ): SignInVerdict => {
   if (found === undefined) return wait('needs_you', 'no_answer');
   const agreement = signInAnswers(log, box, found.others);
   if (agreement.ask.length > 0) return ask(agreement);
   const { agreed, payer } = agreement;
-  if (payer === undefined) return byAccount(accounts, found, agreed);
+  if (payer === undefined) return byAccount(accounts, found, agreed, kept);
   const account = `${box}.${payer.id}`;
   return {
     go: true,

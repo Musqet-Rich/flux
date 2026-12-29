@@ -6,6 +6,7 @@ import type { Draft } from '../log/log-store.ts';
 import { type BoxAccounts, boxAccounts } from './box-accounts.ts';
 import { isStillAgreed } from './is-still-agreed.ts';
 import { judgeSignIn, type Payer, type SignInVerdict } from './judge-sign-in.ts';
+import { keptAccount } from './kept-account.ts';
 import type { SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 
@@ -59,9 +60,16 @@ export class SignInGate {
     }
   }
 
-  judge({ found }: Looked): SignInVerdict {
+  // `running`: what the agent that runs was started with, and who paid for its last turn.
+  judge(
+    { found }: Looked,
+    running?: { readonly agreed: AgreedSignIn; readonly payer: Payer },
+  ): SignInVerdict {
     const { log, box } = this.#parts;
-    const verdict = judgeSignIn({ log, box, accounts: this.#accounts }, found);
+    const accounts = this.#accounts;
+    const account = running && keptAccount.of({ log, accounts }, running.payer, this.#hasWork());
+    const kept = running && account !== undefined ? { ...running, account } : undefined;
+    const verdict = judgeSignIn({ log, box, accounts }, found, kept);
     this.#shut = undefined;
     return verdict;
   }
@@ -70,7 +78,7 @@ export class SignInGate {
   // person wants. By the log alone.
   isStillAgreed(agreed: AgreedSignIn, payer: Payer): boolean {
     const { log, box } = this.#parts;
-    return isStillAgreed({ log, box, accounts: this.#accounts }, agreed, payer);
+    return isStillAgreed({ log, box, accounts: this.#accounts }, agreed, payer, this.#hasWork());
   }
 
   // It let no turn start, and why is written down.
@@ -105,6 +113,11 @@ export class SignInGate {
       // Nobody but the person can say what is to pay in its place.
       ...(found && { state: { run: 'needs_you', why: 'sign_in', foundSignIns: [found] } }),
     };
+  }
+
+  // Whether the agent has left something running.
+  #hasWork(): boolean {
+    return (this.#log.state()?.background ?? []).length > 0;
   }
 
   // Grows with each choice the operator makes for this box.

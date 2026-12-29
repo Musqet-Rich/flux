@@ -4,6 +4,7 @@ import type { AgreedSignIn } from '../agent/agent.ts';
 import type { LogStore } from '../log/log-store.ts';
 import type { BoxAccounts } from './box-accounts.ts';
 import type { Payer } from './judge-sign-in.ts';
+import { keptAccount } from './kept-account.ts';
 import { signInAnswers } from './sign-in-answers.ts';
 
 // Whether an agent may go on with what it was started with, and with who paid for its last turn.
@@ -12,14 +13,16 @@ import { signInAnswers } from './sign-in-answers.ts';
 export const isStillAgreed = (
   { log, box, accounts }: { log: LogStore; box: string; accounts: BoxAccounts },
   agreed: AgreedSignIn,
-  { account, found }: Payer,
+  payer: Payer,
+  hasWork: boolean,
 ): boolean => {
   const all = [...(agreed.pays ? [agreed.pays] : []), ...agreed.beside];
   if (!isDeepStrictEqual(signInAnswers(log, box, all).agreed, agreed)) return false;
+  const { account, found } = payer;
   // Then the answers were all there is to it.
   if (account === undefined || found) return true;
   const picked = accounts.current();
-  const isSubscription = (): boolean =>
-    log.values('account').some(({ body }) => body.id === account && body.type === 'subscription');
-  return picked === account || (picked === null && isSubscription());
+  if (picked === account) return true;
+  if (picked === null) return keptAccount.isSubscription(log, account);
+  return keptAccount.of({ log, accounts }, payer, hasWork) !== undefined;
 };

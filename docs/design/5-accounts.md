@@ -65,7 +65,7 @@ If it fails here: nothing is offered in the app until `account.state` says signe
 
 1. The operator or Director sets current. The box acts on every new choice, even of the same account.
 2. The app offers only accounts signed in on that box. `flux_account` refuses one that is not usable there and says why. The box writes `account.using`. If current is signed out by then or later, the box's page says "current is signed out, using (other)".
-3. This is a changed setting (4-session-life, 3.8). A running turn finishes on the old account. Before the next one the agent is started again in the other folder with the same history; unread steers go back to the queue (4-session-life, 3.2). While background work runs the session keeps the old account, unless that runs out.
+3. This is a changed setting (4-session-life, 3.8). A running turn finishes on the old account. Before the next one the agent is started again in the other folder with the same history; unread steers go back to the queue (4-session-life, 3.2). While background work runs the session keeps the old account, unless that runs out: new messages run on it too, and the agent is ended once it has heard that the work is over, also if no message waits. **One exception:** an agent on an API account is ended at once, also if background work runs, and the chat says what was lost. Each further turn costs money, and picking another account is the only way to say no to that. This goes for a choice somebody made, not for a return that Flux makes by itself (3.4).
 
 A sleeping box changes when it wakes. If the restart fails, the turn ends `failed`.
 
