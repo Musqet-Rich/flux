@@ -1,5 +1,6 @@
 import type { Requests, SettingSort } from '@flux/protocol';
-import { settings } from '@flux/protocol';
+import { carryOver, settings } from '@flux/protocol';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { LogStore } from '../log/log-store.ts';
 
@@ -7,7 +8,12 @@ type Change = Requests['value.set']['params'];
 
 export type ChangeVerdict =
   // What to write.
-  { readonly body: Change['body'] } | { readonly refused: 'not_allowed' };
+  | { readonly body: Change['body'] }
+  // The same request came before, and this is what it wrote. Nothing is to be written.
+  | { readonly stamp: number }
+  | { readonly refused: 'not_allowed' | 'not_found' }
+  // The one in force is not the one they saw.
+  | { readonly refused: 'newer'; readonly entry: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -33,18 +39,41 @@ const mayAgent = (log: LogStore, { kind, body }: Change, by: string): boolean =>
   return value === null || isKnownSubscription(log, value);
 };
 
+const fieldOf = (body: unknown, name: string): unknown => (isRecord(body) ? body[name] : undefined);
+
+// What sets two values of one of these kinds apart. A session is deleted or not, and has no more
+// than one of that kind.
+const nameOf = (kind: Change['kind'], body: unknown): unknown =>
+  fieldOf(body, kind === 'account' ? 'id' : 'name');
+
+// The time of a place in the inbox is by the clock of this box, whatever the app says
+// (4-session-life, 2.3).
+const withTime = ({ kind, body }: Change, at: unknown): Change['body'] => {
+  const { name, value } = body;
+  return kind === 'session.mark' && name === 'place' && isRecord(value)
+    ? { ...body, value: { ...value, at } }
+    : body;
+};
+
 // What this box makes of a change somebody asks for with `value.set`, before it is written. `by`:
-// who asks, as in a command. The time of a place in the inbox is by the clock of this box, whatever
-// the app says (4-session-life, 2.3).
+// who asks, as in a command. A value that is newer than the one they saw stands (2-messages-versions,
+// 3.3).
 export const changeValue = (
   { log, now }: { readonly log: LogStore; readonly now: () => number },
   change: Change,
   by: string,
 ): ChangeVerdict => {
   if (!by.startsWith('app:') && !mayAgent(log, change, by)) return { refused: 'not_allowed' };
-  const { kind, body } = change;
-  const { name, value } = body;
-  return kind === 'session.mark' && name === 'place' && isRecord(value)
-    ? { body: { ...body, value: { ...value, at: now() } } }
-    : { body };
+  const { kind, session, body, stamp } = change;
+  if (session !== undefined && log.values('session.created', session).length === 0) {
+    return { refused: 'not_found' };
+  }
+  const force = log
+    .values(kind, session)
+    .find((one) => nameOf(kind, one.body) === nameOf(kind, body));
+  if (force === undefined || force.stamp === stamp) return { body: withTime(change, now()) };
+  const at = fieldOf(fieldOf(force.body, 'value'), 'at');
+  const wanted = carryOver.intoChanged(force.body, withTime(change, at));
+  const isRepeat = force.stamp > (stamp ?? -1) && isDeepStrictEqual(wanted, force.body);
+  return isRepeat ? { stamp: force.stamp } : { refused: 'newer', entry: force.text };
 };

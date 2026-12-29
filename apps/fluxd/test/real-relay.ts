@@ -50,6 +50,7 @@ export interface Caller extends Talk {
   // Sends what is sealed already.
   send: (sealed: Uint8Array<ArrayBuffer>) => void;
   closed: Promise<void>;
+  close: () => void;
 }
 
 // Somebody who calls a box through the relay, as an app does it: with the platform's own WebSocket.
@@ -76,8 +77,11 @@ export const callBox = async (
   await once(socket, 'open');
   socket.send(JSON.stringify({ v: 3, role: 'guest' }));
   await texts.next();
+  const close = (): void => {
+    socket.close();
+  };
   const send = (sealed: Uint8Array<ArrayBuffer>): void => {
     socket.send(sealed);
   };
-  return { ...talk(who.pair, box.pair.publicKey, { send, got }), texts, got, send, closed };
+  return { ...talk(who.pair, box.pair.publicKey, { send, got }), texts, got, send, closed, close };
 };

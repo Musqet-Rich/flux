@@ -58,3 +58,12 @@ test.each(bad)('%s is no address of a relay, wherever it is given', (address) =>
     'https://a.example.com',
   ]);
 });
+
+test('an address that is too long as it is written in the end is left out', () => {
+  // Each of these letters takes eight then.
+  const long = `https://${'ü.'.repeat(1000)}example`;
+  expect(long.length).toBeLessThan(2048);
+  const env = { FLUXD_RELAY: local };
+  expect(relays(setTo([long]), env)()).toEqual([local]);
+  expect(relays(setTo([long, 'https://a.example.com']), env)()).toEqual(['https://a.example.com']);
+});

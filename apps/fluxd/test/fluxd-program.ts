@@ -12,6 +12,9 @@ export interface Running {
   // Everything it wrote until this is in it.
   until: (text: string) => Promise<string>;
   ended: Promise<{ code: number | null; signal: string | null; out: string; error: string }>;
+  // All that it has said so far of what is wrong. `ended` leaves out that the relay is away, as it
+  // nearly always is here.
+  errors: () => string;
 }
 
 // Gives a line of a shell a real terminal, for its output and for the keyboard: what comes here is
@@ -27,9 +30,10 @@ const watched = (
   folder: string,
   command: string,
   args: readonly string[],
+  relay = 'http://127.0.0.1:9',
 ): Running => {
   const child = spawn(command, args, {
-    env: { ...process.env, HOME: home, FLUXD_DATA: folder, FLUXD_RELAY: 'http://127.0.0.1:9' },
+    env: { ...process.env, HOME: home, FLUXD_DATA: folder, FLUXD_RELAY: relay },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   onTestFinished(() => {
@@ -50,15 +54,24 @@ const watched = (
   };
   const ended = (async () => {
     await once(child, 'close');
-    return { code: child.exitCode, signal: child.signalCode, out, error };
+    return {
+      code: child.exitCode,
+      signal: child.signalCode,
+      out,
+      error: error.replace(/^fluxd: the relay cannot be reached\..*\n/mu, ''),
+    };
   })();
-  return { child, until, ended };
+  return { child, until, ended, errors: () => error };
 };
 
 // fluxd as a program, on this data folder and with a relay on this machine that is not there.
 // Killed after the test if it still runs.
 export const fluxdProgram = (home: string, folder: string, ...args: readonly string[]): Running =>
   watched(home, folder, process.execPath, [program, ...args]);
+
+// The same, at a relay that is there.
+export const fluxdAtRelay = (home: string, folder: string, relay: string): Running =>
+  watched(home, folder, process.execPath, [program], relay);
 
 // The same, typed as a line of a shell at a real terminal, in which `fluxd` stands for the program.
 // What is written to it comes from the keyboard.
