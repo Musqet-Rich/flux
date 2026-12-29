@@ -1,8 +1,8 @@
 import { TooMuchError } from './too-much-error.ts';
 
 export interface ReadLimits {
-  // Called at each step of the reading.
-  checkTime: () => void;
+  // Called for the letters that were looked through and led to nothing.
+  look: (letters: number) => void;
   // Called for all that is going to be drawn.
   draw: (depth: number, things?: number) => void;
 }
@@ -10,21 +10,20 @@ export interface ReadLimits {
 const deepest = 40;
 const most = 40_000;
 
-// In milliseconds, and far more than an honest message takes, also the first one on a slow phone. One
-// that is being written is read again with each piece, and a miss lasts only until the next.
-const timeFor = { whole: 500, writing: 150 } as const;
+// In letters, and far more than an honest message takes. One that is being written is read again
+// with each piece.
+const lettersFor = { whole: 2_000_000, writing: 1_000_000 } as const;
 
 // What the reading of one message may cost. A text can be made so that reading it takes minutes, or
-// so that a short one makes millions of cells. Throws when it is too much.
-export const readLimits = (
-  state: keyof typeof timeFor,
-  now = (): number => performance.now(),
-): ReadLimits => {
-  const end = now() + timeFor[state];
+// so that a short one makes millions of cells. Throws when it is too much. It counts what is done and
+// never the time, so that a message looks the same on every device, however busy that is.
+export const readLimits = (state: keyof typeof lettersFor): ReadLimits => {
+  let looked = 0;
   let drawn = 0;
   return {
-    checkTime: () => {
-      if (now() > end) throw new TooMuchError('Takes too long to read');
+    look: (letters) => {
+      looked += letters;
+      if (looked > lettersFor[state]) throw new TooMuchError('Too much to look through');
     },
     draw: (depth, things = 1) => {
       drawn += things;

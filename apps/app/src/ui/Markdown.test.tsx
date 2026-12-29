@@ -36,6 +36,12 @@ test('draws a table that scrolls by itself', () => {
   expect(page.querySelector('td.to-right')).not.toBeNull();
 });
 
+test('code and tables that scroll can be reached with the keys, and have a name', () => {
+  const page = mount(<Markdown text={'```\na\n```\n\n| a |\n|---|\n| b |'} />);
+  const reached = [...page.querySelectorAll('[tabindex="0"]')];
+  expect(reached.map((one) => one.getAttribute('aria-label'))).toEqual(['Code', 'Table']);
+});
+
 test('a link opens elsewhere, and a picture is never loaded', () => {
   const at = 'https://example.invalid/';
   expect(drawn(`[a](${at}) ![b](${at}c.png)`)).toBe(

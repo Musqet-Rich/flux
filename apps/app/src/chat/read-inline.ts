@@ -4,6 +4,7 @@ import { decodeEntities } from './decode-entities.ts';
 import { isMarkedToken } from './is-marked-token.ts';
 import type { Inline } from './markdown-tree.ts';
 import type { ReadLimits } from './read-limits.ts';
+import { namesOtherSite } from './names-other-site.ts';
 import { safeLink } from './safe-link.ts';
 
 interface Place {
@@ -30,7 +31,11 @@ const link = (token: Tokens.Link | Tokens.Image, place: Place): readonly Inline[
   const href = safeLink(address);
   const label = textOf(inside);
   const shown: readonly Inline[] = label.trim() === '' ? [{ kind: 'text', text: address }] : inside;
-  if (href !== undefined) return [{ kind: 'link', href, inside: shown }];
+  if (href !== undefined) {
+    const made: Inline = { kind: 'link', href, inside: shown };
+    // A phone does not show where a link leads, so a label must not say another place.
+    return namesOtherSite(label, href) ? [made, { kind: 'text', text: ` (${href})` }] : [made];
+  }
   // Where it would have led is said, as for a file in a repo.
   return label.trim() === '' || label === address
     ? shown
@@ -61,7 +66,6 @@ const read = (token: Token, place: Place): readonly Inline[] => {
     case 'link':
     case 'image':
       return link(token, place);
-    // HTML, and what does not come inside a line. Shown as it was written.
     // Shown as it was written. The others do not come inside a line.
     case 'html':
     case 'blockquote':

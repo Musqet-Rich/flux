@@ -96,12 +96,21 @@ const read = (token: Token, { limits, depth }: Place): Block | undefined => {
   }
 };
 
-// Agents often begin again at 1 after a block of code between two steps. A number that is higher
-// already is kept.
-const numbered = (): ((block: Block) => Block) => {
+const second = /^ *2[.)]/u;
+
+// `1.` for an item that is not followed by a `2.`, as agents write it for each step when there is
+// code between them. A list that counts for itself is another one.
+const mayGoOn = (token: Token): boolean =>
+  isMarkedToken(token) &&
+  token.type === 'list' &&
+  token.start === 1 &&
+  !second.test(token.items[1]?.raw ?? '');
+
+// Agents often begin again at 1 after a block of code between two steps. Any other number is kept.
+const numbered = (): ((block: Block, token: Token) => Block) => {
   let last = 0;
   let isAfterCode = false;
-  return (block) => {
+  return (block, token) => {
     if (block.kind === 'code') {
       isAfterCode = true;
       return block;
@@ -112,7 +121,7 @@ const numbered = (): ((block: Block) => Block) => {
       last = 0;
       return block;
     }
-    const start = goesOn && last > 0 && block.start <= last ? last + 1 : block.start;
+    const start = goesOn && last > 0 && mayGoOn(token) ? last + 1 : block.start;
     last = start + block.items.length - 1;
     return { ...block, start };
   };
@@ -122,7 +131,7 @@ const readBlocks = (tokens: readonly Token[], place: Place): readonly Block[] =>
   const number = numbered();
   return tokens.flatMap((token) => {
     const block = read(token, place);
-    return block === undefined ? [] : [number(block)];
+    return block === undefined ? [] : [number(block, token)];
   });
 };
 
@@ -134,9 +143,9 @@ const readParts = (text: string, limits: ReadLimits): readonly MarkdownPart[] =>
   return tokens.flatMap((token) => {
     const made = read(token, { limits, depth: 0 });
     if (made === undefined) return [];
-    const block = number(made);
+    const block = number(made, token);
     const start = block.kind === 'list' ? String(block.start) : '';
-    return [{ mark: `${links} ${start} ${token.raw}`, block }];
+    return [{ mark: `${start} ${token.raw}`, links, block }];
   });
 };
 

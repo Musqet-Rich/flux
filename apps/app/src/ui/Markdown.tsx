@@ -12,7 +12,10 @@ const One = ({ part }: { part: MarkdownPart }): ReactElement => (
   <MarkdownBlock block={part.block} />
 );
 // While a text is written only its end changes, so the rest is left alone.
-const Part = memo(One, (before, after) => before.part.mark === after.part.mark);
+const Part = memo(
+  One,
+  (before, after) => before.part.mark === after.part.mark && before.part.links === after.part.links,
+);
 
 const Drawn = ({
   text,

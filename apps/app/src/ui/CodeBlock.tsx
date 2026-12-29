@@ -24,9 +24,13 @@ export const CodeBlock = ({ language, text }: { language: string; text: string }
           {labels[now]}
         </button>
       </div>
-      <pre className="code">
-        <code>{text}</code>
-      </pre>
+      {/* Reached with the keys, as it scrolls to the side. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+      <section className="wide" aria-label="Code" tabIndex={0}>
+        <pre className="code">
+          <code>{text}</code>
+        </pre>
+      </section>
     </div>
   );
 };

@@ -18,7 +18,9 @@ const Row = ({ cells, as: Tag }: { cells: readonly Cell[]; as: 'th' | 'td' }): R
 
 // A table that scrolls to the side by itself.
 export const MarkdownTable = ({ head, rows }: Omit<Table, 'kind'>): ReactElement => (
-  <div className="wide">
+  // Reached with the keys, as it scrolls to the side.
+  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+  <section className="wide" aria-label="Table" tabIndex={0}>
     <table>
       <thead>
         <Row cells={head} as="th" />
@@ -30,5 +32,5 @@ export const MarkdownTable = ({ head, rows }: Omit<Table, 'kind'>): ReactElement
         ))}
       </tbody>
     </table>
-  </div>
+  </section>
 );

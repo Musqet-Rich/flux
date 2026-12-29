@@ -1,17 +1,10 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import type { Block } from './markdown-tree.ts';
 import { readLimits } from './read-limits.ts';
 import { readMarkdown } from './read-markdown.ts';
 
-// With time enough, however busy the machine is.
-const read = (text: string): Block[] =>
-  (
-    readMarkdown(
-      text,
-      readLimits('whole', () => 0),
-    ) ?? []
-  ).map(({ block }) => block);
+const read = (text: string): Block[] => (readMarkdown(text) ?? []).map(({ block }) => block);
 
 const starts = (text: string): (number | undefined)[] =>
   read(text).flatMap((block) => (block.kind === 'list' ? [block.start] : []));
@@ -45,6 +38,10 @@ test('numbers go on after a block of code, and a list may begin at any', () => {
   // Another list, as something else is said first.
   expect(starts(`1. a\n${code}\nNow the others:\n\n1. b`)).toEqual([1, 1]);
   expect(starts(`- a\n${code}1. b`)).toEqual([undefined, 1]);
+  // Another list too, as it counts for itself, and a number that was written is never changed.
+  expect(starts(`1. a\n2. b\n${code}\n1. c\n2. d`)).toEqual([1, 1]);
+  expect(starts(`5. a\n6. b\n${code}3. c`)).toEqual([5, 3]);
+  expect(starts(`1. a\n${code}1. b\n1. c`)).toEqual([1, 2]);
 });
 
 test('the box of a thing to do is on the line it belongs to', () => {
@@ -109,11 +106,23 @@ test('a link that may not be followed says where it would have led', () => {
   expect(inside('![cat](data:image/png,x)')).toEqual([text('cat'), text(' (data:image/png,x)')]);
 });
 
-test('an address kept for later is shown, and changes the mark of what uses it', () => {
+test('a label that says another site than the link leads to has the address behind it', () => {
+  const other = 'https://other.invalid/';
+  const says = (label: string): unknown => inside(`[${label}](${other})`);
+  const link = (label: string): object => ({ kind: 'link', href: other, inside: [text(label)] });
+  for (const label of ['https://bank.invalid/', 'at www.bank.invalid', 'bank.com', 'bank.com/a']) {
+    expect(says(label)).toEqual([link(label), text(` (${other})`)]);
+  }
+  for (const label of ['https://other.invalid/a', 'README.md', 'it', 'Node.js']) {
+    expect(says(label)).toEqual([link(label)]);
+  }
+});
+
+test('an address kept for later is shown, and what uses it is drawn again', () => {
   const before = readMarkdown('See [1].');
   const parts = readMarkdown('See [1].\n\n[1]: https://example.invalid/a');
   expect(before?.[0]?.mark).toContain('See [1].');
-  expect(parts?.[0]?.mark).not.toBe(before?.[0]?.mark);
+  expect(parts?.[0]?.links).not.toBe(before?.[0]?.links);
   const href = 'https://example.invalid/a';
   expect(parts?.[1]?.block).toEqual({
     kind: 'words',
@@ -131,8 +140,8 @@ test('what is too much to draw is not read', () => {
   expect(read('| a |\n|---|\n| b |')).toHaveLength(1);
 });
 
-// Without a limit on its time the first ones take a second for a tenth of these letters, and a
-// hundred times that for all of them.
+// Without a limit the first ones take a second for a tenth of these letters, and a hundred times that
+// for all of them.
 test.each([
   ['emphasis', '(*1. '],
   ['addresses', 'www.*'],
@@ -148,14 +157,41 @@ test.each([
   ['blanks', ' '],
   ['lines', '- a\n'],
   ['open tags', '<a '],
+  ['marks', '*'],
+  ['code that is not closed', '```-!\\'],
+  ['brackets that are not closed', '[\\'],
+  ['lists in lists', '* * '],
 ])('200,000 letters do not hold up the page: %s', { timeout: 10_000 }, (_name, piece) => {
   const start = performance.now();
   readMarkdown(`:  \n${piece.repeat(200_000 / piece.length)})é.\\|)`);
   expect(performance.now() - start).toBeLessThan(2000);
 });
 
-test('stops when its time is over', () => {
+test('a message looks the same however slow or busy the device is', () => {
+  const written = 'The **quick** `fox`.\n\n- a\n- b\n\n'.repeat(500);
+  const clock = vi.spyOn(performance, 'now');
   let now = 0;
-  const limits = readLimits('writing', () => (now += 20));
-  expect(readMarkdown('a *b* c '.repeat(20), limits)).toBeUndefined();
+  clock.mockImplementation(() => (now += 1000));
+  const slow = readMarkdown(written);
+  clock.mockRestore();
+  expect(slow).toHaveLength(1000);
+  expect(slow).toEqual(readMarkdown(written));
+});
+
+test('a message that is being written may cost less', () => {
+  const written = `${'*a"'.repeat(1000)}a**`;
+  expect(readMarkdown(written, readLimits('whole'))).toBeDefined();
+  expect(readMarkdown(written, readLimits('writing'))).toBeUndefined();
+});
+
+test('a long and honest message is far from the limits', () => {
+  const part = 'See `a_b`, __init__, 2 * 3, [it](https://example.invalid/), **b** and a[0].\n';
+  expect(readMarkdown(`${part.repeat(10)}\n`.repeat(250), readLimits('writing'))).toHaveLength(250);
+});
+
+test('many addresses kept for later are one string, not one for each part', () => {
+  const written = Array.from({ length: 300 }, (_, at) => `[k${String(at)}]: b\n\n`).join('');
+  const parts = readMarkdown(written);
+  expect(parts).toHaveLength(300);
+  expect(parts?.every(({ mark }) => mark.length < 40)).toBe(true);
 });

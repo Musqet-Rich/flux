@@ -23,7 +23,9 @@ export type Block =
   | { kind: 'divider' };
 
 export interface MarkdownPart {
-  // Two parts with the same mark are drawn the same.
+  // Two parts with the same mark and the same links are drawn the same.
   mark: string;
+  // Every address kept for later in the message, as one string that its parts share.
+  links: string;
   block: Block;
 }
