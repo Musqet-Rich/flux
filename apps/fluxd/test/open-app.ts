@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { onTestFinished, vi } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 
 import { tempFolder } from './temp-folder.ts';
 
@@ -15,10 +15,10 @@ const list = `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>`;
 
 // It starts a program as a terminal would, which is not marked as an app's. Both go on until they
-// are killed.
+// are killed, or for a minute, should the test never get to that.
 const code = `#!${process.execPath}
 const { writeFileSync } = require('node:fs');
-const wait = "require('node:net').createServer().listen(0)";
+const wait = 'setTimeout(() => {}, 60_000)';
 const env = { ...process.env, XPC_SERVICE_NAME: '0' };
 const child = require('node:child_process').spawn(process.execPath, ['-e', wait], { env });
 writeFileSync(__dirname + '/pids', process.pid + ' ' + child.pid + ' ');
@@ -46,6 +46,9 @@ export const openApp = async (env: Record<string, string>): Promise<number[]> =>
   const pids = await vi.waitFor(
     async (): Promise<number[]> => {
       const text = await readFile(join(folder, 'pids'), 'utf8');
+      // It can be there and still be empty. That would give 0, and to kill 0 is to kill all of one's
+      // own process group: the tests and what runs them.
+      expect(text).toMatch(/^[1-9]\d* [1-9]\d* $/u);
       return text.trimEnd().split(' ').map(Number);
     },
     { timeout: 10_000 },

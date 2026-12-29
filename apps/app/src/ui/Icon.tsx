@@ -10,6 +10,7 @@ const drawings = {
   gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
   cross: 'M6 6l12 12M18 6L6 18',
+  warning: 'M12 3.5L2.5 20h19zM12 10v4.5M12 17.2h.01',
 } as const;
 
 export type IconName = keyof typeof drawings;

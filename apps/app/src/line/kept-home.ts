@@ -5,7 +5,6 @@ import { isRecord } from './is-record.ts';
 import type { Box } from './member-list.ts';
 import { memberList } from './member-list.ts';
 import type { HeldRecord } from './member-words.ts';
-import type { StoredPair } from './stored-pair.ts';
 import { storedPair } from './stored-pair.ts';
 import { turns } from './turns.ts';
 
@@ -18,19 +17,13 @@ export interface Own {
   box: Box;
 }
 
-// As it was made. `stored` is the pair in the way this browser can keep it, if that is another.
-export interface MadeOwn extends Own {
-  stored?: StoredPair;
-}
-
 export interface Vouch {
   id: string;
   // The box that wrote it down for the others. Missing until there is one.
   through?: string;
 }
 
-export interface Kept extends Omit<Own, 'pair'> {
-  pair: StoredPair;
+export interface Kept extends Own {
   records: readonly HeldRecord[];
   // The boxes in the order in which they are called (`turns.ts`).
   turns: readonly string[];
