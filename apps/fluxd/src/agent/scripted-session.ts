@@ -1,6 +1,7 @@
 import type {
   AgentEvent,
   AgentMessage,
+  AgentOffers,
   AgentSession,
   BackgroundWork,
   CompactResult,
@@ -17,6 +18,7 @@ import type { ScriptedTurn } from './scripted-turn.ts';
 
 export class ScriptedSession implements AgentSession {
   readonly id: string;
+  readonly offers: AgentOffers;
   readonly #parts: ScriptedParts;
   readonly #held: AgentMessage[] = [];
   readonly #dropped = new Set<string>();
@@ -31,6 +33,7 @@ export class ScriptedSession implements AgentSession {
 
   constructor(parts: ScriptedParts) {
     this.id = parts.id;
+    this.offers = parts.offers;
     this.#parts = parts;
     this.#meter = scriptedMeter(parts.features.compact ? parts.start.compactAt : undefined);
   }
@@ -70,9 +73,10 @@ export class ScriptedSession implements AgentSession {
     this.#questions.get(questionId)?.(answer);
   }
 
-  setModel(model: string): Promise<void> {
+  setModel(model: string): Promise<'set'> {
     return this.#call(() => {
       this.#emit({ kind: 'model', model });
+      return 'set';
     });
   }
 
@@ -187,6 +191,9 @@ export class ScriptedSession implements AgentSession {
       case 'say':
         this.#emit({ kind: 'text-part', text: step.text });
         this.#emit({ kind: 'text', text: step.text });
+        return;
+      case 'answer-as':
+        this.#emit({ kind: 'answering', model: step.model });
         return;
       case 'wait':
         await Promise.race([step.until, turn.over.promise]);

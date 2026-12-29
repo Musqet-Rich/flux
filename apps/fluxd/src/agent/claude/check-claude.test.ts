@@ -28,6 +28,11 @@ interface More {
   readonly isRefused?: boolean;
 }
 
+const offers = {
+  version: '2.1.358',
+  models: [{ id: 'default', name: 'Default', efforts: ['low'] }],
+};
+
 const checked = async (
   says: string,
   change: (session: AgentSession, folder: string) => Partial<AgentSession> = () => ({}),
@@ -56,10 +61,11 @@ const checked = async (
         },
       });
       const usual = {
+        offers,
         takeUsage: () => session.takeUsage(),
         contextSize: () => session.contextSize(),
         cancel: () => Promise.resolve(false),
-        setModel: () => Promise.resolve(),
+        setModel: () => Promise.resolve('set'),
         setEffort: () => Promise.resolve(),
         stopBackground: () => Promise.resolve(),
         compact: () => Promise.resolve({ ok: false, reason: 'nothing to compact' }),
@@ -80,10 +86,10 @@ const checked = async (
 test('one that does all is usable, and it is said whether it was tested', async () => {
   const { check, ended, left } = await checked('2.1.358 (Claude Code)');
   expect(ended).toEqual(['exited']);
-  expect(check).toEqual({ usable: true, version: '2.1.358', tested: true });
+  expect(check).toEqual({ usable: true, version: '2.1.358', tested: true, offers });
   expect(left).toEqual([]);
   const later = await checked('9.0.0 (Claude Code)');
-  expect(later.check).toEqual({ usable: true, version: '9.0.0', tested: false });
+  expect(later.check).toEqual({ usable: true, version: '9.0.0', tested: false, offers });
 });
 
 test('it is tried as nobody: no sign-in, no folder of the person, and nothing is contacted', async () => {
@@ -163,6 +169,7 @@ test('it answers without its private folder, and when it cannot tidy up', async 
       locked = join(folder, 'locked');
       await mkdir(join(locked, 'in it'), { recursive: true });
       await chmod(locked, 0o500);
+      return 'set';
     },
   }));
   await chmod(locked, 0o700);

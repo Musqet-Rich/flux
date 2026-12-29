@@ -13,6 +13,8 @@ export class Turn {
   readonly openedBy: LatestTurn['openedBy'];
   // Not known of one that another fluxd began.
   tools: number | undefined = 0;
+  // By its full name, once it has answered.
+  model: string | undefined;
   // The last finished piece of text.
   said = '';
   readonly #session: string;

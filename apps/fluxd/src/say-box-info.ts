@@ -1,7 +1,12 @@
-import { EntryRefusedError } from './log/entry-refused-error.ts';
+import { ids } from '@flux/protocol';
+
 import type { LogStore } from './log/log-store.ts';
+import { type OfferedAgents, offeredAgents } from './offered-agents.ts';
+import { type SaidOfBox, writeBoxInfo } from './write-box-info.ts';
 
 export interface BoxInfoOptions {
+  // This box.
+  self: string;
   store: LogStore;
   // What its computer is called.
   name?: string | undefined;
@@ -16,58 +21,69 @@ export interface BoxInfo {
   // The same store. Whoever writes to this one never gets in before the `box.info`, which has to be
   // the first entry of each log (1-log, 3.4), also if the disk was full when fluxd started.
   store: LogStore;
+  // Says from now on what these offer too. Gives them back, and they are to be used.
+  tellOf: (agents: OfferedAgents['agents']) => OfferedAgents['agents'];
   close: () => void;
 }
 
-// Relays come from a setting, and what is wrong with one must not keep this box from writing.
-const writeInfo = (
-  { store, warn }: BoxInfoOptions,
-  { relays, ...always }: { name?: string; version: string; features: string[]; relays: string[] },
-): void => {
-  const write = (body: object): void => {
-    store.append([{ kind: 'box.info', body }]);
+const notWritten = 'what this box is could not be written to its log. It is tried again.';
+
+// Writes a `box.info` if it is another than the last one, and says once if that does not work.
+const writer = (
+  { store, warn }: Pick<BoxInfoOptions, 'store' | 'warn'>,
+  infoNow: () => SaidOfBox,
+): { say: () => void; trySay: () => void } => {
+  let said = '';
+  let isTrouble = false;
+  const say = (): void => {
+    const info = infoNow();
+    const text = JSON.stringify(info);
+    if (text === said) return;
+    writeBoxInfo({ store, warn }, info);
+    said = text;
   };
-  try {
-    write({ ...always, relays });
-  } catch (error) {
-    if (!(error instanceof EntryRefusedError)) throw error;
-    write(always);
-    warn('the setting `relays` has an address that cannot be told to others, so none is.');
-  }
+  return {
+    say,
+    trySay: () => {
+      try {
+        say();
+        isTrouble = false;
+      } catch {
+        if (!isTrouble) warn(notWritten);
+        isTrouble = true;
+      }
+    },
+  };
 };
 
-// Writes what this box is: at every start, and again when its relays change.
+// Writes what this box is: at every start, and again when its relays change or what its agents
+// offer.
 export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
-  const { store, name, version, features, relays, warn } = options;
-  let said = '';
-  const say = (): void => {
-    const body = {
+  const { self, store, name, version, features, relays } = options;
+  const last = store.values('box.info').find(({ log }) => ids.boxOf(log) === self)?.body.agents;
+  // Until its agents are looked for, it says of them what it said last.
+  let offered: Pick<OfferedAgents, 'list'> = { list: () => last ?? undefined };
+  const { say, trySay } = writer(options, () => {
+    const agents = offered.list();
+    return {
       ...(name !== undefined && { name }),
       version,
       features: [...features],
       relays: [...relays()],
+      ...(agents && { agents }),
     };
-    const text = JSON.stringify(body);
-    if (text === said) return;
-    writeInfo(options, body);
-    said = text;
-  };
-  // The next entry of this box brings it along if it does not work now.
-  const trySay = (): void => {
-    try {
-      say();
-    } catch {
-      warn('what this box is could not be written to its log. It is tried again.');
-    }
-  };
-  trySay();
+  });
   let isOver = false;
-  store.watch(({ kinds }) => {
-    if (!kinds.has('setting')) return;
-    // Later, as whoever wrote is in the middle of a step.
+  // Later, as whoever calls is in the middle of a step. If it does not work, the next entry of this
+  // box brings it along.
+  const again = (): void => {
     queueMicrotask(() => {
       if (!isOver) trySay();
     });
+  };
+  trySay();
+  store.watch(({ kinds }) => {
+    if (kinds.has('setting')) again();
   });
   return {
     store: {
@@ -76,6 +92,12 @@ export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
         say();
         return store.append(drafts);
       },
+    },
+    tellOf: (agents) => {
+      const listened = offeredAgents({ agents, known: last ?? [], changed: again });
+      offered = listened;
+      again();
+      return listened.agents;
     },
     close: () => {
       isOver = true;

@@ -29,6 +29,7 @@ const askAll = async (session: AgentSession): Promise<void> => {
   await session.cancel(randomUUID());
   await session.setModel('sonnet');
   await session.setEffort('low');
+  await session.setEffort(null);
   await session.stopBackground('none');
   await session.compact('');
 };
@@ -120,7 +121,12 @@ export const checkClaude = async (check: CheckClaude): Promise<AgentCheck> => {
     folder = await mkdtemp(join(check.privateFolder, 'check-'));
     session = await check.start(startOf(folder, env));
     await tryOut(session, check);
-    return { usable: true, version, tested: testedVersions.include(version) };
+    return {
+      usable: true,
+      version,
+      tested: testedVersions.include(version),
+      offers: session.offers,
+    };
   } catch (error) {
     const reason = reasonOf(
       error,

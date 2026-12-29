@@ -31,6 +31,7 @@ export const slowAgent = (agent: Agent, pause: () => Promise<void>): SlowAgent =
       };
       return {
         id: inner.id,
+        offers: inner.offers,
         send: (message) => inner.send(message),
         cancel: (id) => inner.cancel(id),
         stop: () => inner.stop(),

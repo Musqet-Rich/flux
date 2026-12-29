@@ -12,12 +12,15 @@ export interface CleanRecording {
   readonly never: readonly string[];
 }
 
-// Long texts of Claude Code's own, which Flux does not use. The names stay.
+// Long texts of Claude Code's own, which Flux does not use. The names stay, and of a model what a
+// person can choose by.
 const wordy = ['commands', 'agents', 'models'];
 const namesOnly = (all: unknown): unknown =>
   list(all).map((one) => {
-    const { name, value } = record(one);
-    return name === undefined ? { value } : { name };
+    const { name, value, resolvedModel, displayName, supportedEffortLevels } = record(one);
+    return name === undefined
+      ? { value, resolvedModel, displayName, supportedEffortLevels }
+      : { name };
   });
 
 const shorten = (row: Row): Row => {

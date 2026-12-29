@@ -1,4 +1,4 @@
-import type { Command } from '@flux/protocol';
+import type { Command, CommandArgs } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import { type SessionLog, sessionLog } from '../session/session-log.ts';
@@ -18,6 +18,7 @@ const names: ReadonlySet<string> = new Set([
   'session.send',
   'session.stop',
   'session.continue',
+  'session.model',
   'task.stop',
   ...queueCommands.names,
 ]);
@@ -39,6 +40,14 @@ const goOn = (log: SessionLog, newId: () => string): Outcome => {
   };
 };
 
+// What a box does not have is kept all the same: it may have it later, and until then the session
+// says what it runs on. The session hears of it as of every entry.
+const choose = (log: SessionLog, { model, effort }: CommandArgs['session.model']): Outcome => ({
+  entries: [
+    log.change({ ...(model !== undefined && { model }), ...(effort !== undefined && { effort }) }),
+  ],
+});
+
 // What a command to a running session comes to.
 const toSession = (
   parts: SessionParts,
@@ -55,6 +64,9 @@ const toSession = (
   if (name === 'session.send' && commands.understands(name, args)) {
     if (!isWhole(args.message)) return { refused: 'unsupported' };
     return { entries: messageEntries(sessionLog(parts, to), id, args), session: to };
+  }
+  if (name === 'session.model' && commands.understands(name, args)) {
+    return choose(sessionLog(parts, to), args);
   }
   return queueCommands.toQueue(sessionLog(parts, to), name, args);
 };

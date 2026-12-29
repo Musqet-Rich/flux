@@ -3,10 +3,10 @@ import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { AgentProcess } from './agent-process.ts';
 import { CurrentTurn } from './current-turn.ts';
 import { leftOpen } from './left-open.ts';
+import { ModelChoice } from './model-choice.ts';
 import { type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Step, stopTask } from './stop-task.ts';
-import { turnEntries } from './turn-entries.ts';
 import { TurnStart } from './turn-start.ts';
 
 type Waiting = ReturnType<SessionLog['waiting']>;
@@ -37,6 +37,7 @@ export class SessionRunner {
   readonly #log: SessionLog;
   readonly #current: CurrentTurn;
   readonly #process: AgentProcess;
+  readonly #choice: ModelChoice;
   readonly #start: TurnStart;
   // From when a turn goes wrong until it is closed in the log.
   #isCutting = false;
@@ -59,11 +60,21 @@ export class SessionRunner {
     this.#process = new AgentProcess(parts, here, this.#log, (event) => {
       this.#hear(event);
     });
+    this.#choice = new ModelChoice({
+      log: parts.log,
+      session: this.#log,
+      ownModel: here.ownModel,
+      tell: (text) => this.#tell(text),
+    });
     this.#start = new TurnStart({
       parts,
       log: this.#log,
       current: this.#current,
       process: this.#process,
+      started: (started) => {
+        this.#choice.started(started);
+      },
+      settle: () => this.#choice.apply(this.#process.session, true),
       isOver: () => this.#isOver,
       isBroken: () => this.#broken !== undefined,
       dropUnagreed: () => this.#dropUnagreed(),
@@ -86,6 +97,7 @@ export class SessionRunner {
       return;
     }
     this.#dropUnagreed();
+    this.#alsoWait(this.#choice.apply(this.#process.session, !this.#current.isBusy));
     this.#alsoWait(this.#start.next(again));
   }
 
@@ -212,19 +224,16 @@ export class SessionRunner {
         // A subagent talks to the agent and not to the person.
         if (event.within === undefined) this.#current.say(event.text);
         return;
-      case 'tool-ended': {
-        // Also without a turn, as a subagent in the background goes on after the one it began in.
-        const { id, output, failed } = event;
-        this.#parts.details.ended({ session: this.#log.session, id, output, failed });
-        turn?.tool(event);
+      case 'tool-ended':
+        this.#toolEnded(event);
         return;
-      }
       case 'tool-started':
         turn?.tool(event);
         return;
       case 'turn-ended':
         this.#current.ended(event);
         this.#process.turnEnded();
+        this.#choice.mayFit();
         void this.#noteSize();
         this.next();
         return;
@@ -235,15 +244,29 @@ export class SessionRunner {
         this.#current.background(event.work);
         return;
       case 'compacted':
-        this.#current.write([
-          this.#log.change({ context: event.after, contextCompacted: event.after }),
-        ]);
+        this.#compacted(event.after);
+        return;
+      case 'answering':
+        this.#current.answering(event.model);
         return;
       case 'exited':
         this.#exited(event.reason);
         break;
       case 'model':
     }
+  }
+
+  // Also without a turn, as a subagent in the background goes on after the one it began in.
+  #toolEnded(event: Extract<AgentEvent, { kind: 'tool-ended' }>): void {
+    const { id, output, failed } = event;
+    this.#parts.details.ended({ session: this.#log.session, id, output, failed });
+    this.#current.turn?.tool(event);
+  }
+
+  #compacted(context: number): void {
+    this.#current.write([this.#log.change({ context, contextCompacted: context })]);
+    this.#choice.mayFit();
+    this.next();
   }
 
   // The process is gone and nobody asked for it.
@@ -332,12 +355,23 @@ export class SessionRunner {
         after();
         return;
       }
-      const left = turnEntries.hold(this.#log);
-      if (left.length > 0) this.#current.write(left);
+      this.#current.hold();
       this.#current.noBackground();
       this.#end();
     } catch (error) {
       this.#parts.trouble(error);
+    }
+  }
+
+  // Not if it is over, broken or not ours by now. Whoever wants to tell it tries again.
+  #tell(text: string): boolean {
+    if (this.#isOver || this.#broken || !this.#log.isOurs()) return false;
+    try {
+      this.#current.note(text);
+      return true;
+    } catch (error) {
+      this.#parts.trouble(error);
+      return false;
     }
   }
 

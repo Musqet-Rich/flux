@@ -1,4 +1,4 @@
-import type { BoxPresence } from '@flux/protocol';
+import type { BoxPresence, OfferedAgent } from '@flux/protocol';
 
 import type { Draft } from './pretend-log.ts';
 
@@ -16,6 +16,20 @@ const hour = 3_600_000;
 const account = 'made-up-org personal@example.invalid subscription';
 const spare = 'made-up-org spare@example.invalid api';
 
+const efforts = ['low', 'medium', 'high'];
+const agents: OfferedAgent[] = [
+  {
+    id: 'claude',
+    version: '1.0.0',
+    own: 'default',
+    models: [
+      { id: 'default', name: 'Default', about: 'Large, for most work', runs: 'large-1', efforts },
+      { id: 'middle', name: 'Middle', about: null, runs: 'middle-1', efforts: ['low', 'high'] },
+      { id: 'small', name: 'Small', about: 'Quick answers', runs: 'small-1', efforts: [] },
+    ],
+  },
+];
+
 // Everything in force that is not about a session.
 const values = (now: number): Draft[] => [
   ...[
@@ -23,7 +37,7 @@ const values = (now: number): Draft[] => [
     { box: workshop, name: 'Workshop' },
     { box: attic, name: 'Attic laptop' },
   ].map(({ box, name }): Draft => {
-    const body = { name, version: '3.0.0', features: [], addresses: null, relays: null };
+    const body = { name, version: '3.0.0', features: [], addresses: null, relays: null, agents };
     return { kind: 'box.info', box, body };
   }),
   { kind: 'account', body: { id: account, name: 'Personal', type: 'subscription', limit: null } },

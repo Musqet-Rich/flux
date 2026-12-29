@@ -18,4 +18,5 @@ export const freshState: SessionState = {
   foundSignIns: null,
   model: null,
   effort: null,
+  answered: null,
 };

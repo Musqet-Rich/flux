@@ -280,6 +280,16 @@
       "name": "the folder is signed in to another account",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":103,\"stamp\":1103,\"time\":1798000000103,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"other_account\",\"doing\":\"none\"}}",
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "what a box is, with the models of its agent",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":107,\"stamp\":1107,\"time\":1798000000107,\"kind\":\"box.info\",\"body\":{\"version\":\"3.0.0\",\"features\":[],\"agents\":[{\"id\":\"claude\",\"version\":\"1.2.3\",\"own\":\"default\",\"models\":[{\"id\":\"default\",\"name\":\"Default\",\"about\":\"For most work\",\"runs\":\"large-1\",\"efforts\":[\"low\",\"high\"]},{\"id\":\"small\",\"name\":\"Small\",\"efforts\":[]}]}]}}",
+      "key": "[\"box.info\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
+    },
+    {
+      "name": "a session whose agent fell back to another model than the chosen one",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":108,\"stamp\":1108,\"time\":1798000000108,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"model\":\"large\",\"effort\":null,\"answered\":{\"turn\":\"t1\",\"model\":\"small-1\"}}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     }
   ],
   "others": [

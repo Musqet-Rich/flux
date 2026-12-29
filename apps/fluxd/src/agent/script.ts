@@ -2,6 +2,7 @@ import type {
   AgentCheck,
   AgentFeatures,
   AgentMessage,
+  AgentOffers,
   ModelUsage,
   SignInFound,
   TurnEnd,
@@ -10,6 +11,8 @@ import type {
 export interface ScriptedOptions {
   readonly features?: Partial<AgentFeatures>;
   readonly check?: AgentCheck;
+  // What its sessions list. Left out, they do not say.
+  readonly offers?: AgentOffers;
   readonly signIn?: () => SignInFound | 'no answer';
   // How long the agent takes over each stop, and what comes of it. `killed`: it did not stop, and
   // its process had to be ended. Left out, every stop works at once.
@@ -23,6 +26,8 @@ export type Script = (messages: readonly AgentMessage[]) => readonly Step[];
 export type Step =
   | { readonly do: 'say'; readonly text: string }
   | { readonly do: 'wait'; readonly until: Promise<unknown> }
+  // From here on this model gives the answers of the turn.
+  | { readonly do: 'answer-as'; readonly model: string }
   // Unread messages are read when a tool ends, as with a real agent.
   | {
       readonly do: 'tool';

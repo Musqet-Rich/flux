@@ -52,6 +52,8 @@ export class ClaudeStream {
   turn: ClaudeTurn | undefined;
   compaction: ClaudeCompaction | undefined;
   model = '';
+  // Of the open turn, as its answers give it.
+  #answering: string | undefined;
 
   constructor(parts: ClaudeStreamParts) {
     this.#parts = parts;
@@ -204,9 +206,20 @@ export class ClaudeStream {
   #content(message: Message): void {
     const events = messageEvents(message);
     this.turn?.note(message, events);
+    this.#answers(message);
     // A subagent in the background goes on between turns, and also during a compaction.
     const shown = events.filter((event) => this.turn?.hidden !== true || 'within' in event);
     for (const event of shown) this.#parts.emit(event);
+  }
+
+  // What a subagent uses is its own matter, and what Claude Code itself wrote is of no model.
+  #answers({ type, parent_tool_use_id: parent, message }: Message): void {
+    const { model } = record(message);
+    if (type !== 'assistant' || typeof parent === 'string' || this.turn?.hidden !== false) return;
+    if (typeof model !== 'string' || model === '' || model === '<synthetic>') return;
+    if (model === this.#answering) return;
+    this.#answering = model;
+    this.#parts.emit({ kind: 'answering', model });
   }
 
   #ended(result: Message): void {
@@ -214,6 +227,7 @@ export class ClaudeStream {
     for (const id of answered) if (typeof id === 'string') this.#read(id);
     const turn = this.turn ?? claudeTurn(this.#parts.emit);
     this.turn = undefined;
+    this.#answering = undefined;
     const end = turnEnd(result, turn);
     if (turn.compacting || answered.includes(this.compaction?.id))
       this.#compacted('reason' in end ? end.reason : result['result']);

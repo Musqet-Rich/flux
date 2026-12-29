@@ -157,6 +157,15 @@ export class CurrentTurn {
     turn.finishPiece(text);
   }
 
+  // Written at once if it is another than before, and else with the end of the turn.
+  answering(model: string): void {
+    const turn = this.#turn;
+    if (!turn) return;
+    turn.model = model;
+    if (this.#log.state()?.answered?.model === model) return;
+    this.write([this.#log.change({ answered: { turn: turn.id, model } })]);
+  }
+
   // Writes that it is being stopped, and holds the queue at once.
   stopEntries(): Draft[] {
     return turnEntries.stopping(this.#log);
@@ -268,6 +277,17 @@ export class CurrentTurn {
   // No process runs, and the next one hears nothing of what this one left.
   processGone(): void {
     this.#leftRunning.gone();
+  }
+
+  // What waits, until somebody writes.
+  hold(): void {
+    const drafts = turnEntries.hold(this.#log);
+    if (drafts.length > 0) this.write(drafts);
+  }
+
+  // For the person.
+  note(text: string): void {
+    this.write([turnEntries.note(this.#log, text)]);
   }
 
   write(drafts: readonly Draft[]): void {

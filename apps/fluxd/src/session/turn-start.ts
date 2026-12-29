@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
-import type { AgentProcess } from './agent-process.ts';
+import type { AgentProcess, StartedProcess } from './agent-process.ts';
 import type { CurrentTurn } from './current-turn.ts';
 import { chatInFront } from './chat-in-front.ts';
 import { lacksFeature } from './lacks-feature.ts';
@@ -24,6 +24,9 @@ export interface TurnStartParts {
   readonly dropUnagreed: () => boolean;
   // Ends the agent. The session looks again once it is gone.
   readonly end: () => void;
+  readonly started: (started: StartedProcess) => void;
+  // Puts the agent on the model and effort that are chosen by now. Nothing if it has them.
+  readonly settle: () => Promise<void> | undefined;
   // Closes the turn that was begun, as the agent will not. `goOn`: the message may be tried again.
   readonly fail: (text: string, goOn?: boolean) => Promise<void>;
   readonly stopped: () => Promise<void>;
@@ -130,10 +133,13 @@ export class TurnStart {
   }
 
   async #give(given: GivenMessage, how: Giving, isFresh = false): Promise<void> {
-    const { log, current, process, fail, stopped } = this.#parts;
+    const { log, current, process, settle, fail, stopped } = this.#parts;
     const { turn } = current;
     try {
       const session = process.isFor(how.agreed) ? process.session : await this.#start(how);
+      // The turn is to run on what is chosen by now, its first request too.
+      const due = settle();
+      if (due) await due;
       // It is gone, or fluxd is ending, or the turn was closed already.
       if (!session || process.session !== session || current.turn !== turn) return;
       if (current.isStopping) {
@@ -181,6 +187,7 @@ export class TurnStart {
     const started = await process.start(agreed);
     if (!started) return undefined;
     this.#hasChanged = false;
+    this.#parts.started(started);
     if (started.isLost) current.write(turnEntries.lostHistory(log));
     return started.session;
   }

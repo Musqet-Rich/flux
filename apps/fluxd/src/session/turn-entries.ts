@@ -71,10 +71,16 @@ const working = (
 
 const over = (
   log: SessionLog,
-  { id, openedBy }: Turn,
+  { id, openedBy, model }: Turn,
   how: TurnHow,
   change: Partial<SessionState>,
-): Draft => log.change({ ...change, doing: 'none', turn: { id, openedBy, how, ended: log.now() } });
+): Draft =>
+  log.change({
+    ...change,
+    doing: 'none',
+    turn: { id, openedBy, how, ended: log.now() },
+    ...(model !== undefined && { answered: { turn: id, model } }),
+  });
 
 // `isStart`: no process of the agent runs yet, so none of its background work does either.
 const begin = (

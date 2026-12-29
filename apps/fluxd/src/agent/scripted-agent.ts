@@ -21,6 +21,7 @@ export const scriptedAgent = (script: Script, options: ScriptedOptions = {}): Ag
     permissionQuestions: true,
     ...options.features,
   };
+  const { offers = { models: [] }, stop } = options;
   const histories = new Map<string, Set<string>>();
   const running = new Set<string>();
   return {
@@ -47,7 +48,7 @@ export const scriptedAgent = (script: Script, options: ScriptedOptions = {}): Ag
         running.delete(id);
       };
       return Promise.resolve(
-        new ScriptedSession({ id, script, read, features, start, gone, stop: options.stop }),
+        new ScriptedSession({ id, script, read, features, offers, start, gone, stop }),
       );
     },
     history: ({ session }) => {
