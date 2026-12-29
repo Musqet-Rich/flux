@@ -53,25 +53,41 @@ export class HandIndexedDb {
 
   #transaction(values: Map<string, unknown>): object {
     const events = new EventTarget();
-    const copy = new Map(values);
+    const writes: (() => void)[] = [];
     let isAborted = false;
     const reading: Asked = new EventTarget();
+    // What the first request gives, once it is the turn of this transaction.
+    let result: (() => unknown) | undefined;
+    const ask = (found: () => unknown): Asked => {
+      result ??= found;
+      return reading;
+    };
     const store = {
-      get: () => reading,
+      get: (key: string) => ask(() => structuredClone(values.get(key))),
+      getAllKeys: () => ask(() => [...values.keys()]),
+      delete: (key: string) => {
+        writes.push(() => {
+          values.delete(key);
+        });
+        return ask(() => {});
+      },
       put: (value: unknown, key: string) => {
         if (this.trouble === 'takes no key') throw new Error('DataCloneError: secret things');
-        copy.set(key, structuredClone(value));
+        const copy = structuredClone(value);
+        writes.push(() => {
+          values.set(key, copy);
+        });
       },
     };
     const run = async (before: Promise<void>): Promise<void> => {
       await before;
-      give(reading, structuredClone(values.get('home')));
+      give(reading, result?.());
       await Promise.resolve();
       if (isAborted || this.trouble === 'full') {
         events.dispatchEvent(new Event('abort'));
         return;
       }
-      for (const [key, value] of copy) values.set(key, value);
+      for (const write of writes) write();
       events.dispatchEvent(new Event('complete'));
     };
     this.#last = run(this.#last);

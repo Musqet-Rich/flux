@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
 import { relaySeam } from '../../src/line/relay-seam.ts';
+import type { Trial } from '../../src/line/shelf.ts';
 import { Pairing } from '../../src/pair/pairing.ts';
 import { hello, listen } from '../line-world.ts';
 import { MemoryShelf } from '../memory-shelf.ts';
@@ -9,14 +10,17 @@ import { pairingAt } from '../pairing-world.ts';
 import { host } from './host.ts';
 import { realRelay } from './real-relay.ts';
 
+const trial: Trial = (value) => Promise.resolve(structuredClone(value));
+
 test('a browser is paired through the real relay, and then has a line', async () => {
   const relay = await realRelay();
   const { box, link, approve } = await pairingBox(relay.url);
   await host(relay.port, box);
   const send = vi.spyOn(WebSocket.prototype, 'send');
   const given = link();
-  const [shelf, trial] = [new MemoryShelf(), new MemoryShelf()];
-  const pairing = new Pairing({ link: given, shelf, trial, name: 'A browser' });
+  const shelf = new MemoryShelf();
+  const name = 'A browser';
+  const pairing = new Pairing({ link: given, shelf, trial, name, before: undefined });
   pairing.start();
   const { digits } = await pairingAt(pairing, 'digits');
   await box.end.got.count(1);

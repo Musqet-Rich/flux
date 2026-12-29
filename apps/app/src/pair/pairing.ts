@@ -6,15 +6,18 @@ import { watched } from '../connection/watched.ts';
 import { BoxLine } from '../line/box-line.ts';
 import { Home } from '../line/home.ts';
 import { KeepError } from '../line/keep-error.ts';
-import type { Shelf } from '../line/shelf.ts';
+import type { Shelf, Trial } from '../line/shelf.ts';
 import type { WhyOver } from '../line/why-over.ts';
 import type { PairingEnd, PairingState } from './pairing-state.ts';
 
 export interface PairingOptions {
   link: PairingLink | 'bad_link' | 'used_link';
-  // Where the key is kept, and one to try whether the browser can.
+  // Where the key is kept, and how to try whether the browser can.
   shelf: Shelf;
-  trial: Shelf;
+  trial: Trial;
+  // The public key of who this browser was when it was looked at for this link. If it is somebody
+  // else by the time the box has said yes, the person is asked again.
+  before: string | undefined;
   // What this device calls itself.
   name: string;
 }
@@ -29,17 +32,6 @@ const ends: Record<WhyOver['why'], { before: PairingEnd; after: PairingEnd }> = 
   not_paired: { before: 'no_answer', after: 'not_let_in' },
 };
 
-// The public key of who this browser is now, if it is somebody. What cannot be read any more is
-// nobody, and a pairing puts that right.
-const keyIn = async (shelf: Shelf): Promise<string | undefined> => {
-  try {
-    return (await Home.open(shelf))?.own.pair.publicKey;
-  } catch (error) {
-    if (error instanceof KeepError && error.code === 'damaged') return undefined;
-    throw error;
-  }
-};
-
 // One pairing with one link, from the app's side (3-security, 3.1): one new key, one connection, one
 // time six digits. Whatever ends it, a new try is another of these, with a new link. Until the box
 // has let this browser in, what it was before stays as it is.
@@ -47,6 +39,8 @@ export class Pairing implements Watched<PairingState> {
   readonly #options: PairingOptions;
   readonly #state: Watchable<PairingState>;
   #hasStarted = false;
+  // The box has said yes, and the person has to say so too: another tab was paired meanwhile.
+  #keepAnew: (() => Promise<void>) | undefined;
   #isClosed = false;
   #line: BoxLine | undefined;
 
@@ -66,9 +60,16 @@ export class Pairing implements Watched<PairingState> {
     return this.#state.watch;
   }
 
-  // Once.
+  // The person says yes. Once, and once more if it is asked again.
   readonly start = (): void => {
     const { link } = this.#options;
+    const keepAnew = this.#keepAnew;
+    this.#keepAnew = undefined;
+    if (keepAnew !== undefined && !this.#isClosed) {
+      this.#state.set({ is: 'connecting' });
+      void keepAnew();
+      return;
+    }
     if (this.#hasStarted || this.#isClosed || typeof link === 'string') return;
     this.#hasStarted = true;
     this.#state.set({ is: 'connecting' });
@@ -86,22 +87,18 @@ export class Pairing implements Watched<PairingState> {
   }
 
   async #run(link: PairingLink): Promise<void> {
-    const { shelf, trial } = this.#options;
+    const { trial } = this.#options;
     try {
-      const before = await keyIn(shelf);
       const pair = await Home.makeKey();
       await Home.tryKeeping(trial, pair);
       const id = await memberId.of(link.key);
-      if (!this.#isClosed) this.#dial(link, { pair, before, id });
+      if (!this.#isClosed) this.#dial(link, pair, id);
     } catch (error) {
       this.#fail(error);
     }
   }
 
-  #dial(
-    { relay, key, secret }: PairingLink,
-    { pair, before, id }: { pair: KeyPair; before: string | undefined; id: string },
-  ): void {
+  #dial({ relay, key, secret }: PairingLink, pair: KeyPair, id: string): void {
     const records: string[] = [];
     this.#line = new BoxLine({
       relay,
@@ -114,7 +111,7 @@ export class Pairing implements Watched<PairingState> {
       },
       up: () => {
         this.#line?.close();
-        void this.#keep({ pair, relay, box: { id, key } }, before, records);
+        void this.#keep({ pair, relay, box: { id, key } }, records, this.#options.before);
       },
       frame: () => {},
       over: ({ why }) => {
@@ -131,9 +128,15 @@ export class Pairing implements Watched<PairingState> {
     });
   }
 
-  async #keep(own: Home['own'], before: string | undefined, records: string[]): Promise<void> {
+  async #keep(own: Home['own'], records: string[], before: string | undefined): Promise<void> {
     try {
       const home = await Home.keep(this.#options.shelf, own, before);
+      const now = home.own.pair.publicKey;
+      if (now !== own.pair.publicKey) {
+        this.#keepAnew = () => this.#keep(own, records, now);
+        this.#set({ is: 'asking' });
+        return;
+      }
       await home.take(records, own.box.id);
       this.#set({ is: 'joined', home });
     } catch (error) {

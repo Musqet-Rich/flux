@@ -3,6 +3,7 @@ import { createElement } from 'react';
 
 import type { Seam } from '../connection/seam.ts';
 import { indexedShelf } from '../line/indexed-shelf.ts';
+import { indexedTrial } from '../line/indexed-trial.ts';
 import { deviceName } from '../pair/device-name.ts';
 import { takeLink } from '../pair/take-link.ts';
 import { App } from '../ui/App.tsx';
@@ -40,7 +41,7 @@ export const startPage = async (
     page,
     link,
     shelf: indexedShelf(page.indexedDB),
-    trial: indexedShelf(page.indexedDB, 'flux.trial'),
+    trial: indexedTrial(page.indexedDB),
     name: deviceName(page.navigator.userAgent),
     open,
   });

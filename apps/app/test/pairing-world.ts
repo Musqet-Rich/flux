@@ -1,6 +1,8 @@
 // A box that is pairing, a relay and a browser in the test. Not a test itself.
+import type { Mock } from 'vitest';
 import { vi } from 'vitest';
 
+import type { Trial } from '../src/line/shelf.ts';
 import type { PairingState } from '../src/pair/pairing-state.ts';
 import type { Pairing } from '../src/pair/pairing.ts';
 import { HandRelay } from './hand-relay.ts';
@@ -13,7 +15,7 @@ import { reached } from './reached.ts';
 export interface PairingWorld extends PairingBox {
   relay: HandRelay;
   shelf: MemoryShelf;
-  trial: MemoryShelf;
+  trial: Mock<Trial>;
 }
 
 export const pairingWorld = async (): Promise<PairingWorld> => {
@@ -24,7 +26,7 @@ export const pairingWorld = async (): Promise<PairingWorld> => {
     ...made,
     relay,
     shelf: new MemoryShelf(),
-    trial: new MemoryShelf(),
+    trial: vi.fn<Trial>((value) => Promise.resolve(structuredClone(value))),
   };
 };
 

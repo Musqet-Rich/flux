@@ -71,14 +71,14 @@ test('the digits show only once `pair` has gone out', async () => {
 
 test('every link has a key of its own, and a new one takes the place of the old one', async () => {
   const made = await paired();
-  const refused = beginPairing(made);
+  const refused = beginPairing(made, { before: made.key });
   await pairingAt(refused, 'digits');
   await made.box.end.got.count(1);
   const second = made.box.end.candidate?.key;
   made.box.end.end();
   await pairingAt(refused, 'ended');
 
-  const pairing = beginPairing(made);
+  const pairing = beginPairing(made, { before: made.key });
   await pairingAt(pairing, 'digits');
   await made.approve();
   const { home } = await pairingAt(pairing, 'joined');
@@ -109,20 +109,13 @@ test('the operator has time, as long as the box says that it is there', async ()
 
 test('a browser that cannot keep the key says so before anybody is asked', async () => {
   const made = await pairingWorld();
-  const { trial } = made;
-  const { read } = trial;
-  trial.read = async () => ({ ...((await read()) as object), privateKey: null });
+  made.trial.mockImplementation((value) =>
+    Promise.resolve({ ...(value as object), privateKey: null }),
+  );
   const pairing = beginPairing(made);
   const { error } = await pairingAt(pairing, 'cannot');
   expect(error.code).toBe('loses_key');
   expect(made.relay.sockets.all).toEqual([]);
-  expect(trial.value).toBeNull();
-});
-
-test('nothing of the trial is left', async () => {
-  const { trial } = await paired();
-  expect(trial.changes).toBe(2);
-  expect(trial.value).toBeNull();
 });
 
 test('a key that cannot be kept in the end is said, and one that cannot be read is replaced', async () => {
@@ -145,7 +138,7 @@ test('once closed it is over, whatever comes', async () => {
   expect(end.isOver).toBe(true);
   expect(pairing.now().is).toBe('digits');
 
-  const never = new Pairing({ ...made, link: made.link(), name: '' });
+  const never = new Pairing({ ...made, link: made.link(), name: '', before: undefined });
   never.close();
   never.start();
   expect(never.now().is).toBe('asking');
@@ -160,19 +153,12 @@ test('no key, secret or digit is in a log, or in what is kept', async () => {
   }
   const made = await pairingWorld();
   const link = made.link();
-  const onTrial: unknown[] = [];
-  const { change } = made.trial;
-  made.trial.change = async (next) => {
-    const kept = await change(next);
-    onTrial.push(kept);
-    return kept;
-  };
   const pairing = beginPairing(made, { link });
   const { digits } = await pairingAt(pairing, 'digits');
   await made.approve();
   await pairingAt(pairing, 'joined');
   expect(said).toEqual([]);
-  const kept = JSON.stringify([made.shelf.value, onTrial]);
+  const kept = JSON.stringify([made.shelf.value, made.trial.mock.calls]);
   expect(kept).toContain(link.key);
   expect(kept).not.toContain(link.secret);
   expect(kept).not.toContain(digits);
@@ -184,12 +170,11 @@ test.each([
   ['could not keep the key', () => null],
 ])('closed before it %s, it does not', async (_, given) => {
   const made = await pairingWorld();
-  const { read } = made.trial;
-  made.trial.read = async () => given(await read());
+  made.trial.mockImplementation((value) => Promise.resolve(given(value)));
   const pairing = beginPairing(made);
   pairing.close();
   await vi.waitFor(() => {
-    expect(made.trial.changes).toBe(2);
+    expect(made.trial).toHaveBeenCalledOnce();
   });
   // As long as the pairing takes for its next step, and more.
   await memberId.of(made.box.pair.publicKey);

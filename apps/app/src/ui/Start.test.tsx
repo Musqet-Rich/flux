@@ -86,9 +86,42 @@ test('who is paired already can go on or leave it', async () => {
   expect(pairing.now().is).not.toBe('asking');
 });
 
+test('a member whose pairing came to nothing can leave it as it was', async () => {
+  const made = await pairedStart();
+  const { start } = made.visit(made.newLink());
+  const page = await show(start, 'paired already');
+  made.relay.isReachable = false;
+  click(page, 'Pair it anew');
+  await vi.waitFor(() => {
+    act(() => {});
+    expect(page.textContent).toContain('Not paired');
+  });
+  click(page, 'Leave it as it was');
+  await startAt(start, 'ready');
+});
+
+test('a browser that was paired in another tab meanwhile can leave that as it is', async () => {
+  const made = await startWorld();
+  const { start, digits } = await digitsOf(made);
+  const page = await show(start, digits);
+  await made.box.end.got.count(1);
+  const other = made.visit(made.newLink()).start;
+  const { pairing } = await startAt(other, 'pairing');
+  await pairingAt(pairing, 'digits');
+  await made.approve();
+  await startAt(other, 'ready');
+  await made.approve(made.box.calls.all[0]);
+  await vi.waitFor(() => {
+    act(() => {});
+    expect(page.textContent).toContain('paired already');
+  });
+  click(page, 'Leave it as it was');
+  await startAt(start, 'ready');
+});
+
 test('a browser that cannot keep a key says so in plain words', async () => {
   const made = await startWorld();
-  made.trial.read = () => Promise.resolve(null);
+  made.trial.mockResolvedValue(null);
   const { start } = made.visit(made.newLink());
   const page = await show(start, 'Not paired');
   await vi.waitFor(() => {

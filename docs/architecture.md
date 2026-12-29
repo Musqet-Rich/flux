@@ -61,7 +61,7 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 - **`ui/`** has the components. They show what they are given. Each session of the list, each message and the open chat is in an `ItemGuard`, so a fault in one leaves the rest.
 - **`styles/theme.css`** has every colour. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.
 
-`start/` is what the page shows first. In a release that is the app if this browser has a key, a pairing if the page was opened with a pairing link, and else how to get one. `pair/` is the app's side of a pairing (3-security, 3.1): `take-link.ts` takes the link out of the address before anything else happens, and `pairing.ts` is one try with one link, one new key and one connection. The old key is replaced only once the box has let the new one in.
+`start/` is what the page shows first. In a release that is the app if this browser has a key, a pairing if the page was opened with a pairing link, and else how to get one. `pair/` is the app's side of a pairing (3-security, 3.1): `take-link.ts` takes the link out of the address before anything else happens, and `pairing.ts` is one try with one link, one new key and one connection. The old key is replaced only once the box has let the new one in. The kept key is read again for each link, and if another tab was paired meanwhile the person is asked before that one is replaced.
 
 `choose-seam.ts` gives the pretend way to a box to a build that has one. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
 

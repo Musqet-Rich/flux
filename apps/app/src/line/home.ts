@@ -9,7 +9,7 @@ import { KeepError } from './keep-error.ts';
 import type { Box, HeldRecord } from './member-list.ts';
 import { memberList } from './member-list.ts';
 import { readRecords } from './read-records.ts';
-import type { Shelf } from './shelf.ts';
+import type { Shelf, Trial } from './shelf.ts';
 
 // What this browser profile is in the network. A new key means a new one of all of it.
 export interface Own {
@@ -92,18 +92,14 @@ export class Home {
     }
   }
 
-  // Whether this browser gives such a key back, before anybody is asked to let it in. `shelf` is one
-  // for this only, and nothing is left on it.
-  static async tryKeeping(shelf: Shelf, pair: KeyPair): Promise<void> {
-    await shelf.change(() => pair);
-    const back = await shelf.read();
-    await shelf.change(() => null);
-    if (!isPair(back)) throw new KeepError('loses_key');
+  // Whether this browser gives such a key back, before anybody is asked to let it in.
+  static async tryKeeping(trial: Trial, pair: KeyPair): Promise<void> {
+    if (!isPair(await trial(pair))) throw new KeepError('loses_key');
   }
 
-  // Keeps what a pairing brought, in place of `before`, which is the public key that was there when
-  // it began. If another tab was quicker, what that one kept is given back. What is given back was
-  // read from the browser again: some take a key and lose it.
+  // Keeps what a pairing brought, in place of `before`: the public key that the person agreed to give
+  // up, if there was one. If there is another by now, from another tab, that one stays and is given
+  // back. What is given back was read from the browser again: some take a key and lose it.
   static async keep(shelf: Shelf, own: Own, before?: string): Promise<Home> {
     const { pair, relay, box } = own;
     const fresh: Kept = { pair, relay, box, records: [], last: box.id, removedBy: [] };
