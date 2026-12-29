@@ -10,7 +10,8 @@ type OfTool = Extract<AgentEvent, { kind: 'tool-started' | 'tool-ended' }>;
 export class Turn {
   readonly id: string;
   readonly openedBy: LatestTurn['openedBy'];
-  tools = 0;
+  // Not known of one that another fluxd began.
+  tools: number | undefined = 0;
   // The last finished piece of text.
   said = '';
   readonly #session: string;
@@ -30,6 +31,12 @@ export class Turn {
     this.#live = live;
   }
 
+  // Of one that another fluxd began, only what it wrote is known. `said`: the last of that.
+  takeUp(said: string): void {
+    this.said = said;
+    this.tools = undefined;
+  }
+
   stream(text: string): void {
     this.#live({
       topic: 'stream',
@@ -45,7 +52,7 @@ export class Turn {
 
   // What a subagent does counts, and is not shown: nothing would say whose it is.
   tool(event: OfTool): void {
-    if (event.kind === 'tool-started') this.tools += 1;
+    if (event.kind === 'tool-started') this.tools = (this.tools ?? 0) + 1;
     if (event.within !== undefined) return;
     if (event.kind === 'tool-started') {
       this.#running.set(event.id, {

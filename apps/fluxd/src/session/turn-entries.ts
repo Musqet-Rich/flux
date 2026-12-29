@@ -40,6 +40,8 @@ export interface Cut {
   readonly history: AgentHistory | undefined;
   // Whether what is in the queue waits for somebody to look first, and with it the session.
   readonly hold: boolean;
+  // Under this id the agent is told to carry on.
+  readonly carryOn?: string | undefined;
 }
 
 const longestNote = 2000;
@@ -98,7 +100,7 @@ const end = (
       reason,
       read,
       account,
-      tools: turn.tools,
+      ...(turn.tools !== undefined && { tools: turn.tools }),
       ...(files !== undefined && { files }),
       ...(fast !== undefined && { fast }),
       usage: usageLines(event.usage),
@@ -140,7 +142,7 @@ const sortOut = (
   history: AgentHistory | undefined,
 ): SortedOut => {
   // Without a history to say so, whatever it said or did speaks against "unread".
-  const didSomething = said !== '' || tools > 0;
+  const didSomething = said !== '' || (tools ?? 0) > 0;
   const placeOf = ({ item, sent, saidRead }: GivenMessage): keyof SortedOut => {
     if (history?.read.has(item.id) === true) return 'read';
     if (!sent) return 'unread';
@@ -150,10 +152,16 @@ const sortOut = (
   return { read, unsure, unread };
 };
 
-// Whether nothing at all has come of the message that a turn was opened for.
-const isUntouched = (turn: Turn, { given, history }: Pick<Cut, 'given' | 'history'>): boolean => {
-  const { unread } = sortOut(turn, given, history);
-  return turn.openedBy === 'message' && unread.length > 0 && unread.length === given.length;
+// What came of a turn that was cut. `nothing`: not even its message was read. `unsure`: a message
+// may have been read or not, and only the person can say what is to come of it.
+const cameOf = (
+  turn: Turn,
+  { given, history }: Pick<Cut, 'given' | 'history'>,
+): 'nothing' | 'unsure' | 'some' => {
+  const { unread, unsure } = sortOut(turn, given, history);
+  if (unsure.length > 0) return 'unsure';
+  const isUntouched = unread.length > 0 && unread.length === given.length;
+  return turn.openedBy !== 'agent' && isUntouched ? 'nothing' : 'some';
 };
 
 // What was held may go.
@@ -173,18 +181,43 @@ const waits = (log: SessionLog, change: Partial<SessionState>, trouble?: string)
   return [...(trouble === undefined ? [] : [noteText(log, trouble)]), log.change(change)];
 };
 
+const titlesOf = (log: SessionLog): string =>
+  (log.state()?.background ?? []).map(({ title }) => title).join(', ');
+
+// From Flux, and before all others: `TurnStart` sees to that. `why`: what stopped the last turn.
+const carryOn = (log: SessionLog, id: string, why = 'Your last turn was stopped.'): Draft => {
+  const titles = titlesOf(log);
+  const text = [
+    'This is from Flux.',
+    why,
+    ...(titles === '' ? [] : [`What you had left running has ended with it: ${titles}.`]),
+    'A command that was running may or may not have taken effect, so look before you run it again.',
+    'Now carry on where you stopped.',
+  ].join(' ');
+  return log.entry('queue', {
+    id,
+    from: 'flux',
+    mode: 'steer',
+    status: 'waiting',
+    turn: null,
+    reports: null,
+    message: { text },
+  });
+};
+
 // What an agent had left running, and that ended with it.
 const lost = (log: SessionLog): Draft[] => {
-  const titles = (log.state()?.background ?? []).map(({ title }) => title);
-  if (titles.length === 0) return [];
+  const titles = titlesOf(log);
+  if (titles === '') return [];
   const text = 'The agent was ended, and with it what it had left running:';
-  return [noteText(log, `${text} ${titles.join(', ')}`)];
+  return [noteText(log, `${text} ${titles}`)];
 };
 
 // For a turn that the agent did not close itself, once its process is gone. Its history says what
 // it had read (4-session-life, 3.2).
 const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
   const { how, account, text, given, history, hold } = ending;
+  const next = ending.carryOn;
   const { read, unsure, unread } = sortOut(turn, given, history);
   return [
     log.entry('turn.ended', {
@@ -193,11 +226,12 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
       read: read.map(({ item }) => item.id),
       unsure: unsure.map(({ item }) => item.id),
       account,
-      tools: turn.tools,
+      ...(turn.tools !== undefined && { tools: turn.tools }),
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
     ...unread.map((one) => takeBack(log, one, hold ? 'held' : 'waiting')),
     ...(hold ? holdAll(log) : []),
+    ...(next === undefined ? [] : [carryOn(log, next, text)]),
     over(log, turn, how, {
       ...(hold && how !== 'stopped'
         ? { run: 'needs_you', why: how }
@@ -223,7 +257,7 @@ const background = (log: SessionLog, work: readonly BackgroundWork[]): Draft => 
 // What each step of a turn writes.
 export const turnEntries = {
   lostHistory,
-  isUntouched,
+  cameOf,
   working,
   begin,
   say,
@@ -235,6 +269,7 @@ export const turnEntries = {
   stopping,
   waits,
   lost,
+  carryOn,
   background,
   note: noteText,
 };

@@ -1,9 +1,8 @@
-import type { QueueItem } from '@flux/protocol';
-
 import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
 import type { AgentProcess } from './agent-process.ts';
 import type { CurrentTurn } from './current-turn.ts';
 import type { SignInVerdict } from './judge-sign-in.ts';
+import { chatInFront } from './chat-in-front.ts';
 import { lacksFeature } from './lacks-feature.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -63,7 +62,7 @@ export class TurnStart {
   }
 
   // The message that is to get a turn now.
-  #due(): QueueItem | undefined {
+  #due(): GivenMessage['item'] | undefined {
     const { parts, log, current } = this.#parts;
     const isReady =
       !current.isBusy &&
@@ -72,7 +71,10 @@ export class TurnStart {
       log.isOurs() &&
       !log.isDeleted() &&
       !lacksFeature(parts);
-    return isReady ? log.queue().find(({ status }) => status === 'waiting') : undefined;
+    if (!isReady) return undefined;
+    const waiting = log.waiting();
+    // The turn that was cut is over only once the agent has carried on.
+    return waiting.find(({ from }) => from === 'flux') ?? waiting[0];
   }
 
   async #look(isAsked: boolean): Promise<void> {
@@ -111,7 +113,7 @@ export class TurnStart {
     current.gate.shut();
   }
 
-  async #begin(item: QueueItem, verdict: MayGo, looked: Looked): Promise<void> {
+  async #begin(item: GivenMessage['item'], verdict: MayGo, looked: Looked): Promise<void> {
     const { log, current, process } = this.#parts;
     const { agreed } = verdict;
     const isStart = !process.isFor(agreed);
@@ -133,7 +135,11 @@ export class TurnStart {
         await stopped();
         return;
       }
-      const answer = session.send({ id: given.item.id, text: given.message.text });
+      const { id } = given.item;
+      const text = process.hasReadNothing
+        ? chatInFront(log, { id, text: given.message.text })
+        : given.message.text;
+      const answer = session.send({ id, text });
       if (answer === 'resume-first' && !isFresh) {
         // It dropped this message before, as at a Stop, and only another process takes it again.
         current.write([...turnEntries.lost(log), turnEntries.background(log, [])]);

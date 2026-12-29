@@ -1,22 +1,32 @@
-import type { QueueItem } from '@flux/protocol';
-
 import type { AgentEvent } from '../agent/agent.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { AgentProcess } from './agent-process.ts';
 import { CurrentTurn } from './current-turn.ts';
+import { leftOpen } from './left-open.ts';
 import { type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Step, stopTask } from './stop-task.ts';
 import { turnEntries } from './turn-entries.ts';
 import { TurnStart } from './turn-start.ts';
 
+type Waiting = ReturnType<SessionLog['waiting']>;
+
 interface Cutting {
   readonly text?: string;
   readonly goOn?: boolean | undefined;
   // What was in the queue when it went wrong.
-  readonly waited?: QueueItem[];
+  readonly waited?: Waiting;
 }
 
+interface Broken {
+  // What was in the queue by then.
+  readonly waited: Waiting;
+  // Why, for the person and the agent.
+  readonly text: string;
+}
+
+const notStored = 'Something of this session could not be stored, so the agent was ended.';
+const wasEnded = 'fluxd was ended during this turn, and the agent with it.';
 const noPermission = 'Nobody can be asked for permission here. Ask in the chat, and end your turn.';
 
 // Runs one session: each step is written down, then done, then its result is written
@@ -30,8 +40,11 @@ export class SessionRunner {
   readonly #start: TurnStart;
   // From when a turn goes wrong until it is closed in the log.
   #isCutting = false;
-  // What waited when something could not be written. Set until that is put right.
-  #broken: QueueItem[] | undefined;
+  // Something was left open, by a write that failed or by a fluxd that is gone. Set until that is
+  // put right.
+  #broken: Broken | undefined;
+  // It has looked for what a fluxd that is gone left open.
+  #hasTakenUp = false;
   // It writes no more, as fluxd is ending.
   #isOver = false;
   // Every step that waits for the agent. It never rejects.
@@ -62,7 +75,7 @@ export class SessionRunner {
   // Starts the next turn, if one is due and none runs. `again`: somebody just asked for it, so
   // what kept the last one from starting is looked at anew.
   next(again = false): void {
-    if (this.#isOver) return;
+    if (this.#isOver || !this.#takeUp()) return;
     if (this.#broken) this.#mend(this.#broken);
     if (!this.#current.isBusy && this.#log.isOurs()) this.#log.renewTerm();
     if (this.#log.isDeleted()) {
@@ -93,22 +106,42 @@ export class SessionRunner {
     await Promise.all([this.#process.end(), this.#step]);
   }
 
+  // What a fluxd that is gone left open is closed like a turn that could not be written. Gives back
+  // whether it could be looked at, as nothing may be done before that.
+  #takeUp(): boolean {
+    if (this.#hasTakenUp || !this.#log.isOurs()) return true;
+    try {
+      const left = leftOpen(this.#log);
+      if (left.hasHistory) this.#process.turnEnded();
+      if (this.#current.takeUp(left) || this.#log.state()?.background) {
+        this.#broken = { waited: this.#log.waiting(), text: wasEnded };
+        // What the agent had started lives on, and maybe the agent.
+        this.#alsoWait(this.#process.tidyUp());
+      }
+      this.#hasTakenUp = true;
+    } catch (error) {
+      this.#parts.trouble(error);
+    }
+    return this.#hasTakenUp;
+  }
+
   // Closes a turn that could not be written, as after a crash and once a write works (1-log, 3.5).
   // Between turns, a message that the agent still held gets one, and background work is gone.
-  #mend(waited: QueueItem[]): void {
+  #mend(broken: Broken): void {
     this.#broken = undefined;
     if (this.#current.isBusy) {
-      const text = 'Something of this session could not be stored, so the agent was ended.';
-      const { isStopping } = this.#current;
+      // A deleted session does not go on by itself.
+      const isStopped = this.#current.isStopping || this.#log.isDeleted();
+      const { text, waited } = broken;
       this.#alsoWait(
-        this.#cut(isStopping ? 'stopped' : 'cut', { text, ...(!isStopping && { waited }) }),
+        this.#cut(isStopped ? 'stopped' : 'cut', { text, ...(!isStopped && { waited }) }),
       );
       return;
     }
     try {
       this.#current.noBackground();
     } catch (error) {
-      this.#broken = waited;
+      this.#broken = broken;
       this.#parts.trouble(error);
     }
   }
@@ -220,13 +253,13 @@ export class SessionRunner {
       this.next(goOn);
     } catch (error) {
       // What waited before the first try to write this still counts.
-      this.#broken = waited;
+      this.#broken = { waited, text: text ?? notStored };
       this.#giveUp(error);
     }
   }
 
   // At a Stop all was held, so whatever waits by now came after it.
-  #waitedAt(how: string): QueueItem[] {
+  #waitedAt(how: string): Waiting {
     return how === 'stopped' ? [] : this.#log.waiting();
   }
 
@@ -294,7 +327,7 @@ export class SessionRunner {
   #giveUp(error: unknown): void {
     this.#current.turn?.over();
     this.#isCutting = this.#current.isBusy;
-    this.#broken ??= this.#log.waiting();
+    this.#broken ??= { waited: this.#log.waiting(), text: notStored };
     this.#end();
     this.#parts.trouble(error);
   }

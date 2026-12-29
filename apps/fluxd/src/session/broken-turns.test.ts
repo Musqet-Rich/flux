@@ -47,15 +47,21 @@ test('an agent that dies after it read a message is not given it again', async (
     scriptedAgent(byText({ hello: [say('I begin.'), { do: 'crash' }], next: [say('Here.')] })),
   );
   const { session, id } = box.open('hello');
-  await box.turns(session, 1);
-  expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'cut', read: [id], unsure: [] }]);
-  expect(box.bodies('note', session)).toEqual([{ text: 'scripted crash' }]);
-  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'cut' });
   // Another process goes on with the same history.
   const next = box.send(session, 'next');
-  await box.turns(session, 2);
-  expect(box.bodies('turn.ended', session)[1]).toMatchObject({ how: 'finished', read: [next] });
-  expect(box.bodies('msg.user', session)).toHaveLength(2);
+  await box.turns(session, 3);
+  expect(box.bodies('turn.ended', session)).toMatchObject([
+    { how: 'cut', read: [id], unsure: [] },
+    // Told to carry on.
+    { how: 'finished' },
+    { how: 'finished', read: [next] },
+  ]);
+  expect(box.bodies('msg.user', session).map(({ from }) => from)).toEqual([
+    'operator',
+    'flux',
+    'operator',
+  ]);
+  expect(box.bodies('note', session)[0]).toEqual({ text: 'scripted crash' });
   expect(box.bodies('note', session)).toHaveLength(1);
 });
 
@@ -204,19 +210,4 @@ test('what waited when fluxd ended runs when it starts again', async () => {
   const again = await runningBox(agent, { in: box.folder });
   await again.turns(session, 1);
   expect(again.bodies('turn.ended', session)).toMatchObject([{ read: [id] }]);
-});
-
-test('a turn that a fluxd that is gone left open is not taken for one that ended', async () => {
-  const box = await runningBox(scriptedAgent(() => [{ do: 'wait', until: never }]));
-  const { session } = box.open('hello');
-  await box.running(session);
-  box.send(session, 'second');
-  await box.sessions.close();
-  const again = await runningBox(
-    scriptedAgent(() => []),
-    { in: box.folder },
-  );
-  again.sessions.look();
-  expect(again.bodies('msg.user', session)).toHaveLength(1);
-  expect(again.state(session)?.doing).toBe('turn');
 });

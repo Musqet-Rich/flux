@@ -1,13 +1,17 @@
-import { sessionLog } from '../session/session-log.ts';
-import { SessionRunner } from '../session/session-runner.ts';
+import { writeEntries } from '../session/write-entries.ts';
 import { actOnCommands } from './act-on-commands.ts';
+import { interruptedCommands } from './interrupted-commands.ts';
 import type { CommandParts } from './may-do.ts';
+import { SessionRunners } from './session-runners.ts';
 
 export interface RunningSessions {
   // To be called when something new is in the log, such as a command or an answer, and also every
   // minute or so and after a wake: some sessions wait only for a time. Does what is due and returns;
   // what takes time goes on by itself.
   look: () => void;
+  // Keeps the agents' own histories from being cleaned up. To be called at the start and every few
+  // hours. Never rejects.
+  renewHistories: () => Promise<void>;
   // Ends every agent, and resolves when they are gone.
   close: () => Promise<void>;
 }
@@ -23,38 +27,41 @@ export const runSessions = (given: CommandParts): RunningSessions => {
       });
     },
   };
-  // Of the sessions that had something to do since fluxd started.
-  const runners = new Map<string, SessionRunner>();
+  const runners = new SessionRunners(parts);
   let isClosed = false;
+  let isBegun = false;
 
-  const poke = (session: string): void => {
-    const agent = parts.agents.get(sessionLog(parts, session).created()?.agent ?? '');
-    if (agent === undefined) return;
-    const runner = runners.get(session) ?? new SessionRunner(parts, agent, session);
-    runners.set(session, runner);
-    runner.next(true);
+  // First of all, what the last fluxd of this box left behind.
+  const begin = (): void => {
+    if (isBegun) return;
+    const left = interruptedCommands(parts);
+    if (left.length > 0) writeEntries(parts, left);
+    isBegun = true;
+    runners.takeUp();
   };
-
-  // What still waited when fluxd last ended.
-  for (const { session } of parts.log.values('session.state')) {
-    if (session !== undefined && parts.log.queue(session).length > 0) poke(session);
-  }
+  // What it stops at was not done at all, and the next look tries it again.
+  const tryIt = (step: () => void): void => {
+    try {
+      step();
+    } catch (error) {
+      parts.trouble(error);
+    }
+  };
+  tryIt(begin);
 
   return {
     look: () => {
       if (isClosed) return;
-      try {
-        actOnCommands(parts, (session) => runners.get(session), poke);
-      } catch (error) {
-        // The one it stopped at was not done at all, and the next look tries it again.
-        parts.trouble(error);
-      }
-      // Something else may have kept one waiting that is gone now, such as a full disk.
-      for (const runner of runners.values()) runner.next();
+      tryIt(() => {
+        begin();
+        actOnCommands(parts, runners);
+      });
+      runners.next();
     },
-    close: async () => {
+    renewHistories: () => runners.renewHistories(),
+    close: () => {
       isClosed = true;
-      await Promise.all([...runners.values()].map((runner) => runner.close()));
+      return runners.close();
     },
   };
 };

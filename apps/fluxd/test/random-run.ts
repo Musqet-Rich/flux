@@ -59,6 +59,12 @@ const oddScript = (read: string[], pause: () => Promise<void>): Script => {
   ];
 };
 
+// The ids of the messages in which Flux told it to carry on.
+const byFlux = (box: RunningBox, session: string): ReadonlySet<string> => {
+  const messages = box.bodies('msg.user', session).filter(({ from }) => from === 'flux');
+  return new Set(messages.map(({ id }) => id));
+};
+
 // A session to which anything happens at any time: messages, crashes, writes that fail, and agents
 // that take their time to end. In the end all is well again, and nothing waits any more.
 export const randomRun = async (seed: number, steps: number): Promise<RandomRun> => {
@@ -103,6 +109,7 @@ export const randomRun = async (seed: number, steps: number): Promise<RandomRun>
   // An agent that was ended before its unsaved crash came has kept what it read.
   const kept = await scripted.history({ session: sessionNames.forAgent(session), env: {} });
   read.push(...[...(kept?.read ?? [])].filter((id) => !read.includes(id)));
+  sent.push(...byFlux(box, session));
   const turns = box.bodies('turn.ended', session);
   const told = {
     read: turns.flatMap((turn) => turn.read),

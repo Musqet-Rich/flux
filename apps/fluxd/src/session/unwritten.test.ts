@@ -28,9 +28,10 @@ test('an agent whose answer cannot be written is ended, and the session goes on 
   expect(box.bodies('msg.user', session)).toHaveLength(1);
   disk.full = false;
   box.sessions.look();
-  await box.turns(session, 2);
+  await box.turns(session, 3);
   expect(box.bodies('turn.ended', session)).toMatchObject([
     { how: 'cut', read: [id] },
+    { how: 'finished' },
     { how: 'finished', read: [more] },
   ]);
   expect(agent.starts).toHaveLength(2);
