@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import { boxAccounts } from '../new/box-accounts.ts';
 import type { BoxChoice } from '../new/box-choices.ts';
 import { boxChoices } from '../new/box-choices.ts';
@@ -36,7 +38,15 @@ export const useNew = (
   const starting = useWatched(fresh.starting);
   const folder = useWatched(fresh.folder);
   const isUp = useWatched(connection).state === 'ready';
-  const { all, meant } = boxChoices(boxes, values, useWatched(fresh.box));
+  const chosen = useWatched(fresh.box);
+  const { all, meant } = boxChoices(boxes, values, chosen);
+  const isBegun = useWatched(fresh.draft).trim() !== '' || folder.trim() !== '';
+  const first = meant?.box;
+  // What is written is for the box that was on the screen. Without this, another one would take its
+  // place as soon as the line comes back at that one.
+  useEffect(() => {
+    if (isBegun && chosen === null && first !== undefined) fresh.box.set(first);
+  }, [fresh, isBegun, chosen, first]);
   const wrong = folderText(folder);
   // Without all that the box has said, nobody can see who pays.
   const isKnown = state === 'ready' || state === 'catching_up';

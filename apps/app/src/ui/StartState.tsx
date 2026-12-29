@@ -16,7 +16,7 @@ interface Props {
 export const StartState = ({ all, starting, isUp, withdraw }: Props): ReactElement => {
   const box = all.find((one) => starting.is !== 'nothing' && one.box === starting.box);
   const isAwake = isUp && box?.isAwake === true;
-  const said = startText(starting, box?.name ?? 'The box', isAwake);
+  const said = startText(starting, box?.name ?? 'The box', { isUp, isAwake });
   const canWithdraw =
     starting.is === 'sent' && !starting.isWithdrawn && starting.state !== 'no_answer' && !isAwake;
   return (

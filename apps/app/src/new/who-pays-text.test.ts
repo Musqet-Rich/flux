@@ -107,3 +107,14 @@ test.each([
     expect(payerOf({ name, address: null, carriesSignIn })).toBe(payer);
   },
 );
+
+test('what another box says of its accounts is nothing to this one', () => {
+  const [mine, theirs] = [boxValues(['account', plan]), boxValues(isIn(plan))];
+  const using = boxValues(['account.using', { account: 'plan' }]);
+  const all = [...theirs, ...using].map((one) => Object.assign(one, { box: other }));
+  expect(whoPaysText(boxAccounts([...mine, ...all], box), noon)[0]?.text).toBe(unsaid);
+});
+
+test('one that is signed out is not named as the one that pays', () => {
+  expect(textOf(['account', plan], isIn(plan, { signedIn: false }))).toBe(unsaid);
+});

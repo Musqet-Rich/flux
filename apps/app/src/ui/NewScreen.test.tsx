@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { box as home } from '../../test/hand-line.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
 import type { NewPage } from '../../test/new-screen.ts';
-import { newScreen, paidAccount, second } from '../../test/new-screen.ts';
+import { goodAccount, newScreen, paidAccount, second } from '../../test/new-screen.ts';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -116,11 +116,11 @@ test('for a box that is away it waits, and can be taken back', () => {
   expect(written(one)).toEqual(['Mend the login page', '']);
 });
 
-test('while its box is awake there is nothing to take back, and no line counts as away', () => {
+test('while its box is awake there is nothing to take back, and without a line it says so', () => {
   const one = begin();
   expect(() => one.button("Don't start it")).toThrow('there is no button');
   goAway(one);
-  expect(state(one)).toContain('is away.');
+  expect(state(one)).toContain('Keep this page open');
   one.button("Don't start it");
 });
 
@@ -221,4 +221,69 @@ test('on a phone the button in the list leads there with the focus, and back aga
   expect(document.activeElement).toBe(one.field('Message'));
   one.click('Back');
   expect(document.activeElement).toBe(one.button('New'));
+});
+
+const costly = (one: NewPage): void => {
+  one.says(
+    ['account', goodAccount],
+    ['account', paidAccount],
+    ['setting', { name: `box/${home}/current`, value: goodAccount.id }],
+    ['setting', { name: `box/${second}/current`, value: paidAccount.id }],
+  );
+};
+const awake = (one: NewPage, box: string, isAwake: boolean): void => {
+  one.box(() => {
+    one.seam.line.live('boxes', { box, awake: isAwake });
+  });
+};
+
+test('what is written stays with the box it was written for, and with who pays there', () => {
+  const one = newScreen();
+  costly(one);
+  one.type('Message', 'Go');
+  awake(one, home, false);
+  awake(one, second, true);
+  expect(one.field('Box').value).toBe(home);
+  expect(said(one)).toContain('Uses the subscription Work plan.');
+  one.click('Start');
+  expect(one.opens()[0]?.to).toBe(home);
+});
+
+test('the one that is chosen is the one that gets it, and says who pays', () => {
+  const one = newScreen();
+  costly(one);
+  awake(one, second, true);
+  one.box(() => {
+    one.parts.fresh.box.set(second);
+  });
+  expect(said(one)).toContain('It costs per use.');
+  one.type('Message', 'Go');
+  one.click('Start');
+  expect(one.opens()[0]?.to).toBe(second);
+});
+
+test('a chosen box that the next one does not know is not replaced', () => {
+  const one = newScreen({ leaves: 'values.list' });
+  const answers = (box: string): void => {
+    one.box(() => {
+      const boxes = [{ box, awake: true }];
+      one.seam.line.answer(one.seam.line.last('values.list'), { entries: [], boxes });
+    });
+  };
+  answers(home);
+  one.type('Message', 'Go');
+  goAway(one);
+  one.box(() => {
+    one.parts.connection.tryNow();
+    one.seam.line.hello();
+  });
+  answers(second);
+  expect(one.field('Box').value).toBe(home);
+});
+
+test('the focus goes along when the session opens', () => {
+  const one = begin();
+  one.button('Start').focus();
+  one.begins(one.id, 'new');
+  expect(document.activeElement?.matches('[data-focus="chat"]')).toBe(true);
 });

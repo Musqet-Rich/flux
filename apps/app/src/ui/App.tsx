@@ -23,7 +23,7 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   const isShown = isChat || !isPhone;
   const visible = useWatched(parts.visible);
   const page = useRef<HTMLDivElement>(null);
-  useScreenFocus(page, { isPhone, isChat });
+  useScreenFocus(page, { isPhone, isChat, session });
   const swipe = useSwipe((direction) => {
     if (!isPhone) return;
     if (direction === 'right') navigation.back();

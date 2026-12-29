@@ -17,12 +17,12 @@ const refusal = ({ folder, code }: Starting & { is: 'refused' }, name: string): 
   return `Not started: ${reasonOf(code)}.`;
 };
 
-// How the start of a session stands, for below what was written. `isAwake`: whether its box can be
-// reached now.
+// How the start of a session stands, for below what was written. `isUp`: whether there is a line to
+// any box. `isAwake`: whether its own can be reached now.
 export const startText = (
   starting: Starting,
   name: string,
-  isAwake: boolean,
+  { isUp, isAwake }: { isUp: boolean; isAwake: boolean },
 ): StartText | undefined => {
   if (starting.is === 'nothing') return undefined;
   if (starting.is === 'refused') {
@@ -35,6 +35,13 @@ export const startText = (
     };
   }
   if (starting.isWithdrawn) return { text: 'Taking it back.', isBad: false };
+  // No box has it yet, so it goes with the page.
+  if (!isUp && starting.state === 'sending') {
+    return {
+      text: 'There is no connection. Keep this page open: it is sent once there is one.',
+      isBad: false,
+    };
+  }
   return isAwake
     ? { text: `Starting on ${name}.`, isBad: false }
     : { text: `${name} is away. It starts when it is back.`, isBad: false };
