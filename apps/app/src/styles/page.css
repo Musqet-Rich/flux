@@ -21,6 +21,36 @@
 .banner :focus-visible {
   outline-color: currentColor;
 }
+/* Who is a member. Long names and many words scroll in it, so that the list stays in sight. */
+.asks:empty {
+  display: none;
+}
+.asks {
+  display: grid;
+  gap: 8px;
+  max-height: 60%;
+  overflow: hidden auto;
+  padding: 12px 14px;
+  background: var(--panel2);
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.asks p {
+  margin: 0;
+}
+.asks .more {
+  color: var(--muted);
+}
+.asks .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.asks .btn {
+  max-width: 100%;
+  background: var(--panel);
+  white-space: normal;
+}
 .screens {
   flex: 1;
   min-height: 0;

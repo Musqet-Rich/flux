@@ -66,7 +66,12 @@ const pairBoxes = async (count: number): Promise<ScriptedBox[]> => {
   return people.map((one) => new ScriptedBox(one));
 };
 
+export const keepAll = (home: Home, boxes: readonly Person[]): void => {
+  for (const { id: member } of boxes) home.answer({ is: 'keep', member });
+};
+
 // `isListed`: the app knows all the boxes from a visit before, and not only the one of its pairing.
+// Then the operator has said of each of them that it is to be kept.
 export const world = async (count = 1, isListed = true): Promise<World> => {
   const app = await person();
   const boxes = await pairBoxes(count);
@@ -81,6 +86,7 @@ export const world = async (count = 1, isListed = true): Promise<World> => {
   const home = await Home.keep(shelf, own);
   // From each, so that none depends on another.
   if (isListed) await Promise.all(boxes.map(({ id }) => home.take(records, id)));
+  if (isListed) keepAll(home, boxes);
   const seam = relaySeam(home);
   const open: World['open'] = async (avoid) => {
     const heard = listen();

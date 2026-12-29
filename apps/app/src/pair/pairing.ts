@@ -5,6 +5,7 @@ import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import { BoxLine } from '../line/box-line.ts';
 import { Home } from '../line/home.ts';
+import { keptHome } from '../line/kept-home.ts';
 import { KeepError } from '../line/keep-error.ts';
 import type { MadeKey } from '../line/make-key.ts';
 import { makeKey } from '../line/make-key.ts';
@@ -46,6 +47,8 @@ export class Pairing implements Watched<PairingState> {
   #keepAnew: (() => Promise<void>) | undefined;
   #isClosed = false;
   #line: BoxLine | undefined;
+  // The public key of what is kept and did not work when this began.
+  #dead: string | undefined;
 
   constructor(options: PairingOptions) {
     this.#options = options;
@@ -92,6 +95,7 @@ export class Pairing implements Watched<PairingState> {
   async #run(link: PairingLink): Promise<void> {
     const { trial } = this.#options;
     try {
+      this.#dead = await keptHome.deadKey(await this.#options.shelf.read());
       const made = await makeKey(trial);
       const id = await memberId.of(link.key);
       if (!this.#isClosed) this.#dial(link, made, id);
@@ -136,7 +140,7 @@ export class Pairing implements Watched<PairingState> {
     before: string | undefined,
   ): Promise<void> {
     try {
-      const home = await Home.keep(this.#options.shelf, own, before);
+      const home = await Home.keep(this.#options.shelf, own, before, this.#dead);
       const now = home.own.pair.publicKey;
       if (now !== own.pair.publicKey) {
         this.#keepAnew = () => this.#keep(own, records, now);

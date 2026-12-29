@@ -134,13 +134,16 @@ test('after a refused call nobody new is called', async () => {
 });
 
 test('a box that is gone before the others have answered is not called before them', async () => {
-  const { last, one, two, next, hasWork } = await cut();
+  const { last, one, two, third, next, hasWork } = await cut();
   for (const other of [one, two]) {
     other.records.push(remove(last));
     other.welcome = (end) => end.list();
   }
-  const { ends, called } = next();
-  await ends.count(1);
+  const { called } = next();
+  // The operator has vouched for this one, and nobody names it.
+  await vi.waitFor(() => {
+    expect(third.calls.all.some(({ got }) => got.all.some(isWork))).toBe(true);
+  });
   // Once it is named itself it is asked as well, only for its list.
   expect(new Set(called().slice(0, 2))).toEqual(new Set([one.id, two.id]));
   expect(hasWork()).toBe(false);
@@ -217,8 +220,8 @@ test('a new network while the others are asked first ends the line, and leaves n
 });
 
 test('with no box left to try after them, the others are not called', async () => {
-  const { last, one, home, seam, next } = await cut();
-  await home.take([remove(last)], one.id);
+  const { last, one, third, home, seam, next } = await cut();
+  await home.take([remove(last), remove(third)], one.id);
   const { ends, called } = next();
   await ends.count(1);
   expect(called()).toEqual([]);

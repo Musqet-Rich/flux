@@ -1,7 +1,7 @@
 import type { KeyPair } from '@flux/protocol';
 import { memberId } from '@flux/protocol';
 
-import type { Member } from '../connection/seam.ts';
+import type { Answer, Member, Question } from '../connection/seam.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import { askToStay } from './ask-to-stay.ts';
@@ -10,9 +10,9 @@ import type { Kept, MadeOwn, Own } from './kept-home.ts';
 import { keptHome } from './kept-home.ts';
 import type { Box } from './member-list.ts';
 import { memberList } from './member-list.ts';
+import { operatorWords } from './operator-words.ts';
 import { readRecords } from './read-records.ts';
 import type { Shelf } from './shelf.ts';
-import { turns } from './turns.ts';
 
 const { deadKey, isKept, pairOf } = keptHome;
 
@@ -22,6 +22,8 @@ const { deadKey, isKept, pairOf } = keptHome;
 export class Home {
   readonly #shelf: Shelf;
   readonly #members = watched<readonly Member[]>([]);
+  readonly #questions = watched<readonly Question[]>([]);
+  readonly #hearAnswers = new Set<() => void>();
   readonly #pair: KeyPair;
   #kept: Kept;
   #heard: Readonly<Record<string, number>> = {};
@@ -59,11 +61,14 @@ export class Home {
     shelf: Shelf,
     { pair, relay, box, stored = pair }: MadeOwn,
     before?: string,
+    dead?: string,
   ): Promise<Home> {
     const fresh: Kept = { pair: stored, relay, box, records: [], turns: [box.id], removedBy: [] };
     if (!isKept(fresh)) throw new KeepError('no_key');
-    // One that is there and does not work is none, or this browser could never be paired again.
-    const given = new Set([before, await deadKey(await shelf.read())]);
+    // `dead`: one that did not work when the pairing began. If it still does not, it is none, or this
+    // browser could never be paired again. One that fails only now may be of another tab, and work.
+    const isDead = dead !== undefined && (await deadKey(await shelf.read())) === dead;
+    const given = new Set([before, isDead ? dead : undefined]);
     await shelf.change((now) => (isKept(now) && !given.has(now.pair.publicKey) ? now : fresh));
     const home = await Home.#from(shelf, await shelf.read());
     if (home === undefined) throw new KeepError('loses_key');
@@ -82,24 +87,39 @@ export class Home {
     return this.#members;
   }
 
-  // The boxes to call, in their order. None that is named as removed, and none that has said that this
-  // app was.
+  // What the operator is to be asked about them.
+  get questions(): Watched<readonly Question[]> {
+    return this.#questions;
+  }
+
+  // Whether work may be given to it now, as far as that hangs on the operator's answers.
+  mayWork(box: string): boolean {
+    return operatorWords.mayWork(this.#kept, this.id)(box);
+  }
+
+  // The boxes to call, in their order, and after them those that would get no work now. None that is
+  // named as removed, and none that has said that this app was.
   boxes(): Box[] {
     const { records, box, removedBy } = this.#kept;
-    const listed = memberList.fullBoxes(records, box.id);
+    const listed = memberList.fullBoxes(records, operatorWords.vouchedOf(this.#kept, this.id));
     // Until there is a list with the box of the pairing in it, that box is known from the link.
     const all = memberList.names(records, box.id) ? listed : [box, ...listed];
-    return turns.inOrder(
-      this.#kept.turns,
-      all.filter(({ id }) => !removedBy.includes(id)),
-    );
+    const mayWork = operatorWords.mayWork(this.#kept, this.id);
+    return keptHome
+      .inOrder(
+        this.#kept,
+        all.filter(({ id }) => !removedBy.includes(id)),
+      )
+      .toSorted((a, b) => Number(mayWork(b.id)) - Number(mayWork(a.id)));
   }
 
   // Boxes that are named as removed, though it may be a lie. To be asked for their list, and for
   // nothing else.
   inDispute(): Box[] {
     const { records, removedBy } = this.#kept;
-    return memberList.inDispute(records).filter(({ id }) => !removedBy.includes(id));
+    return memberList
+      .inDispute(records, operatorWords.vouchedOf(this.#kept, this.id))
+      .filter(({ id }) => !removedBy.includes(id));
   }
 
   // Whether a box has said that this app was removed, and there is no other to ask.
@@ -109,17 +129,14 @@ export class Home {
 
   // The list for a box, each record as it came.
   toPassOn(): string[] {
-    return memberList.toPassOn(this.#kept.records, this.#kept.box.id);
+    return memberList.toPassOn(this.#kept.records, operatorWords.vouchedOf(this.#kept, this.id));
   }
 
   // Records from a box. They count at once, and are kept as soon as the browser has done it.
   async take(texts: readonly string[], from: string): Promise<void> {
     if (texts.length === 0) return;
     const brought = await readRecords(texts);
-    this.#change((kept) => {
-      const records = memberList.take(kept.records, brought, from);
-      return { ...kept, records, turns: turns.joined(kept.turns, memberList.toldOf(records)) };
-    });
+    this.#change((kept) => keptHome.took(kept, brought, from));
   }
 
   // When the box in reach first heard of each member, by its own clock.
@@ -131,14 +148,14 @@ export class Home {
   // Work could go to it.
   used(box: string): void {
     if (this.#kept.turns[0] === box) return;
-    this.#change((kept) => ({ ...kept, turns: turns.toFront(kept.turns, box) }));
+    this.#change((kept) => keptHome.toFront(kept, box));
   }
 
   // It was called, and the call ended before work could go. Also after a reload the others are called
   // before it.
   hadTurn(box: string): void {
     if (this.#kept.turns.at(-1) === box) return;
-    this.#change((kept) => ({ ...kept, turns: turns.toBack(kept.turns, box) }));
+    this.#change((kept) => keptHome.toBack(kept, box));
   }
 
   // The box said that this app was removed. That is for good: whoever comes back has a new key.
@@ -147,6 +164,30 @@ export class Home {
       ...kept,
       removedBy: [...new Set([...kept.removedBy, by])],
     }));
+  }
+
+  // The operator's answers. What they write goes to a box as any other record does.
+  answer(answer: Answer): void {
+    const time = Date.now();
+    this.#change((kept) => operatorWords.answered(kept, this.id, answer, time));
+    for (const heard of this.#hearAnswers) heard();
+  }
+
+  // Called after each answer, until what is given back is called.
+  onAnswer(heard: () => void): () => void {
+    this.#hearAnswers.add(heard);
+    return () => {
+      this.#hearAnswers.delete(heard);
+    };
+  }
+
+  // What the operator has said on this app, for the box that it is connected to. A member that is
+  // kept is added anew through that box, if the operator has vouched for it (3-security, 2.4).
+  words(through: string): string[] {
+    const time = Date.now();
+    const next = (kept: Kept): Kept => operatorWords.keptThrough(kept, this.id, through, time);
+    if (next(this.#kept) !== this.#kept) this.#change(next);
+    return this.#kept.records.flatMap(({ text, by }) => (by.includes(this.id) ? [text] : []));
   }
 
   #change(next: (kept: Kept) => Kept): void {
@@ -168,7 +209,10 @@ export class Home {
   }
 
   #show(): void {
-    const { records, box } = this.#kept;
-    this.#members.set(memberList.members(records, box.id, this.#heard));
+    const { records } = this.#kept;
+    const vouched = operatorWords.vouchedOf(this.#kept, this.id);
+    this.#members.set(memberList.members(records, vouched, this.#heard));
+    // To one that was removed itself nobody listens any more.
+    this.#questions.set(this.isRemoved() ? [] : operatorWords.questions(this.#kept, this.id));
   }
 }

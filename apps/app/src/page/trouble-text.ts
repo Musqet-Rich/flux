@@ -22,7 +22,7 @@ export const troubleText = (
     }
     case 'no_box': {
       const text =
-        'Your boxes say of each other that they were removed, so this app uses none of them. Run fluxd members on one that you trust.';
+        'Your boxes say of each other that they were removed, so this app uses none of them. Say below which of them is out.';
       return { text, canTry: true };
     }
     case 'other_version': {

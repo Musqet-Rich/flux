@@ -6,7 +6,7 @@ import type { Line } from '../src/connection/seam.ts';
 import type { BoxEnd } from './box-end.ts';
 import { Inbox } from './inbox.ts';
 import type { World } from './line-world.ts';
-import { ask, listen, world } from './line-world.ts';
+import { ask, keepAll, listen, world } from './line-world.ts';
 import type { ScriptedBox } from './scripted-box.ts';
 import { add, person, remove } from './scripted-box.ts';
 
@@ -43,6 +43,7 @@ export const liarWorld = async (): Promise<LiarWorld> => {
   list.push(add(made.app, 'app', gone));
   for (const box of [gone, one, two]) box.records = [...list];
   await made.home.take(list, gone.id);
+  keepAll(made.home, [one, two]);
   for (const box of [one, two]) box.records.push(remove(gone));
   const honest: [ScriptedBox, ScriptedBox] = [one, two];
   const works = new Inbox<ScriptedBox>();

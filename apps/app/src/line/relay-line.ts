@@ -41,9 +41,15 @@ export class RelayLine implements Line {
   #isOver = false;
   // The relay let at least one call of this line through.
   #gotThrough = false;
+  // The records that the box of this line was given.
+  readonly #told = new Set<string>();
+  readonly #stopHearing: () => void;
 
   constructor(options: RelayLineOptions) {
     this.#options = options;
+    this.#stopHearing = options.home.onAnswer(() => {
+      this.#answer();
+    });
     this.#others = new OtherBoxes({
       home: options.home,
       dial: (box, parts) => this.#dial(box, parts),
@@ -64,7 +70,7 @@ export class RelayLine implements Line {
 
   readonly send = (frame: Frame): void => {
     if (this.#isOver) return;
-    if (this.#isUp && (this.#isSure || !givesWork(frame))) this.#line?.send(frame);
+    if (this.#isUp && (this.#mayWork() || !givesWork(frame))) this.#line?.send(frame);
     else this.#held.push(frame);
   };
 
@@ -73,6 +79,7 @@ export class RelayLine implements Line {
     clearTimeout(this.#timer);
     this.#line?.close();
     this.#others.close();
+    this.#stopHearing();
   };
 
   readonly check = (hasNewNetwork: boolean): void => {
@@ -169,7 +176,11 @@ export class RelayLine implements Line {
       own,
       box,
       // One that may have been removed learns nothing.
-      records: () => (this.#isUsable(box.id) ? home.toPassOn() : []),
+      records: () => {
+        const texts = this.#isUsable(box.id) ? home.toPassOn() : [];
+        if (box.id === this.#tries) for (const text of texts) this.#told.add(text);
+        return texts;
+      },
       brought: async (records, heard) => {
         await home.take(records, box.id);
         parts.heard(heard ?? {});
@@ -187,9 +198,34 @@ export class RelayLine implements Line {
     });
   }
 
-  // A box that somebody names as removed is not used, not even to the end of this line.
+  // A box that somebody names as removed is not used, not even to the end of this line. And one that
+  // would get no work now is left for another that has answered and would.
   #judge(): void {
-    if (this.#box !== undefined && !this.#isUsable(this.#box)) this.#end();
+    if (this.#box === undefined) return;
+    const { home } = this.#options;
+    const isBetter = ({ id }: Box): boolean => this.#others.answered.has(id) && home.mayWork(id);
+    const isIdle = this.#isSure && !home.mayWork(this.#box);
+    if (!this.#isUsable(this.#box) || (isIdle && home.boxes().some((one) => isBetter(one))))
+      this.#end();
+  }
+
+  #mayWork(): boolean {
+    return this.#isSure && this.#box !== undefined && this.#options.home.mayWork(this.#box);
+  }
+
+  // The operator has answered a question. The box hears of it at once, and work that was held may go.
+  #answer(): void {
+    this.#judge();
+    if (this.#isOver || !this.#isUp) return;
+    this.#tell();
+    this.#flush();
+  }
+
+  #tell(): void {
+    if (this.#box === undefined) return;
+    const news = this.#options.home.words(this.#box).filter((text) => !this.#told.has(text));
+    for (const text of news) this.#told.add(text);
+    if (news.length > 0) this.#line?.tell(news);
   }
 
   #isUsable(box: string): boolean {
@@ -212,6 +248,7 @@ export class RelayLine implements Line {
     this.#timer = setTimeout(() => {
       this.#answered();
     }, mostWait);
+    this.#tell();
     this.#others.ask();
     this.#flush();
   }
@@ -273,9 +310,13 @@ export class RelayLine implements Line {
     if (this.#isOver || this.#isSure) return;
     this.#isSure = true;
     const { home, caution } = this.#options;
-    if (this.#box !== undefined) home.used(this.#box);
+    if (this.#box !== undefined) {
+      if (home.mayWork(this.#box)) home.used(this.#box);
+      else home.hadTurn(this.#box);
+    }
     caution.untilUp = mostUntilUp;
-    this.#flush();
+    this.#judge();
+    if (!this.#isOver) this.#flush();
   }
 
   // In the order they were given to us. Those that still have to wait are held again.

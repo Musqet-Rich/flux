@@ -13,6 +13,7 @@ import type { WrappedKey } from '../line/wrapped-key.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 // A browser that keeps its key wrapped, and was paired once already.
@@ -60,5 +61,36 @@ test('a wrapped key that works is never replaced without the question', async ()
   await pairingAt(pairing, 'digits');
   await made.approve();
   await pairingAt(pairing, 'asking');
+  expect((await Home.open(shelf))?.own.pair.publicKey).toBe(key.pair.publicKey);
+});
+
+// The browser fails to open a key that is whole, once.
+const failsOnce = (): void => {
+  vi.spyOn(crypto.subtle, 'unwrapKey').mockRejectedValueOnce(new Error('not now'));
+};
+
+test('nor is one that failed for a moment as the pairing began', async () => {
+  const made = await paired();
+  const { shelf, key } = made;
+  failsOnce();
+  const pairing = beginPairing(made);
+  await pairingAt(pairing, 'digits');
+  await made.approve();
+  await pairingAt(pairing, 'asking');
+  expect((await Home.open(shelf))?.own.pair.publicKey).toBe(key.pair.publicKey);
+});
+
+test('nor is the key of another tab that fails just as the box says yes', async () => {
+  const made = await paired();
+  const { shelf, key } = made;
+  const other = shelf.value;
+  shelf.value = undefined;
+  const pairing = beginPairing(made);
+  await pairingAt(pairing, 'digits');
+  // Another tab was paired meanwhile.
+  shelf.value = other;
+  failsOnce();
+  await made.approve();
+  await pairingAt(pairing, 'cannot');
   expect((await Home.open(shelf))?.own.pair.publicKey).toBe(key.pair.publicKey);
 });

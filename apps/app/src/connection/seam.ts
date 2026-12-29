@@ -24,6 +24,8 @@ export interface Seam {
   members?: Watched<readonly Member[]> | undefined;
   // Why no box can be reached, if it is more than one that is away.
   trouble?: Watched<Trouble> | undefined;
+  // What the operator is asked about the members. Missing in the pretend one.
+  questions?: Questions | undefined;
   // Missing if there is nothing to add or remove. Pairing and its screens are below.
   changeMembers?: ((action: MemberAction) => Promise<void>) | undefined;
 }
@@ -57,3 +59,26 @@ export interface Member {
 }
 
 export type MemberAction = { do: 'add'; type: MemberType } | { do: 'remove'; member: string };
+
+export interface Who {
+  id: string;
+  // Missing if no record says who it is.
+  type?: MemberType | undefined;
+  name?: string | undefined;
+}
+
+// - `new`: this app has learnt of a member. `isLeft`: whoever it was added through was removed, and
+//   no box serves it until it is answered.
+// - `named`: the boxes `by` say that this member was removed, and that is not settled.
+export type Question =
+  | { is: 'new'; member: Who; through: Who | undefined; isLeft: boolean }
+  | { is: 'named'; member: Who; by: readonly Who[] };
+
+export interface Answer {
+  is: 'keep' | 'remove';
+  member: string;
+}
+
+export interface Questions extends Watched<readonly Question[]> {
+  answer: (answer: Answer) => void;
+}

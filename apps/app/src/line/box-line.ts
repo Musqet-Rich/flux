@@ -100,6 +100,11 @@ export class BoxLine {
     this.#say(JSON.stringify(frame));
   }
 
+  // More records. Only once it is up, as the whole list goes before that.
+  tell(records: readonly string[]): void {
+    for (const message of listMessages(records)) this.#say(message);
+  }
+
   close(): void {
     if (this.#isOver) return;
     this.#isOver = true;
