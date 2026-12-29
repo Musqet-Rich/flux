@@ -41,9 +41,13 @@ const perhapsFull = new Set([unread, 14]);
 // SQLITE_CORRUPT and SQLITE_NOTADB.
 const damaged = new Set([11, 26]);
 
+// As Node says it of a number that is too large for it. Flux never wrote one.
+const isWildNumber = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ERR_OUT_OF_RANGE';
+
 const explain = (error: unknown, path: string, write: typeof writeSome): unknown => {
   const code = codeOf(error);
-  if (damaged.has(code)) return new DamagedFileError(error);
+  if (damaged.has(code) || isWildNumber(error)) return new DamagedFileError(error);
   return code === full || saysNoRoom(error) || (perhapsFull.has(code) && hasNoRoom(path, write))
     ? new DiskFullError(error)
     : error;
@@ -62,10 +66,6 @@ const isUnread = (error: unknown): boolean => codeOf(error) === unread;
 
 // SQLITE_ERROR: a table is not there. In a file of ours that is damage.
 const lacksTable = 1;
-
-// As Node says it of a number that is too large for it. Flux never wrote one.
-const isWildNumber = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && error.code === 'ERR_OUT_OF_RANGE';
 
 // For whoever goes on without what is damaged. Everything else may pass, such as a drive that went
 // away, a lock or a lack of memory, and then the file must stay in its place.

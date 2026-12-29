@@ -1,4 +1,5 @@
 import { ids } from '@flux/protocol';
+import { statSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { explaining } from './explaining.ts';
@@ -16,31 +17,24 @@ type Row = Record<string, unknown>;
 // `row` is nothing where none could be read.
 type Take = (row: Row | undefined) => void;
 
-// No entry takes less room than this, with the name of its log in it twice.
-const leastEntry = 100;
+// No entry takes less room than this, not even one without a text: the name of its log is there
+// twice, and starts with the id of a box.
+const leastEntry = 60;
 
-// How many entries there can be at most. A damaged page can make SQLite name too low a last one.
-const mostEntries = (db: DatabaseSync): number => {
-  const row = db
-    .prepare('SELECT page_count * page_size AS size FROM pragma_page_count, pragma_page_size')
-    .get();
-  return Math.ceil(Number(row?.['size']) / leastEntry);
-};
-
-// Of a table that is small, and whose rows may be lost.
-const lastRow = (db: DatabaseSync, table: string): number => {
-  try {
-    return Number(db.prepare(`SELECT max(rowid) AS last FROM ${table}`).get()?.['last'] ?? 0);
-  } catch (error) {
-    explaining.mustBeDamage(error);
-    return 0;
-  }
+// How many rows a table can have at most. Never by a number that stands in the file: a damaged one
+// may be too low, which would leave rows out, or so high that this takes for ever. The other tables
+// are small, so for them it is more than enough.
+const mostRows = (path: string): number => {
+  const sizes = [path, `${path}-wal`].map(
+    (file) => statSync(file, { throwIfNoEntry: false })?.size ?? 0,
+  );
+  return Math.ceil(sizes.reduce((sum, size) => sum + size, 0) / leastEntry);
 };
 
 // Each row by its number, in the order in which they came, so that a damaged page hides only its own.
-const readRows = (db: DatabaseSync, table: string, last: number, take: Take): void => {
+const readRows = (db: DatabaseSync, table: string, most: number, take: Take): void => {
   const one = db.prepare(`SELECT * FROM ${table} WHERE rowid = ?`);
-  for (let at = 1; at <= last; at += 1) {
+  for (let at = 1; at <= most; at += 1) {
     let row: Row | undefined;
     try {
       row = one.get(at);
@@ -51,7 +45,7 @@ const readRows = (db: DatabaseSync, table: string, last: number, take: Take): vo
   }
 };
 
-const saveEntries = (db: DatabaseSync, { sql }: LogFile): void => {
+const saveEntries = (db: DatabaseSync, most: number, { sql }: LogFile): void => {
   const last = new Map<string, number>();
   const put = (log: string, seq: number, text: string): void => {
     sql('INSERT INTO entries (log, seq, text) VALUES (?, ?, ?)').run(log, seq, text);
@@ -60,7 +54,7 @@ const saveEntries = (db: DatabaseSync, { sql }: LogFile): void => {
   // Every number that is missing had a row, and that came before the row of the next number. So
   // there are never more to fill in than rows that could not be read, whatever a number says.
   let unread = 0;
-  readRows(db, 'entries', mostEntries(db), (row = {}) => {
+  readRows(db, 'entries', most, (row = {}) => {
     const { log, seq, text } = row;
     const next = (last.get(String(log)) ?? 0) + 1;
     const isGood = stored.read(row) !== undefined;
@@ -78,14 +72,16 @@ const saveEntries = (db: DatabaseSync, { sql }: LogFile): void => {
   });
 };
 
-export const saveReadable = (db: DatabaseSync, file: LogFile): void => {
+// `path` is the file that `db` reads.
+export const saveReadable = (db: DatabaseSync, path: string, file: LogFile): void => {
   const { sql } = file;
-  saveEntries(db, file);
-  readRows(db, 'lost', lastRow(db, 'lost'), ({ log, seq } = {}) => {
+  const most = mostRows(path);
+  saveEntries(db, most, file);
+  readRows(db, 'lost', most, ({ log, seq } = {}) => {
     if (typeof log !== 'string' || typeof seq !== 'number') return;
     sql('INSERT OR IGNORE INTO lost VALUES (?, ?)').run(log, seq);
   });
-  readRows(db, 'clocks', lastRow(db, 'clocks'), ({ box, ahead } = {}) => {
+  readRows(db, 'clocks', most, ({ box, ahead } = {}) => {
     if (typeof box !== 'string' || typeof ahead !== 'number') return;
     sql('INSERT OR IGNORE INTO clocks VALUES (?, ?)').run(box, ahead);
   });

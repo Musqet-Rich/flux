@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { DamagedFileError } from './log/damaged-file-error.ts';
 import { explaining } from './log/explaining.ts';
 import type { LogStore } from './log/log-store.ts';
 import { logStore } from './log/log-store.ts';
@@ -18,6 +19,11 @@ const open = (file: string, options: Omit<Parameters<typeof logStore>[0], 'file'
     if (explaining.isUnread(error)) {
       throw new StartError(
         `fluxd cannot start, as the disk could not read or write the log ${file}. Nothing was put aside. See whether the disk is all right, and start it again.`,
+      );
+    }
+    if (error instanceof DamagedFileError) {
+      throw new StartError(
+        `fluxd cannot start, as the log ${file} is damaged, and the new one that fluxd made of it is damaged too. Nothing was deleted. See whether the disk is all right, and start it again.`,
       );
     }
     const isSqlite = error instanceof Error && 'errcode' in error;

@@ -106,3 +106,38 @@ test('a table that is not there is damage too, and does not stop the start', () 
   logs.edit(world.folder, 'DROP TABLE lost');
   expect(world.open().putAside).toContain(`${path}.damaged-1`);
 });
+
+// SQLite's own numbers of the rows, by which they are asked for.
+test('a row number that the disk has made large does not make the start take for ever', () => {
+  const [one, two] = [logs.boxId('one'), logs.boxId('two')];
+  logs.edit(
+    world.folder,
+    `INSERT INTO lost VALUES ('${by}', 7), ('${by}', 9);
+     INSERT INTO clocks VALUES ('${one}', 5000), ('${two}', 6000);
+     UPDATE lost SET rowid = ${2 ** 40} WHERE seq = 9;
+     UPDATE clocks SET rowid = ${2 ** 40} WHERE box = '${two}'`,
+  );
+  expect(world.open().odd().lost).toBe(1);
+  expect(logs.table(world.folder, 'clocks')).toEqual([{ box: one, ahead: 5000 }]);
+  isOpenedWhole();
+});
+
+test('without the pages of clocks and lost places, the log is there all the same', () => {
+  const db = new DatabaseSync(path, { readOnly: true });
+  const pages = db.prepare(
+    "SELECT rootpage AS at FROM sqlite_schema WHERE name IN ('clocks', 'lost')",
+  );
+  const roots = pages.all().map((row) => Number(row['at']));
+  db.close();
+  expect(roots).toHaveLength(2);
+  const file = openSync(path, 'r+');
+  for (const root of roots) writeSync(file, Buffer.alloc(4096, 0x5a), 0, 4096, (root - 1) * 4096);
+  closeSync(file);
+  isOpenedWhole();
+});
+
+test('a number that only a side file has is not used again', () => {
+  writeFileSync(`${path}.damaged-1-wal`, 'earlier');
+  expect(world.open().putAside).toContain(`${path}.damaged-2`);
+  expect(readFileSync(`${path}.damaged-1-wal`, 'utf8')).toBe('earlier');
+});

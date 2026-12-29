@@ -32,18 +32,35 @@ const openToRead = (path: string): DatabaseSync | undefined => {
   }
 };
 
-const makeFresh = (path: string, fresh: string): void => {
+// What the log is opened for. It reads more than the check of the file does, which does not see every
+// damage.
+export type Use<T> = (file: LogFile) => T;
+
+const openAndUse = <T>(path: string, use: Use<T>): { file: LogFile; used: T } => {
+  const file = logFile(path);
+  try {
+    return { file, used: explaining.run(path, () => use(file)) };
+  } catch (error) {
+    file.db.close();
+    throw error;
+  }
+};
+
+const makeFresh = (path: string, fresh: string, use: Use<unknown>): void => {
   const file = logFile(fresh);
   const old = openToRead(path);
   try {
     if (old !== undefined) {
       file.inOneStep(() => {
-        saveReadable(old, file);
+        saveReadable(old, path, file);
       });
-      // Closing would say nothing if there is no room to move it there, and only the file itself is
-      // to be renamed.
-      file.wipe();
     }
+    // If the new one is no better, the damaged one keeps its place, and is not put aside again at
+    // every start.
+    explaining.run(fresh, () => use(file));
+    // Closing would say nothing if there is no room to move it there, and only the file itself is
+    // to be renamed.
+    file.wipe();
   } finally {
     old?.close();
     file.db.close();
@@ -66,19 +83,22 @@ const allAside = (path: string): string[] => {
   return files.toSorted().map((file) => join(dirname(path), file));
 };
 
-export interface Opened {
+export interface Opened<T> {
   file: LogFile;
+  // What `use` gave.
+  used: T;
   // All the damaged files that were ever put aside and are still there, with their side files.
   aside: string[];
 }
 
-// `say` tells the operator: a start that takes minutes must not look as if it hung.
-export const mend = (path: string, say: (sentence: string) => void): Opened => {
+// `say` tells the operator: a start that takes minutes must not look as if it hung. This mends once:
+// if `use` meets damage in the new file too, it fails with that.
+export const mend = <T>(path: string, say: (sentence: string) => void, use: Use<T>): Opened<T> => {
   // Only once it is whole does it take the place of the other. A kill may have come between.
   const fresh = `${path}.new`;
   if (!existsSync(path) && existsSync(fresh)) renameSync(fresh, path);
   try {
-    return { file: logFile(path), aside: allAside(path) };
+    return { ...openAndUse(path, use), aside: allAside(path) };
   } catch (error) {
     if (!(error instanceof DamagedFileError)) throw error;
   }
@@ -87,12 +107,12 @@ export const mend = (path: string, say: (sentence: string) => void): Opened => {
   );
   removeAll(fresh);
   try {
-    makeFresh(path, fresh);
+    makeFresh(path, fresh, use);
   } catch (error) {
     removeAll(fresh);
     throw error;
   }
   putAside(path);
   renameSync(fresh, path);
-  return { file: logFile(path), aside: allAside(path) };
+  return { ...openAndUse(path, use), aside: allAside(path) };
 };

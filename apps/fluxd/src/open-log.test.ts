@@ -124,10 +124,14 @@ test('a damaged log is put aside, and the operator hears it before and after', a
     `what was damaged of the log is kept: ${file}.damaged-1. Delete all of it once you miss nothing.`,
   ]);
   expect(existsSync(`${file}.damaged-1`)).toBe(true);
-  // Again at the next start, as the one before may have been killed first.
+  // Again at the next start, as the one before may have been killed first, and all of them.
   box.close();
+  writeFileSync(`${file}.damaged-7`, 'another');
   box = await openBox(folder, () => 5, warn);
   expect(warn).toHaveBeenCalledTimes(3);
+  expect(warn).toHaveBeenLastCalledWith(
+    expect.stringContaining(`${file}.damaged-1, ${file}.damaged-7.`),
+  );
 });
 
 test('a disk that cannot be read stops the start in plain words, and nothing is put aside', async ({
@@ -139,6 +143,23 @@ test('a disk that cannot be read stops the start in plain words, and nothing is 
   await expect(openBox(folder)).rejects.toMatchObject({
     name: 'StartError',
     message: expect.stringContaining('could not read or write the log') as string,
+  });
+  end();
+  expect(readdirSync(folder).filter((name) => name.includes('damaged'))).toEqual([]);
+  box = await openBox(folder);
+});
+
+test('if what was saved of a damaged log is damaged too, the start stops in plain words', async ({
+  onTestFinished,
+}) => {
+  box.close();
+  // Nothing has been worked out from this one yet.
+  writeFileSync(join(folder, 'log.db'), 'no database '.repeat(500));
+  const end = faults.inStatement('FROM entries ORDER BY', 11);
+  onTestFinished(end);
+  await expect(openBox(folder)).rejects.toMatchObject({
+    name: 'StartError',
+    message: expect.stringContaining('is damaged too. Nothing was deleted.') as string,
   });
   end();
   expect(readdirSync(folder).filter((name) => name.includes('damaged'))).toEqual([]);

@@ -9,6 +9,7 @@ import type { Change, Facts } from './facts.ts';
 import { facts } from './facts.ts';
 import type { Holding } from './holding.ts';
 import { holding } from './holding.ts';
+import type { Use } from './mend.ts';
 import { mend } from './mend.ts';
 import type { Reads } from './reads.ts';
 import { reads } from './reads.ts';
@@ -88,19 +89,26 @@ export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
 
 const randomName = (): string => randomBytes(12).toString('base64url');
 
-export const logStore = (options: LogOptions): LogStore => {
-  const { box, version, isFull, now = Date.now, logName = randomName } = options;
-  const { file, aside } = mend(options.file, options.say ?? (() => {}));
-  const known = facts(file, box, isFull);
-  const log = `${box}.${logName()}`;
-  try {
+const workedOut =
+  ({ box, version, isFull }: LogOptions): Use<Facts> =>
+  (file) => {
+    const known = facts(file, box, isFull);
     known.bringUpToDate(version);
     // Nobody listens yet.
     known.changes();
-  } catch (error) {
-    file.db.close();
-    throw error;
-  }
+    // So that a damaged number is met here, where it can be mended, and not at every use.
+    file.sql('SELECT ahead FROM clocks').all();
+    return known;
+  };
+
+export const logStore = (options: LogOptions): LogStore => {
+  const { box, version, now = Date.now, logName = randomName } = options;
+  const {
+    file,
+    used: known,
+    aside,
+  } = mend(options.file, options.say ?? (() => {}), workedOut(options));
+  const log = `${box}.${logName()}`;
   const clock = clocks(file, box, now);
   const holds = holding(file);
   const { run, watch } = steps(known, version);
