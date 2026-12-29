@@ -246,6 +246,8 @@ export class CurrentTurn {
       ...this.#stopResult(),
     ]);
     this.#isSecondTry = mayTryAgain;
+    // This one is ours and not the person's, so it does not start the count again.
+    if (mayCarryOn) this.#isTryingOver = false;
     this.#given.clear();
     this.#close(turn);
   }

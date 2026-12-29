@@ -127,6 +127,34 @@ test('once it is over, a turn of the agent itself does not begin it anew', async
   expect(box.queue(session)).toMatchObject([{ from: 'flux' }]);
 });
 
+test('nor does one in which it dies, after which fluxd has it carry on', async () => {
+  const hand = handAgent();
+  let time = 1000;
+  const agent = { ...hand.agent, signIn: () => Promise.resolve(and(key)) };
+  const box = await runningBox(agent, { now: () => time });
+  const { session } = box.open('hello');
+  await waits(box, session, 'sign_in');
+  answer(box, session, 'use');
+  box.sessions.look();
+  const fail = async (count: number): Promise<void> => {
+    await hand.gave(count);
+    hand.tell(...fails('message', [String(hand.given[count - 1]?.id)]));
+    time += 5 * MINUTE;
+  };
+  await fail(1);
+  box.sessions.look();
+  await fail(2);
+  box.sessions.look();
+  await fail(3);
+  hand.tell(
+    { kind: 'turn-opened', by: 'agent' },
+    { kind: 'exited', how: 'died', reason: 'It broke.' },
+  );
+  await fail(4);
+  expect(box.queue(session)).toEqual([]);
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'service' });
+});
+
 test('a message from the person starts the count again', async () => {
   const { script, given } = always();
   const { box, pass } = await payingBox(and(key), script);
