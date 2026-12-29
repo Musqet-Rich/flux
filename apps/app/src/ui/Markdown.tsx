@@ -1,0 +1,38 @@
+import type { ReactElement } from 'react';
+import { memo } from 'react';
+
+import type { MarkdownPart } from '../chat/markdown-tree.ts';
+import { readMarkdown } from '../chat/read-markdown.ts';
+import { withoutHalf } from '../chat/without-half.ts';
+import { MarkdownBlock } from './MarkdownBlock.tsx';
+import { PlainText } from './PlainText.tsx';
+
+const One = ({ part }: { part: MarkdownPart }): ReactElement => (
+  <MarkdownBlock block={part.block} />
+);
+// While a text is written only its end changes, so the rest is left alone.
+const Part = memo(One, (before, after) => before.part.mark === after.part.mark);
+
+const Drawn = ({
+  text,
+  isWriting = false,
+}: {
+  text: string;
+  // It may end in the middle of something.
+  isWriting?: boolean;
+}): ReactElement => {
+  const parts = readMarkdown(isWriting ? withoutHalf(text) : text);
+  return parts === undefined ? (
+    <PlainText text={text} />
+  ) : (
+    <>
+      {parts.map((part, at) => (
+        // oxlint-disable-next-line react/no-array-index-key
+        <Part key={at} part={part} />
+      ))}
+    </>
+  );
+};
+
+// What an agent wrote, formatted. Read once for as long as the text is the same.
+export const Markdown = memo(Drawn);

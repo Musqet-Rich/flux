@@ -25,6 +25,38 @@ const longSteps = Array.from({ length: 100 }, (_, at): Step[] => [
   { do: 'say', text: `Part ${String(at + 1)} of 100 is right. On to the next one.` },
 ]).flat();
 
+// One of each thing a reply can be formatted with.
+const formatted = `## The steps
+
+They are **tried** on a *copy*, see [the guide](https://example.invalid/guide) or docs/backups.md.
+
+1. See which backups you have.
+\`\`\`sh
+lantern list --newest 5
+\`\`\`
+1. Restore the one you want into an \`empty\` folder.
+   - [x] made on a copy
+   - [ ] made on the real one
+
+---
+
+And the same for the wiki:
+
+\`\`\`\`markdown
+Restore into an empty folder, and then look at the result before you put it in the place of the old one:
+
+\`\`\`sh
+lantern restore --to ./restored
+\`\`\`
+\`\`\`\`
+
+| Size | Time | Files | What was looked at after it had been restored |
+| --- | ---: | ---: | --- |
+| 10 GB | 40 s | 1,204 | Every file, one after the other |
+| 100 GB | 6 min | 18,310 | A tenth of them &amp; the newest |
+
+> It is the *first* time that takes long.`;
+
 const has = (text: string, word: string): boolean =>
   text.toLowerCase().split(/\W+/u).includes(word);
 
@@ -40,6 +72,9 @@ export const pretendReply = (text: string): Reply => {
     };
   }
   if (has(text, 'fail')) return { steps, how: 'failed', why: 'failed' };
+  if (has(text, 'format')) {
+    return { steps: [{ do: 'say', text: formatted }], how: 'finished', why: null };
+  }
   if (has(text, 'long')) return { steps: longSteps, how: 'finished', why: null };
   const last = `This is a pretend agent, so nothing was changed. You wrote: “${firstLine(text)}”`;
   return { steps: [...steps, { do: 'say', text: last }], how: 'finished', why: null };
