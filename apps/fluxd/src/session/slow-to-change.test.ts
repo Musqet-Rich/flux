@@ -91,3 +91,27 @@ test('no steer gets before the message that waits for a change', async () => {
   expect(asked).toEqual(['model small', 'send', 'send']);
   expect(box.bodies('turn.ended', session)[1]?.read).toEqual([first, steer]);
 });
+
+// Each is slow, but none so slow that it is given up on by itself.
+test('a turn waits no longer for several slow changes than for one', async () => {
+  const { box, session, asked, hasAsked, answer, slow } = await world('model middle');
+  const effort = Promise.withResolvers<void>();
+  slow.set('effort max', effort.promise);
+  box.command('session.model', { model: 'middle', effort: 'max' }, { to: session });
+  box.send(session, 'more');
+  await hasAsked(1);
+  await vi.advanceTimersByTimeAsync(9000);
+  answer();
+  await hasAsked(2);
+  await vi.advanceTimersByTimeAsync(999);
+  expect(asked).toEqual(['model middle', 'effort max']);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(asked).toEqual(['model middle', 'effort max', 'send']);
+  await box.turns(session, 2);
+  expect(notes(box, session)).toEqual([expect.stringContaining('the change of its effort')]);
+  effort.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  box.send(session, 'the last');
+  await box.turns(session, 3);
+  expect(asked).toEqual(['model middle', 'effort max', 'send', 'send']);
+});
