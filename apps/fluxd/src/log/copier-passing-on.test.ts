@@ -4,6 +4,9 @@ import type { Boxes, TestBox } from './test/boxes.ts';
 import { testBoxes } from './test/boxes.ts';
 import { logs } from './test/logs.ts';
 import type { Net } from './test/net.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((name) => logs.boxId(name)) as [
   string,
@@ -39,7 +42,7 @@ test('new entries go to every full box at once, without being asked for', () => 
 // Many writes, and each waits for the drive.
 test(
   'a box in the middle passes on what it gets, both at once and page by page',
-  { timeout: 30_000 },
+  { timeout: 60_000 },
   () => {
     const [one, , three] = [boxes.start(a), boxes.start(b), boxes.start(c)];
     for (let at = 1; at <= 6; at += 1) boxes.write(one, at, 100_000);
