@@ -1,50 +1,26 @@
+import { keyPair } from '@flux/protocol';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { beginPairing } from '../../test/begin-pairing.ts';
+import { keyOn, paired } from '../../test/paired.ts';
 import { pairingAt, pairingWorld } from '../../test/pairing-world.ts';
-import { person } from '../../test/scripted-box.ts';
-import { trials } from '../../test/trials.ts';
 import { Home } from '../line/home.ts';
-import { makeKey } from '../line/make-key.ts';
-import type { StoredPair } from '../line/stored-pair.ts';
-import type { WrappedKey } from '../line/wrapped-key.ts';
 
-// A wrapped key that has the right shape and does not open (3-security, 2.3).
+// A key that has the right shape and does not work, or not for a moment.
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-// A browser that keeps its key wrapped, and was paired once already.
-const paired = async () => {
-  const made = await pairingWorld();
-  made.trial.mockImplementation(trials.loses);
-  made.shelf.losesKeys = true;
-  const [box, key] = await Promise.all([person(), makeKey(trials.loses)]);
-  const at = { id: box.id, key: box.pair.publicKey };
-  await Home.keep(made.shelf, { ...key, relay: 'https://relay.invalid', box: at });
-  const { wrapped } = key.stored;
-  if (wrapped === undefined) throw new Error('it was not wrapped');
-  return { ...made, key, wrapped };
-};
-
-const oneByte = ({ bytes, ...rest }: WrappedKey): WrappedKey => {
-  const changed = new Uint8Array(bytes.slice(0));
-  changed[20] = (changed[20] ?? 0) ^ 1;
-  return { ...rest, bytes: changed.buffer };
-};
-
-test.each<[string, (wrapped: WrappedKey) => Partial<StoredPair>]>([
-  ['one changed byte', (wrapped) => ({ wrapped: oneByte(wrapped) })],
-  ['no bytes', (wrapped) => ({ wrapped: { ...wrapped, bytes: new ArrayBuffer(0) } })],
-  ['another nonce', (wrapped) => ({ wrapped: { ...wrapped, iv: new Uint8Array(12) } })],
-  ['the public key of another', () => ({ publicKey: 'A'.repeat(43) })],
-])('a browser whose key has %s can be paired again', async (_, damage) => {
+test.each<[string, () => Promise<object>]>([
+  ['another private key', async () => ({ privateKey: (await keyPair.make()).privateKey })],
+  ['the public key of another', () => Promise.resolve({ publicKey: 'A'.repeat(43) })],
+])('a browser that has %s can be paired again', async (_, damage) => {
   const made = await paired();
-  const { shelf, wrapped } = made;
-  const { pair, ...rest } = shelf.value as { pair: StoredPair };
-  shelf.value = { ...rest, pair: { ...pair, ...damage(wrapped) } };
+  const { shelf } = made;
+  const { pair, ...rest } = shelf.value as { pair: object };
+  shelf.value = { ...rest, pair: { ...pair, ...(await damage()) } };
   await expect(Home.open(shelf)).rejects.toMatchObject({ code: 'damaged' });
   const pairing = beginPairing(made);
   await pairingAt(pairing, 'digits');
@@ -54,43 +30,59 @@ test.each<[string, (wrapped: WrappedKey) => Partial<StoredPair>]>([
   expect(home.own.box.id).toBe(made.box.id);
 });
 
-test('a wrapped key that works is never replaced without the question', async () => {
+test('a key that works is never replaced without the question', async () => {
   const made = await paired();
-  const { shelf, key } = made;
   const pairing = beginPairing(made);
   await pairingAt(pairing, 'digits');
   await made.approve();
   await pairingAt(pairing, 'asking');
-  expect((await Home.open(shelf))?.own.pair.publicKey).toBe(key.pair.publicKey);
+  expect(await keyOn(made.shelf)).toBe(made.key);
 });
 
-// The browser fails to open a key that is whole, once.
+// The browser fails to use a key that is whole, once.
 const failsOnce = (): void => {
-  vi.spyOn(crypto.subtle, 'unwrapKey').mockRejectedValueOnce(new Error('not now'));
+  vi.spyOn(crypto.subtle, 'deriveBits').mockRejectedValueOnce(new Error('not now'));
 };
 
 test('nor is one that failed for a moment as the pairing began', async () => {
   const made = await paired();
-  const { shelf, key } = made;
   failsOnce();
   const pairing = beginPairing(made);
   await pairingAt(pairing, 'digits');
   await made.approve();
   await pairingAt(pairing, 'asking');
-  expect((await Home.open(shelf))?.own.pair.publicKey).toBe(key.pair.publicKey);
+  expect(await keyOn(made.shelf)).toBe(made.key);
 });
 
 test('nor is the key of another tab that fails just as the box says yes', async () => {
   const made = await paired();
-  const { shelf, key } = made;
+  const { shelf } = made;
   const other = shelf.value;
   shelf.value = undefined;
   const pairing = beginPairing(made);
   await pairingAt(pairing, 'digits');
   // Another tab was paired meanwhile.
   shelf.value = other;
+  await made.box.end.got.count(1);
+  // All that is left is to keep it.
   failsOnce();
   await made.approve();
-  await pairingAt(pairing, 'cannot');
-  expect((await Home.open(shelf))?.own.pair.publicKey).toBe(key.pair.publicKey);
+  // It is no browser that loses keys, and is not told so.
+  expect((await pairingAt(pairing, 'cannot')).error.code).toBe('damaged');
+  expect(await keyOn(shelf)).toBe(made.key);
+});
+
+test('a browser that was cleared just as the box says yes is not said to lose keys', async () => {
+  const made = await pairingWorld();
+  const { shelf } = made;
+  const pairing = beginPairing(made);
+  await pairingAt(pairing, 'digits');
+  const { change } = shelf;
+  shelf.change = async (next) => {
+    const value = await change(next);
+    shelf.value = undefined;
+    return value;
+  };
+  await made.approve();
+  expect((await pairingAt(pairing, 'cannot')).error.code).toBe('no_storage');
 });

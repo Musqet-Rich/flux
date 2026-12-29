@@ -1,6 +1,7 @@
 // Boxes that take their time, or never finish. Not a test itself. For fake timers.
 import { vi } from 'vitest';
 
+import { carried } from './carried.ts';
 import type { World } from './line-world.ts';
 import { ask, listen } from './line-world.ts';
 import type { ScriptedBox } from './scripted-box.ts';
@@ -10,13 +11,6 @@ const isWork = ({ type }: { type: string }): boolean => type === 'req';
 const gotWork = ({ calls }: ScriptedBox): boolean =>
   calls.all.some(({ got }) => got.all.some((one) => isWork(one)));
 const silent = (): Promise<void> => Promise.resolve();
-
-// What was said is sealed, carried and opened in this time, which no timer here can hurry.
-const carried = async (rounds = 20): Promise<void> => {
-  if (rounds === 0) return;
-  await crypto.subtle.digest('SHA-256', new Uint8Array(1000));
-  await carried(rounds - 1);
-};
 
 const seconds = async (count: number): Promise<void> => {
   await vi.advanceTimersByTimeAsync(count * 1000);

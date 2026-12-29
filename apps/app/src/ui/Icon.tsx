@@ -11,6 +11,7 @@ const drawings = {
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
   panel: 'M4 5h16v14H4zM14.5 5v14',
   cross: 'M6 6l12 12M18 6L6 18',
+  warning: 'M12 3.5L2.5 20h19zM12 10v4.5M12 17.2h.01',
 } as const;
 
 export type IconName = keyof typeof drawings;
