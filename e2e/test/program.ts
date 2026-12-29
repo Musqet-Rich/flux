@@ -5,6 +5,7 @@ import type { Readable, Writable } from 'node:stream';
 import type { TestContext } from 'node:test';
 
 import { built } from '../built.ts';
+import { leaveNothing } from './leave-nothing.ts';
 
 export interface Program {
   child: ChildProcessByStdio<Writable, Readable, null>;
@@ -18,6 +19,7 @@ type Env = Record<string, string>;
 
 const watched = (t: TestContext, env: Env, command: string, args: readonly string[]): Program => {
   const child = spawn(command, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  leaveNothing.running(child);
   t.after(() => {
     child.kill('SIGKILL');
   });

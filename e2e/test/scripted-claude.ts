@@ -1,7 +1,7 @@
 // Stands in for Claude Code on the PATH of the built fluxd: the least of what fluxd asks of the real
 // one, in the shapes of `apps/fluxd/test/fixtures/claude`. It answers each message with "re: " and
 // its text. One that begins with "wait" it only begins to answer, until it is stopped or gone.
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -113,6 +113,13 @@ if (args.includes('--version')) {
 } else if (args.includes('auth')) {
   console.log(JSON.stringify(account));
 } else {
+  // As the real one: a new session needs an id that is not in use, and one to go on with is there.
+  // And it reads its settings, or does not start.
+  const isThere = existsSync(join(history, `${session}.jsonl`));
+  const isAsked = args.some((arg) => arg.startsWith('--resume='));
+  if (isThere !== isAsked) throw new TypeError(isThere ? 'this id is in use' : 'no such session');
+  const settings = args.find((arg) => arg.startsWith('--settings='))?.slice('--settings='.length);
+  JSON.parse(readFileSync(settings ?? '', 'utf8'));
   // It ends when there is no more to read, which is also when fluxd is gone.
   createInterface({ input: process.stdin }).on('line', (text) => {
     const line = JSON.parse(text) as Line;

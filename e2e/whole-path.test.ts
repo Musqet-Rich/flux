@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { startRelay } from './start-relay.ts';
 import { startBrowser } from './test/browser.ts';
+import type { MadeUpBox } from './test/made-up-box.ts';
 import { madeUpBox } from './test/made-up-box.ts';
 import type { Page } from './test/page.ts';
 import { openPage } from './test/page.ts';
@@ -42,10 +43,10 @@ const send = async (page: Page, text: string): Promise<void> => {
   await page.press('Send');
 };
 
-// The chat has these messages, answers and lines, and no others. Who said each is left out.
+// The chat has these messages, answers and lines, and no others, each with who said it.
 const hasChat = async (page: Page, expected: readonly string[]): Promise<void> => {
   const shown = await page.texts('.me:not(.words), .ag, .fact', expected.length);
-  const texts = shown.map((text) => text.replace(/^(?:You|Agent|Flux):\s*/u, '').trim());
+  const texts = shown.map((text) => text.trim().replace(/^(You|Agent|Flux):\s*/u, '$1: '));
   assert.deepEqual(texts, expected);
 };
 
@@ -58,13 +59,14 @@ const remove = async (t: TestContext, env: Env, member: string): Promise<void> =
 };
 
 // Lets the page in by its link, and gives the id it has as a member.
-const letIn = async (t: TestContext, env: Env, page: Page): Promise<string> => {
+const letIn = async (t: TestContext, env: Env, page: Page, isAnew = false): Promise<string> => {
   const { link, confirm } = await pair(t, env);
   await page.open(link);
+  if (isAnew) await page.press('Pair it anew');
   await page.shows('Compare these six digits');
   const [digits = ''] = await page.texts('.digits [aria-hidden]', 1);
   const member = await confirm(digits);
-  await page.shows('No sessions yet.');
+  await page.shows(isAnew ? 'Finished' : 'No sessions yet.');
   return member;
 };
 
@@ -89,9 +91,10 @@ const stopTurn = async (page: Page): Promise<void> => {
   await page.shows('Stopped');
 };
 
-const untilStop = ['one', 're: one', 'two', 're: two'].concat(
-  'wait until I stop you',
-  'begun: wait until I stop you',
+const answered = (text: string): string[] => [`You: ${text}`, `Agent: re: ${text}`];
+const untilStop = [...answered('one'), ...answered('two')].concat(
+  'You: wait until I stop you',
+  'Agent: begun: wait until I stop you',
   'Stopped',
 );
 
@@ -112,9 +115,45 @@ const killInTurn = async (page: Page, fluxd: Program): Promise<void> => {
 
 const why = 'fluxd was ended during this turn, and the agent with it.';
 const carryOn = `This is from Flux. ${why} A command that was running may or may not have taken effect, so look before you run it again. Now carry on where you stopped.`;
-const afterKill = ['wait for ever', 'Its work was cut off', why, carryOn, `re: ${carryOn}`].concat(
-  ['three', 'four', 'five'].flatMap((text) => [text, `re: ${text}`]),
+const afterKill = ['You: wait for ever', 'Its work was cut off', why].concat(
+  [`Flux: ${carryOn}`, `Agent: re: ${carryOn}`],
+  ['three', 'four', 'five', 'six'].flatMap((text) => answered(text)),
 );
+
+// All is there after the new start, and once.
+const isWhole = async (page: Page, read: MadeUpBox['read'], project: string): Promise<void> => {
+  // Whatever was given twice comes before this one.
+  await send(page, 'six');
+  await page.shows('re: six');
+  await page.shows('Finished');
+  await hasChat(page, [...untilStop, ...afterKill]);
+  // What the page still had says nothing of what fluxd has.
+  await page.reload();
+  await hasChat(page, [...untilStop, ...afterKill]);
+  assert.deepEqual(await page.texts('.row b', 1), ['one']);
+  // The chat shows what fluxd wrote down. This is what the agent was given.
+  const given = ['one', 'two', 'wait until I stop you', 'wait for ever', carryOn].concat([
+    'three',
+    'four',
+    'five',
+    'six',
+  ]);
+  assert.deepEqual(
+    await read(),
+    given.map((text) => ({ folder: project, text })),
+  );
+};
+
+const removeAway = async (t: TestContext, env: Env, page: Page, address: string): Promise<void> => {
+  t.diagnostic('it is let in anew, and removed while it is away');
+  // Else only the end of the address would change, and the page would stay.
+  await page.open('about:blank');
+  const anew = await letIn(t, env, page, true);
+  await page.open('about:blank');
+  await remove(t, env, anew);
+  await page.open(address);
+  await page.shows('This device was removed.');
+};
 
 await test('from the link to the removal', { timeout: 180_000 }, async (t) => {
   const { address } = await startRelay(t, {});
@@ -140,22 +179,13 @@ await test('from the link to the removal', { timeout: 180_000 }, async (t) => {
   await killInTurn(page, fluxd);
   const again = await program.fluxd(t, env);
   await page.shows('re: five');
-  await page.shows('Finished');
-  await hasChat(page, [...untilStop, ...afterKill]);
-  // The chat shows what fluxd wrote down. This is what the agent was given.
-  const given = ['one', 'two', 'wait until I stop you', 'wait for ever', carryOn].concat([
-    'three',
-    'four',
-    'five',
-  ]);
-  assert.deepEqual(
-    await read(),
-    given.map((text) => ({ folder: project, text })),
-  );
+  await isWhole(page, read, project);
 
   t.diagnostic('the app is removed');
   await remove(t, env, app);
   await page.shows('This device was removed.');
+
+  await removeAway(t, env, page, address);
   again.child.kill('SIGTERM');
   assert.equal(await again.ended, 0);
 });

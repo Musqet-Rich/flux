@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { Duplex } from 'node:stream';
 import type { TestContext } from 'node:test';
 
+import { leaveNothing } from './leave-nothing.ts';
+
 // What is read of the answers.
 interface Answer {
   targetId?: string;
@@ -58,6 +60,8 @@ export const startBrowser = async (t: TestContext): Promise<Browser> => {
   const chrome = spawn(place, [...flags, `--user-data-dir=${profile}`], {
     stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
   });
+  leaveNothing.running(chrome);
+  leaveNothing.onDisk(profile);
   const gone = once(chrome, 'exit');
   t.after(async () => {
     chrome.kill('SIGKILL');

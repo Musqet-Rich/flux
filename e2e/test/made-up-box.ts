@@ -4,6 +4,8 @@ import { delimiter, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { leaveNothing } from './leave-nothing.ts';
+
 interface Read {
   folder: string;
   text: string;
@@ -29,6 +31,7 @@ const script = fileURLToPath(new URL('scripted-claude.ts', import.meta.url));
 // the only `claude`. Nothing of whoever runs this is handed on, so the real one cannot be found.
 export const madeUpBox = async (t: TestContext, relay: string): Promise<MadeUpBox> => {
   const folder = await realpath(await mkdtemp(join(tmpdir(), 'flux3-path-')));
+  leaveNothing.onDisk(folder);
   t.after(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }));
   const [home, programs] = [join(folder, 'home'), join(folder, 'programs')];
   const project = join(home, 'project');
