@@ -70,6 +70,14 @@ test('Space presses a button in it, and does not scroll', () => {
   expect(box.scrollTop).toBe(-700);
 });
 
+test('Space on a link in it scrolls, as a link does nothing with it', () => {
+  const { box } = start();
+  box.innerHTML = '<a href="/">Guide</a>';
+  const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+  expect(box.querySelector('a')?.dispatchEvent(space)).toBe(false);
+  expect(box.scrollTop).toBe(-350);
+});
+
 test('a button in it passes the key on, a block of code that scrolls keeps it', () => {
   const { box } = start();
   box.innerHTML = '<pre></pre><button></button>';

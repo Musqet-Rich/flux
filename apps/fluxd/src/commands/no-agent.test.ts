@@ -120,6 +120,44 @@ test('a turn that was open when fluxd was killed does not look as if it went on'
   expect(box.bodies('turn.ended', session).filter(({ read }) => read.includes(id))).toHaveLength(1);
 });
 
+const state = (session: string, body: object): Draft => ({
+  kind: 'session.state',
+  session,
+  term: 1,
+  body: { why: null, ...body },
+});
+
+test.each<[string, (session: string, id: string) => Draft[]]>([
+  [
+    'a turn that the agent opened by itself',
+    (session, id) => [
+      drafts.queued(session, id, { status: 'removed', message: null }),
+      state(session, { run: 'working', doing: 'turn', turn: { id: 't', openedBy: 'agent' } }),
+    ],
+  ],
+  [
+    'a message that the agent still had',
+    (session, id) => [
+      drafts.queued(session, id, { status: 'given', turn: 't', message: null }),
+      {
+        kind: 'msg.user',
+        session,
+        term: 1,
+        body: { id, text: 'one', from: 'operator', turn: 't' },
+      },
+      state(session, { run: 'finished' }),
+    ],
+  ],
+])('nor does %s, with nothing that waits', async (_, left) => {
+  const before = await without();
+  const { session, id } = before.open('one');
+  await before.sessions.close();
+  before.store.append(left(session, id));
+  const box = await without({ in: before.folder });
+  expect(box.queue(session)).toEqual([]);
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'no_agent' });
+});
+
 test('an agent that Flux does not know is refused as before', async () => {
   const box = await without();
   const { id } = box.open('one', { agent: 'other' });

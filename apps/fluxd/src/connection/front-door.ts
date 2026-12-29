@@ -3,6 +3,7 @@ import type { KeyPair } from '@flux/protocol';
 import type { News } from '../members/member-news.ts';
 import type { Members } from '../members/members.ts';
 import { NotStoredError } from '../members/not-stored-error.ts';
+import type { GuestLineOptions } from './guest-line.ts';
 import { GuestLine } from './guest-line.ts';
 import type { Serve } from './member-line.ts';
 import type { Room, RoomEvents } from './room.ts';
@@ -13,6 +14,8 @@ export interface FrontDoorOptions {
   own: KeyPair;
   members: Members;
   serve: Serve;
+  // Where somebody goes whom the list of members does not know.
+  stranger: GuestLineOptions['stranger'];
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
 }

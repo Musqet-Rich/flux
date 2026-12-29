@@ -25,7 +25,7 @@ const seconds = (count: number): void => {
   vi.advanceTimersByTime(count * 1000);
 };
 
-test('lets one in: the same digits, then the record, the others, the list', async () => {
+test('lets one in: the same digits, then the record, the others, its line', async () => {
   const { pairing, secret, questions, over } = world.open();
   const phone = await world.call();
   const digits = await phone.prove({ secret, name: 'Phone', as: 'app' });
@@ -43,15 +43,13 @@ test('lets one in: the same digits, then the record, the others, the list', asyn
   expect(world.box.members.standing(id)).toBe('stranger');
   await pairing.approve(question.id);
   expect(await over).toEqual({ type: 'joined', id });
-  expect(world.events).toEqual(['sent', 'told 1', 'sent', 'joined', 'over joined']);
-  expect(await phone.read()).toEqual({ type: 'members', ...world.box.members.listFor(id) });
+  expect(world.events).toEqual(['sent', 'told 1', 'joined', 'over joined']);
   expect(world.box.members.all().at(-1)).toMatchObject({ id, name: 'Phone', type: 'app' });
   expect(phone.isClosed()).toBe(false);
   // The channel goes on for whoever has it now.
-  const [member] = world.joined;
-  const frame = await member?.channel.seal('{"type":"hello"}');
-  member?.line.send(frame as Uint8Array<ArrayBuffer>);
-  expect(await phone.read()).toEqual({ type: 'hello' });
+  const { channel } = await phone.finish();
+  const frames = await Promise.all(world.joined.map((member) => member.channel.seal('{}')));
+  expect(await Promise.all(frames.map((frame) => channel.open(frame)))).toEqual(['{}']);
 });
 
 test('nobody is answered without an open pairing, before, after or when it is used', async () => {

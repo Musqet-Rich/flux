@@ -40,6 +40,15 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 - **`seam.ts`** is all the app knows of how it reaches a box: open (with the boxes to avoid), send a frame, a frame arrived, closed, and one member action. It also says who is in the network. Below it is the real way or `packages/pretend-fluxd`.
 - **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result and listed until they are done or dismissed, the list of sessions, the values in force, which boxes are awake, and a session followed live with its queue, without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
 
+**`apps/app/src/line/`** is the real way, below the seam. The relay is not trusted: whatever it leaves out, repeats, reorders or makes up ends a line at most, and the next one asks again.
+
+- `home.ts` is what this browser is in the network: its key, the relay, the member records as they came, the box used last. It is one value in IndexedDB (`indexed-shelf.ts`), changed in one transaction, so two tabs undo nothing of each other. The private key cannot be copied out. A browser that cannot make or keep such a key gets a `KeepError` with a sentence for the operator, and nothing weaker is tried.
+- `member-list.ts` has the rules for the records: a removal wins, one type for good, and nothing that only a removed box brought is used.
+- `box-line.ts` is one connection to one box, from dialling to its end: handshake, both lists, then frames. `pulse.ts` says when it is dead, by the clock, as the timers of a phone that sleeps stand still.
+- `relay-line.ts` finds the first box that can be reached, and holds commands and changed values until a second full box has said who is a member, if there is one. `relay-seam.ts` is the seam, with `trouble`: why no box can be reached, if it is more than one that is away.
+
+Its tests in `src/line/` have a relay in memory that cheats. Those in `test/relay/` run the real relay on a free port, with the `sharedChecks` too, and have a `tsconfig.json` of their own, since browser code and Node code meet there.
+
 `packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions, and lines that break, go silent or slow down on request. It is never in a release. Its `sharedChecks` say, frame by frame, what the design promises an app; they run against it now and against the real fluxd once there is one.
 
 ## The app's screens
@@ -67,13 +76,13 @@ An entry that a box does not understand is kept as its text and passed on.
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SIGTERM, and takes the commands typed at its terminal. It is in its room at the relay, answers its apps and does what they ask. Its agent is the Claude Code that is installed on the box. If there is none on the PATH when it starts, it says so, a message waits and its session says why. Nobody can use a link of `fluxd pair` yet.
+The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SIGTERM, and takes the commands typed at its terminal. It is in its room at the relay, answers its apps and does what they ask. Its agent is the Claude Code that is installed on the box. If there is none on the PATH when it starts, it says so, a message waits and its session says why. Whoever opens a link of `fluxd pair` can be let in; the app does not open one yet.
 
-The app shows the session list and the chat of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has no way to a box yet, so it shows one line.
+The app shows the session list and the chat of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. The real way to a box is there, but not how to pair, so a release does not use it yet and shows one line.
 
 In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
 
-`src/start-box.ts` is the whole of fluxd in the order in which its parts need each other: the data folder, the box in it with its key, members and log, the `box.info` that begins each log (`say-box-info.ts`), what mends damage, the answers, the sessions, the terminal, and last the relay, so that whoever calls finds all of it. It ends in the opposite order and waits until the agents are gone, so what they did last is in the log and no other fluxd gets the folder before. If one part cannot start, those before it are ended again. Agents and what they sign in with are given to it from outside, by `index.ts`.
+`src/start-box.ts` is the whole of fluxd in the order in which its parts need each other: the data folder, the box in it with its key, members and log, the `box.info` that begins each log (`say-box-info.ts`), what mends damage, the answers, the sessions, the relay, so that whoever calls finds all that answers there, and last the terminal. It ends in the opposite order, so an open pairing is over before the relay is left, and waits until the agents are gone, so what they did last is in the log and no other fluxd gets the folder before. If one part cannot start, those before it are ended again. Agents and what they sign in with are given to it from outside, by `index.ts`.
 
 `src/shared-checks.test.ts` runs the checks that the pretend fluxd passes against all of this, through a real relay and with the scripted agent, and names those that fluxd cannot pass yet.
 
@@ -88,7 +97,7 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 
 `src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
 
-`src/pairing/pairing-desk.ts` takes the connections of strangers while a pairing is open. `pairing.ts` is one pairing from its link to its end: it closes, asks the operator and lets in, and `openPairing` in the protocol package counts and checks. Neither knows a network.
+`src/pairing/pairing-desk.ts` takes the connections of strangers while a pairing is open. `pairing.ts` is one pairing from its link to its end: it closes, asks the operator and lets in, and `openPairing` in the protocol package counts and checks. Neither knows a network. `src/connection/door-with-desk.ts` joins the one desk of a box to its front door: `guest-line.ts` hands the line of a caller whom the member list does not know to the desk, and takes it back as one of a member once that caller is let in. The commands at the terminal open their pairing at the same desk.
 
 `src/terminal/` has the commands. `terminal-client.ts` is all that runs where one is typed: it shows what fluxd says and sends the line typed after a question. `terminal-server.ts` takes it in, and each command is a file of its own. When the program at the terminal ends, its command does too. What asks a question begins only at a real terminal, never with a pipe.
 

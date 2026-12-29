@@ -1,35 +1,19 @@
-import type {
-  Answered,
-  Caller,
-  Candidate,
-  KeyPair,
-  MemberType,
-  OpenPairing,
-  SecureChannel,
-} from '@flux/protocol';
+import type { Answered, Caller, Candidate, KeyPair, MemberType, OpenPairing } from '@flux/protocol';
 import { openPairing } from '@flux/protocol';
 
-import { listMessages } from '../members/list-messages.ts';
 import type { News } from '../members/member-news.ts';
 import type { Members } from '../members/members.ts';
+import { NotStoredError } from '../members/not-stored-error.ts';
 import { askAbout } from './ask-about.ts';
 import type { Line, Stranger } from './line.ts';
 import type { Outcome, PairingScreen, Question, WhyEnded } from './pairing-screen.ts';
 import { whyNotAdded } from './why-not-added.ts';
-
-export interface Joined {
-  id: string;
-  line: Line;
-  channel: SecureChannel;
-}
 
 export interface PairingOptions {
   own: KeyPair;
   members: Members;
   // There is a new member. `news.for(id)` is what goes to each connected member, if anything.
   tell: (news: News) => void;
-  // The newcomer has the member list, and its connection is one of a member from here on.
-  joined: (member: Joined) => void;
   now?: () => number;
 }
 
@@ -42,6 +26,8 @@ interface Guest {
   hasSpoken: boolean;
   // Seconds since it called.
   age: number;
+  // It is a member, and its line is not ours any more.
+  isIn: boolean;
   // Frames that are not opened yet.
   waiting: number;
 }
@@ -92,7 +78,7 @@ export class Pairing {
 
   // Somebody who is no member has called.
   take(caller: Caller, line: Line): Stranger {
-    const guest: Guest = { caller, line, hasSpoken: false, age: 0, waiting: 0 };
+    const guest: Guest = { caller, line, hasSpoken: false, isIn: false, age: 0, waiting: 0 };
     this.#guests.add(guest);
     void this.#answer(guest);
     return {
@@ -116,6 +102,11 @@ export class Pairing {
     try {
       news = await this.#options.members.add({ key, type: this.#type, name });
     } catch (error) {
+      if (error instanceof NotStoredError) {
+        // These count all the same, so everybody has to hear of them.
+        const { removals } = error;
+        this.#options.tell({ isEmpty: removals.length === 0, for: () => [...removals] });
+      }
       const why = whyNotAdded(error);
       this.#end(why ?? 'not_stored');
       if (why === undefined) throw error;
@@ -123,7 +114,7 @@ export class Pairing {
     }
     try {
       this.#options.tell(news);
-      await this.#letIn(stage.guest);
+      this.#letIn(stage.guest);
     } finally {
       // It is a member now, whatever went wrong with its line or with telling others.
       this.#over(stage.question.member);
@@ -196,24 +187,14 @@ export class Pairing {
     this.#screen.ask(question);
   }
 
-  async #letIn(guest: Guest): Promise<void> {
+  // It may have left meanwhile, or been removed. Then it calls again, and hears it there.
+  #letIn(guest: Guest): void {
     const { caller, line, answered } = guest;
-    if (answered === undefined) return;
-    const { channel } = answered;
-    try {
-      const messages = listMessages(this.#options.members.listFor(caller.id));
-      const frames = await Promise.all(messages.map((message) => channel.seal(message)));
-      // It may have left meanwhile, or been removed. Nothing is waited for from here to `joined`.
-      if (!this.#guests.has(guest) || !this.#isServed(caller.id)) return;
-      for (const frame of frames) line.send(frame);
-    } catch {
-      this.#drop(guest);
-      return;
-    }
-    this.#options.joined({ id: caller.id, line, channel });
+    if (answered === undefined || !this.#guests.has(guest) || !this.#isServed(caller.id)) return;
+    guest.isIn = true;
+    line.joined(answered.channel);
     // Not ours any more, so it stays open.
     this.#guests.delete(guest);
-    this.#over(caller.id);
   }
 
   #isServed(id: string): boolean {
@@ -243,7 +224,10 @@ export class Pairing {
   async #say(guest: Guest): Promise<void> {
     try {
       const frame = await guest.answered?.channel.seal(stillHere);
-      if (frame !== undefined && this.#guests.has(guest)) guest.line.send(frame);
+      if (frame === undefined) return;
+      // Sealed, it has a number. If one that was let in meanwhile does not get it, it can read
+      // nothing that comes after it.
+      if (guest.isIn || this.#guests.has(guest)) guest.line.send(frame);
     } catch {
       this.#drop(guest);
     }

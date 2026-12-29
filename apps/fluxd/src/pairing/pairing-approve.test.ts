@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { World } from '../../test/pairing-world.ts';
 import { pairingWorld } from '../../test/pairing-world.ts';
 import { person, removed } from '../../test/people.ts';
-import { during } from '../../test/during.ts';
 import { tempFolder } from '../../test/temp-folder.ts';
 import { whenListIsFull } from '../../test/when-list-is-full.ts';
 import { openBox } from '../open-box.ts';
@@ -42,17 +41,25 @@ test('approved is approved: a line that closes then finds a member at the next c
   later.close();
 });
 
-test('one that leaves while the list is made ready is sent nothing, and nobody takes over', async () => {
+// Does this at the moment that the newcomer is stored.
+const onceStored = (act: () => void | Promise<void>): void => {
+  const { members } = world.box;
+  const add = members.add.bind(members);
+  vi.spyOn(members, 'add').mockImplementationOnce(async (member) => {
+    const news = await add(member);
+    await act();
+    return news;
+  });
+};
+
+test('one that leaves just as it is stored is a member, and nobody takes over its line', async () => {
   const { pairing, secret, questions, over } = world.open();
   const phone = await world.call();
   await phone.prove({ secret });
   const question = await questions.next();
-  during('encrypt', () => {
-    phone.at.gone();
-  });
+  onceStored(phone.at.gone);
   await pairing.approve(question.id);
   expect(await over).toEqual({ type: 'joined', id: question.member });
-  expect(phone.got.all).toHaveLength(1);
   expect(world.joined).toEqual([]);
 });
 
@@ -80,12 +87,12 @@ test('one that only a member in dispute calls removed is not stored, nor let in'
   expect(world.joined).toEqual([]);
 });
 
-test('one that is removed while its list is made ready gets none, and did not join', async () => {
+test('one that is removed just as it is stored did not join', async () => {
   const { pairing, secret, questions, over } = world.open();
   const phone = await world.call();
   await phone.prove({ secret });
   const question = await questions.next();
-  during('encrypt', () => {
+  onceStored(() => {
     world.box.members.remove(question.member);
   });
   await pairing.approve(question.id);
@@ -100,7 +107,7 @@ test('one that comes into dispute at that moment did not join either', async () 
   const phone = await world.call();
   await phone.prove({ secret });
   const question = await questions.next();
-  during('encrypt', () => dispute(question.member));
+  onceStored(() => dispute(question.member));
   await pairing.approve(question.id);
   expect(await over).toEqual(ended('in_dispute'));
   expect(world.joined).toEqual([]);

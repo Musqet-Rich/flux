@@ -7,13 +7,17 @@ import { wordByWord } from './word-by-word.ts';
 
 export const long = 'Take a long while';
 
+// In ms. About as fast as a real agent writes. Flat out, a slow machine could not send it all, and a
+// line on which too much waits is closed.
+const pace = 25;
+
 // One piece of text and one tool. The waits begin only once their step is reached.
 const round: readonly Step[] = [
   { do: 'say', text: 'I am looking at one more file of the many that there are.' },
   {
     do: 'wait',
     get until() {
-      return pause(2);
+      return pause(pace);
     },
   },
   {
@@ -21,7 +25,7 @@ const round: readonly Step[] = [
     tool: 'Read',
     output: 'a file',
     get until() {
-      return pause(2);
+      return pause(pace);
     },
   },
 ];
