@@ -1,6 +1,8 @@
 import { sessionLog } from '../session/session-log.ts';
+import { sayNoAgent } from '../session/say-no-agent.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { actOnCommands } from './act-on-commands.ts';
+import { keepTrying } from './keep-trying.ts';
 import type { CommandParts } from './may-do.ts';
 
 export interface RunningSessions {
@@ -27,29 +29,34 @@ export const runSessions = (given: CommandParts): RunningSessions => {
   const runners = new Map<string, SessionRunner>();
   let isClosed = false;
 
-  const poke = (session: string): void => {
-    const agent = parts.agents.get(sessionLog(parts, session).created()?.agent ?? '');
-    if (agent === undefined) return;
+  const poke = keepTrying((session) => {
+    const name = sessionLog(parts, session).created()?.agent ?? '';
+    const agent = parts.agents.get(name);
+    if (agent === undefined) {
+      sayNoAgent(parts, session);
+      return;
+    }
     const runner = runners.get(session) ?? new SessionRunner(parts, agent, session);
     runners.set(session, runner);
     runner.next(true);
-  };
+  }, parts.trouble);
 
   // What still waited when fluxd last ended.
   for (const { session } of parts.log.values('session.state')) {
-    if (session !== undefined && parts.log.queue(session).length > 0) poke(session);
+    if (session !== undefined && parts.log.queue(session).length > 0) poke.now(session);
   }
 
   return {
     look: () => {
       if (isClosed) return;
       try {
-        actOnCommands(parts, (session) => runners.get(session), poke);
+        actOnCommands(parts, (session) => runners.get(session), poke.now);
       } catch (error) {
         // The one it stopped at was not done at all, and the next look tries it again.
         parts.trouble(error);
       }
       // Something else may have kept one waiting that is gone now, such as a full disk.
+      poke.again();
       for (const runner of runners.values()) runner.next();
     },
     close: async () => {

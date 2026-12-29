@@ -22,6 +22,8 @@ const withAccounts = async (): Promise<Parameters<typeof changeValue>[0]> => {
     })),
   );
   store.append([{ kind: 'setting', body: { name: 'director', value: `${BOX}-1` } }]);
+  const body = { agent: 'claude', title: 'x', message: { text: 'x' } };
+  store.append([{ kind: 'session.created', session: `${BOX}-1`, body }]);
   return { log: store, now };
 };
 
@@ -82,6 +84,21 @@ test.each<[string, Change]>([
   ['the relays', setting('relays', ['https://relay.invalid'])],
 ])('the Director may not set %s', async (_, change) => {
   expect(changeValue(await withAccounts(), change, DIRECTOR)).toEqual({ refused: 'not_allowed' });
+});
+
+test('what the Director did not see stands, and it hears what that is', async () => {
+  const { log } = await withAccounts();
+  const pick = ofBox('current', 'subscription');
+  const { kind, body } = pick;
+  log.append([{ kind, body }]);
+  const force = log.values('setting').find((one) => one.body.name === body['name']);
+  expect(changeValue({ log, now }, ofBox('current', null), DIRECTOR)).toEqual({
+    refused: 'newer',
+    entry: force?.text,
+  });
+  expect(changeValue({ log, now }, pick, DIRECTOR)).toEqual({ stamp: force?.stamp });
+  // Whoever may not change it does not hear what it is.
+  expect(changeValue({ log, now }, pick, `session:${BOX}-2`)).toEqual({ refused: 'not_allowed' });
 });
 
 test('no other session may set anything', async () => {

@@ -50,7 +50,9 @@ export type WhyCode =
   | 'other_account'
   | 'no_answer'
   | 'service'
-  | 'no_account';
+  | 'no_account'
+  // Nothing on its box can run its agent. The messages wait until something can.
+  | 'no_agent';
 
 export interface SessionState {
   run: 'working' | 'waiting_for_account' | 'needs_you' | 'finished';

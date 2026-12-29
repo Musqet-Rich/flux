@@ -7,6 +7,7 @@ import type { Live } from '../src/session/live.ts';
 import { bell } from './bell.ts';
 import { type BoxAsks, boxAsks } from './box-asks.ts';
 import { BOX, type BoxLog, boxLog } from './box-log.ts';
+import { named } from './named.ts';
 
 export interface Box extends BoxLog {
   readonly folder: string;
@@ -23,15 +24,6 @@ export interface BoxOptions extends Partial<CommandParts> {
   // Between the store and all that writes to it.
   readonly around?: (store: Box['store']) => Box['store'];
 }
-
-// The scripted agent does not say which organisation its account is of, as a real one does.
-const named = (agent: Agent): Agent => ({
-  ...agent,
-  signIn: async (place) => {
-    const { account, ...found } = await agent.signIn(place);
-    return { ...found, ...(account && { account: { organisation: 'org', ...account } }) };
-  },
-});
 
 // A box with a real log in this folder, and this agent under the name `claude`. Whoever starts it
 // also closes it and its store.

@@ -1,13 +1,15 @@
+import { answerApps } from './answers/answer-apps.ts';
+import type { BoxSessionsOptions } from './box-sessions.ts';
+import { boxSessions } from './box-sessions.ts';
+import { boxRoom } from './connection/box-room.ts';
+import { mendFromOthers } from './mend-from-others.ts';
 import type { Box } from './open-box.ts';
 import { openBox } from './open-box.ts';
 import { openDataFolder } from './open-data-folder.ts';
-import { pairingDesk } from './pairing/pairing-desk.ts';
 import { relays } from './relays.ts';
-import { membersCommand } from './terminal/members-command.ts';
-import { pairCommand } from './terminal/pair-command.ts';
-import { removeCommand } from './terminal/remove-command.ts';
-import type { TerminalOptions } from './terminal/terminal-server.ts';
-import { terminalServer } from './terminal/terminal-server.ts';
+import { sayBoxInfo } from './say-box-info.ts';
+import { serveTerminal } from './serve-terminal.ts';
+import { version } from './version.ts';
 
 export interface BoxOptions {
   env: NodeJS.ProcessEnv;
@@ -16,71 +18,79 @@ export interface BoxOptions {
   warn: (sentence: string) => void;
   // Something is wrong with fluxd.
   fault: (error: unknown) => void;
+  // The agents of this box, and what they sign in with. Without it sessions can be opened, and
+  // their messages wait for a fluxd that has their agent.
+  runs?: Pick<BoxSessionsOptions, 'agents' | 'signIn'>;
   now?: () => number;
 }
 
 export interface RunningBox {
   folder: string;
-  close: () => void;
+  // Resolves when all of it has ended and another fluxd can have the folder. Twice is as good as
+  // once.
+  close: () => Promise<void>;
 }
 
-// Nobody is connected yet.
-const tell = (): void => {};
+type End = () => void | Promise<void>;
 
-const serveTerminal = async (
-  folder: string,
-  box: Box,
-  { env, fault, now = Date.now }: BoxOptions,
-): Promise<() => void> => {
-  const { id: self, members, pair } = box;
-  const desk = pairingDesk(self, {
-    own: pair,
-    members,
-    tell,
-    // It connects again, and is known by its key then.
-    joined: ({ line }) => {
-      line.close();
-    },
-    now,
-  });
-  const at = relays(box.log.store, env);
-  const run: TerminalOptions['run'] = async (command, terminal, tellFault) => {
-    if (command.type === 'pair') {
-      await pairCommand(terminal, command.member, {
-        desk,
-        key: pair.publicKey,
-        relays: at,
-        fault: tellFault,
-      });
-    } else if (command.type === 'members') {
-      membersCommand(terminal, members, self, command.id);
-    } else {
-      await removeCommand(terminal, command.id, { self, members, tell, now });
-    }
-  };
-  const closeTerminal = await terminalServer({ folder, run, fault });
-  return () => {
-    closeTerminal();
-    // Before the box, or an open pairing would keep its strangers and the program.
-    desk.close();
-  };
+const nothingRuns: Pick<BoxSessionsOptions, 'agents' | 'signIn'> = {
+  agents: new Map([['claude', undefined]]),
+  signIn: () => ({ env: {} }),
 };
 
-// fluxd, from its data folder to the commands at the terminal. It runs until it is closed.
+// What this box can do beyond 3.0 (2-messages-versions, 2.6).
+const features: readonly string[] = [];
+
+// What was started last ends first, and what goes wrong with one keeps none of the others.
+const endAll = async (ends: End[]): Promise<void> => {
+  const end = ends.pop();
+  if (end === undefined) return;
+  try {
+    await end();
+  } finally {
+    await endAll(ends);
+  }
+};
+
+// Everything that works on an open box, in the order in which each needs the ones before it. The
+// relay comes last, so whoever calls finds all of it, and goes first when it ends.
+const startAll = async (
+  folder: string,
+  box: Box,
+  { env, home, warn, fault, runs = nothingRuns, now = Date.now }: BoxOptions,
+  // Is told at once how to end each, in case the next one cannot start.
+  started: (end: End) => void,
+): Promise<void> => {
+  const { id: self, pair: own, members, log } = box;
+  const at = relays(log.store, env);
+  const info = sayBoxInfo({ store: log.store, version, features, relays: at, warn });
+  const { store } = info;
+  const parts = { self, store, members, features, now, warn };
+  started(info.close);
+  started(mendFromOthers(parts));
+  const { serve, live } = answerApps({ ...parts, version });
+  const room = boxRoom({ ...parts, own, serve, relays: at });
+  started(boxSessions({ ...parts, ...runs, live, reposFolder: home }));
+  started(await serveTerminal({ folder, box, relays: at, tell: room.pass, fault, now }));
+  started(room.open());
+};
+
+// fluxd, from its data folder to the apps that reach it. It runs until it is closed.
 export const startBox = async (options: BoxOptions): Promise<RunningBox> => {
   const folder = openDataFolder(options.env, options.home, options.warn);
   const box = await openBox(folder, options.now, options.warn);
+  const ends: End[] = [box.close];
   try {
-    const stop = await serveTerminal(folder, box, options);
-    return {
-      folder,
-      close: () => {
-        stop();
-        box.close();
-      },
-    };
+    await startAll(folder, box, options, (end) => {
+      ends.push(end);
+    });
   } catch (error) {
-    box.close();
+    await endAll(ends);
     throw error;
   }
+  let closing: Promise<void> | undefined;
+  return {
+    folder,
+    close: () => (closing ??= endAll(ends)),
+  };
 };
