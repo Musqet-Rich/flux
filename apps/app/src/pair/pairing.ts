@@ -70,6 +70,8 @@ export class Pairing implements Watched<PairingState> {
   #dead: string | undefined;
   #next: ReturnType<typeof setTimeout> | undefined;
   #waited = 0;
+  // Set as long as the box is asked whether it has let this browser in.
+  #asks: Newcomer | undefined;
 
   constructor(options: PairingOptions) {
     this.#options = options;
@@ -111,7 +113,14 @@ export class Pairing implements Watched<PairingState> {
   }
 
   returned(hasNewNetwork: boolean): void {
-    this.#line?.returned(hasNewNetwork);
+    if (!hasNewNetwork || this.#asks === undefined) {
+      this.#line?.returned(hasNewNetwork);
+      return;
+    }
+    // The call that asks is lost with the old network, and that is no answer.
+    clearTimeout(this.#next);
+    this.#line?.close();
+    this.#dial(this.#asks);
   }
 
   async #run(link: PairingLink): Promise<void> {
@@ -135,6 +144,8 @@ export class Pairing implements Watched<PairingState> {
   }
 
   #dial(who: Newcomer, newcomer?: AsNewcomer): void {
+    // Whoever heard of the last state may have closed it.
+    if (this.#isClosed) return;
     const { link, made, id } = who;
     const { relay, key } = link;
     const { pair, stored } = made;
@@ -149,6 +160,7 @@ export class Pairing implements Watched<PairingState> {
         return Promise.resolve();
       },
       up: () => {
+        this.#asks = undefined;
         this.#line?.close();
         void this.#keep({ pair, stored, relay, box: { id, key } }, records, this.#options.before);
       },
@@ -160,7 +172,10 @@ export class Pairing implements Watched<PairingState> {
         const mayBeIn = isAsking || this.now().is === 'digits';
         if (why === 'lost' && mayBeIn && !isAsking) this.#ask(who);
         else if (canComeBack.has(why) && mayBeIn) this.#askLater(who);
-        else this.#set({ is: 'ended', why: mayBeIn ? after : early });
+        else {
+          this.#asks = undefined;
+          this.#set({ is: 'ended', why: mayBeIn ? after : early });
+        }
       },
       newcomer,
     });
@@ -168,6 +183,7 @@ export class Pairing implements Watched<PairingState> {
 
   // The digits are of the line that is gone.
   #ask(who: Newcomer): void {
+    this.#asks = who;
     this.#set({ is: 'connecting' });
     this.#dial(who);
   }
@@ -176,9 +192,11 @@ export class Pairing implements Watched<PairingState> {
     const wait = waits[this.#waited];
     this.#waited += 1;
     if (wait === undefined) {
+      this.#asks = undefined;
       this.#set({ is: 'ended', why: 'not_let_in' });
       return;
     }
+    this.#asks = who;
     this.#set({ is: 'connecting' });
     this.#next = setTimeout(() => {
       this.#dial(who);
