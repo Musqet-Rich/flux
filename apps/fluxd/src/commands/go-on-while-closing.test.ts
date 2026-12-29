@@ -151,20 +151,38 @@ const sendNow = ({ box, session, second }: Closing): string =>
 const goOn = ({ box, session }: Closing): string =>
   box.command('session.continue', {}, { to: session });
 
-test.each(
-  moments.flatMap(([moment, arrange]) => [
-    ['"send now"', moment, arrange, sendNow] as const,
-    ['"go on"', moment, arrange, goOn] as const,
-  ]),
-)('%s counts for a turn that is not closed yet: %s', async (_, _moment, arrange, act) => {
+const all = moments.flatMap(([moment, arrange]) => [
+  ['"send now"', moment, arrange, sendNow] as const,
+  ['"go on"', moment, arrange, goOn] as const,
+]);
+
+test.each(all)(
+  '%s counts for a turn that is not closed yet: %s',
+  async (_, _moment, arrange, act) => {
+    const closing = await arrange();
+    const { box, hand, session, first, second, close } = closing;
+    const before = hand.given.length;
+    expect(box.result(act(closing))?.state).toBe('done');
+    close();
+    await hand.gave(before + 1);
+    expect(hand.given.slice(before)).toMatchObject([{ id: second }]);
+    expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'cut', unsure: [first] }]);
+  },
+);
+
+test.each(all)('%s does not count if nothing waits any more: %s', async (...given) => {
+  const [, , arrange, act] = given;
   const closing = await arrange();
   const { box, hand, session, first, second, close } = closing;
   const before = hand.given.length;
-  expect(box.result(act(closing))?.state).toBe('done');
+  act(closing);
+  box.command('queue.remove', { message: second }, { to: session });
   close();
-  await hand.gave(before + 1);
-  expect(hand.given.slice(before)).toMatchObject([{ id: second }]);
+  await box.turns(session, 1);
+  // Or nobody would hear of the first one.
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'cut' });
   expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'cut', unsure: [first] }]);
+  expect(hand.given).toHaveLength(before);
 });
 
 test.each(moments)('a new message holds all, as nobody was asked yet: %s', async (_, arrange) => {
@@ -176,6 +194,28 @@ test.each(moments)('a new message holds all, as nobody was asked yet: %s', async
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'cut' });
   expect(box.queue(session)).toMatchObject([{ status: 'held' }, { status: 'held' }]);
   expect(hand.given).toHaveLength(before);
+});
+
+test('a message that was surely not read is one that waits, so "go on" counts for it', async () => {
+  const hand = handAgent();
+  const unread: AgentHistory = { read: new Set(), doubtful: false };
+  const slow = Promise.withResolvers<AgentHistory>();
+  let answer = Promise.resolve(unread);
+  const box = await runningBox({ ...hand.agent, history: () => answer });
+  const { session, id } = box.open('first');
+  await hand.gave(1);
+  // It is tried once more by itself, and then no more.
+  hand.tell(died);
+  await hand.gave(2);
+  answer = slow.promise;
+  hand.tell(died);
+  const second = box.send(session, 'second');
+  const command = box.command('session.continue', {}, { to: session });
+  box.command('queue.remove', { message: second }, { to: session });
+  slow.resolve(unread);
+  await hand.gave(3);
+  expect(box.result(command)?.state).toBe('done');
+  expect(hand.given.map((one) => one.id)).toEqual([id, id, id]);
 });
 
 test('it is tried again if the session cannot be read once the command is done', async () => {

@@ -49,6 +49,8 @@ export type WhyCode =
   // The account's folder is signed in to another account, or `claude auth status` gave no answer.
   | 'other_account'
   | 'no_answer'
+  // The agent on its box does not start, or lacks something Flux needs. A note says what.
+  | 'unusable_agent'
   | 'service'
   | 'no_account'
   // Nothing on its box can run its agent. The messages wait until something can.

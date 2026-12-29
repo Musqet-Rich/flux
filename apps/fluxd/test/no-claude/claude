@@ -1,0 +1,3 @@
+#!/bin/sh
+# Comes first on the PATH of every fluxd that a test runs, so that none starts the real Claude Code.
+exit 1

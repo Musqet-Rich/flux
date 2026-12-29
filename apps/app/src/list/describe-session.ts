@@ -21,6 +21,7 @@ const reasons = words({
   service: 'The service cannot be reached',
   no_account: 'No account can be used now',
   no_agent: 'Its box has nothing that can run its agent',
+  unusable_agent: 'Claude Code on its box cannot be used',
 });
 
 const doings = words({

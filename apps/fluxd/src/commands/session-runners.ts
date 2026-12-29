@@ -25,6 +25,8 @@ export class SessionRunners {
   readonly #poking: ReturnType<typeof keepTrying>;
   readonly #freeing: ReturnType<typeof keepTrying>;
   readonly #takingUp: ReturnType<typeof keepTrying>;
+  // Of the sessions that no agent of this box can run, the end of what the last fluxd left of them.
+  readonly #tidied = new Map<string, Promise<void>>();
   #isClosed = false;
 
   constructor(parts: SessionParts) {
@@ -94,7 +96,8 @@ export class SessionRunners {
 
   async close(): Promise<void> {
     this.#isClosed = true;
-    await Promise.all([...this.#runners.values()].map((runner) => runner.close()));
+    const closing = [...this.#runners.values()].map((runner) => runner.close());
+    await Promise.all([...closing, ...this.#tidied.values()]);
   }
 
   async #renewHistory(session: string): Promise<void> {
@@ -110,12 +113,27 @@ export class SessionRunners {
   #run(session: string, step: (runner: SessionRunner) => void = next): void {
     const here = this.#agentOf(session);
     if (here === undefined) {
+      this.#endLeftovers(session);
       sayNoAgent(this.#parts, session);
       return;
     }
     const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
     this.#runners.set(session, runner);
     step(runner);
+  }
+
+  // An agent that still runs would work on where nobody hears or can stop it. Ending it takes no
+  // agent. The turn stays open until a fluxd that has one can say what was read.
+  #endLeftovers(session: string): void {
+    if (this.#tidied.has(session) || !sessionLog(this.#parts, session).isOurs()) return;
+    const end = async (): Promise<void> => {
+      try {
+        await this.#parts.endLeftovers(session);
+      } catch (error) {
+        this.#parts.trouble(error);
+      }
+    };
+    this.#tidied.set(session, end());
   }
 
   #agentOf(session: string): AgentHere | undefined {

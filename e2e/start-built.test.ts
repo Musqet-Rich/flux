@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { test } from 'node:test';
 
@@ -14,6 +14,10 @@ import { startRelay } from './start-relay.ts';
 // The builds start: what `pnpm run check` cannot see, since it runs the sources. Slice S12 puts
 // the whole path (browser, relay, fluxd, scripted agent) here. Run by `pnpm run e2e`, which
 // builds first. A free port and a made-up data folder, so nothing running here is touched.
+
+// So that the Claude Code of whoever runs this is never started.
+const noClaude = join(import.meta.dirname, '../apps/fluxd/test/no-claude');
+const path = [noClaude, process.env['PATH'] ?? ''].join(delimiter);
 
 const roomPath = `/v3/${'A'.repeat(22)}`;
 
@@ -100,7 +104,8 @@ await test('the built fluxd runs on the folder it is given, and again as the sam
   t.after(() => rm(folder, { recursive: true }));
   const data = join(folder, 'data');
   // On a relay that is not there: nothing here may reach a real one.
-  const env = { ...process.env, FLUXD_DATA: data, FLUXD_RELAY: 'http://127.0.0.1:9' };
+  const relay = 'http://127.0.0.1:9';
+  const env = { ...process.env, PATH: path, FLUXD_DATA: data, FLUXD_RELAY: relay };
   const startAndStop = async (): Promise<void> => {
     const fluxd = spawn(process.execPath, [built('fluxd')], {
       env,

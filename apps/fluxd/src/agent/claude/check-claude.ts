@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { AgentCheck, AgentSession, AgentStart } from '../agent.ts';
 import { AgentRefusedError } from '../agent-refused-error.ts';
-import { claudeVersion } from './claude-version.ts';
+import { type ClaudeVersion, claudeVersion } from './claude-version.ts';
 import { testedVersions } from './tested-versions.ts';
+import { undocumented } from './undocumented.ts';
 
 export interface CheckClaude {
   readonly program: string;
@@ -14,6 +16,9 @@ export interface CheckClaude {
   readonly start: (start: AgentStart) => Promise<AgentSession>;
   readonly withinMs: number;
   readonly log: (text: string) => void;
+  // Gives it up at once.
+  readonly signal: AbortSignal;
+  readonly isRoot?: boolean;
 }
 
 // Everything Flux asks of Claude that needs no model. There is nothing to compact yet, but that it
@@ -28,15 +33,22 @@ const askAll = async (session: AgentSession): Promise<void> => {
   await session.compact('');
 };
 
-const tryOut = async ({ start, withinMs }: CheckClaude, options: AgentStart): Promise<void> => {
-  const session = await start(options);
-  const late = setTimeout(() => {
+const tryOut = async (
+  session: AgentSession,
+  { withinMs, signal }: Pick<CheckClaude, 'withinMs' | 'signal'>,
+): Promise<void> => {
+  const end = (): void => {
     void session.end();
-  }, withinMs);
+  };
+  const late = setTimeout(end, withinMs);
+  signal.addEventListener('abort', end);
   try {
+    // It may have come while the session started.
+    signal.throwIfAborted();
     await askAll(session);
   } finally {
     clearTimeout(late);
+    signal.removeEventListener('abort', end);
     await session.end();
   }
 };
@@ -49,39 +61,69 @@ const remove = async (folder: string, log: CheckClaude['log']): Promise<void> =>
   }
 };
 
+const noVersion = (
+  not: Extract<ClaudeVersion, { not: unknown }>['not'],
+  program: string,
+): string => {
+  if (!existsSync(program)) return 'Claude Code is not where it was when fluxd started.';
+  return not === 'running'
+    ? 'Claude Code was found on this box, but it does not start.'
+    : 'The `claude` that was found on this box is another program, not Claude Code.';
+};
+
+const asRoot =
+  'fluxd runs as root on this box, and Claude Code does not start as root with everything allowed. Run fluxd as another user.';
+
+// It could not even be started, which is all that root changes, or it lacks a part.
+const reasonOf = (error: unknown, version: string, isRefusedRoot: boolean): string => {
+  if (isRefusedRoot) return asRoot;
+  const what = error instanceof AgentRefusedError ? `: ${error.message}` : '';
+  return `Claude Code ${version} does not do all that Flux needs${what}.`;
+};
+
+// The way sessions start it, but as nobody.
+const startOf = (folder: string, env: AgentStart['env']): AgentStart => ({
+  session: randomUUID(),
+  folder,
+  accountFolder: join(folder, 'account'),
+  model: 'sonnet',
+  permission: 'allow-all',
+  agreed: { beside: [] },
+  env: {
+    ...env,
+    HOME: folder,
+    TMPDIR: folder,
+    // Claude Code's own switches for "contact nobody".
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    DISABLE_AUTOUPDATER: '1',
+  },
+  onEvent: () => {},
+});
+
 // Whether the installed program does what Flux needs, found by asking it all of that. It runs in
 // folders of its own with no sign-in in them, so there is nobody it could act for.
 export const checkClaude = async (check: CheckClaude): Promise<AgentCheck> => {
-  const env = { PATH: check.env['PATH'] ?? '' };
-  const version = await claudeVersion(check.program, env);
-  if (version === undefined) {
-    return { usable: false, reason: 'Claude Code was not found on this box.' };
+  const { program, signal, isRoot = process.getuid?.() === 0 } = check;
+  const mayRoot = check.env[undocumented.rootMay];
+  const env = {
+    PATH: check.env['PATH'] ?? '',
+    ...(mayRoot !== undefined && { [undocumented.rootMay]: mayRoot }),
+  };
+  const asked = await claudeVersion(program, { env, signal });
+  if ('not' in asked) {
+    return { usable: false, reason: noVersion(asked.not, program), where: program };
   }
+  const { version } = asked;
   let folder: string | undefined;
+  let session: AgentSession | undefined;
   try {
     folder = await mkdtemp(join(check.privateFolder, 'check-'));
-    await tryOut(check, {
-      session: randomUUID(),
-      folder,
-      accountFolder: join(folder, 'account'),
-      model: 'sonnet',
-      permission: 'ask',
-      agreed: { beside: [] },
-      env: {
-        ...env,
-        HOME: folder,
-        TMPDIR: folder,
-        // Claude Code's own switches for "contact nobody".
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-        DISABLE_AUTOUPDATER: '1',
-      },
-      onEvent: () => {},
-    });
+    session = await check.start(startOf(folder, env));
+    await tryOut(session, check);
     return { usable: true, version, tested: testedVersions.include(version) };
   } catch (error) {
-    const what = error instanceof AgentRefusedError ? `: ${error.message}` : '';
-    const reason = `Claude Code ${version} does not do all that Flux needs${what}.`;
-    return { usable: false, reason };
+    const reason = reasonOf(error, version, isRoot && folder !== undefined && !session);
+    return { usable: false, reason, where: program };
   } finally {
     if (folder !== undefined) await remove(folder, check.log);
   }

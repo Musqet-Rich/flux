@@ -5,6 +5,8 @@ export interface AskProgram {
   readonly folder?: string;
   // Killed after that, as one that ignores being told to end would be waited for.
   readonly withinMs: number;
+  // Killed at once by this.
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface ProgramAnswer {
@@ -18,14 +20,27 @@ export interface ProgramAnswer {
 export const askProgram = (
   program: string,
   args: readonly string[],
-  { env, folder, withinMs }: AskProgram,
+  { env, folder, withinMs, signal }: AskProgram,
 ): Promise<ProgramAnswer> =>
   new Promise((resolve) => {
+    if (signal?.aborted === true) {
+      resolve({ output: '', ended: false });
+      return;
+    }
     const options = { env, cwd: folder, timeout: withinMs, killSignal: 'SIGKILL' } as const;
     try {
-      execFile(program, args, options, (error, output) => {
+      const child = execFile(program, args, options, (error, output) => {
+        signal?.removeEventListener('abort', kill);
         resolve({ output, ended: error === null });
       });
+      // By hand, as Node's own way answers before the program is gone. What it has left running may
+      // hold its output open.
+      const kill = (): void => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        child.kill('SIGKILL');
+      };
+      signal?.addEventListener('abort', kill);
     } catch {
       resolve({ output: '', ended: false });
     }
