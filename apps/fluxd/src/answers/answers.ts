@@ -6,10 +6,10 @@ import type { Change } from '../log/facts.ts';
 import type { Live } from '../session/live.ts';
 import { AppLine } from './app-line.ts';
 import { boxPresences } from './box-presences.ts';
-import { inParts } from './in-parts.ts';
 import type { ReadsFrom } from './reading.ts';
 import { sessionRows } from './session-rows.ts';
 import { SoFar } from './so-far.ts';
+import { valuesInForce } from './values-in-force.ts';
 
 export interface AnswersOptions extends ReadsFrom {
   // As in the `box.info` of this box.
@@ -22,6 +22,8 @@ export interface AnswersOptions extends ReadsFrom {
 // Changed lines of the list that are sent one by one. If more change at once, as when a box that
 // wrote many turns out not to be a full one, apps ask for the whole list again.
 const mostRows = 500;
+// Of the questions of one member. Commands that an app had no line for come all at once.
+const mostKept = 32 * 1_048_576;
 // To work out all of them at once is quicker than more than these one after the other.
 const rowsOneByOne = 20;
 
@@ -34,6 +36,8 @@ export class Answers {
   // The last number of each log that was given to the apps.
   readonly #given: Map<string, number>;
   #boxes: ReadonlySet<string>;
+  // Of each member, the bytes of the questions that wait on all its lines.
+  readonly #kept = new Map<string, number>();
 
   constructor(options: AnswersOptions) {
     this.#options = options;
@@ -60,6 +64,12 @@ export class Answers {
       hello: { type: 'hello', version, features: [...features], clock: now(), rcFormat },
       from: this.#options,
       soFar: (session) => this.#soFar.of(session),
+      keep: (bytes) => {
+        const kept = (this.#kept.get(line.id) ?? 0) + bytes;
+        if (kept > 0) this.#kept.set(line.id, kept);
+        else this.#kept.delete(line.id);
+        return kept <= mostKept;
+      },
       gone: () => {
         this.#apps.delete(app);
       },
@@ -95,8 +105,12 @@ export class Answers {
   }
 
   // An entry goes before the row and the queue that follow from it.
-  #changed({ logs, sessions }: Change): void {
+  #changed({ logs, sessions, mended }: Change): void {
     const { store } = this.#options;
+    // One that waits for its turn still, with those after it, is among the fresh ones.
+    const late = mended
+      .filter(({ log, seq }) => seq <= (this.#given.get(log) ?? 0))
+      .flatMap(({ log, seq }) => store.shown(log, seq - 1, seq));
     const fresh = [...logs].flatMap((log) => {
       const last = this.#given.get(log);
       const entries = store.shown(log, last ?? 0);
@@ -111,15 +125,27 @@ export class Answers {
       this.#startAgain();
       return;
     }
-    if (fresh.length > 0) {
-      for (const entries of inParts(fresh.map(({ text }) => text))) {
-        for (const app of this.#apps) app.tell('entries', { entries });
-      }
-    }
+    this.#tell([...late, ...fresh].map(({ text }) => text));
     for (const row of this.#rows(sessions)) {
       for (const app of this.#apps) app.row(row);
     }
     for (const session of sessions) for (const app of this.#apps) app.queue(session);
+  }
+
+  #tell(texts: readonly string[]): void {
+    if (texts.length > 0) for (const app of this.#apps) app.entries(texts);
+  }
+
+  // Entries that a box wrote before it was known here as a member count from now on, and were not
+  // told of. An app uses each entry once, however often it comes.
+  #tellAgain(): void {
+    const { store } = this.#options;
+    const opened = new Set([...this.#apps].flatMap((app) => app.opened()));
+    const pages = [...opened].flatMap((session) => {
+      const page = store.page({ session, seen: {} });
+      return typeof page === 'string' ? [] : page.entries;
+    });
+    this.#tell([...valuesInForce(store), ...pages]);
   }
 
   #rows(sessions: ReadonlySet<string>): SessionRow[] {
@@ -139,6 +165,8 @@ export class Answers {
     const boxes = this.#presences();
     const added = boxes.filter(({ box }) => !this.#boxes.has(box));
     this.#boxes = new Set(boxes.map(({ box }) => box));
+    if (added.length === 0) return;
     for (const box of added) for (const app of this.#apps) app.tell('boxes', box);
+    this.#tellAgain();
   }
 }

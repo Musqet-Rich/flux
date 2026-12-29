@@ -30,6 +30,8 @@ test('nothing that apps may not see goes out', async () => {
   const { box, session, append, greeted, store } = await answersWorld();
   const small = await person();
   await box.members.add({ key: small.key, type: 'limited', name: undefined });
+  const other = await person();
+  await box.members.add({ key: other.key, type: 'full', name: undefined });
   const app = greeted();
   append({ kind: 'push.key', body: { public: 'p', private: 'q' } });
   const by = logs.writer(small.id);
@@ -42,8 +44,6 @@ test('nothing that apps may not see goes out', async () => {
     by.text('command.result', { id: 'c', state: 'done' }),
     by.text('later.kind', { a: 1 }),
   );
-  const other = await person();
-  await box.members.add({ key: other.key, type: 'full', name: undefined });
   // Of a kind that nobody here knows, so nobody can say what is in it.
   logs.give(store, logs.writer(other.id).text('later.kind', { a: 1 }));
   expect(bodiesIn(app)).toEqual([]);

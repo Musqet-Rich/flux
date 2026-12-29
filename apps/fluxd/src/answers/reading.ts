@@ -5,6 +5,7 @@ import type { Members } from '../members/members.ts';
 import { boxPresences } from './box-presences.ts';
 import { inParts } from './in-parts.ts';
 import { sessionRows } from './session-rows.ts';
+import { valuesInForce } from './values-in-force.ts';
 
 // An answer in one or more parts, or why there is none.
 export type Answered<M extends Method = Method> =
@@ -37,9 +38,7 @@ const list = ({ store, now }: ReadsFrom): Answered<'sessions.list'> => {
 };
 
 const values = ({ store, self, members, now }: ReadsFrom): Answered<'values.list'> => {
-  // Never what notifications are signed with and sent to.
-  const kinds = ['setting', 'box.info', 'account', 'account.state', 'account.using'] as const;
-  const texts = kinds.flatMap((kind) => store.values(kind).map(({ text }) => text));
+  const texts = valuesInForce(store);
   const boxes = boxPresences(members, self, now());
   return {
     parts: inParts(texts).map((entries, at) => ({ entries, boxes: at === 0 ? boxes : [] })),
