@@ -191,6 +191,13 @@ test('one that does not start as root says that this is why', async () => {
   expect(fine.check).toMatchObject({ usable: true });
 });
 
+test('where root may run it, root is not the reason that it does not start', async () => {
+  const env = { IS_SANDBOX: '1' };
+  const as = { isRoot: true, isRefused: true, env };
+  const { check } = await checked(good, undefined, undefined, as);
+  expect(check).toMatchObject({ usable: false, reason: expect.not.stringMatching(asRoot) });
+});
+
 test('where root may run it, as in a container, it is tried in the same way', async () => {
   const { started, env } = await checked(good, undefined, undefined, { env: { IS_SANDBOX: '1' } });
   expect(started[0]?.env).toMatchObject({ IS_SANDBOX: '1' });

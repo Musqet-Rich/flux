@@ -1,5 +1,5 @@
 import { setImmediate as round } from 'node:timers/promises';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { drafts } from '../../test/drafts.ts';
 import { say } from '../../test/running-agent.ts';
@@ -55,7 +55,7 @@ test('what waited runs exactly once when fluxd next starts with an agent', async
 
 // Starts without an agent, with this in the log about a session with one message that waits.
 const againWith = async (
-  about: (session: string, id: string) => Draft,
+  about: (session: string, id: string) => Draft | Draft[],
 ): Promise<{ box: RunningBox; session: string; count: number; ended: string[] }> => {
   const before = await without();
   const { session } = before.open('one');
@@ -63,7 +63,7 @@ const againWith = async (
   const state = { run: 'finished', why: null };
   before.store.append([
     { kind: 'session.state', session, term: 1, body: state },
-    about(session, first?.body.id ?? ''),
+    ...[about(session, first?.body.id ?? '')].flat(),
   ]);
   const count = before.written(session).length;
   await before.sessions.close();
@@ -74,6 +74,13 @@ const againWith = async (
   };
   return { box: await without({ in: before.folder, endLeftovers }), session, count, ended };
 };
+
+const state = (session: string, body: object): Draft => ({
+  kind: 'session.state',
+  session,
+  term: 1,
+  body: { why: null, ...body },
+});
 
 const another = 'A'.repeat(22);
 
@@ -167,11 +174,52 @@ test('if that does not work it is said, and the session still says why it waits'
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'no_agent' });
 });
 
-const state = (session: string, body: object): Draft => ({
-  kind: 'session.state',
-  session,
-  term: 1,
-  body: { why: null, ...body },
+test('it is then tried again at each look until it works', async () => {
+  const endLeftovers = vi.fn<(session: string) => Promise<void>>(() => Promise.resolve());
+  endLeftovers.mockRejectedValueOnce(new Error('made up'));
+  endLeftovers.mockRejectedValueOnce(new Error('made up'));
+  const box = await without({ endLeftovers });
+  const { session } = box.open('one');
+  await round();
+  expect(endLeftovers).toHaveBeenCalledTimes(1);
+  box.sessions.look();
+  await round();
+  box.sessions.look();
+  await round();
+  box.sessions.look();
+  await round();
+  expect(endLeftovers.mock.calls).toEqual([[session], [session], [session]]);
+  expect(box.troubles).toHaveLength(2);
+});
+
+test('what was ended that way is not listed as running any more, and a note says so', async () => {
+  const before = await without();
+  const { session, id } = before.open('one');
+  await before.sessions.close();
+  const background = [{ id: another, title: 'a server', since: 1 }];
+  before.store.append([
+    drafts.queued(session, id, { status: 'removed', message: null }),
+    state(session, { run: 'finished', background }),
+  ]);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const box = await without({ in: before.folder, endLeftovers: () => promise });
+  // It runs until it is ended.
+  expect(box.state(session)?.background).toHaveLength(1);
+  resolve();
+  await round();
+  expect(box.state(session)).toMatchObject({ run: 'finished', background: null });
+  expect(box.bodies('note', session)).toMatchObject([
+    { text: expect.stringContaining('a server') },
+  ]);
+});
+
+test('of a deleted session nothing more is written then', async () => {
+  const { box, session, count } = await againWith((of) => [
+    state(of, { run: 'finished', background: [{ id: another, title: 'a server', since: 1 }] }),
+    { kind: 'session.deleted', session: of, body: { deleted: true } },
+  ]);
+  await round();
+  expect(box.written(session)).toHaveLength(count);
 });
 
 test.each<[string, (session: string, id: string) => Draft[]]>([
