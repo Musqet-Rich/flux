@@ -11,7 +11,7 @@ apps/app/           React and Vite. The app in the browser.
 packages/protocol/  Message definitions, guards, framing, encryption. No runtime dependencies.
 packages/pretend-fluxd/  A pretend fluxd inside the page. Development and tests only (ADR 0067).
 e2e/                Tests of the built parts together. Not a package, imports none.
-scripts/            What a person types: `start.ts` for a trial, `adr-next.sh` for a new ADR.
+scripts/            What a person types: `start.ts` for a trial, `adr-next.sh` for a new ADR. `typecheck.ts` is what `pnpm run typecheck` runs.
 docs/               This file, architecture.md, design/ (the six design documents), adr/.
 ```
 
@@ -93,6 +93,9 @@ What two apps share lives in `packages/protocol` or does not exist; `packages/pr
 - An app test draws with `react-dom/server`. One that needs a real document (clicks, focus, an error inside React) starts with `// @vitest-environment happy-dom`.
 - No sleeps: await the thing. No snapshots. No `.only`, `.skip` or `.todo`.
 - Tests use a temp folder and a free port, never a real data folder, login or running Flux.
+- `pnpm run typecheck` runs tsc for every package, the tooling and the app's tests against the relay, three at a time.
+- `pnpm run typecheck:quick` is for use while you work: lint and the types of the whole repository in a few seconds. Oxlint checks the types with TypeScript 7, which is not the compiler of the full check, so the two may differ now and then. tsc has the last word, and the hook and CI run only that.
+- `pnpm run test:related` is for use while you work. It runs the tests that import a file changed since the merge base with `origin/v3`, committed or not. It follows imports only, so it is blind to a file that a test reads at run time (a captured output, a document), to a program that a test starts, and to `e2e/`. After such a change, name the test file: `pnpm exec vitest run <file>`. A change to the protocol reaches most tests. It never replaces the full check, which the hook and CI run.
 - `pnpm run e2e` builds everything, starts the built relay and fluxd, by themselves and by `pnpm start`, and searches the built app for the pretend fluxd.
 - `pnpm run e2e:path` builds everything and goes the whole path: the installed Chrome with the built app, the built relay and fluxd, and a scripted agent that is the only `claude` on fluxd's PATH. It needs Google Chrome, and reaches nothing outside the machine. Each wait is for something the page or fluxd shows. fluxd reads the managed settings of Claude Code on the machine, if its organisation has put any there, and then the path may stop at who pays.
 

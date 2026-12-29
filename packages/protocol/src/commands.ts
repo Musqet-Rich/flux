@@ -18,6 +18,11 @@ export interface CommandArgs {
     message: Message;
     repo?: Repo | null | undefined;
     branch?: string | null | undefined;
+    // A repo named by box and folder is a folder to start in, unless this says that the session is to
+    // have a worktree of it. A repo named by its remote always gets one. A box that does not know this
+    // field would start in the folder itself, so whoever writes it names the feature `worktree` in
+    // `needs`.
+    worktree?: boolean | null | undefined;
     reportsTo?: string | null | undefined;
     model?: string | null | undefined;
     effort?: string | null | undefined;
@@ -78,6 +83,7 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
     message,
     repo: isMaybe(isRepo),
     branch: isMaybe(isName),
+    worktree: isMaybe(isBoolean),
     reportsTo: isMaybe(isEither(isOneOf(['director']), ids.isSession)),
     model: isMaybe(isName),
     effort: isMaybe(isName),

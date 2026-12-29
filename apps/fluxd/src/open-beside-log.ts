@@ -3,7 +3,7 @@ import { openAttachments } from './open-attachments.ts';
 import type { BoxDetails } from './open-details.ts';
 import { openDetails } from './open-details.ts';
 
-type BesideLog = Pick<BoxDetails, 'details' | 'close'> & Pick<BoxAttachments, 'attachments'>;
+export type BesideLog = Pick<BoxDetails, 'details' | 'close'> & Pick<BoxAttachments, 'attachments'>;
 
 // What a box keeps of its sessions outside the log (1-log, 2.1).
 export const openBesideLog = (

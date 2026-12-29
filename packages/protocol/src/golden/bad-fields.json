@@ -712,6 +712,7 @@
         },
         "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
         "branch": "x",
+        "worktree": true,
         "reportsTo": "boxA-boxA_boxA-boxA_01-s1",
         "model": "large",
         "effort": "high"
@@ -735,6 +736,7 @@
         "repo.box": ["boxA-boxA_boxA-boxA_01"],
         "repo.folder": ["/x"],
         "branch": [""],
+        "worktree": ["yes"],
         "reportsTo": ["nobody"],
         "model": [""],
         "effort": [""]
@@ -964,6 +966,30 @@
         "sessions.0.queued": [-1, null],
         "sessions.0.active": [-1, null],
         "sessions.0.deleted": [-1]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "box.repos",
+      "good": {
+        "repos": [
+          {
+            "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
+            "folder": "/code/web",
+            "branch": "main"
+          }
+        ],
+        "cut": true
+      },
+      "bad": {
+        "repos": ["x", ["x"], null],
+        "repos.0.repo": ["x", null],
+        "repos.0.repo.remote": ["", 5, null],
+        "repos.0.repo.box": ["boxA-boxA_boxA-boxA_01"],
+        "repos.0.repo.folder": ["/x"],
+        "repos.0.folder": ["", 5, null],
+        "repos.0.branch": [""],
+        "cut": ["yes", null]
       }
     },
     {

@@ -8,6 +8,7 @@ import { runSessions } from './commands/run-sessions.ts';
 import { DiskFullError } from './log/disk-full-error.ts';
 import type { LogStore } from './log/log-store.ts';
 import type { Members } from './members/members.ts';
+import type { Repos } from './repos/open-repos.ts';
 
 export interface BoxSessionsOptions extends Pick<
   CommandParts,
@@ -24,6 +25,7 @@ export interface BoxSessionsOptions extends Pick<
   // This box.
   self: string;
   store: LogStore;
+  repos: Pick<Repos, 'worktree' | 'close'>;
   members: Members;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
@@ -141,6 +143,8 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
     // Or one that hangs would be waited for, and whoever ends fluxd may not wait that long.
     for (const here of parts.agents.values()) here?.agent.close();
     const looked = endLooks();
+    // In the same go as the sessions, or what this ends would count as failed.
+    parts.repos.close();
     // The sessions first, so that none goes on while a check is waited for.
     await running.close();
     await Promise.all([endChecks(), looked]);

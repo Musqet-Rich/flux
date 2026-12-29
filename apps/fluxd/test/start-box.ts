@@ -35,7 +35,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
   const { now = (): number => 1000, newId = randomUUID } = parts;
   const written = boxLog(folder, now);
   const { store } = written;
-  const { details, attachments } = besideLog(folder, now);
+  const beside = besideLog(folder, now);
   const live: Live[] = [];
   const troubles: unknown[] = [];
   const { ring, until } = bell();
@@ -54,14 +54,21 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     features: [],
     endLeftovers: () => Promise.resolve(),
     live: keepIn(live),
-    details,
-    attachments,
+    ...beside,
     trouble: keepIn(troubles),
     now,
     newId,
     isFromMember: () => true,
     ...parts,
   });
-  const box = { folder, sessions, attachments, live, troubles, until, ...written };
+  const box = {
+    folder,
+    sessions,
+    attachments: beside.attachments,
+    live,
+    troubles,
+    until,
+    ...written,
+  };
   return { ...box, ...boxAsks(box, { now, newId }) };
 };

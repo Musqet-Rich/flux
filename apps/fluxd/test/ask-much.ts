@@ -2,8 +2,8 @@ import { rcFormat } from '@flux/protocol';
 
 import { Answers } from '../src/answers/answers.ts';
 import { openBox } from '../src/open-box.ts';
+import { bareBox } from './bare-box.ts';
 import { filesIn } from './files-in.ts';
-import { noDetails } from './no-details.ts';
 
 // A program with a box, `ask-much.ts <folder>`, to be run with little memory. One member asks on
 // four lines, each time with as much as a message can hold, and never reads an answer. It
@@ -13,7 +13,7 @@ const answers = new Answers({
   self: box.id,
   store: box.log.store,
   members: box.members,
-  details: noDetails,
+  ...bareBox,
   attachments: filesIn(process.argv[2] ?? ''),
   now: () => 1000,
   version: '3.0.0',

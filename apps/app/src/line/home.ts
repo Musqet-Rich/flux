@@ -5,8 +5,8 @@ import type { Answer, Member, Question, Who } from '../connection/seam.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import { askToStay } from './ask-to-stay.ts';
-import { KeepError } from './keep-error.ts';
-import type { Kept, MadeOwn, Own } from './kept-home.ts';
+import { KeepError, type KeepErrorCode } from './keep-error.ts';
+import type { Kept, Own } from './kept-home.ts';
 import { keptHome } from './kept-home.ts';
 import type { Box } from './member-list.ts';
 import { memberList } from './member-list.ts';
@@ -15,6 +15,14 @@ import { readRecords } from './read-records.ts';
 import type { Shelf } from './shelf.ts';
 
 const { deadKey, isKept, pairOf } = keptHome;
+
+// Why what was read right after a pairing is of no use. Only a browser that gives something back
+// without the key has lost it: nothing was cleared away, and a whole pair, perhaps of another tab,
+// did not work.
+const whyUseless = (there: unknown): KeepErrorCode => {
+  if (there === undefined) return 'no_storage';
+  return isKept(there) ? 'damaged' : 'loses_key';
+};
 
 // This app's key, and what it knows of the network, kept from one visit to the next. Two tabs have
 // one key. Each keeps to what it read at its start and adds what it learns, so neither undoes what
@@ -55,23 +63,23 @@ export class Home {
 
   // Keeps what a pairing brought, in place of `before`: the public key that the person agreed to give
   // up, if there was one. If there is another by now, from another tab, that one stays and is given
-  // back. What is given back was read from the browser again: some take a key and lose it. `stored` is
-  // the pair in the way this browser can keep it (`make-key.ts`), if that is another.
+  // back. What is given back was read from the browser again: some take a key and lose it.
   static async keep(
     shelf: Shelf,
-    { pair, relay, box, stored = pair }: MadeOwn,
+    { pair, relay, box }: Own,
     before?: string,
     dead?: string,
   ): Promise<Home> {
-    const fresh: Kept = { pair: stored, relay, box, records: [], turns: [box.id], removedBy: [] };
+    const fresh: Kept = { pair, relay, box, records: [], turns: [box.id], removedBy: [] };
     if (!isKept(fresh)) throw new KeepError('no_key');
     // `dead`: one that did not work when the pairing began. If it still does not, it is none, or this
     // browser could never be paired again. One that fails only now may be of another tab, and work.
     const isDead = dead !== undefined && (await deadKey(await shelf.read())) === dead;
     const given = new Set([before, isDead ? dead : undefined]);
     await shelf.change((now) => (isKept(now) && !given.has(now.pair.publicKey) ? now : fresh));
-    const home = await Home.#from(shelf, await shelf.read());
-    if (home === undefined) throw new KeepError('loses_key');
+    const there = await shelf.read();
+    const home = await Home.#from(shelf, there);
+    if (home === undefined) throw new KeepError(whyUseless(there));
     // Not waited for: a browser may ask the person first, and the key is kept either way.
     void askToStay();
     return home;

@@ -42,10 +42,15 @@ test('the agent starts in the named folder, with what was chosen for the session
   expect(starts.map(({ session }) => `${BOX}-${session}`)).toEqual([chosen.session, plain.session]);
 });
 
+const here = { repo: { box: BOX, folder: '/' } };
+
 test.each([
   ['an agent that is not here', { agent: 'other' }, 'unsupported'],
-  ['a repo by its address', { repo: { remote: 'https://git.invalid/a' } }, 'unsupported'],
-  ['a branch', { branch: 'main' }, 'unsupported'],
+  ['a repo by its address', { repo: { remote: 'https://git.invalid/a' } }, 'not_possible'],
+  ['an option for a repo', { repo: { remote: '--upload-pack=x/y' } }, 'not_possible'],
+  ['a branch without a repo', { branch: 'main' }, 'unsupported'],
+  ['a branch in the folder itself', { ...here, branch: 'main' }, 'unsupported'],
+  ['a worktree of nothing', { worktree: true }, 'not_possible'],
   ['a manager', { reportsTo: `${BOX}-1` }, 'unsupported'],
   ['a folder that is not there', { repo: { box: BOX, folder: '/not/there' } }, 'not_possible'],
   ['a folder of another box', { repo: { box: OTHER, folder: '/' } }, 'not_possible'],

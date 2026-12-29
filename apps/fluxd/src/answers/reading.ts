@@ -1,19 +1,20 @@
 import type { FrameError, Method, Requests } from '@flux/protocol';
 
-import type { Attachments } from '../attachments/attachments.ts';
-import type { Details } from '../details/details.ts';
 import type { LogStore } from '../log/log-store.ts';
 import type { Members } from '../members/members.ts';
+import type { Holdings } from '../open-holdings.ts';
 import { boxPresences } from './box-presences.ts';
 import { inParts } from './in-parts.ts';
 import { refusal as no } from './refusal.ts';
 import { sessionRows } from './session-rows.ts';
 import { valuesInForce } from './values-in-force.ts';
 
-// An answer in one or more parts, or why there is none.
+// An answer in one or more parts, or why there is none. `later`: it takes a while, and the questions
+// after it do not wait for it.
 export type Answered<M extends Method = Method> =
   | { parts: Requests[M]['result'][] }
-  | { error: FrameError };
+  | { error: FrameError }
+  | { later: Promise<{ parts: Requests[M]['result'][] }> };
 
 // One for each method this box can answer. What is asked is well made by then.
 export type Methods = { [M in Method]?: (params: Requests[M]['params']) => Answered<M> };
@@ -23,8 +24,9 @@ export interface ReadsFrom {
   self: string;
   store: LogStore;
   members: Members;
-  details: Pick<Details, 'piece'>;
-  attachments: Pick<Attachments, 'piece' | 'put'>;
+  details: Pick<Holdings['details'], 'piece'>;
+  attachments: Pick<Holdings['attachments'], 'piece' | 'put'>;
+  repos: Pick<Holdings['repos'], 'list'>;
   now: () => number;
 }
 

@@ -84,6 +84,7 @@ export class TurnStart {
       log.state()?.doing === 'none' &&
       log.isOurs() &&
       !log.isDeleted() &&
+      !log.needsWorktree() &&
       !lacksFeature(parts);
     if (!isReady) return undefined;
     const due = this.#steering.waiting.due();

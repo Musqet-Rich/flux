@@ -1,16 +1,15 @@
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
 
-import type { Attachments } from '../src/attachments/attachments.ts';
 import { Answers } from '../src/answers/answers.ts';
 import type { Draft, LogStore } from '../src/log/log-store.ts';
 import { logStore } from '../src/log/log-store.ts';
 import type { Box } from '../src/open-box.ts';
 import { openBox } from '../src/open-box.ts';
-import { filesIn } from './files-in.ts';
+import type { Repos } from '../src/repos/open-repos.ts';
+import { besideLog } from './beside-log.ts';
 import type { HandApp, HandLine } from './hand-app.ts';
 import { handApp } from './hand-app.ts';
-import { noDetails } from './no-details.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export interface AnswersWorld {
@@ -19,7 +18,7 @@ export interface AnswersWorld {
   // The file of its log.
   file: string;
   answers: Answers;
-  attachments: Attachments;
+  attachments: ReturnType<typeof besideLog>['attachments'];
   warnings: string[];
   // A session that was opened here.
   session: string;
@@ -33,7 +32,9 @@ export interface AnswersWorld {
 // Its log goes by the clock of the test too.
 const testBox = async (
   now: () => number,
-): Promise<Pick<AnswersWorld, 'box' | 'store' | 'file' | 'attachments'>> => {
+): Promise<
+  Pick<AnswersWorld, 'box' | 'store' | 'file'> & { beside: ReturnType<typeof besideLog> }
+> => {
   const folder = await tempFolder();
   const box = await openBox(folder, now);
   const isFull = (id: string): boolean => box.members.isFull(id);
@@ -44,14 +45,14 @@ const testBox = async (
     store.close();
     box.close();
   });
-  return { box, store, file, attachments: filesIn(folder, now) };
+  return { box, store, file, beside: besideLog(folder, now) };
 };
 
 // A box with a real log and a real list of members, and what answers its apps.
-export const answersWorld = async (): Promise<AnswersWorld> => {
+export const answersWorld = async (repos?: Pick<Repos, 'list'>): Promise<AnswersWorld> => {
   let time = 1_000_000;
   const now = (): number => time;
-  const { box, store, file, attachments } = await testBox(now);
+  const { box, store, file, beside } = await testBox(now);
   const warnings: string[] = [];
   const session = `${box.id}-one`;
   const append = (...drafts: Draft[]): void => {
@@ -66,8 +67,8 @@ export const answersWorld = async (): Promise<AnswersWorld> => {
     self: box.id,
     store,
     members: box.members,
-    details: noDetails,
-    attachments,
+    ...beside,
+    ...(repos && { repos }),
     now,
     version: '3.0.0',
     features: ['x'],
@@ -81,7 +82,7 @@ export const answersWorld = async (): Promise<AnswersWorld> => {
     store,
     file,
     answers,
-    attachments,
+    attachments: beside.attachments,
     warnings,
     session,
     app,
