@@ -26,8 +26,11 @@ const writeDown = (dir: 'in' | 'out'): ((chunk: string) => void) => {
   return lines.push;
 };
 
-process.stdin.setEncoding('utf8').on('data', writeDown('in'));
-child.stdout.setEncoding('utf8').on('data', writeDown('out'));
+// Not when it is only asked who is signed in, as that is no session.
+if (!process.argv.includes('auth')) {
+  process.stdin.setEncoding('utf8').on('data', writeDown('in'));
+  child.stdout.setEncoding('utf8').on('data', writeDown('out'));
+}
 process.stdin.pipe(child.stdin);
 child.stdout.pipe(process.stdout);
 process.on('SIGTERM', () => {

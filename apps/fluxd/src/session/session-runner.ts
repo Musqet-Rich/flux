@@ -1,16 +1,23 @@
 import type { QueueItem } from '@flux/protocol';
 
-import type { AgentEvent, AgentSession, TurnEnded } from '../agent/agent.ts';
+import type { AgentEvent } from '../agent/agent.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { AgentProcess } from './agent-process.ts';
-import { nextDue } from './next-due.ts';
+import { CurrentTurn } from './current-turn.ts';
 import { type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
-import { Turn } from './turn.ts';
-import { type GivenMessage, turnEntries } from './turn-entries.ts';
-import { writeEntries } from './write-entries.ts';
+import { type Step, stopTask } from './stop-task.ts';
+import { turnEntries } from './turn-entries.ts';
+import { TurnStart } from './turn-start.ts';
 
-const textOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+interface Cutting {
+  readonly text?: string;
+  readonly goOn?: boolean | undefined;
+  // What was in the queue when it went wrong.
+  readonly waited?: QueueItem[];
+}
+
+const noPermission = 'Nobody can be asked for permission here. Ask in the chat, and end your turn.';
 
 // Runs one session: each step is written down, then done, then its result is written
 // (4-session-life, 3.2). Every write and every event is dealt with in one go, so no two steps of
@@ -18,39 +25,66 @@ const textOf = (error: unknown): string => (error instanceof Error ? error.messa
 export class SessionRunner {
   readonly #parts: SessionParts;
   readonly #log: SessionLog;
+  readonly #current: CurrentTurn;
   readonly #process: AgentProcess;
-  // From before the entry that opens it is written, until after the one that closes it.
-  #turn: Turn | undefined;
-  // Given, and no end of a turn has named them yet.
-  readonly #given = new Map<string, GivenMessage>();
-  // The last turn was cut before its message was read, and that message is tried once more.
-  #isSecondTry = false;
+  readonly #start: TurnStart;
+  // From when a turn goes wrong until it is closed in the log.
+  #isCutting = false;
   // What waited when something could not be written. Set until that is put right.
   #broken: QueueItem[] | undefined;
   // It writes no more, as fluxd is ending.
   #isOver = false;
-  // The latest step that waits for the agent. It never rejects.
+  // Every step that waits for the agent. It never rejects.
   #step: Promise<void> = Promise.resolve();
 
   constructor(parts: SessionParts, here: AgentHere, session: string) {
     this.#parts = parts;
     this.#log = sessionLog(parts, session);
+    this.#current = new CurrentTurn(parts, here, this.#log);
     this.#process = new AgentProcess(parts, here, this.#log, (event) => {
       this.#hear(event);
     });
+    this.#start = new TurnStart({
+      parts,
+      log: this.#log,
+      current: this.#current,
+      process: this.#process,
+      isOver: () => this.#isOver,
+      isBroken: () => this.#broken !== undefined,
+      end: () => {
+        this.#end();
+      },
+      fail: (text, goOn) => this.#cut('failed', { text, goOn }),
+      stopped: () => this.#cut('stopped'),
+    });
   }
 
-  // Starts the next turn, if one is due and none runs.
-  next(): void {
-    // Until the agent is gone, none may start and its history lacks things. Then it looks again.
-    if (this.#isOver || this.#process.isEnding) return;
+  // Starts the next turn, if one is due and none runs. `again`: somebody just asked for it, so
+  // what kept the last one from starting is looked at anew.
+  next(again = false): void {
+    if (this.#isOver) return;
     if (this.#broken) this.#mend(this.#broken);
-    if (this.#broken) return;
-    if (this.#log.isDeleted()) this.#hold();
-    // A message the agent still holds opens a turn by itself.
-    if (this.#turn || this.#given.size > 0) return;
-    const due = nextDue(this.#parts, this.#log);
-    if (due) this.#begin(due);
+    if (!this.#current.isBusy && this.#log.isOurs()) this.#log.renewTerm();
+    if (this.#log.isDeleted()) {
+      this.#leave();
+      return;
+    }
+    this.#dropUnagreed();
+    this.#alsoWait(this.#start.next(again));
+  }
+
+  // What it takes to stop this turn. Nothing if it does not run any more.
+  stop(turn: string, command: string): Step | undefined {
+    if (this.#current.turn?.id !== turn || !this.#canStop()) return undefined;
+    return this.#stopping(command);
+  }
+
+  // The same for something that the agent left running.
+  stopTask(task: string, command: string): Step | undefined {
+    const { session } = this.#process;
+    const isHere = this.#log.state()?.background?.some(({ id }) => id === task);
+    if (!session || isHere !== true) return undefined;
+    return stopTask(this.#parts, session, { task, command, isOver: () => this.#isOver });
   }
 
   // Ends the agent. A turn that runs stays open in the log, as after a crash.
@@ -59,67 +93,43 @@ export class SessionRunner {
     await Promise.all([this.#process.end(), this.#step]);
   }
 
-  // Bringing a deleted session back does not start it (1-log, 3.7).
-  #hold(): void {
-    if (!this.#log.isOurs() || this.#log.waiting().length === 0) return;
-    try {
-      this.#write(turnEntries.hold(this.#log));
-    } catch (error) {
-      this.#parts.trouble(error);
-    }
-  }
-
   // Closes a turn that could not be written, as after a crash and once a write works (1-log, 3.5).
   // Between turns, a message that the agent still held gets one, and background work is gone.
   #mend(waited: QueueItem[]): void {
     this.#broken = undefined;
-    const turn = this.#turn ?? (this.#given.size > 0 ? this.#newTurn('message') : undefined);
-    if (turn) {
+    if (this.#current.isBusy) {
       const text = 'Something of this session could not be stored, so the agent was ended.';
-      this.#alsoWait(this.#cut(turn, 'cut', text, waited));
+      const { isStopping } = this.#current;
+      this.#alsoWait(
+        this.#cut(isStopping ? 'stopped' : 'cut', { text, ...(!isStopping && { waited }) }),
+      );
       return;
     }
     try {
-      this.#noBackground();
+      this.#current.noBackground();
     } catch (error) {
       this.#broken = waited;
       this.#parts.trouble(error);
     }
   }
 
-  #begin(given: GivenMessage): void {
-    this.#process.expectHistory();
-    const turn = this.#newTurn('message');
-    try {
-      this.#write(turnEntries.begin(this.#log, turn, given, !this.#process.isRunning));
-    } catch (error) {
-      // Not written, so not given. It still waits in the queue.
-      this.#turn = undefined;
-      this.#parts.trouble(error);
+  // Between turns, an agent is ended that was started with something the person has taken back, or
+  // on an account that is not picked any more. Otherwise its own turns would go on with it.
+  #dropUnagreed(): void {
+    const { agreed } = this.#process;
+    if (!agreed || this.#current.turn || this.#isCutting || this.#current.mayGoOn(agreed)) return;
+    if (this.#current.holdsMessages) {
+      // It would open a turn with them by itself.
+      const text = 'Who pays was changed, so the agent was ended.';
+      this.#alsoWait(this.#cut('cut', { text }));
       return;
     }
-    this.#given.set(given.item.id, given);
-    this.#alsoWait(this.#give(turn, given));
-  }
-
-  async #give(turn: Turn, given: GivenMessage): Promise<void> {
     try {
-      const session = this.#process.session ?? (await this.#start());
-      if (session === undefined) return;
-      const answer = session.send({ id: given.item.id, text: given.message.text });
-      given.sent = true;
-      if (answer === 'given') return;
-      await this.#cut(turn, 'failed', `The agent did not take the message: ${answer}`);
+      this.#current.noBackground();
+      this.#end();
     } catch (error) {
-      await this.#cut(turn, 'failed', textOf(error));
+      this.#giveUp(error);
     }
-  }
-
-  // Nothing if this runner was closed meanwhile.
-  async #start(): Promise<AgentSession | undefined> {
-    const started = await this.#process.start();
-    if (started?.isLost === true) this.#write(turnEntries.lostHistory(this.#log));
-    return started?.session;
   }
 
   #hear(event: AgentEvent): void {
@@ -127,9 +137,9 @@ export class SessionRunner {
       this.#deal(event);
     } catch (error) {
       // No later try can mend what the log refuses. What was written before it stands.
-      if (this.#turn && error instanceof EntryRefusedError) {
+      if (this.#current.turn && error instanceof EntryRefusedError) {
         this.#parts.trouble(error);
-        this.#alsoWait(this.#cut(this.#turn, 'failed', error.message));
+        this.#alsoWait(this.#cut('failed', { text: error.message }));
       } else {
         this.#giveUp(error);
       }
@@ -137,116 +147,134 @@ export class SessionRunner {
   }
 
   #deal(event: AgentEvent): void {
+    const { turn } = this.#current;
     switch (event.kind) {
-      // It is started so that it never asks for permission.
       case 'permission-asked':
-      case 'model':
+        // It is started so that it never asks. If it does, no answer would leave it waiting.
+        this.#process.session?.answer(event.id, { allow: false, reason: noPermission });
         return;
       case 'turn-opened':
-        // The one that was begun for a message, or one more: the agent's own, or one for a message
-        // that came too late for the turn it was given in.
-        if (!this.#turn) this.#write([turnEntries.working(this.#log, this.#newTurn(event.by))]);
+        if (this.#current.opened(event.by)) this.#alsoWait(this.#halt());
         return;
       case 'text-part':
-        this.#turn?.stream(event.text);
+        turn?.stream(event.text);
         return;
       case 'text':
         // A subagent talks to the agent and not to the person.
-        if (event.within === undefined) this.#say(event.text);
+        if (event.within === undefined) this.#current.say(event.text);
         return;
       case 'tool-started':
       case 'tool-ended':
-        this.#turn?.tool(event);
+        turn?.tool(event);
         return;
       case 'turn-ended':
-        this.#ended(event);
+        this.#current.ended(event);
+        this.#process.turnEnded();
+        void this.#noteSize();
+        this.next();
         return;
       case 'message':
-        this.#told(event);
+        this.#current.told(event);
         return;
       case 'background':
-        this.#write([turnEntries.background(this.#log, event.work)]);
+        this.#current.background(event.work);
         return;
       case 'compacted':
-        this.#write([this.#log.change({ context: event.after, contextCompacted: event.after })]);
+        this.#current.write([
+          this.#log.change({ context: event.after, contextCompacted: event.after }),
+        ]);
         return;
       case 'exited':
         this.#exited(event.reason);
+        break;
+      case 'model':
     }
-  }
-
-  #say(text: string): void {
-    const turn = this.#turn;
-    if (!turn || text === '') return;
-    this.#write(turnEntries.say(this.#log, turn, text));
-    turn.finishPiece(text);
-  }
-
-  #ended(event: TurnEnded): void {
-    const turn = this.#turn;
-    if (!turn) return;
-    const read = event.answered.filter((id) => this.#given.has(id));
-    this.#write(turnEntries.end(this.#log, turn, event, read));
-    this.#process.turnEnded();
-    this.#isSecondTry = false;
-    for (const id of read) this.#given.delete(id);
-    this.#close(turn);
-    void this.#noteSize();
-    this.next();
-  }
-
-  #told({ id, state }: Extract<AgentEvent, { kind: 'message' }>): void {
-    const given = this.#given.get(id);
-    if (given && state === 'read') given.saidRead = true;
-    // Unread, and the agent will not come back to it.
-    if (!given || state !== 'dropped') return;
-    this.#write([turnEntries.takeBack(this.#log, given, 'held')]);
-    this.#given.delete(id);
   }
 
   // The process is gone and nobody asked for it.
   #exited(reason: string): void {
-    if (this.#turn || this.#given.size > 0) {
-      this.#alsoWait(this.#cut(this.#turn ?? this.#newTurn('message'), 'cut', reason));
-    } else {
-      this.#noBackground();
+    if (!this.#current.isBusy) {
+      this.#current.noBackground();
+      return;
     }
-  }
-
-  #noBackground(): void {
-    if (this.#log.state()?.background) this.#write([turnEntries.background(this.#log, [])]);
+    const { isStopping } = this.#current;
+    const text = isStopping ? 'The agent did not stop, so all it had started was ended.' : reason;
+    this.#alsoWait(this.#cut(isStopping ? 'stopped' : 'cut', { text }));
   }
 
   // Closes a turn that the agent does not close itself. What it has read only its history can
-  // tell, and only once the process is gone.
+  // tell, and only once the process is gone. `goOn`: what waits need not wait for the person.
   async #cut(
-    turn: Turn,
-    how: 'cut' | 'failed',
-    text: string,
-    before = this.#log.waiting(),
+    how: 'cut' | 'failed' | 'stopped',
+    { text, goOn = false, waited = this.#waitedAt(how) }: Cutting = {},
   ): Promise<void> {
+    this.#isCutting = true;
+    const { turn } = this.#current;
     try {
       await this.#process.end();
       const history = await this.#process.history();
       // Another one may have closed it meanwhile, after a failed write.
-      if (this.#isOver || this.#turn !== turn) return;
-      const given = [...this.#given.values()];
-      // A message that was not read is given again, but once, or a crash at every start would go on
-      // for ever. Work that was cut is the person's to look at, until Flux can say "carry on".
-      const isUntouched = turnEntries.isUntouched(turn, { given, history });
-      const mayTryAgain = how === 'cut' && isUntouched && !this.#isSecondTry;
-      // Whoever wrote meanwhile wants it to go on.
-      const hold =
-        !mayTryAgain && this.#log.waiting().every(({ id }) => before.some((one) => one.id === id));
-      this.#write(turnEntries.cut(this.#log, turn, { how, text, given, history, hold }));
-      this.#isSecondTry = mayTryAgain;
-      this.#given.clear();
-      this.#close(turn);
-      this.next();
+      if (this.#isOver || this.#current.turn !== turn || !this.#current.isBusy) return;
+      this.#current.cut(how, { history, waited, goOn, ...(text !== undefined && { text }) });
+      this.#isCutting = false;
+      this.next(goOn);
     } catch (error) {
       // What waited before the first try to write this still counts.
-      this.#broken = before;
+      this.#broken = waited;
       this.#giveUp(error);
+    }
+  }
+
+  // At a Stop all was held, so whatever waits by now came after it.
+  #waitedAt(how: string): QueueItem[] {
+    return how === 'stopped' ? [] : this.#log.waiting();
+  }
+
+  // A turn that went wrong is closed anyway.
+  #canStop(): boolean {
+    const { turn, isStopping } = this.#current;
+    return turn !== undefined && !isStopping && !this.#isCutting;
+  }
+
+  #stopping(command?: string): Step {
+    return {
+      entries: this.#current.stopEntries(),
+      after: () => {
+        this.#current.stop(command);
+        this.#alsoWait(this.#halt());
+      },
+    };
+  }
+
+  // The agent ends its process itself if the turn does not end in time.
+  async #halt(): Promise<void> {
+    const { session } = this.#process;
+    const { turn } = this.#current;
+    // One that still starts is given nothing when it is ready.
+    if (!session) return;
+    await Promise.allSettled([session.stop()]);
+    if (this.#process.session !== session || this.#current.turn !== turn) return;
+    // It never opened that turn.
+    if (this.#current.holdsMessages) await this.#cut('stopped');
+    else this.#hear({ kind: 'turn-ended', how: 'stopped', answered: [], usage: [] });
+  }
+
+  // A deleted session is stopped, and does not go on by itself if it is brought back (1-log, 3.7).
+  #leave(): void {
+    if (!this.#log.isOurs() || (this.#current.isBusy && !this.#canStop())) return;
+    try {
+      if (this.#canStop()) {
+        const { entries, after } = this.#stopping();
+        this.#current.write(entries);
+        after();
+        return;
+      }
+      const left = turnEntries.hold(this.#log);
+      if (left.length > 0) this.#current.write(left);
+      this.#current.noBackground();
+      this.#end();
+    } catch (error) {
+      this.#parts.trouble(error);
     }
   }
 
@@ -255,7 +283,7 @@ export class SessionRunner {
     const size = await this.#process.contextSize();
     if (size === undefined || size === this.#log.state()?.context) return;
     try {
-      this.#write([this.#log.change({ context: size })]);
+      this.#current.write([this.#log.change({ context: size })]);
     } catch (error) {
       this.#giveUp(error);
     }
@@ -264,37 +292,27 @@ export class SessionRunner {
   // What the agent did could not be written, so it is ended (1-log, 3.5). The first look after that
   // puts the log right, or a later one.
   #giveUp(error: unknown): void {
-    this.#turn?.over();
+    this.#current.turn?.over();
+    this.#isCutting = this.#current.isBusy;
     this.#broken ??= this.#log.waiting();
+    this.#end();
+    this.#parts.trouble(error);
+  }
+
+  // Ends the agent if it runs, and looks again once it is gone.
+  #end(): void {
     const ending = this.#process.end();
     const look = async (): Promise<void> => {
       await ending;
       this.next();
     };
     if (ending) this.#alsoWait(look());
-    this.#parts.trouble(error);
   }
 
-  #alsoWait(other: Promise<void>): void {
+  #alsoWait(other: Promise<void> | undefined): void {
     const before = this.#step;
     this.#step = (async (): Promise<void> => {
       await Promise.all([before, other]);
     })();
-  }
-
-  #newTurn(openedBy: Turn['openedBy']): Turn {
-    const { newId, live } = this.#parts;
-    const turn = new Turn(this.#log.session, { id: newId(), openedBy }, live);
-    this.#turn = turn;
-    return turn;
-  }
-
-  #close(turn: Turn): void {
-    turn.over();
-    this.#turn = undefined;
-  }
-
-  #write(drafts: Parameters<typeof writeEntries>[1]): void {
-    writeEntries(this.#parts, drafts);
   }
 }

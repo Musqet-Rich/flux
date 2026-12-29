@@ -1,5 +1,4 @@
 import { features, limits, settings } from '@flux/protocol';
-import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -84,7 +83,7 @@ test('what this box cannot do is refused, and never met with silence', async () 
     box.command('session.open', opening, { by: `session:${session}` }),
     box.command('session.open', opening, { name: 'made.up' }),
     box.command('session.open', opening, { args: { agent: 3 } }),
-    box.command('session.stop', { turn: randomUUID() }, { to: session }),
+    box.command('session.clear', {}, { to: session }),
     box.command('session.send', { message: attached as never, mode: 'queue' }, { to: session }),
   ];
   expect(asked.map((id) => box.result(id)?.code)).toEqual(asked.map(() => 'unsupported'));
@@ -159,7 +158,7 @@ test('no session runs while the network needs what this box cannot do', async ()
   box.store.append([{ kind: 'setting', body: required }]);
   const { session } = box.open('hello');
   expect(box.state(session)?.doing).toBe('none');
-  expect(box.reads.queue(session)).toHaveLength(1);
+  expect(box.queue(session)).toHaveLength(1);
 });
 
 test('settings decide what was not chosen for a session', async () => {

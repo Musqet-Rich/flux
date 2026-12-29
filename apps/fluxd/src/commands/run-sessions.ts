@@ -4,7 +4,8 @@ import { actOnCommands } from './act-on-commands.ts';
 import type { CommandParts } from './may-do.ts';
 
 export interface RunningSessions {
-  // To be called when something new is in the log, such as a command. Does what is due and returns;
+  // To be called when something new is in the log, such as a command or an answer, and also every
+  // minute or so and after a wake: some sessions wait only for a time. Does what is due and returns;
   // what takes time goes on by itself.
   look: () => void;
   // Ends every agent, and resolves when they are gone.
@@ -31,19 +32,19 @@ export const runSessions = (given: CommandParts): RunningSessions => {
     if (agent === undefined) return;
     const runner = runners.get(session) ?? new SessionRunner(parts, agent, session);
     runners.set(session, runner);
-    runner.next();
+    runner.next(true);
   };
 
   // What still waited when fluxd last ended.
   for (const { session } of parts.log.values('session.state')) {
-    if (session !== undefined && parts.reads.queue(session).length > 0) poke(session);
+    if (session !== undefined && parts.log.queue(session).length > 0) poke(session);
   }
 
   return {
     look: () => {
       if (isClosed) return;
       try {
-        actOnCommands(parts, poke);
+        actOnCommands(parts, (session) => runners.get(session), poke);
       } catch (error) {
         // The one it stopped at was not done at all, and the next look tries it again.
         parts.trouble(error);

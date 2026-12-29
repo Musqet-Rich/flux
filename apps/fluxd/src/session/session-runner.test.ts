@@ -33,6 +33,7 @@ test('a turn is written step by step, from the message to its end', async () => 
     how: 'finished',
     reason: null,
     read: [id],
+    account: 'org/operator@example.invalid/subscription',
     tools: 1,
     files: 1,
     fast: true,
@@ -90,6 +91,7 @@ test('messages get a turn each, in order, and a steer goes before what waits', a
     scriptedAgent(byText({ first: [{ do: 'wait', until: go.promise }] })),
   );
   const { session, id } = box.open('first');
+  await box.running(session);
   const second = box.send(session, 'second');
   const third = box.send(session, 'third');
   const steer = box.send(session, 'steer', 'steer');
