@@ -23,7 +23,8 @@ const leastEntry = 60;
 
 // How many rows a table can have at most. Never by a number that stands in the file: a damaged one
 // may be too low, which would leave rows out, or so high that this takes for ever. The other tables
-// are small, so for them it is more than enough.
+// are small, and are asked for just as many numbers all the same, which makes all of this take
+// several times as long: some 8 seconds for 85 MB.
 const mostRows = (path: string): number => {
   const sizes = [path, `${path}-wal`].map(
     (file) => statSync(file, { throwIfNoEntry: false })?.size ?? 0,

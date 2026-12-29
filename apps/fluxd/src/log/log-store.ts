@@ -96,8 +96,10 @@ const workedOut =
     known.bringUpToDate(version);
     // Nobody listens yet.
     known.changes();
-    // So that a damaged number is met here, where it can be mended, and not at every use.
+    // So that a number that is too large is met here, where it can be mended, and not at every use.
     file.sql('SELECT ahead FROM clocks').all();
+    // Takes 35 ms for a million entries.
+    file.sql('SELECT max(seq) FROM entries').all();
     return known;
   };
 

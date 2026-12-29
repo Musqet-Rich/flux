@@ -62,6 +62,7 @@ test('an index that is damaged is mended, and no entry is lost', () => {
 
 test.each([
   ['an entry', 'UPDATE entries SET seq = 9007199254740993 WHERE seq = 5', update, 1],
+  ['an entry, by the same fluxd', 'UPDATE entries SET seq = 9007199254740993 WHERE seq = 5', {}, 1],
   ['a clock', `INSERT INTO clocks VALUES ('a', 9007199254740993)`, update, 0],
   ['what is worked out', 'UPDATE d_writers SET is_full = 9007199254740993', {}, 0],
 ])('a number too large for Node in %s is mended', (_name, sql, options, damaged) => {
@@ -91,4 +92,11 @@ test('if working them out fails with what may pass, all stays as it was, and not
   expect(() => world.open(update)).toThrow('it fails');
   // SQLite takes its side files away when the last connection is closed.
   expect(readdirSync(world.folder)).toEqual(['log.db']);
+});
+
+test('the new file is said to be damaged also if that is met where nothing is worked out', () => {
+  const end = faults.inStatement('SELECT ahead FROM clocks', 11);
+  onTestFinished(end);
+  expect(() => world.open()).toThrow(DamagedFileError);
+  expect(aside()).toEqual([]);
 });
