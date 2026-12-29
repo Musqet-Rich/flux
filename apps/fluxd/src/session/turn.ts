@@ -1,9 +1,10 @@
 import type { LatestTurn } from '@flux/protocol';
 
 import type { AgentEvent } from '../agent/agent.ts';
-import type { Live } from './live.ts';
+import type { SessionParts } from './session-parts.ts';
 import { toolTitle } from './tool-title.ts';
 
+type Told = Pick<SessionParts, 'live' | 'details'>;
 type OfTool = Extract<AgentEvent, { kind: 'tool-started' | 'tool-ended' }>;
 
 // A turn that runs: what is shown of it live, and what its end will tell.
@@ -15,7 +16,7 @@ export class Turn {
   // The last finished piece of text.
   said = '';
   readonly #session: string;
-  readonly #live: (live: Live) => void;
+  readonly #told: Told;
   // How much of the piece being written was shown.
   #shown = 0;
   readonly #running = new Map<string, { readonly name: string; readonly title: string }>();
@@ -23,12 +24,12 @@ export class Turn {
   constructor(
     session: string,
     { id, openedBy }: Pick<LatestTurn, 'id' | 'openedBy'>,
-    live: (live: Live) => void,
+    { live, details }: Told,
   ) {
     this.id = id;
     this.openedBy = openedBy;
     this.#session = session;
-    this.#live = live;
+    this.#told = { live, details };
   }
 
   // Of one that another fluxd began, only what it wrote is known. `said`: the last of that.
@@ -38,7 +39,7 @@ export class Turn {
   }
 
   stream(text: string): void {
-    this.#live({
+    this.#told.live({
       topic: 'stream',
       data: { session: this.#session, turn: this.id, at: this.#shown, text },
     });
@@ -50,32 +51,37 @@ export class Turn {
     this.#shown = 0;
   }
 
-  // What a subagent does counts, and is not shown: nothing would say whose it is.
+  // What a subagent does counts and is kept, and is not shown: nothing would say whose it is.
   tool(event: OfTool): void {
-    if (event.kind === 'tool-started') this.tools = (this.tools ?? 0) + 1;
-    if (event.within !== undefined) return;
-    if (event.kind === 'tool-started') {
-      this.#running.set(event.id, {
-        name: event.tool,
-        title: toolTitle(event.tool, event.input),
-      });
-      this.#show(event.id, 'running');
-    } else {
-      this.#show(event.id, event.failed ? 'failed' : 'done');
-      this.#running.delete(event.id);
-    }
+    if (event.kind === 'tool-started') this.#started(event);
+    else this.#ended(event);
   }
 
   // Tools that were still running will never say how they ended.
   over(): void {
     for (const id of this.#running.keys()) this.#show(id, 'failed');
     this.#running.clear();
+    this.#told.details.over(this.id);
+  }
+
+  #started({ id, tool: name, input, within }: OfTool & { kind: 'tool-started' }): void {
+    this.tools = (this.tools ?? 0) + 1;
+    const title = toolTitle(name, input);
+    this.#told.details.started({ session: this.#session, turn: this.id, id, name, title, input });
+    if (within !== undefined) return;
+    this.#running.set(id, { name, title });
+    this.#show(id, 'running');
+  }
+
+  #ended({ id, failed }: OfTool & { kind: 'tool-ended' }): void {
+    this.#show(id, failed ? 'failed' : 'done');
+    this.#running.delete(id);
   }
 
   #show(id: string, state: 'running' | 'done' | 'failed'): void {
     const tool = this.#running.get(id);
     if (tool === undefined) return;
-    this.#live({
+    this.#told.live({
       topic: 'tool',
       data: { session: this.#session, turn: this.id, id, ...tool, state },
     });

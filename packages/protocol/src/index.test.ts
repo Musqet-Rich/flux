@@ -35,6 +35,7 @@ test('exports exactly the public names', () => {
     'settings',
     'signIn',
     'stamps',
+    'toolDetails',
     'topics',
   ]);
 });

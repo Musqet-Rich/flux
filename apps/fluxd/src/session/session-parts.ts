@@ -1,4 +1,5 @@
 import type { Agent } from '../agent/agent.ts';
+import type { Details } from '../details/details.ts';
 import type { LogStore } from '../log/log-store.ts';
 import type { Live } from './live.ts';
 
@@ -31,6 +32,8 @@ export interface SessionParts {
   readonly endLeftovers: (session: string) => Promise<void>;
   // Must never be called back from inside a step: `runSessions` sees to that.
   readonly live: (live: Live) => void;
+  // What stays of the tools once they were shown. Never throws.
+  readonly details: Pick<Details, 'started' | 'ended' | 'over'>;
   // Something could not be written, so it was not done either. For the person at this box.
   readonly trouble: (error: unknown) => void;
   readonly now: () => number;

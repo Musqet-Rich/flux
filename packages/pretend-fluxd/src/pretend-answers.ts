@@ -1,6 +1,7 @@
 import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } from '@flux/protocol';
 
 import type { LongTexts } from './long-texts.ts';
+import type { PretendDetails } from './pretend-details.ts';
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
@@ -130,11 +131,15 @@ const search = (
 // The next piece, for as long as whoever asks has not got it all.
 const detail = (
   long: LongTexts,
-  { sort, id, from }: Requests['detail.get']['params'],
+  details: PretendDetails,
+  params: Requests['detail.get']['params'],
 ): Answered<'detail.get'> => {
-  const piece = sort === 'text' ? long.piece(id, from) : undefined;
+  const { sort, id, from } = params;
+  const piece =
+    (sort === 'text' ? long.piece(id, from) : undefined) ??
+    (sort === 'text' || sort === 'tools' ? details.piece(params) : undefined);
   return piece === undefined
-    ? no('not_found', 'the pretend box keeps only long texts')
+    ? no('not_found', 'the pretend box does not have that')
     : { parts: [piece] };
 };
 

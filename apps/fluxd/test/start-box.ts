@@ -8,6 +8,7 @@ import { bell } from './bell.ts';
 import { type BoxAsks, boxAsks } from './box-asks.ts';
 import { BOX, type BoxLog, boxLog } from './box-log.ts';
 import { named } from './named.ts';
+import { noDetails } from './no-details.ts';
 
 export interface Box extends BoxLog {
   readonly folder: string;
@@ -50,6 +51,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     features: [],
     endLeftovers: () => Promise.resolve(),
     live: keepIn(live),
+    details: noDetails,
     trouble: keepIn(troubles),
     now,
     newId,

@@ -72,6 +72,8 @@ export { settings } from './settings.ts';
 export type { FoundAddress, FoundSignIn, ServerAddress, SignInAnswer } from './sign-in.ts';
 export { signIn } from './sign-in.ts';
 export { stamps } from './stamps.ts';
+export type { ToolDetail } from './tool-details.ts';
+export { toolDetails } from './tool-details.ts';
 export type { Topic, TopicData } from './topics.ts';
 export { topics } from './topics.ts';
 export type { TurnHow } from './turn-how.ts';

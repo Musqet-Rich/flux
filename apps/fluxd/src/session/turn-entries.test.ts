@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { noDetails } from '../../test/no-details.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
 import type { SessionLog } from './session-log.ts';
 import { Turn } from './turn.ts';
@@ -29,7 +30,14 @@ test.each([
   // Its own work was cut, whatever it held besides.
   ['the agent opened it, and none was read', 'agent', [A], [], 'some'],
 ] as const)('what came of a cut turn: %s', (_, openedBy, ids, read, cameOf) => {
-  const turn = new Turn('a session', { id: 'a turn', openedBy }, () => {});
+  const turn = new Turn(
+    'a session',
+    { id: 'a turn', openedBy },
+    {
+      live: () => {},
+      details: noDetails,
+    },
+  );
   const given = ids.map((id) => givenMessage(id));
   const history = { read: new Set<string>(read), doubtful: false };
   expect(turnEntries.cameOf(turn, { given, history })).toBe(cameOf);
