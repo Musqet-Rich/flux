@@ -54,6 +54,7 @@ test('a message, a box and a folder begin a session, and it opens once it is the
   expect(state(one)).toBe('Starting on Box box-bo.');
   // It cannot be changed any more, or it would not be what was sent.
   expect(one.field('Message').readOnly).toBe(true);
+  expect(one.field('Folder').readOnly).toBe(true);
   expect(one.field('Box').disabled).toBe(true);
   one.begins(one.id, 'new');
   expect(one.parts.navigation.now()).toEqual({ session: idOf('new'), isChat: true });

@@ -10,6 +10,8 @@ interface Props {
   hint: string;
   draft: Watchable<string>;
   isTouch: boolean;
+  // The id of what has to be known before it is sent.
+  about?: string | undefined;
   field: RefObject<HTMLTextAreaElement | null>;
   // In place of the arrow, on a screen that begins something.
   action?: string | undefined;
@@ -21,7 +23,7 @@ interface Props {
 
 // Where the operator writes. It grows with the text, up to the height in `styles/chat.css`.
 export const MessageBox = (props: Props): ReactElement => {
-  const { hint, draft, isTouch, field, action, isStill = false, send } = props;
+  const { hint, draft, isTouch, about, field, action, isStill = false, send } = props;
   const text = useWatched(draft);
 
   const submit = (): void => {
@@ -39,11 +41,15 @@ export const MessageBox = (props: Props): ReactElement => {
       }}
     >
       <div className="cbox">
-        <MessageField {...{ hint, text, isStill, isTouch, field, submit }} change={draft.set} />
+        <MessageField
+          {...{ hint, about, text, isStill, isTouch, field, submit }}
+          change={draft.set}
+        />
         <button
           type="submit"
           className="btn pri"
           aria-label={action === undefined ? 'Send' : undefined}
+          aria-describedby={about}
           aria-disabled={isStill}
         >
           {action ?? <Icon name="send" />}

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 import { useNew } from '../hooks/useNew.ts';
 import { useWatched } from '../hooks/useWatched.ts';
@@ -21,6 +21,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
   const { starting, isStill, isUp, pays, start, ...place } = useNew(parts, now);
   const isTouch = useWatched(parts.isTouch);
   const { isChat } = useWatched(navigation);
+  const about = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (isChat) field.current?.focus({ preventScroll: true });
@@ -35,7 +36,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
         <section className="fresh" aria-label="New session">
           <h3>What needs doing?</h3>
           <MessageBox
-            {...{ field, isStill, isTouch }}
+            {...{ field, isStill, isTouch, about }}
             hint="What do you want done?"
             draft={fresh.draft}
             action="Start"
@@ -46,7 +47,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
             }}
           />
           <NewPlace {...{ fresh, isStill, ...place }} />
-          <WhoPays lines={pays} />
+          <WhoPays id={about} lines={pays} />
           <StartState {...{ starting, isUp }} all={place.all} withdraw={fresh.withdraw} />
         </section>
       </div>

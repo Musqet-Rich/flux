@@ -5,6 +5,8 @@ import { isSendKey } from '../chat/is-send-key.ts';
 interface Props {
   // Said while it is empty.
   hint: string;
+  // The id of what has to be known before it is sent.
+  about: string | undefined;
   text: string;
   isStill: boolean;
   isTouch: boolean;
@@ -15,7 +17,7 @@ interface Props {
 
 // The field of a message box. Behind it is its text once more, which gives it its height.
 export const MessageField = (props: Props): ReactElement => {
-  const { hint, text, isStill, isTouch, field, change, submit } = props;
+  const { hint, about, text, isStill, isTouch, field, change, submit } = props;
   return (
     <div className="field" data-text={`${text} `}>
       <textarea
@@ -23,6 +25,7 @@ export const MessageField = (props: Props): ReactElement => {
         rows={1}
         dir="auto"
         aria-label="Message"
+        aria-describedby={about}
         placeholder={hint}
         readOnly={isStill}
         value={text}

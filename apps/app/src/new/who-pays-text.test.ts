@@ -51,6 +51,8 @@ test('a picked account that costs per use stands out, and so does one of a kind 
   expect(linesOf(['account', key], picked('key'))).toEqual([
     { text: 'Uses the API account Team key. It costs per use.', costs: true },
   ]);
+  const odd = { id: 'odd', name: 'Odd', type: 'team' };
+  expect(linesOf(['account', odd], picked('odd'))[0]?.costs).toBe(true);
   expect(linesOf(picked('gone'))).toEqual([
     { text: 'Uses gone. This app does not know who pays for it.', costs: true },
   ]);

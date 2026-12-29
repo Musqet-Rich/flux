@@ -7,6 +7,7 @@ import type { Connection } from '../connection/connection.ts';
 import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import type { Navigation, Place } from '../page/navigation.ts';
+import { dropMended } from './drop-mended.ts';
 import { nextStarting } from './next-starting.ts';
 import { onceListed } from './once-listed.ts';
 import { titleOf } from './title-of.ts';
@@ -74,10 +75,20 @@ const takeBack = (connection: Parts['connection'], starting: Watchable<Starting>
   connection.command('cancel', now.box, { command: now.id });
 };
 
+const follow = (sent: Watched<CommandState>, hears: (state: CommandState) => void): void => {
+  const look = (): void => {
+    hears(sent.now());
+  };
+  sent.watch(look);
+  look();
+};
+
 export const newSession = ({ connection, navigation, isPhone }: Parts): NewSession => {
   const draft = watched('');
   const folder = watched('');
+  const box = watched<string | null>(null);
   const starting = watched<Starting>({ is: 'nothing' });
+  dropMended({ folder, box, starting });
 
   const begun = (id: string, text: string, session?: string): void => {
     if (!sentAs(id, starting.now())) return;
@@ -106,18 +117,16 @@ export const newSession = ({ connection, navigation, isPhone }: Parts): NewSessi
   return {
     draft,
     folder,
-    box: watched<string | null>(null),
+    box,
     starting,
-    start: (box) => {
+    start: (to) => {
       const written = { text: cutEnds(draft.now()), path: folder.now().trim() };
       if (!isEnded(starting.now()) || written.text === '') return;
-      const sent = connection.command('session.open', box, argsOf(written, box));
-      starting.set({ is: 'sent', id: sent.id, box, state: 'sending', isWithdrawn: false });
-      const look = (): void => {
-        heard(sent.id, written, sent.now());
-      };
-      sent.watch(look);
-      look();
+      const sent = connection.command('session.open', to, argsOf(written, to));
+      starting.set({ is: 'sent', id: sent.id, box: to, state: 'sending', isWithdrawn: false });
+      follow(sent, (state) => {
+        heard(sent.id, written, state);
+      });
     },
     withdraw: () => {
       takeBack(connection, starting);
