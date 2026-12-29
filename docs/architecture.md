@@ -95,7 +95,7 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `fluxd.lock`, always empty;
 - `address-key`, the secret with which this box marks a server address that somebody agreed to, so that other boxes do not learn it. Made anew if it is lost, and then the person is asked once more;
 - `starting/`, what Claude is being started with, emptied at each start;
-- `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` (all, or one with all who let it in or accuse it) and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
+- `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` (all, or one with all who let it in or accuse it), `fluxd members remove` and `fluxd relay` (shows, sets or clears the setting `relays`) reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
 
 `src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
 
@@ -103,7 +103,7 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 
 `src/terminal/` has the commands. `terminal-client.ts` is all that runs where one is typed: it shows what fluxd says and sends the line typed after a question. `terminal-server.ts` takes it in, and each command is a file of its own. When the program at the terminal ends, its command does too. What asks a question begins only at a real terminal, never with a pipe.
 
-`src/relays.ts` picks the relay, for the link and for the connection: the setting `relays`, else `FLUXD_RELAY`, for a first box that has no app yet to set it with, else Flux's own. Tests and trials set `FLUXD_RELAY` to an address on the same machine.
+`src/relays.ts` picks the relay, for the link and for the connection: the setting `relays`, else `FLUXD_RELAY`, for a first box that has no app yet to set it with, else Flux's own (`unset-relay.ts`). Tests and trials set `FLUXD_RELAY` to an address on the same machine. `relay-address.ts` says what is an address of a relay.
 
 `src/connection/` is this box's room at the relay. `relay-line.ts` keeps one connection open and tries again when it ends, `relay-socket.ts` is one such connection, and `room.ts` is all that the rest knows of it. `front-door.ts` has everybody who calls, and `guest-line.ts` is one of them from its hello to its end: who is not a served member gets no further. Whether a member is served is asked again after everything that is waited for. The relay is not trusted: whatever it sends, or does not send, costs a connection at most. What answers a member is given to `front-door.ts` as `serve`. `relay-of-box.ts` moves the box to another relay when one is chosen, a few seconds later, so that the app that chose it still gets its answer. `box-room.ts` puts these together.
 

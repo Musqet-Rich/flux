@@ -113,6 +113,12 @@ const connectTo = (
   return promise;
 };
 
+// Those that only show something.
+const asksNothing = (args: readonly string[]): boolean => {
+  const command = terminalCommand(args);
+  return command?.type === 'members' || (command?.type === 'relay' && command.to === undefined);
+};
+
 // Has the fluxd that runs on this folder do a command, and shows what it says and asks. Gives the
 // exit code. What asks something is only for a person at a terminal: a pipe could say yes to digits
 // that nobody compared.
@@ -126,7 +132,7 @@ export const terminalClient = (
     from.input.destroy();
     return Promise.resolve(1);
   };
-  if (!from.isPerson && terminalCommand(args)?.type !== 'members') {
+  if (!from.isPerson && !asksNothing(args)) {
     return fail(
       'this asks questions that only a person can answer. Run it at a terminal, without a pipe or a file for what it reads or writes.',
     );
