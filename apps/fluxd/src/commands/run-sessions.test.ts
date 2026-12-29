@@ -77,14 +77,14 @@ test('a command that came too late is refused', async () => {
 test('what this box cannot do is refused, and never met with silence', async () => {
   const box = await runningBox(agent);
   const { session } = box.open('hello');
-  const attached = { text: 'hello', attachments: [{ hash: 'a'.repeat(64), name: 'a', size: 1 }] };
+  const cut = { text: 'hello', whole: 'a'.repeat(22) };
   const asked = [
     box.command('session.open', opening, { needs: ['made-up'] }),
     box.command('session.open', opening, { by: `session:${session}` }),
     box.command('session.open', opening, { name: 'made.up' }),
     box.command('session.open', opening, { args: { agent: 3 } }),
     box.command('session.clear', {}, { to: session }),
-    box.command('session.send', { message: attached as never, mode: 'queue' }, { to: session }),
+    box.command('session.send', { message: cut, mode: 'queue' }, { to: session }),
   ];
   expect(asked.map((id) => box.result(id)?.code)).toEqual(asked.map(() => 'unsupported'));
 });

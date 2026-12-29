@@ -1,9 +1,20 @@
-import type { Agent } from '../agent.ts';
+import type { Agent, PicturesTaken } from '../agent.ts';
 import { SessionRunningError } from '../session-running-error.ts';
 import { checkClaude } from './check-claude.ts';
 import { claudeHistory } from './claude-history.ts';
 import { claudeSignIn } from './claude-sign-in.ts';
 import { type ClaudeOptions, runClaude } from './run-claude.ts';
+
+// What the API takes, as documented (vision). It limits a picture by its size as base64, and to 5 MB on
+// the strictest of the platforms that Claude Code can use. The side is the limit of a request with
+// more than 20 pictures, as all of the history counts. Together they stay well below the 32 MB that
+// a request can have.
+const pictures: PicturesTaken = {
+  kinds: ['png', 'jpeg', 'gif', 'webp'],
+  bytes: 3_750_000,
+  together: 10_000_000,
+  side: 2000,
+};
 
 // The installed Claude Code, run directly.
 export const claudeAgent = (given: Omit<ClaudeOptions, 'signal'>): Agent => {
@@ -14,7 +25,7 @@ export const claudeAgent = (given: Omit<ClaudeOptions, 'signal'>): Agent => {
   const running = new Set<string>();
 
   return {
-    features: { steer: true, compact: true, permissionQuestions: true },
+    features: { steer: true, compact: true, permissionQuestions: true, pictures },
     check: (env) =>
       checkClaude({
         program: options.program,

@@ -82,6 +82,16 @@ export interface Requests extends PairingRequests {
     params: { sort: 'tools' | 'text' | 'attachment' | 'pack'; id: string; from: number };
     result: { data: string; size: number };
   };
+  // A file that comes with a message, before or after the message itself, to the box or session that
+  // the message is for. `data` is what it has from byte `from` on, and `has` how much of it the box
+  // holds by now: the app goes on from there, one part once the one before is answered. So a part
+  // that comes twice does no harm, one that leaves a gap is not kept, and without `data` it only asks
+  // how far it came, also after a break. Another `size` starts it again. One that is whole never
+  // changes, as an agent may have read it: another size is a `bad_request` then.
+  'attachment.put': {
+    params: { id: string; from: number; data: string; size: number };
+    result: { has: number };
+  };
   // The box that accepts it adds who asked.
   'command.send': {
     params: {
@@ -133,6 +143,12 @@ const isNull = (value: unknown): value is null => value === null;
 const isAnything = (value: unknown): value is unknown => value !== undefined;
 const isTexts = isList(isString);
 const isData = guards.isMatch(/^[\w-]*$/u);
+const isAttachmentPart = isShape<Requests['attachment.put']['params']>({
+  id: ids.isRandom,
+  from: isCount,
+  data: isData,
+  size: isCount,
+});
 const isLogs = isShape<{ logs: Held }>({ logs: isHeld });
 
 const isMonth = guards.isMatch(/^\d{4}-(?:0[1-9]|1[0-2])$/u);
@@ -169,6 +185,7 @@ const params: Half<'params'> = {
     id: ids.isRandom,
     from: isCount,
   }),
+  'attachment.put': isAttachmentPart,
   'command.send': isShape<Requests['command.send']['params']>({
     id: ids.isRandom,
     to: isEither(ids.isSession, ids.isMember),
@@ -186,14 +203,7 @@ const params: Half<'params'> = {
     spent: isOptional(
       isList(isShape<Spent>({ account: isName, month: isMonth, dollars: isNumber })),
     ),
-    attachment: isOptional(
-      isShape<{ id: string; from: number; data: string; size: number }>({
-        id: ids.isRandom,
-        from: isCount,
-        data: isData,
-        size: isCount,
-      }),
-    ),
+    attachment: isOptional(isAttachmentPart),
     complete: isOptional(isBoolean),
   }),
 };
@@ -223,6 +233,7 @@ const results: Half<'result'> = {
     ),
   }),
   'detail.get': isShape<Requests['detail.get']['result']>({ data: isData, size: isCount }),
+  'attachment.put': isShape<{ has: number }>({ has: isCount }),
   'command.send': isRecord,
   'value.set': isShape<{ stamp: number }>({ stamp: isCount }),
   ...pairingAsks.results,

@@ -85,7 +85,7 @@ export class PretendQuestions {
     if (method === 'sessions.list') return pretendAnswers.list(from);
     if (method === 'values.list') return pretendAnswers.values(from);
     if (method === 'detail.get' && requests.isParams(method, params)) {
-      return pretendAnswers.detail(commands.long, runner.details, params);
+      return pretendAnswers.detail(commands.long, runner, params);
     }
     if (method === 'search' && requests.isParams(method, params)) {
       return pretendAnswers.search(from, params);
@@ -111,6 +111,9 @@ export class PretendQuestions {
         line.tell({ type: 'live', topic: 'entries', data: { entries: [result] } });
       }
       return { parts: [{}] };
+    }
+    if (method === 'attachment.put' && requests.isParams(method, params)) {
+      return runner.files.put(params);
     }
     if (method === 'value.set' && requests.isParams(method, params)) {
       const changed = pretendChange(log, params, clock.now());

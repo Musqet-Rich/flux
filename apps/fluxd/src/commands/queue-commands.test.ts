@@ -70,15 +70,15 @@ test('of an edited message nothing of the old one stays', async () => {
   });
 });
 
-test('an edit with a file, or cut short, is refused, and the message stays as it was', async () => {
+test('an edit that is cut short, or has more than a message can, is refused', async () => {
   const { box, session, ids } = await busy('one');
   const [message = ''] = ids;
-  const attachments = [{ id: later, name: 'a', size: 1 }];
+  const file = { id: later, name: 'a', size: 1 };
   const edits = [
-    { text: 'better', attachments },
     { text: 'better', whole: later },
+    { text: 'better', attachments: [file, file] },
   ].map((edited) => box.command('queue.edit', { message, edited }, { to: session }));
-  expect(edits.map((id) => box.result(id)?.code)).toEqual(['unsupported', 'unsupported']);
+  expect(edits.map((id) => box.result(id)?.code)).toEqual(['unsupported', 'not_possible']);
   expect(box.queue(session)[0]?.message).toEqual({ text: 'one' });
 });
 

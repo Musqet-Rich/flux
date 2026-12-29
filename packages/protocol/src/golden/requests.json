@@ -193,6 +193,32 @@
       }
     },
     {
+      "name": "the last part of a file for a message",
+      "method": "attachment.put",
+      "params": {
+        "id": "a1",
+        "from": 180000,
+        "data": "AAAA",
+        "size": 180003
+      },
+      "result": {
+        "has": 180003
+      }
+    },
+    {
+      "name": "how much of a file the box has",
+      "method": "attachment.put",
+      "params": {
+        "id": "a1",
+        "from": 0,
+        "data": "",
+        "size": 180003
+      },
+      "result": {
+        "has": 0
+      }
+    },
+    {
       "name": "a command",
       "method": "command.send",
       "params": {

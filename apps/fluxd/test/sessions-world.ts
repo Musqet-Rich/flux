@@ -7,9 +7,9 @@ import { boxSessions } from '../src/box-sessions.ts';
 import type { Draft, LogStore } from '../src/log/log-store.ts';
 import type { Box } from '../src/open-box.ts';
 import { openBox } from '../src/open-box.ts';
+import { besideLog } from './beside-log.ts';
 import { echoAgent } from './echo-agent.ts';
 import { hereWith } from './here-with.ts';
-import { noDetails } from './no-details.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export const secret = 'words that only the two of us know';
@@ -47,7 +47,7 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
         reposFolder: folder,
         features: [],
         live: () => {},
-        details: noDetails,
+        ...besideLog(folder),
         now: () => 1000,
         warn: (sentence) => {
           warnings.push(sentence);

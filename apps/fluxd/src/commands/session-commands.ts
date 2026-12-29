@@ -6,10 +6,10 @@ import type { SessionParts } from '../session/session-parts.ts';
 import type { SessionRunner } from '../session/session-runner.ts';
 import type { Step } from '../session/stop-task.ts';
 import { turnEntries } from '../session/turn-entries.ts';
-import { isWhole } from './is-whole.ts';
 import { messageEntries } from './message-entries.ts';
 import type { Outcome } from './outcome.ts';
 import { queueCommands } from './queue-commands.ts';
+import { whyNotTaken } from './why-not-taken.ts';
 
 // What runs a session, if it had anything to do since fluxd started.
 export type RunnerOf = (session: string) => SessionRunner | undefined;
@@ -62,7 +62,8 @@ const toSession = (
   }
   if (name === 'session.continue') return goOn(sessionLog(parts, to), parts.newId);
   if (name === 'session.send' && commands.understands(name, args)) {
-    if (!isWhole(args.message)) return { refused: 'unsupported' };
+    const refused = whyNotTaken(args.message);
+    if (refused !== undefined) return { refused };
     return { entries: messageEntries(sessionLog(parts, to), id, args), session: to };
   }
   if (name === 'session.model' && commands.understands(name, args)) {

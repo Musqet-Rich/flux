@@ -27,6 +27,13 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 - Entries and details are two SQLite files, so a damaged details file does not harm the log. Sessions then go on without details, and fluxd says so once. A damaged one is put aside and a new one begun.
 - They share a disk, and a full one would stop every session of the box. So while less than 256 MB is free for fluxd, it keeps no new details and says so once. The log has that room to itself, and so has the clean-up (3.7), which needs some to delete.
 
+**Attachments** are files of their own beside the log, one folder for each, open only to the user that fluxd runs as:
+
+- Nothing that came with a file is in its path: not its name, its `mime` or its id. It has an ending only if its content shows what it is (PNG, JPEG, GIF, WebP, HEIC, AVIF, BMP, TIFF, PDF), as agents go by that. Once whole it is read-only.
+- Each part is on the disk before the box says that it has it, so a part that was answered is still there after a crash.
+- While a new part would leave less than 256 MB free, the answer is `disk_full`, and nothing of that part is kept.
+- A file stays as long as a session whose agent was given it. Until then it stays while a message waits with it, and otherwise for 24 hours after its last part. fluxd looks for what can go at its start and every 6 hours.
+
 ### 2.2 The entry
 
 | Field          | When                                     | Meaning                                                                                                                       |

@@ -1,10 +1,9 @@
 import type { Requests, ToolDetail } from '@flux/protocol';
 import { ids, toolDetails } from '@flux/protocol';
-import { statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
-import { DiskFullError } from '../log/disk-full-error.ts';
+import { mustHaveRoom } from '../must-have-room.ts';
 import { detailText } from './detail-text.ts';
 import { detailsFile } from './details-file.ts';
 
@@ -28,8 +27,6 @@ const pieceSize = 180_000;
 // What is deleted in one go, so that fluxd does not stand still: calls, and pages of 4 KB.
 const callsAtOnce = 5;
 const pagesAtOnce = 500;
-// Left free for the log, and for deleting, which needs room too.
-const leftFree = 256 * 1_048_576;
 
 const textOf = (value: unknown): Uint8Array =>
   value instanceof Uint8Array ? value : new Uint8Array();
@@ -81,7 +78,7 @@ export class Details {
     this.#open.add(turn);
     const called = name === '' ? 'tool' : name.slice(0, 300);
     this.#safely((db) => {
-      this.#mustHaveRoom();
+      mustHaveRoom(dirname(this.#path));
       db.prepare(
         `INSERT INTO tools (turn, id, session, name, title, state, input, output)
          SELECT ?, ?, ?, ?, ?, 'running', ?, x'' WHERE
@@ -94,7 +91,7 @@ export class Details {
   // Its turn may be over: a subagent in the background goes on. So it is found by the session.
   ended({ session, id, output, failed }: EndedTool): void {
     this.#safely((db) => {
-      this.#mustHaveRoom();
+      mustHaveRoom(dirname(this.#path));
       db.prepare(
         `UPDATE tools SET state = ?, output = ? WHERE rowid =
          (SELECT rowid FROM tools WHERE id = ? AND session = ? AND state = 'running'
@@ -160,11 +157,6 @@ export class Details {
     this.#isClosed = true;
     this.#db?.close();
     this.#db = undefined;
-  }
-
-  #mustHaveRoom(): void {
-    const { bavail, bsize } = statfsSync(dirname(this.#path));
-    if (bavail * bsize < leftFree) throw new DiskFullError('too little room is left');
   }
 
   // Nothing if it did not work.

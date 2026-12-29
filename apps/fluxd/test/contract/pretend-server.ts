@@ -27,7 +27,16 @@ export interface Said {
   // Whether the result of a tool is in it, and whether it tells of background work that ended.
   readonly result: boolean;
   readonly notice: boolean;
+  // Of the pictures that are shown with it, as `image/png 70`: what each is said to be, and its bytes.
+  readonly pictures: readonly string[];
 }
+
+const pictureIn = (part: unknown): string[] => {
+  const { type, source } = record(part);
+  const { media_type: kind, data } = record(source);
+  if (type !== 'image' || typeof data !== 'string') return [];
+  return [`${String(kind)} ${String(Buffer.from(data, 'base64').length)}`];
+};
 
 const newIn = (body: Readonly<Record<string, unknown>>): Said => {
   const messages = list(body['messages']).map((one) => record(one));
@@ -37,6 +46,7 @@ const newIn = (body: Readonly<Record<string, unknown>>): Said => {
   return {
     marks: [...text.matchAll(/MARK-(\w+)/gu)].map(([, word = '']) => word),
     result: fresh.some((part) => record(part)['type'] === 'tool_result'),
+    pictures: fresh.flatMap((part) => pictureIn(part)),
     notice: text.includes('<task-id>'),
   };
 };

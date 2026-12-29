@@ -104,7 +104,8 @@ export class PretendCommands {
   }
 
   #outcome({ id, to, name, args, needs, until }: Omit<Command, 'by'>): Outcome {
-    if (!features.meets(needs, []) || !commands.has(name)) return refused('unsupported');
+    if (!features.meets(needs, network.features) || !commands.has(name))
+      return refused('unsupported');
     if (this.#isCancelled(id)) return refused('cancelled');
     if (until < this.#parts.clock.now()) return refused('expired');
     if (name === 'session.open' && commands.understands(name, args))
@@ -212,19 +213,24 @@ export class PretendCommands {
       sessions
         .queue(session)
         .find((item) => item.id === id && (item.status === 'waiting' || item.status === 'held'));
+    // It may have waited for a file, and what is behind it too.
+    const after = (): void => {
+      runner.look(session);
+    };
     if (name === 'queue.edit' && commands.understands(name, args)) {
       const item = find(args.message);
       if (item === undefined) return refused('not_possible');
       return {
         state: 'done',
         drafts: [runner.item(session, { ...item, message: args.edited })],
+        after,
       };
     }
     if (name === 'queue.remove' && commands.understands(name, args)) {
       const item = find(args.message);
       if (item === undefined) return refused('not_possible');
       const body: QueueItem = { ...item, status: 'removed', message: null };
-      return { state: 'done', drafts: [runner.item(session, body)] };
+      return { state: 'done', drafts: [runner.item(session, body)], after };
     }
     if (name === 'queue.now' && commands.understands(name, args)) {
       const item = find(args.message);

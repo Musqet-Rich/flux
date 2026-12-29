@@ -165,6 +165,22 @@ const details: Broken[] = [
   },
 ];
 
+const files: Broken[] = [
+  {
+    // It forgets what it had when the line broke.
+    check: 'a file is sent in parts, also after a break, and can be fetched once it is whole',
+    toApp: (at) =>
+      results((result) => (at === 1 && 'has' in result ? { ...result, has: 0 } : result))(),
+  },
+  {
+    check: 'a message waits until its files are here, and what came after it waits too',
+    toBox: command('session.send', (order) => ({
+      ...order,
+      args: { mode: 'queue', message: { text: 'With a file' } },
+    })),
+  },
+];
+
 export const brokenTurns: readonly Broken[] = [
   ...turns,
   ...queue,
@@ -172,4 +188,5 @@ export const brokenTurns: readonly Broken[] = [
   ...sleep,
   ...live,
   ...details,
+  ...files,
 ];

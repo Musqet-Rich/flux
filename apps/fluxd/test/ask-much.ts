@@ -2,6 +2,7 @@ import { rcFormat } from '@flux/protocol';
 
 import { Answers } from '../src/answers/answers.ts';
 import { openBox } from '../src/open-box.ts';
+import { filesIn } from './files-in.ts';
 import { noDetails } from './no-details.ts';
 
 // A program with a box, `ask-much.ts <folder>`, to be run with little memory. One member asks on
@@ -13,6 +14,7 @@ const answers = new Answers({
   store: box.log.store,
   members: box.members,
   details: noDetails,
+  attachments: filesIn(process.argv[2] ?? ''),
   now: () => 1000,
   version: '3.0.0',
   features: [],

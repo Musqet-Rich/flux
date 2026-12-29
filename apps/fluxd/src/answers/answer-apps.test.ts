@@ -18,6 +18,7 @@ const answering = async (): Promise<{
     store,
     members: box.members,
     details: noDetails,
+    attachments: world.attachments,
     now: () => 1000,
     version: '3.0.0',
     features: [],

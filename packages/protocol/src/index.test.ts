@@ -8,6 +8,7 @@ import * as protocol from './index.ts';
 test('exports exactly the public names', () => {
   expect(Object.keys(protocol).toSorted()).toEqual([
     'SecureError',
+    'attachmentLimits',
     'carryOver',
     'channelMessage',
     'commands',

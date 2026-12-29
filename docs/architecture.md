@@ -105,6 +105,7 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom: a row for each member and step, with a checksum, as a thief can make them millions. One of an older shape or with damage is refused, never read as empty;
 - `details.db`, what the agents' tools did in past turns. Losing it harms nothing else, so a damaged one is put aside as `details.damaged.db` and a new one begun;
+- `attachments/`, the files that came with messages, a folder for each;
 - `fluxd.lock`, always empty;
 - `address-key`, the secret with which this box marks a server address that somebody agreed to, so that other boxes do not learn it. Made anew if it is lost, and then the person is asked once more;
 - `starting/`, what Claude is being started with, emptied at each start;
@@ -140,6 +141,8 @@ After a crash or a restart, `left-open.ts` reads in the log what the last fluxd 
 `open-file.ts` opens the file, also on a full disk, where it can then only be read. `log-file.ts` runs the steps, and keeps in memory what is worked out until there is room for it. `mend.ts` puts a damaged file aside, and `save-readable.ts` takes what can be read of it into a new one. If a step meets an entry that has been damaged since, `steps.ts` works everything out again without it and repeats the step.
 
 `src/details/` keeps what tools did, for `detail.get`. `details.ts` is the only way to it. It never throws, so whatever happens to its file, a session goes on. `turn.ts` tells it of each call as it starts and ends. `clean-details.ts` deletes the details that nobody needs any more, in small steps between which fluxd does its other work, and `unwanted-details.ts` says which those are: it goes by the same rule as the app (`apps/app/src/list/standing.ts`), so a change of the one is a change of the other.
+
+`src/attachments/` keeps the files that come with messages. `attachments.ts` is the only way to it: it takes the parts, says where a file is once it is whole, and notes which sessions have it. `attachment-files.ts` is the disk below it, and `kind-of-file.ts` says what a file is by its content. `src/open-attachments.ts` opens it and deletes what no session and no message needs. `src/session/due-messages.ts` says which messages may go to the agent, as one waits for its files, and `given-files.ts` makes of a message what the agent gets.
 
 `src/open-log.ts` opens it after the members, in `log.db`, and has it work itself out again when somebody turns out to be a full box or not.
 

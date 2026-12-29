@@ -1,4 +1,5 @@
 import type { BoxPresence, OfferedAgent } from '@flux/protocol';
+import { attachmentLimits } from '@flux/protocol';
 
 import type { Draft } from './pretend-log.ts';
 
@@ -10,6 +11,9 @@ const workshop = idOf('workshop');
 const attic = idOf('attic-laptop');
 // The app that is connected, as its member id.
 const app = idOf('pretend-app');
+
+// What it can do beyond 3.0 (2-messages-versions, 2.6).
+const features = [attachmentLimits.name];
 
 const hour = 3_600_000;
 
@@ -37,7 +41,7 @@ const values = (now: number): Draft[] => [
     { box: workshop, name: 'Workshop' },
     { box: attic, name: 'Attic laptop' },
   ].map(({ box, name }): Draft => {
-    const body = { name, version: '3.0.0', features: [], addresses: null, relays: null, agents };
+    const body = { name, version: '3.0.0', features, addresses: null, relays: null, agents };
     return { kind: 'box.info', box, body };
   }),
   { kind: 'account', body: { id: account, name: 'Personal', type: 'subscription', limit: null } },
@@ -74,6 +78,7 @@ export const network: {
   app: string;
   account: string;
   spare: string;
+  features: string[];
   values: typeof values;
   boxes: typeof boxes;
-} = { harbour, workshop, attic, app, account, spare, values, boxes };
+} = { harbour, workshop, attic, app, account, spare, features, values, boxes };

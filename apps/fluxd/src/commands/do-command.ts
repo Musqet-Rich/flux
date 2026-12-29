@@ -3,10 +3,10 @@ import { commands, ids } from '@flux/protocol';
 
 import type { SessionParts } from '../session/session-parts.ts';
 import type { CommandEntry } from './command-entry.ts';
-import { isWhole } from './is-whole.ts';
 import { openSession } from './open-session.ts';
 import type { Outcome } from './outcome.ts';
 import { type RunnerOf, sessionCommands } from './session-commands.ts';
+import { whyNotTaken } from './why-not-taken.ts';
 
 const cancel = (
   { log }: SessionParts,
@@ -34,7 +34,8 @@ export const doCommand = (
   }
   if (name === 'session.open' && commands.understands(name, args)) {
     if (!ids.isMember(to)) return { refused: 'not_possible' };
-    return isWhole(args.message) ? openSession(parts, id, args) : { refused: 'unsupported' };
+    const refused = whyNotTaken(args.message);
+    return refused === undefined ? openSession(parts, id, args) : { refused };
   }
   if (ids.isSession(to)) return sessionCommands.toSession(parts, command, runner);
   return { refused: sessionCommands.names.has(name) ? 'not_possible' : 'unsupported' };

@@ -3,9 +3,9 @@ import { onTestFinished, vi } from 'vitest';
 
 import { Answers } from '../src/answers/answers.ts';
 import { appPairing } from '../src/answers/app-pairing.ts';
+import { besideLog } from './beside-log.ts';
 import type { HandApp, HandLine } from './hand-app.ts';
 import { handApp } from './hand-app.ts';
-import { noDetails } from './no-details.ts';
 import type { World } from './pairing-world.ts';
 import { pairingWorld } from './pairing-world.ts';
 import type { Phone } from './phone.ts';
@@ -39,18 +39,17 @@ export const secretOf = (link: string): string => link.slice(link.lastIndexOf('.
 
 // A box with a real list of members and a real desk, whose apps are on lines made by hand.
 export const appsThatPair = async (): Promise<AppsThatPair> => {
-  const world = await pairingWorld(await tempFolder());
+  const folder = await tempFolder();
+  const world = await pairingWorld(folder);
   const { box, desk, call } = world;
   onTestFinished(box.close);
   const warnings: string[] = [];
-  const warn = (sentence: string): void => {
-    warnings.push(sentence);
-  };
+  const warn = (sentence: string): void => void warnings.push(sentence);
   const answers = new Answers({
     self: box.id,
     store: box.log.store,
     members: box.members,
-    details: noDetails,
+    ...besideLog(folder),
     now: () => 1000,
     version: '3.0.0',
     features: [],

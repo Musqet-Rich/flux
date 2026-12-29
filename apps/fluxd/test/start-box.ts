@@ -5,14 +5,16 @@ import type { CommandParts } from '../src/commands/may-do.ts';
 import { runSessions } from '../src/commands/run-sessions.ts';
 import type { Live } from '../src/session/live.ts';
 import { bell } from './bell.ts';
+import { besideLog } from './beside-log.ts';
 import { type BoxAsks, boxAsks } from './box-asks.ts';
 import { BOX, type BoxLog, boxLog } from './box-log.ts';
 import { named } from './named.ts';
-import { noDetails } from './no-details.ts';
 
 export interface Box extends BoxLog {
   readonly folder: string;
   readonly sessions: ReturnType<typeof runSessions>;
+  // Of messages, really on the disk.
+  readonly attachments: ReturnType<typeof besideLog>['attachments'];
   readonly live: Live[];
   readonly troubles: unknown[];
   // Resolves once this holds. Looks again whenever something was written or shown.
@@ -33,6 +35,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
   const { now = (): number => 1000, newId = randomUUID } = parts;
   const written = boxLog(folder, now);
   const { store } = written;
+  const { details, attachments } = besideLog(folder, now);
   const live: Live[] = [];
   const troubles: unknown[] = [];
   const { ring, until } = bell();
@@ -51,13 +54,14 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     features: [],
     endLeftovers: () => Promise.resolve(),
     live: keepIn(live),
-    details: noDetails,
+    details,
+    attachments,
     trouble: keepIn(troubles),
     now,
     newId,
     isFromMember: () => true,
     ...parts,
   });
-  const box = { folder, sessions, live, troubles, until, ...written };
+  const box = { folder, sessions, attachments, live, troubles, until, ...written };
   return { ...box, ...boxAsks(box, { now, newId }) };
 };

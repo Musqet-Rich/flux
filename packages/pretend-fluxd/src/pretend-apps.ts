@@ -2,6 +2,7 @@ import type { Frame, Topic, TopicData } from '@flux/protocol';
 import { rcFormat } from '@flux/protocol';
 
 import type { Clock } from './clocks.ts';
+import { network } from './network.ts';
 import type { LineEvents, OpenLine } from './pretend-line.ts';
 import { PretendLine } from './pretend-line.ts';
 
@@ -46,7 +47,8 @@ export class PretendApps {
     });
     const app: ConnectedApp = { line, isGreeted: false, opened: new Set() };
     this.#apps.add(app);
-    line.tell({ type: 'hello', version: '3.0.0', features: [], clock: clock.now(), rcFormat });
+    const { features } = network;
+    line.tell({ type: 'hello', version: '3.0.0', features, clock: clock.now(), rcFormat });
     return line;
   };
 

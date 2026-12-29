@@ -1,3 +1,4 @@
+export { attachmentLimits } from './attachment-limits.ts';
 export { carryOver } from './carry-over.ts';
 export type { ChannelMessage } from './channel-message.ts';
 export { channelMessage } from './channel-message.ts';

@@ -97,6 +97,13 @@ The box writes `session.created`, `session.state` and the command's result in on
 
 A turn the agent opens itself, when background work ends or a steer came late, is written as Working with `doing: turn` when it opens. An idle agent may be stopped to save memory; one with background work is not idle.
 
+**A message with files** is given only once the box has all of them whole:
+
+- Until then it keeps its place, and what was said after it waits too, as it may be about that file. Only a "carry on" goes before it. This holds for a first message, a queued one and a steer alike.
+- If nothing more of its files comes for 10 minutes, a `note` says so once, and what is behind it goes ahead. The message still goes as soon as its files are here. The person can also take the file out by an edit, or remove the message.
+- The agent is told the name, the size and the path of each file. The name is quoted, as somebody typed it, and the path is in Flux's own data folder, never in the repo.
+- Pictures that the agent takes are also shown to it. To Claude Code those are PNG, JPEG, GIF and WebP **[docs]**, whole, with at most 2000 pixels a side, 3.75 MB each and 10 MB in one message. What a picture is goes by its content, never by its name or `mime`. Any other picture is only a file, and a `note` says why. A picture that the API refuses would spoil the session, as it is sent again with every later message.
+
 **Whenever fluxd ends an agent process, for any reason, or finds it gone,** the owner looks at each `given` message that is not settled. If the agent's history lacks it, it goes back to the front of the queue (held, after a Stop), to be given again with the same id and its text from `msg.user` **[proved: answered once]**. If the history has it, its turn is written as `cut`, or `stopped` after a Stop. This comes before any next step.
 
 **This look at the history is the only guard against running a message twice.** One that the history already has, given again first after a restart, runs a second time **[proved, 19 of 19]**. So fluxd reads the history only once the process is gone, and never relies on Claude to skip a repeat.
@@ -147,6 +154,7 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 6. **A steer waits all the same**, and goes before all that is queued:
    - between two turns, while the agent still holds one that it is about to open a turn with. It goes into that turn;
    - behind a "carry on" from Flux, or behind a steer that this process dropped before and takes no more. Those start a turn;
+   - for its files, or behind a message that waits for its files (3.2);
    - once somebody else is to pay than who pays for the running turn (3.8), or during a Stop (3.4);
    - with an agent that reads nothing during a turn.
 

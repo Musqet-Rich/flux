@@ -50,6 +50,7 @@ test('an entry that was missing after the log was mended reaches an app that has
     store,
     members: box.members,
     details: noDetails,
+    attachments: world.attachments,
     now,
     version: '3.0.0',
     features: [],

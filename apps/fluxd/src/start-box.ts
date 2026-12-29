@@ -5,8 +5,8 @@ import type { BoxRoom } from './connection/box-room.ts';
 import { boxRoom } from './connection/box-room.ts';
 import { mendFromOthers } from './mend-from-others.ts';
 import type { Box } from './open-box.ts';
+import { openBesideLog } from './open-beside-log.ts';
 import { openBox } from './open-box.ts';
-import { openDetails } from './open-details.ts';
 import { openDataFolder } from './open-data-folder.ts';
 import { relays } from './relays.ts';
 import { sayBoxInfo } from './say-box-info.ts';
@@ -45,9 +45,6 @@ const nothingRuns: Runs = {
   endLeftovers: () => Promise.resolve(),
 };
 
-// What this box can do beyond 3.0 (2-messages-versions, 2.6).
-const features: readonly string[] = [];
-
 // What was started last ends first, and what goes wrong with one keeps none of the others.
 const endAll = async (ends: End[]): Promise<void> => {
   const end = ends.pop();
@@ -76,16 +73,16 @@ const startAll = async (
   // Is told at once how to end each, in case the next one cannot start.
   started: (end: End) => void,
 ): Promise<void> => {
-  const { id: self, pair: own, members, log, version, warn } = box;
+  const { id: self, pair: own, members, log, version, features, warn } = box;
   const at = relays(log.store, env);
   const called = await name?.();
   const about = { self, name: called, version, features, relays: at };
   const info = sayBoxInfo({ ...about, store: log.store, warn });
   const { store } = info;
   started(info.close);
-  const { details, close } = openDetails(folder, { store, now, warn });
+  const { details, attachments, close } = openBesideLog(folder, { store, now, warn });
   started(close);
-  const parts = { self, store, members, details, features, now, warn };
+  const parts = { self, store, members, details, attachments, features, now, warn };
   started(mendFromOthers(parts));
   const { serve, live } = answerApps({ ...parts, version, more: (line) => room.pairs(line) });
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
