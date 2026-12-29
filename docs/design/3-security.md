@@ -159,6 +159,7 @@ _Not in the model:_ false `add` records, apps, limited members, and all that fol
 
 - After removal a member gets nothing new. **What it has copied it keeps,** also a chat that is deleted later, since it does not hear of that. There is no remote wipe.
 - An agent runs as the same user as fluxd, so on a full box it can do whatever that box can.
+- **What agents read and printed is kept as plain text,** secrets too, not filtered and not encrypted: in the details file of the box that ran them, until 90 days after the session settled, or for as long as "Keep tool details" says. Every full member may read it (1-log, 2.1 and 3.7).
 
 ## 3. Flows
 

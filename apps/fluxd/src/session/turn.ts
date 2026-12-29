@@ -73,8 +73,7 @@ export class Turn {
     this.#show(id, 'running');
   }
 
-  #ended({ id, output, failed }: OfTool & { kind: 'tool-ended' }): void {
-    this.#told.details.ended({ turn: this.id, id, output, failed });
+  #ended({ id, failed }: OfTool & { kind: 'tool-ended' }): void {
     this.#show(id, failed ? 'failed' : 'done');
     this.#running.delete(id);
   }

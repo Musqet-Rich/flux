@@ -53,6 +53,29 @@ test('all tools of a turn are kept, those of a subagent too, as many as its end 
   expect(details.sessions()).toEqual([session]);
 });
 
+test('a subagent that goes on after its turn says how its calls went', async () => {
+  const { agent, gave, tell } = handAgent();
+  const box = await runningBox(agent, { details });
+  const { session, id } = box.open('hello');
+  await gave(1);
+  tell(opened, started('task'), over('task'), started('a', 'task'), started('b', 'task'));
+  const first = await box.running(session);
+  tell(ended([id]));
+  await box.turns(session, 1);
+  const states = (turn: string): string[] => toolsIn(details, turn).map(({ state }) => state);
+  expect(states(first)).toEqual(['done', 'failed', 'failed']);
+  // Between two turns, and in the next one.
+  tell(over('a'));
+  expect(states(first)).toEqual(['done', 'done', 'failed']);
+  box.send(session, 'more');
+  await gave(2);
+  tell(opened, started('c'), over('b'));
+  const second = await box.running(session);
+  expect(states(first)).toEqual(['done', 'done', 'done']);
+  expect(states(second)).toEqual(['running']);
+  expect(wholeDetail(details, 'text', 'b')).toContain('out of b');
+});
+
 test('a tool that ran when fluxd was gone is not left running', async () => {
   const hand = handAgent();
   const box = await runningBox(hand.agent, { details });

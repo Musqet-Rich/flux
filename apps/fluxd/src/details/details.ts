@@ -17,7 +17,7 @@ export interface StartedTool extends Pick<ToolDetail, 'id' | 'name' | 'title'> {
 }
 
 export interface EndedTool {
-  readonly turn: string;
+  readonly session: string;
   readonly id: string;
   readonly output: string;
   readonly failed: boolean;
@@ -34,11 +34,15 @@ const leftFree = 256 * 1_048_576;
 const textOf = (value: unknown): Uint8Array =>
   value instanceof Uint8Array ? value : new Uint8Array();
 
-const toolsOf = (db: DatabaseSync, turn: string): Buffer | undefined => {
+// `isOpen`: whether the turn still runs. If not, nobody has heard how a call ended that has no end.
+const toolsOf = (db: DatabaseSync, turn: string, isOpen: boolean): Buffer | undefined => {
   const rows = db
     .prepare('SELECT id, name, title, state FROM tools WHERE turn = ? ORDER BY rowid')
     .all(turn);
-  return rows.length === 0 ? undefined : Buffer.from(JSON.stringify(rows));
+  const shown = rows.map((row) =>
+    row['state'] === 'running' && !isOpen ? { ...row, state: 'failed' } : row,
+  );
+  return rows.length === 0 ? undefined : Buffer.from(JSON.stringify(shown));
 };
 
 const callOf = (db: DatabaseSync, id: string): Buffer | undefined => {
@@ -56,6 +60,9 @@ const freePages = (db: DatabaseSync): number =>
 export class Details {
   readonly #path: string;
   readonly #warn: (sentence: string) => void;
+  // Turns that run. Not in the file, so that nothing says "running" for ever if that cannot be
+  // written, or if fluxd was killed.
+  readonly #open = new Set<string>();
   #db: DatabaseSync | undefined;
   #isClosed = false;
   #isPutAside = false;
@@ -71,6 +78,7 @@ export class Details {
   started({ session, turn, id, name, title, input }: StartedTool): void {
     // Nobody could ask for it.
     if (!ids.isRandom(id)) return;
+    this.#open.add(turn);
     const called = name === '' ? 'tool' : name.slice(0, 300);
     this.#safely((db) => {
       this.#mustHaveRoom();
@@ -83,31 +91,27 @@ export class Details {
     });
   }
 
-  ended({ turn, id, output, failed }: EndedTool): void {
+  // Its turn may be over: a subagent in the background goes on. So it is found by the session.
+  ended({ session, id, output, failed }: EndedTool): void {
     this.#safely((db) => {
       this.#mustHaveRoom();
-      db.prepare('UPDATE tools SET state = ?, output = ? WHERE turn = ? AND id = ?').run(
-        failed ? 'failed' : 'done',
-        detailText.cut(output),
-        turn,
-        id,
-      );
+      db.prepare(
+        `UPDATE tools SET state = ?, output = ? WHERE rowid =
+         (SELECT rowid FROM tools WHERE id = ? AND session = ? AND state = 'running'
+          ORDER BY rowid DESC LIMIT 1)`,
+      ).run(failed ? 'failed' : 'done', detailText.cut(output), id, session);
     });
   }
 
-  // Tools that were still running will never say how they ended.
+  // Tools that still run count as failed from now on, unless their end comes after all.
   over(turn: string): void {
-    this.#safely((db) => {
-      db.prepare(`UPDATE tools SET state = 'failed' WHERE turn = ? AND state = 'running'`).run(
-        turn,
-      );
-    });
+    this.#open.delete(turn);
   }
 
   // From byte `from` on: of the list of a turn, or of what went in and came out of a call.
   piece(sort: 'tools' | 'text', id: string, from: number): Piece | undefined {
     return this.#safely((db) => {
-      const whole = sort === 'tools' ? toolsOf(db, id) : callOf(db, id);
+      const whole = sort === 'tools' ? toolsOf(db, id, this.#open.has(id)) : callOf(db, id);
       return (
         whole && {
           data: whole.subarray(from, from + pieceSize).toString('base64url'),

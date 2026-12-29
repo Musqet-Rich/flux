@@ -27,8 +27,8 @@ const start = (id: string, more: Partial<Parameters<Details['started']>[0]> = {}
   const input = { command: `run ${id}` };
   details.started({ session: 's', turn: 't', id, name: 'Bash', title: id, input, ...more });
 };
-const end = (id: string, output = `out of ${id}`, failed = false, turn = 't'): void => {
-  details.ended({ turn, id, output, failed });
+const end = (id: string, output = `out of ${id}`, failed = false, session = 's'): void => {
+  details.ended({ session, id, output, failed });
 };
 const text = (id: string): string | undefined => wholeDetail(details, 'text', id);
 
@@ -66,6 +66,20 @@ test('of each there is what went in and what came out', () => {
   expect(details.piece('text', 'empty', 0)).toEqual({ data: '', size: 0 });
 });
 
+test('a call that ends after its turn says how it went, in its own session only', () => {
+  start('a');
+  start('b');
+  details.over('t');
+  end('a', 'late', false, 'other');
+  expect(toolsIn(details, 't').map(({ state }) => state)).toEqual(['failed', 'failed']);
+  end('a', 'late');
+  expect(toolsIn(details, 't').map(({ state }) => state)).toEqual(['done', 'failed']);
+  expect(text('a')).toBe('command: run a\n\nlate');
+  // It has ended, whatever else is said of it.
+  end('a', 'again', true);
+  expect(toolsIn(details, 't')[0]).toMatchObject({ state: 'done' });
+});
+
 test('what is not there is not found', () => {
   start('a');
   expect(details.piece('tools', 'a', 0)).toBeUndefined();
@@ -87,11 +101,16 @@ test('the same id in two turns stays apart in the lists, and the newest gives it
   start('a');
   end('a', 'old');
   start('a', { turn: 'u', title: 'new' });
-  end('a', 'new', true, 'u');
+  end('a', 'new', true);
   start('a', { title: 'twice' });
   expect(toolsIn(details, 't')).toMatchObject([{ title: 'a', state: 'done' }]);
   expect(toolsIn(details, 'u')).toMatchObject([{ title: 'new', state: 'failed' }]);
   expect(text('a')).toBe('command: run a\n\nnew');
+  start('b');
+  start('b', { turn: 'u' });
+  end('b');
+  expect(toolsIn(details, 't')[1]).toMatchObject({ state: 'running' });
+  expect(toolsIn(details, 'u')[1]).toMatchObject({ state: 'done' });
 });
 
 test('odd names and ids of an agent still make a list that an app can read', () => {
@@ -124,6 +143,8 @@ test('it is all there after a restart, for nobody else on the computer', () => {
   details.close();
   details = open();
   expect(text('a')).toBe('command: run a');
+  // Its turn ended with the fluxd it ran in.
+  expect(toolsIn(details, 't')).toMatchObject([{ state: 'failed' }]);
   expect(statSync(path).mode & 0o777).toBe(0o600);
 });
 
@@ -183,7 +204,7 @@ test('with too little room on the disk nothing more is kept, which is said once'
   expect(toolsIn(details, 't')).toMatchObject([{ state: 'failed' }, { state: 'failed' }]);
   freeRoom(enough);
   start('d', { turn: 'u' });
-  end('d', 'out', false, 'u');
+  end('d', 'out', false);
   expect(text('d')).toBe('command: run d\n\nout');
   expect(said).toHaveLength(1);
 });

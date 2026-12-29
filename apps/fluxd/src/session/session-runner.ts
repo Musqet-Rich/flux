@@ -212,8 +212,14 @@ export class SessionRunner {
         // A subagent talks to the agent and not to the person.
         if (event.within === undefined) this.#current.say(event.text);
         return;
+      case 'tool-ended': {
+        // Also without a turn, as a subagent in the background goes on after the one it began in.
+        const { id, output, failed } = event;
+        this.#parts.details.ended({ session: this.#log.session, id, output, failed });
+        turn?.tool(event);
+        return;
+      }
       case 'tool-started':
-      case 'tool-ended':
         turn?.tool(event);
         return;
       case 'turn-ended':

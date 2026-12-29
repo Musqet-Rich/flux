@@ -34,3 +34,18 @@ test('they are in a file of their own, cleaned from the start, and closed in the
   db.close();
   expect(said).toEqual([]);
 });
+
+test('the file is closed only once the step that deletes is over', async () => {
+  const { store } = await answersWorld();
+  const { details, close } = openDetails(await tempFolder(), {
+    store,
+    now: () => 1_000_000,
+    warn: () => {},
+  });
+  const tool = { turn: 't', name: 'Bash', title: '', input: 'x' };
+  details.started({ ...tool, session: 'one', id: 'a' });
+  const closing = close();
+  expect(details.sessions()).toEqual(['one']);
+  await closing;
+  expect(details.sessions()).toEqual([]);
+});
