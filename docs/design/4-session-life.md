@@ -307,6 +307,8 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 17. **A second fluxd on a copy of the data folder ends the agents of the first one,** as both have the same sessions. Try out a backup only while the real one is stopped, or on another machine.
 18. **"Send now" or "go on" is forgotten if fluxd is killed right after it, while a turn that went wrong is still being closed,** and the agent's history does not say whether the message of that turn was read. Rare: closing takes seconds. After the restart the queue is held and the session needs you; "go on" gives what waits. Nothing is lost.
 19. **If the computer sleeps in the moment after fluxd has killed what a session left running,** fluxd can give up on it once it wakes, though it is only just going. That message fails once, and the next try works.
+20. **A "carry on" that a Stop takes out is told to the person only.** After a crash it was also what told the agent that its background work is gone and that a command may be half done, so whoever writes next has to say that if it matters.
+21. **A long job that goes on after its account was used up, or the service failed, is a "carry on" turn** (5-accounts, 3.4). If its agent dies in that turn, the session goes to Needs you and not on by itself (3.2).
 
 ## 5. Left out on purpose
 

@@ -145,6 +145,9 @@ test('whoever writes or taps "Go on" first is not followed by it', async () => {
   const second = box.send(session, 'something else');
   const third = box.send(session, 'and this', 'steer');
   expect(box.queue(session)).toHaveLength(2);
+  // Its text does not stay in the queue's entries.
+  const takenOut = box.bodies('queue', session).filter(({ status }) => status === 'removed');
+  expect(takenOut).toMatchObject([{ from: 'flux', message: null }]);
   // The work that was cut is not left out without a word, and that is said once.
   const notes = box.bodies('note', session).map(({ text }) => text);
   expect(notes.filter((text) => text.includes('in place of "carry on"'))).toHaveLength(1);
