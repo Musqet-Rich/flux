@@ -27,6 +27,7 @@ export interface PairingOptions {
 const ends: Record<WhyOver['why'], { before: PairingEnd; after: PairingEnd }> = {
   unreachable: { before: 'no_relay', after: 'no_relay' },
   away: { before: 'no_box', after: 'not_let_in' },
+  left: { before: 'no_box', after: 'not_let_in' },
   lost: { before: 'no_answer', after: 'not_let_in' },
   other_version: { before: 'other_version', after: 'other_version' },
   removed: { before: 'no_answer', after: 'not_let_in' },

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { MemoryShelf } from '../../test/memory-shelf.ts';
 import type { Person } from '../../test/scripted-box.ts';
 import { add, person, remove } from '../../test/scripted-box.ts';
-import type { Own } from './home.ts';
+import type { Own } from './kept-home.ts';
 import { Home } from './home.ts';
 
 afterEach(() => {
@@ -153,7 +153,8 @@ test.each([
   ['a box without a key', { box: { id: 'x'.repeat(22) } }],
   ['records that are none', { records: [{ text: 7, by: [] }] }],
   ['records from nobody', { records: [{ text: '{}' }] }],
-  ['no box used last', { last: undefined }],
+  ['no order of its boxes', { turns: undefined }],
+  ['an order that is none', { turns: 'x' }],
   ['no word on who removed it', { removedBy: [7] }],
 ])('what is kept with %s is damaged, and says to pair again', async (_, wrong) => {
   const { shelf } = await paired();

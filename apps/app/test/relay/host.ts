@@ -65,6 +65,9 @@ class Room {
       drop: () => {
         this.#send({ type: 'drop', guest });
       },
+      leave: () => {
+        this.close();
+      },
     });
     this.#guests.set(guest, end);
   }

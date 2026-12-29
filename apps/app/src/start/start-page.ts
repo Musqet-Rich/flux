@@ -37,8 +37,9 @@ export const startPage = async (
     });
     return createElement(App, { parts });
   }
-  const { shelf, trial } = browserStorage(page.indexedDB);
-  // Nobody waits for it: the key works either way.
+  const { shelf, trial, clear } = browserStorage(page.indexedDB);
+  // Nobody waits for these: the key works either way.
+  void clear();
   void moveKey(shelf, trial);
   const start = new AppStart({
     page,

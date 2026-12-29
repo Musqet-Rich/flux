@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import type { Script, Step } from '../src/agent/script.ts';
 import { scriptedAgent } from '../src/agent/scripted-agent.ts';
 import { random } from '../src/log/test/random.ts';
+import { sessionNames } from '../src/session/session-names.ts';
 import { fullDisk } from './full-disk.ts';
 import { say } from './running-agent.ts';
 import { runningBox } from './running-box.ts';
@@ -58,13 +59,20 @@ const oddScript = (read: string[], pause: () => Promise<void>): Script => {
   ];
 };
 
+// The ids of the messages in which Flux told it to carry on.
+const byFlux = (box: RunningBox, session: string): ReadonlySet<string> => {
+  const messages = box.bodies('msg.user', session).filter(({ from }) => from === 'flux');
+  return new Set(messages.map(({ id }) => id));
+};
+
 // A session to which anything happens at any time: messages, crashes, writes that fail, and agents
 // that take their time to end. In the end all is well again, and nothing waits any more.
 export const randomRun = async (seed: number, steps: number): Promise<RandomRun> => {
   const dice = random(seed);
   const pause = pauseOf(dice);
   const read: string[] = [];
-  const { agent, early } = slowAgent(scriptedAgent(oddScript(read, pause)), pause);
+  const scripted = scriptedAgent(oddScript(read, pause));
+  const { agent, early } = slowAgent(scripted, pause);
   let failed = 0;
   const disk = fullDisk(() => {
     const fails = dice.below(3) === 0;
@@ -88,16 +96,20 @@ export const randomRun = async (seed: number, steps: number): Promise<RandomRun>
   };
   const isQuiet = (): boolean =>
     box.state(session)?.doing === 'none' &&
-    box.reads.queue(session).every(({ status }) => status === 'held');
+    box.queue(session).every(({ status }) => status === 'held');
   const finish = async (tries: number): Promise<void> => {
     // It lets go of what is held.
     send('hello');
     await box.until(isQuiet);
-    if (tries > 0 && box.reads.queue(session).length > 0) await finish(tries - 1);
+    if (tries > 0 && box.queue(session).length > 0) await finish(tries - 1);
   };
   await goOn(steps);
   disk.full = false;
   await finish(20);
+  // An agent that was ended before its unsaved crash came has kept what it read.
+  const kept = await scripted.history({ session: sessionNames.forAgent(session), env: {} });
+  read.push(...[...(kept?.read ?? [])].filter((id) => !read.includes(id)));
+  sent.push(...byFlux(box, session));
   const turns = box.bodies('turn.ended', session);
   const told = {
     read: turns.flatMap((turn) => turn.read),

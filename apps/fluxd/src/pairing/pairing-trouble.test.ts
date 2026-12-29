@@ -28,18 +28,19 @@ afterEach(() => {
 
 const deskWith = (more: Partial<PairingOptions>): PairingDesk => {
   const { id, pair, members } = world.box;
-  return pairingDesk(id, { own: pair, members, tell: () => {}, joined: () => {}, ...more });
+  return pairingDesk(id, { own: pair, members, tell: () => {}, ...more });
 };
 const fail = (): never => {
   throw new TypeError('the socket is gone');
 };
 
 test.each(['tell', 'joined'] as const)('it ends as joined also if `%s` throws', async (name) => {
-  const desk = deskWith({ [name]: fail });
+  const calls = { tell: (): void => {}, joined: (): void => {}, [name]: fail };
+  const desk = deskWith({ tell: calls.tell });
   const questions = queue<Question>();
   const over = vi.fn<(outcome: Outcome) => void>();
   const pairing = desk.open('app', { ask: questions.put, over });
-  const one = await phone({ box: world.box, desk, events: [] });
+  const one = await phone({ box: world.box, desk, events: [], joined: calls.joined });
   await one.prove({ secret: pairing.secret });
   const { id, member } = await questions.next();
   await expect(pairing.approve(id)).rejects.toThrow('the socket is gone');
@@ -61,7 +62,11 @@ test('a line that breaks as the box answers is closed, and pairing goes on', asy
   const desk = deskWith({});
   const pairing = desk.open('app', { ask: () => {}, over: () => {} });
   const closed = Promise.withResolvers<void>();
-  desk.take(await callerAt(world.box.pair.publicKey), { send: fail, close: closed.resolve });
+  desk.take(await callerAt(world.box.pair.publicKey), {
+    send: fail,
+    close: closed.resolve,
+    joined: fail,
+  });
   await closed.promise;
   expect(pairing.isOver).toBe(false);
   pairing.cancel();

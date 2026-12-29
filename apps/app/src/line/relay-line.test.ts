@@ -38,7 +38,11 @@ test('the box used last is tried first, then the others in turn', async () => {
   const { line } = await open();
   expect(relay.called().slice(0, 2)).toEqual([one.id, two.id]);
   expect(line.box()).toBe(two.id);
-  expect(home.boxes().map(({ id }) => id)).toEqual([two.id, one.id, last.id]);
+  // The two that are away are asked for a second word, and stay behind it, the one asked last at the end.
+  await vi.waitFor(() => {
+    expect(relay.called()).toEqual([one.id, two.id, last.id, one.id]);
+    expect(home.boxes().map(({ id }) => id)).toEqual([two.id, last.id, one.id]);
+  });
   line.close();
 
   one.isAwake = true;

@@ -1,4 +1,6 @@
-import type { AgentEvent, AgentHistory, AgentSession } from '../agent/agent.ts';
+import { isDeepStrictEqual } from 'node:util';
+
+import type { AgentEvent, AgentHistory, AgentSession, AgreedSignIn } from '../agent/agent.ts';
 import { hasEnded } from './has-ended.ts';
 import type { SessionLog } from './session-log.ts';
 import { sessionNames } from './session-names.ts';
@@ -7,7 +9,10 @@ import { startAgent } from './start-agent.ts';
 
 // What an earlier process still says is known by this and left alone.
 interface Run {
+  readonly agreed: AgreedSignIn;
   session?: AgentSession;
+  // It has read nothing yet, in no process of this session.
+  hasReadNothing: boolean;
 }
 
 // The one process that the agent of a session has at a time.
@@ -21,6 +26,10 @@ export class AgentProcess {
   #ending: Promise<void> | undefined;
   // Whether the one before is gone for sure, so that its history says all.
   #isGone = true;
+  // Whether nothing can run any more that an earlier process had started, or a fluxd that is gone.
+  #isClear = false;
+  // Why not, if it was tried.
+  #notClear: unknown;
   // Whether a turn has ended in the history that it has, so that it cannot lack one.
   #hasHistory = false;
 
@@ -40,12 +49,24 @@ export class AgentProcess {
     return this.#run?.session;
   }
 
-  get isRunning(): boolean {
-    return this.#run !== undefined;
+  // What it was started with. Nothing if none runs.
+  get agreed(): AgreedSignIn | undefined {
+    return this.#run?.agreed;
   }
 
-  get isEnding(): boolean {
-    return this.#ending !== undefined;
+  // Until the one before is gone. Nothing if none is being ended.
+  get ending(): Promise<void> | undefined {
+    return this.#ending;
+  }
+
+  // Whether it was started with this. What it may sign in with is settled at its start.
+  isFor(agreed: AgreedSignIn): boolean {
+    return isDeepStrictEqual(this.#run?.agreed, agreed);
+  }
+
+  // Whether the next message is the first that the agent gets to know of this session.
+  get hasReadNothing(): boolean {
+    return this.#run?.hasReadNothing === true;
   }
 
   // To be called before a turn is written. An earlier fluxd may have left word of one that ended in
@@ -61,15 +82,31 @@ export class AgentProcess {
     this.#hasHistory = true;
   }
 
+  // To be called after `tidyUp`, and rejects with its reason if that did not work.
   // Nothing if it was let go of meanwhile. `isLost`: its history of this session is gone.
-  async start(): Promise<{ session: AgentSession; isLost: boolean } | undefined> {
-    const run: Run = {};
+  async start(
+    agreed: AgreedSignIn,
+  ): Promise<{ session: AgentSession; isLost: boolean } | undefined> {
+    // Not tried once more here, as who pays was looked at just now and that can take a while.
+    if (!this.#isClear) throw this.#notClear;
+    const run: Run = { agreed, hasReadNothing: false };
     this.#run = run;
-    const { process, isNew } = await startAgent(this.#parts, this.#here, this.#log, (event) => {
-      if (this.#run !== run) return;
-      if (event.kind === 'exited') this.#run = undefined;
-      this.#hear(event);
-    });
+    this.#isClear = false;
+    const { process, isNew, hasReadNothing } = await startAgent(
+      this.#parts,
+      this.#here,
+      this.#log,
+      agreed,
+      (event) => {
+        if (this.#run !== run) return;
+        if (event.kind === 'message' && event.state === 'read') run.hasReadNothing = false;
+        if (event.kind === 'exited') {
+          this.#run = undefined;
+          void this.tidyUp();
+        }
+        this.#hear(event);
+      },
+    );
     if (this.#run !== run) {
       await this.#leave(process);
       return undefined;
@@ -77,6 +114,7 @@ export class AgentProcess {
     // The agent refuses a second one, so an earlier one is gone.
     this.#isGone = true;
     run.session = process;
+    run.hasReadNothing = hasReadNothing;
     const isLost = isNew && this.#hasHistory;
     this.#hasHistory = !isNew;
     return { session: process, isLost };
@@ -101,11 +139,33 @@ export class AgentProcess {
   }
 
   #leave(session: AgentSession): Promise<void> {
-    this.#ending = (async (): Promise<void> => {
+    return this.tidyUp(async () => {
       this.#isGone = await hasEnded(session);
-      this.#ending = undefined;
-    })();
-    return this.#ending;
+    });
+  }
+
+  // Ends what the process has left behind, or one of a fluxd that is gone. Never rejects.
+  tidyUp(before?: () => Promise<void>): Promise<void> {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const tidy = async (): Promise<void> => {
+      await before?.();
+      try {
+        await this.#clear();
+      } catch (error) {
+        this.#notClear = error;
+      }
+      if (this.#ending === promise) this.#ending = undefined;
+      resolve();
+    };
+    this.#ending = promise;
+    void tidy();
+    return promise;
+  }
+
+  async #clear(): Promise<void> {
+    if (this.#isClear) return;
+    await this.#parts.endLeftovers(this.#log.session);
+    this.#isClear = true;
   }
 
   // To be asked once the process is gone. Nothing if it has none, and need not have one yet. One
@@ -114,6 +174,7 @@ export class AgentProcess {
   async history(): Promise<AgentHistory | undefined> {
     const place = { ...this.#parts.signIn(), session: sessionNames.forAgent(this.#log.session) };
     try {
+      await this.#clear();
       const history = await this.#here.agent.history(place);
       this.#hasHistory ||= (history?.read.size ?? 0) > 0;
       if (this.#isGone && (history || !this.#hasHistory)) return history;

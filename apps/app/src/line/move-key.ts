@@ -26,13 +26,11 @@ const move = async (shelf: Shelf, trial: Trial): Promise<void> => {
   // Tried elsewhere first: here a browser that still loses it would lose everything.
   if (pair === undefined || !(await isGivenBack(trial, pair))) return;
   const { publicKey } = pair;
-  // Another tab may have come to the end already.
-  await changePair(shelf, publicKey, (now) =>
-    now.wrapped === undefined ? now : { ...now, privateKey: pair.privateKey },
-  );
+  await changePair(shelf, publicKey, (now) => ({ ...now, privateKey: pair.privateKey }));
   const back = pairOn(await shelf.read());
   if (back?.privateKey === undefined) return;
   if ((await storedPair.open({ publicKey, privateKey: back.privateKey })) === undefined) return;
+  // Nothing takes it away again, but if it were not there this would delete the last key.
   await changePair(shelf, publicKey, (now) =>
     now.privateKey === undefined ? now : { publicKey, privateKey: now.privateKey },
   );

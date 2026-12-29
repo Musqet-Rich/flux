@@ -1,55 +1,20 @@
 import type { KeyPair } from '@flux/protocol';
-import { ids, memberId } from '@flux/protocol';
+import { memberId } from '@flux/protocol';
 
 import type { Member } from '../connection/seam.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import { askToStay } from './ask-to-stay.ts';
-import { isRecord } from './is-record.ts';
 import { KeepError } from './keep-error.ts';
-import type { Box, HeldRecord } from './member-list.ts';
+import type { Kept, MadeOwn, Own } from './kept-home.ts';
+import { keptHome } from './kept-home.ts';
+import type { Box } from './member-list.ts';
 import { memberList } from './member-list.ts';
 import { readRecords } from './read-records.ts';
 import type { Shelf } from './shelf.ts';
-import type { StoredPair } from './stored-pair.ts';
-import { storedPair } from './stored-pair.ts';
+import { turns } from './turns.ts';
 
-// What this browser profile is in the network. A new key means a new one of all of it.
-export interface Own {
-  pair: KeyPair;
-  // Scheme, host and port of the relay.
-  relay: string;
-  // The box it was paired at.
-  box: Box;
-}
-
-interface Kept extends Omit<Own, 'pair'> {
-  pair: StoredPair;
-  records: readonly HeldRecord[];
-  // The box used last.
-  last: string;
-  // The boxes that said that this app was removed.
-  removedBy: readonly string[];
-}
-
-const isStrings = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((one) => typeof one === 'string');
-
-const isBox = (value: unknown): value is Box =>
-  isRecord(value) && ids.isMember(value['id']) && ids.isKey(value['key']);
-
-const isHeld = (value: unknown): value is HeldRecord =>
-  isRecord(value) && typeof value['text'] === 'string' && isStrings(value['by']);
-
-const isKept = (value: unknown): value is Kept =>
-  isRecord(value) &&
-  storedPair.isStored(value['pair']) &&
-  typeof value['relay'] === 'string' &&
-  isBox(value['box']) &&
-  Array.isArray(value['records']) &&
-  value['records'].every((one) => isHeld(one)) &&
-  typeof value['last'] === 'string' &&
-  isStrings(value['removedBy']);
+const { deadKey, isKept, pairOf } = keptHome;
 
 // This app's key, and what it knows of the network, kept from one visit to the next. Two tabs have
 // one key. Each keeps to what it read at its start and adds what it learns, so neither undoes what
@@ -82,7 +47,7 @@ export class Home {
 
   static async #from(shelf: Shelf, kept: unknown): Promise<Home | undefined> {
     if (!isKept(kept)) return undefined;
-    const pair = await storedPair.open(kept.pair);
+    const pair = await pairOf(kept);
     return pair && new Home(shelf, kept, pair, await memberId.of(pair.publicKey));
   }
 
@@ -92,12 +57,14 @@ export class Home {
   // the pair in the way this browser can keep it (`make-key.ts`), if that is another.
   static async keep(
     shelf: Shelf,
-    { pair, relay, box, stored = pair }: Own & { stored?: StoredPair },
+    { pair, relay, box, stored = pair }: MadeOwn,
     before?: string,
   ): Promise<Home> {
-    const fresh: Kept = { pair: stored, relay, box, records: [], last: box.id, removedBy: [] };
+    const fresh: Kept = { pair: stored, relay, box, records: [], turns: [box.id], removedBy: [] };
     if (!isKept(fresh)) throw new KeepError('no_key');
-    await shelf.change((now) => (isKept(now) && now.pair.publicKey !== before ? now : fresh));
+    // One that is there and does not work is none, or this browser could never be paired again.
+    const given = new Set([before, await deadKey(await shelf.read())]);
+    await shelf.change((now) => (isKept(now) && !given.has(now.pair.publicKey) ? now : fresh));
     const home = await Home.#from(shelf, await shelf.read());
     if (home === undefined) throw new KeepError('loses_key');
     // Not waited for: a browser may ask the person first, and the key is kept either way.
@@ -115,15 +82,17 @@ export class Home {
     return this.#members;
   }
 
-  // The boxes to try, the one used last first. None that is named as removed, and none that has said
-  // that this app was.
+  // The boxes to call, in their order. None that is named as removed, and none that has said that this
+  // app was.
   boxes(): Box[] {
-    const { records, box, last, removedBy } = this.#kept;
+    const { records, box, removedBy } = this.#kept;
     const listed = memberList.fullBoxes(records, box.id);
     // Until there is a list with the box of the pairing in it, that box is known from the link.
-    return (memberList.names(records, box.id) ? listed : [box, ...listed])
-      .filter(({ id }) => !removedBy.includes(id))
-      .toSorted((a, b) => Number(b.id === last) - Number(a.id === last));
+    const all = memberList.names(records, box.id) ? listed : [box, ...listed];
+    return turns.inOrder(
+      this.#kept.turns,
+      all.filter(({ id }) => !removedBy.includes(id)),
+    );
   }
 
   // Boxes that are named as removed, though it may be a lie. To be asked for their list, and for
@@ -147,7 +116,10 @@ export class Home {
   async take(texts: readonly string[], from: string): Promise<void> {
     if (texts.length === 0) return;
     const brought = await readRecords(texts);
-    this.#change((kept) => ({ ...kept, records: memberList.take(kept.records, brought, from) }));
+    this.#change((kept) => {
+      const records = memberList.take(kept.records, brought, from);
+      return { ...kept, records, turns: turns.joined(kept.turns, memberList.toldOf(records)) };
+    });
   }
 
   // When the box in reach first heard of each member, by its own clock.
@@ -156,8 +128,17 @@ export class Home {
     this.#show();
   }
 
+  // Work could go to it.
   used(box: string): void {
-    if (this.#kept.last !== box) this.#change((kept) => ({ ...kept, last: box }));
+    if (this.#kept.turns[0] === box) return;
+    this.#change((kept) => ({ ...kept, turns: turns.toFront(kept.turns, box) }));
+  }
+
+  // It was called, and the call ended before work could go. Also after a reload the others are called
+  // before it.
+  hadTurn(box: string): void {
+    if (this.#kept.turns.at(-1) === box) return;
+    this.#change((kept) => ({ ...kept, turns: turns.toBack(kept.turns, box) }));
   }
 
   // The box said that this app was removed. That is for good: whoever comes back has a new key.

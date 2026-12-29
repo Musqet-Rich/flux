@@ -11,6 +11,8 @@ export interface Way {
   send: (sealed: Bytes) => void;
   // Throws the guest out.
   drop: () => void;
+  // The relay says that the box has left.
+  leave: () => void;
 }
 
 export class BoxEnd {
@@ -46,6 +48,12 @@ export class BoxEnd {
   // The list of the box in one message, with whatever else is said.
   list(more: object = {}): Promise<void> {
     return this.say({ type: 'members', records: this.#box.records, ...more });
+  }
+
+  // The box itself leaves the relay.
+  leave(): void {
+    this.isOver = true;
+    this.#way.leave();
   }
 
   end(): void {

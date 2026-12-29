@@ -113,6 +113,7 @@ test('nothing is done after the end', async () => {
 test('a session that was deleted does not start when it is brought back', async () => {
   const box = await runningBox(agent);
   const { session, id } = box.open('one');
+  await box.running(session);
   const second = box.send(session, 'two');
   const mark = (deleted: boolean): void => {
     box.store.append([{ kind: 'session.deleted', session, body: { deleted } }]);
@@ -122,5 +123,8 @@ test('a session that was deleted does not start when it is brought back', async 
   await box.turns(session, 1);
   mark(false);
   expect(box.bodies('msg.user', session).map((one) => one.id)).toEqual([id]);
-  expect(box.reads.queue(session)).toMatchObject([{ id: second, status: 'held' }]);
+  // The first too, if it was stopped before the agent read it.
+  const held = box.queue(session);
+  expect(held.map(({ status }) => status)).not.toContain('waiting');
+  expect(held.at(-1)?.id).toBe(second);
 });

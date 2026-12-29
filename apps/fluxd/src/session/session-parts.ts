@@ -1,7 +1,6 @@
-import type { Agent, AgreedSignIn } from '../agent/agent.ts';
+import type { Agent } from '../agent/agent.ts';
 import type { LogStore } from '../log/log-store.ts';
 import type { Live } from './live.ts';
-import type { LogReads } from './log-reads.ts';
 
 export interface AgentHere {
   readonly agent: Agent;
@@ -9,25 +8,27 @@ export interface AgentHere {
   readonly ownModel: string;
 }
 
-// What an agent of this box signs in with.
+// Where an agent of this box finds its sign-in.
 export interface SignInHere {
   readonly env: Readonly<Record<string, string>>;
   readonly accountFolder?: string;
-  readonly agreed: AgreedSignIn;
 }
 
 // What every session on this box shares.
 export interface SessionParts {
   readonly box: string;
   readonly log: LogStore;
-  readonly reads: LogReads;
-  // By the name that `session.created` gives.
-  readonly agents: ReadonlyMap<string, AgentHere>;
+  // By the name that `session.created` gives. Nothing for one that Flux knows and this box cannot
+  // run: its messages wait.
+  readonly agents: ReadonlyMap<string, AgentHere | undefined>;
   readonly signIn: () => SignInHere;
   // Where the agent of a session without a repo starts.
   readonly reposFolder: string;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
+  // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects
+  // if that cannot be said.
+  readonly endLeftovers: (session: string) => Promise<void>;
   // Must never be called back from inside a step: `runSessions` sees to that.
   readonly live: (live: Live) => void;
   // Something could not be written, so it was not done either. For the person at this box.

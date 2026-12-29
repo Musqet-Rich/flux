@@ -97,6 +97,17 @@ test('shows the digits of the newcomer, and lets it in after a yes', async () =>
   expect(at.screen()).toContain(`Its id is ${world.box.members.all()[1]?.id}\n`);
 });
 
+test('before the yes it says that a limited box cannot be served yet', async () => {
+  const limited = await answered({ as: 'box' }, 'limited');
+  expect(limited.question).toContain(
+    'This box cannot serve a limited box yet. It becomes a member',
+  );
+  limited.at.type('no');
+  await limited.at.code;
+  const full = await answered({ as: 'box' }, 'box');
+  expect(full.question).not.toContain('cannot serve');
+});
+
 test('nothing but a whole yes lets it in', async () => {
   const { at, one } = await answered({ as: 'app' });
   for (const line of ['', 'y', 'yes please', 'ye']) {

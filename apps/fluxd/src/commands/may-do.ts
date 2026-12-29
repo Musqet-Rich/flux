@@ -1,9 +1,9 @@
 import type { RefusedCode } from '@flux/protocol';
 import { commands, features, ids } from '@flux/protocol';
 
-import type { CommandEntry, LogReads } from '../session/log-reads.ts';
 import { sessionLog } from '../session/session-log.ts';
 import type { SessionParts } from '../session/session-parts.ts';
+import type { CommandEntry } from './command-entry.ts';
 
 export interface CommandParts extends SessionParts {
   // Whether the box that accepted it is a member, and the app that sent it was not removed.
@@ -17,11 +17,11 @@ const isAsked = (parts: SessionParts, to: string): boolean =>
 // gets no result, as it is another box's to answer, or has been answered. One that was cancelled
 // has a result by then.
 export const mayDo = (
-  parts: CommandParts & { readonly reads: LogReads },
+  parts: CommandParts,
   command: CommandEntry,
 ): 'yes' | 'leave' | RefusedCode => {
   const { id, to, name, args, needs, until, by } = command.body;
-  if (!parts.isFromMember(command) || !isAsked(parts, to) || parts.reads.hasResult(id)) {
+  if (!parts.isFromMember(command) || !isAsked(parts, to) || parts.log.results(id).length > 0) {
     return 'leave';
   }
   if (!features.meets(needs, parts.features)) return 'unsupported';

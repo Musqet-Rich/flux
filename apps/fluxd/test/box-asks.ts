@@ -17,6 +17,8 @@ export interface BoxAsks {
     more?: Partial<CommandArgs['session.open']>,
   ) => { session: string; id: string };
   readonly send: (session: string, text: string, mode?: 'steer' | 'queue') => string;
+  // Until one runs. Gives back its id.
+  readonly running: (session: string) => Promise<string>;
   // Until no turn runs, this many having ended.
   readonly turns: (session: string, count: number) => Promise<void>;
 }
@@ -43,6 +45,10 @@ export const boxAsks = (
     },
     send: (session, text, mode = 'queue') =>
       command('session.send', { message: { text }, mode }, { to: session }),
+    running: async (session) => {
+      await until(() => state(session)?.doing === 'turn');
+      return state(session)?.turn?.id ?? '';
+    },
     turns: (session, count) =>
       until(
         () => state(session)?.doing === 'none' && bodies('turn.ended', session).length >= count,

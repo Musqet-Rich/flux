@@ -71,6 +71,9 @@ export class HandRelay {
       drop: () => {
         socket.drop();
       },
+      leave: () => {
+        socket.say({ type: 'host_left' });
+      },
     });
   }
 }

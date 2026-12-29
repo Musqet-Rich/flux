@@ -9,7 +9,7 @@ test('the time a session entered its state moves only with that state', async ()
   const box = await runningBox(scriptedAgent(() => []));
   const { session } = box.open('hello');
   await box.turns(session, 1);
-  const log = sessionLog({ box: BOX, log: box.store, reads: box.reads, now: () => 5000 }, session);
+  const log = sessionLog({ box: BOX, log: box.store, now: () => 5000 }, session);
   expect(log.change({ run: 'finished', why: null }).body).toEqual({ run: 'finished', why: null });
   expect(log.change({ run: 'needs_you' }).body).toEqual({ run: 'needs_you', since: 5000 });
 });
