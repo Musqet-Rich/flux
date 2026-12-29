@@ -53,7 +53,7 @@ test('one that does not end even then is given up', async () => {
 test('another program that has the number of one that ended is left alone', async () => {
   read.mockResolvedValueOnce([mine]);
   read.mockResolvedValue([{ pid: 20, parent: 1, born: 'later' }]);
-  await leftovers.end('a', 0);
+  await leftovers.end('a', 1000);
   expect(signals()).toEqual(['SIGTERM']);
 });
 
