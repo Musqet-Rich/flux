@@ -9,6 +9,7 @@ import type { Change, Facts } from './facts.ts';
 import { facts } from './facts.ts';
 import type { Holding } from './holding.ts';
 import { holding } from './holding.ts';
+import type { Use } from './mend.ts';
 import { mend } from './mend.ts';
 import type { Reads } from './reads.ts';
 import { reads } from './reads.ts';
@@ -73,9 +74,9 @@ export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   // For the page of this box: entries that make no sense to it, those it can read no more, and those
   // that were lost for good that way.
   odd: Facts['odd'];
-  // The files of this log that the disk had damaged. What could be read before the damage is in this
+  // The files of this log that the disk had damaged. What could still be read of them is in this
   // log, and the other boxes give the rest. For the operator to know, who may delete them; Flux never
-  // does.
+  // does. Side files are named too, as text of chats may stand in them.
   putAside: readonly string[];
   membersChanged: () => void;
   // Calls after each step that changed something, once it is stored, with what may read differently
@@ -88,19 +89,28 @@ export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
 
 const randomName = (): string => randomBytes(12).toString('base64url');
 
-export const logStore = (options: LogOptions): LogStore => {
-  const { box, version, isFull, now = Date.now, logName = randomName } = options;
-  const { file, aside } = mend(options.file, options.say ?? (() => {}));
-  const known = facts(file, box, isFull);
-  const log = `${box}.${logName()}`;
-  try {
+const workedOut =
+  ({ box, version, isFull }: LogOptions): Use<Facts> =>
+  (file) => {
+    const known = facts(file, box, isFull);
     known.bringUpToDate(version);
     // Nobody listens yet.
     known.changes();
-  } catch (error) {
-    file.db.close();
-    throw error;
-  }
+    // So that a number that is too large is met here, where it can be mended, and not at every use.
+    file.sql('SELECT ahead FROM clocks').all();
+    // Takes 35 ms for a million entries.
+    file.sql('SELECT max(seq) FROM entries').all();
+    return known;
+  };
+
+export const logStore = (options: LogOptions): LogStore => {
+  const { box, version, now = Date.now, logName = randomName } = options;
+  const {
+    file,
+    used: known,
+    aside,
+  } = mend(options.file, options.say ?? (() => {}), workedOut(options));
+  const log = `${box}.${logName()}`;
   const clock = clocks(file, box, now);
   const holds = holding(file);
   const { run, watch } = steps(known, version);

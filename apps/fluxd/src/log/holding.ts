@@ -23,7 +23,9 @@ export interface Holding {
   // What follows a number in a log that an app may see, up to another number if one is given.
   shown: (log: string, seq: number, upTo?: number) => Shown[];
   // The first damaged entry of each log. Those after it come when it is good again or given up.
-  // `watchDamage` tells when a read has found one.
+  // Any read may find one. `watchDamage` then has the others asked for a good copy, and
+  // whoever puts the box together has to call it. Without that, they are asked when the next message
+  // comes.
   damaged: () => Place[];
   // For one of these that no other box has a good copy of. It becomes a hole, or no other box would
   // ever get what follows it, and `odd` counts it as lost.

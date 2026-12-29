@@ -25,25 +25,22 @@ const inStatement = (words: string, errcode: number, first = 1): (() => void) =>
   };
 };
 
-// The drive cannot be read from the third row on.
+// The drive cannot be read from the third row on that is asked for by its number.
 const inRows = (errcode: number): (() => void) => {
-  const real: () => Iterator<unknown> = Reflect.get(StatementSync.prototype, 'iterate');
-  const iterate = new Proxy(real, {
-    apply: (target, statement: StatementSync, given: []) => {
-      const rows = Reflect.apply(target, statement, given);
-      let count = 0;
-      return {
-        next: () => {
-          count += 1;
-          if (count === 3) throw Object.assign(new TypeError('it fails'), { errcode });
-          return rows.next();
-        },
-      };
+  const real: () => unknown = Reflect.get(StatementSync.prototype, 'get');
+  let count = 0;
+  const get = new Proxy(real, {
+    apply: (target, statement: StatementSync, given: [unknown?]) => {
+      if (typeof given[0] === 'number') {
+        count += 1;
+        if (count > 2) throw Object.assign(new TypeError('it fails'), { errcode });
+      }
+      return Reflect.apply(target, statement, given as []);
     },
   });
-  Object.assign(StatementSync.prototype, { iterate });
+  Object.assign(StatementSync.prototype, { get });
   return () => {
-    Object.assign(StatementSync.prototype, { iterate: real });
+    Object.assign(StatementSync.prototype, { get: real });
   };
 };
 
