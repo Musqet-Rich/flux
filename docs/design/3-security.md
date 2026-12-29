@@ -116,7 +116,7 @@ Two things follow, as a removed box can bring a machine of its own that says the
 - **While a removal is in dispute, such a box gets no work.** It is asked for its list, and is tried after the others. What was to be sent is held until there is an answer, or a box that is answered for.
 - **Without a dispute, a new box works at once,** also before the answer.
 - **For a dispute the question is "X says that you removed U. Did you?"** The answer is to remove U or one of those that name it, each asked for twice, with its id. To keep both is no answer, as one of them is out. If only U itself says so, there is only U to remove, and the page sends the operator to `fluxd members`.
-- **Names come from boxes that nobody names,** as far as there is one that tells of the member. Otherwise the one that was removed could swap two names, and have the honest box removed.
+- **Names come from boxes that nobody names,** as far as there is one that tells of the member: first from those that are believed, and else from the word of the member on itself, also before it is kept. Otherwise the one that was removed could swap two names, and have the honest box removed.
 - **A member that only its own word tells of is asked about too,** unless it is named. It may be the only box that is left. It is used for nothing before "Keep".
 - **Whoever names the most is asked about first.** One answer then clears all that only it named.
 - **That a box says "this app was removed" ends the questions only if no answer could bring back another box.** Until then the page says who says so, and not that it is so.

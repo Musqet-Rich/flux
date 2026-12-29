@@ -22,8 +22,9 @@ interface Props {
 export const MemberQuestion = ({ question, more, tap, answer, changed }: Props): ReactElement => {
   const [chosen, choose] = useState<Removal | null>(null);
   const asked = questionText(question);
-  // Also a name or a button that changes makes it another question to the eye.
-  const shown = JSON.stringify(chosen ?? [asked.title, asked.removes]);
+  // By the ids alone. A member that sends its name anew all the time could else not be answered.
+  const answers = asked.removes.map(({ member }) => member);
+  const shown = [question.is, question.member.id, chosen?.member, ...answers].join(' ');
   useLayoutEffect(() => {
     tap.appeared(shown);
   }, [tap, shown]);

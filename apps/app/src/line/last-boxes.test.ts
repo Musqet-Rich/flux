@@ -106,6 +106,31 @@ test('one that is named cannot swap the names', async () => {
   ]);
 });
 
+test('nor can it name a box that was not kept yet, which tells its name itself', async () => {
+  const { home, thief, one, removes, asks } = await withThief(2);
+  const of = (box: ScriptedBox, name: string, time: number): string =>
+    add(box, 'full', thief, { name, time });
+  const right = [of(thief, 'Old laptop', 1), of(one, 'Office', 1)];
+  await home.take(right, thief.id);
+  await home.take([...right, remove(thief)], one.id);
+  await home.take([of(thief, 'Office', 9), of(one, 'Old laptop', 9)], thief.id);
+  expect(home.questions.now()).toMatchObject([
+    { is: 'named', member: { name: 'Old laptop' }, by: [{ id: one.id, name: 'Office' }] },
+    { is: 'new', member: { id: one.id, name: 'Office' } },
+  ]);
+  removes(thief);
+  expect(asks()).toEqual([`new ${one.id}`]);
+  expect(home.questions.now()).toMatchObject([{ member: { name: 'Office' } }]);
+});
+
+test('an app without a box was not removed for that, if nobody said so', async () => {
+  const { home, box } = await world(1, false);
+  home.answer({ is: 'remove', member: box.id });
+  expect(home.boxes()).toEqual([]);
+  expect(home.questions.now()).toEqual([]);
+  expect(home.isRemoved()).toBe(false);
+});
+
 test('the word of a disputed box that this app was removed hides no question, and is no fact', async () => {
   const { home, seam, thief, one, two, removes, asks } = await withThief();
   keepAll(home, [one, two]);
@@ -200,6 +225,20 @@ test('a tab that is looked at again knows what was answered in another', async (
   other?.answer({ is: 'keep', member: one.id });
   expect(other?.mayWork(two.id)).toBe(true);
   expect(idsOf(other?.boxes())).toEqual([two.id]);
+});
+
+test('a tab takes up from another one who said that this app was removed', async () => {
+  const { home, shelf, box } = await world(1);
+  const other = await vi.waitFor(async () => {
+    const there = await Home.open(shelf);
+    expect(there?.boxes()).toHaveLength(1);
+    return there;
+  });
+  home.removed(box.id);
+  await vi.waitFor(async () => {
+    await other?.reread();
+    expect(other?.isRemoved()).toBe(true);
+  });
 });
 
 test('two tabs that heard of two types keep to one each', async () => {

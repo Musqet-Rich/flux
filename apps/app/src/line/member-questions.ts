@@ -15,12 +15,13 @@ const addsIn = (all: readonly Said[]): Map<string, Added[]> =>
     ({ id }) => id,
   );
 
-// One that is named itself could swap the names, so that the wrong one is removed. What it says is
-// only used for whom nobody else tells of.
+// The name is the newest of the first of these lists that has the member. One that is named itself
+// could swap the names, so that the wrong one is removed: what it says is only used for whom nobody
+// tells of that is not named, not even the member itself.
 const whoOf =
-  (sure: Map<string, Added[]>, known: Map<string, Added[]>) =>
+  (...from: readonly Map<string, Added[]>[]) =>
   (id: string): Who => {
-    const adds = sure.get(id) ?? known.get(id) ?? [];
+    const adds = from.find((one) => one.has(id))?.get(id) ?? [];
     const newest = adds.toSorted((a, b) => b.time - a.time)[0];
     return { id, type: adds[0]?.type, name: shownName(newest?.name) };
   };
@@ -61,7 +62,12 @@ const open = (
   const [sure, known] = [addsIn(believed(all, vouched)), addsIn(all)];
   const here = removedHere(all, vouched);
   const [out, holds] = [removed(all, vouched), settled(all, vouched)];
-  const who = whoOf(sure, known);
+  // Also of whom only its own word tells: it may be the only box that is left, and it is used for
+  // nothing before the answer.
+  const told = addsIn(
+    all.filter(({ by }) => by.some((box) => box === vouched.self || !out.has(box))),
+  );
+  const who = whoOf(sure, told, known);
   const disputes = mostNamingFirst(all, named(all, vouched)).map((id): Question => {
     const by = all.flatMap((one) =>
       one.record.kind === 'remove' && one.record.id === id ? one.by : [],
@@ -72,10 +78,7 @@ const open = (
       by: [...new Set(by)].filter((box) => box !== id && !here.has(box)).map((box) => who(box)),
     };
   });
-  // Also of whom only its own word tells: it may be the only box that is left, and it is used for
-  // nothing before the answer.
-  const told = all.filter(({ by }) => by.some((box) => box === vouched.self || !out.has(box)));
-  const members = [...addsIn(told)].flatMap(([id, adds]): Question[] => {
+  const members = [...told].flatMap(([id, adds]): Question[] => {
     if (id === vouched.self || out.has(id)) return [];
     // No box serves it any more, until it is said again that it stays.
     const isLeft = adds.every(({ through }) => through !== id && holds.has(through));

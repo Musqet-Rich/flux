@@ -129,14 +129,41 @@ test('a tap counts only for the member that was there when the finger went down'
   expect(answer.mock.calls).toEqual([[{ is: 'keep', member: attic.id }]]);
 });
 
-test('also a name that changes makes it another question', () => {
+test('a member that renames itself all the time can still be answered', () => {
   const { page, answer, questions } = show(isNew);
+  for (const name of ['One', 'Two', 'Three']) {
+    vi.advanceTimersByTime(400);
+    act(() => {
+      questions.set([{ ...isNew, member: { ...kitchen, name } }]);
+    });
+  }
+  expect(page.textContent).toContain('New member: Three');
+  down(page, 'Keep');
+  tapNow(page, 'Keep');
+  expect(answer.mock.calls).toEqual([[{ is: 'keep', member: kitchen.id }]]);
+});
+
+test('another box that names the member makes it another question', () => {
+  const { page, answer, questions } = show(isNamed);
   vi.advanceTimersByTime(500);
   act(() => {
-    questions.set([{ ...isNew, member: { ...kitchen, name: 'Barn' } }]);
+    questions.set([{ ...isNamed, by: [{ ...attic, id: 'b'.repeat(22) }] }]);
   });
-  tapNow(page, 'Keep');
+  tapNow(page, 'No, I do not trust Attic: remove it');
   expect(answer).not.toHaveBeenCalled();
+  expect(page.textContent).not.toContain('for good?');
+});
+
+test('after a finger that began to scroll, the tap of a screen reader counts', () => {
+  const { page, answer, questions } = show(isNew);
+  vi.advanceTimersByTime(500);
+  down(page, 'Keep');
+  buttonOf(page, 'Keep')?.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+  act(() => {
+    questions.set([{ ...isNew, member: attic, through: kitchen }]);
+  });
+  click(page, 'Keep');
+  expect(answer).toHaveBeenCalledTimes(1);
 });
 
 test('after a finger that slid away a key works', () => {
