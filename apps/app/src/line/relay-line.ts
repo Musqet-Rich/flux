@@ -5,11 +5,13 @@ import { BoxLine } from './box-line.ts';
 import { givesWork } from './gives-work.ts';
 import { lineNumbers } from './line-numbers.ts';
 import type { Box } from './member-list.ts';
+import type { DialParts } from './other-boxes.ts';
+import { OtherBoxes } from './other-boxes.ts';
 import type { RelayLineOptions } from './relay-line-options.ts';
 import type { Trouble } from './trouble.ts';
 import type { WhyOver } from './why-over.ts';
 
-const { mostWait, mostAtOnce, mostInDispute } = lineNumbers;
+const { mostUntilUp, mostUntilUpAtAll, mostWait } = lineNumbers;
 
 // One line of the app: to the first box that can be reached. Once that is up, it stays with it.
 export class RelayLine implements Line {
@@ -19,24 +21,17 @@ export class RelayLine implements Line {
   #held: Frame[] = [];
   #line: BoxLine | undefined;
   #box: string | undefined;
+  // The box that is called to be the one of this line, from the call on.
+  #tries: string | undefined;
+  // One of them has not finished its list in time.
+  #wasLate = false;
   #isUp = false;
   // The box that is tried or in reach has brought its list, or a part of it.
   #hasSpoken = false;
-  // To other boxes, only for their lists of members, by box.
-  readonly #others = new Map<string, BoxLine>();
-  // The boxes in dispute that were asked on this line.
-  readonly #disputed = new Set<string>();
-  // Those that have not answered yet, and those of them whose call goes on.
-  readonly #waitedFor = new Set<string>();
-  readonly #calling = new Set<string>();
-  // The second box, while it is asked and once it has answered.
-  #second: string | undefined;
+  readonly #others: OtherBoxes;
   #isSure = false;
   // While the others are asked before there is a box: the one that will be tried then.
   #later: string | undefined;
-  // A call to another box did not get as far as the relay's answer. So nobody knows whether that box is
-  // awake, and no work is given on this line.
-  #isRefused = false;
   // This line has said what is wrong.
   #hasTrouble = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -44,6 +39,15 @@ export class RelayLine implements Line {
 
   constructor(options: RelayLineOptions) {
     this.#options = options;
+    this.#others = new OtherBoxes({
+      home: options.home,
+      dial: (box, parts) => this.#dial(box, parts),
+      notThis: () => this.#tries ?? this.#later,
+      isSure: () => this.#isSure,
+      answered: () => {
+        this.#answered();
+      },
+    });
     // Nothing is heard before `open` has returned.
     queueMicrotask(() => {
       if (options.caution.asksFirst) this.#askFirst();
@@ -63,7 +67,7 @@ export class RelayLine implements Line {
     this.#isOver = true;
     clearTimeout(this.#timer);
     this.#line?.close();
-    for (const other of this.#others.values()) other.close();
+    this.#others.close();
   };
 
   readonly check = (hasNewNetwork: boolean): void => {
@@ -100,10 +104,16 @@ export class RelayLine implements Line {
     if (home.boxes().length === 0) this.#say({ state: home.isRemoved() ? 'removed' : 'no_box' });
     const box = this.#choose();
     if (box === undefined) {
+      if (this.#wasLate) this.#giveMoreTime();
       this.#end();
       return;
     }
     this.#tried.add(box.id);
+    this.#tries = box.id;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => {
+      this.#late(box.id);
+    }, this.#options.caution.untilUp);
     this.#hasSpoken = false;
     let times: Readonly<Record<string, number>> = {};
     this.#line = this.#dial(box, {
@@ -122,15 +132,21 @@ export class RelayLine implements Line {
     });
   }
 
-  #dial(
-    box: Box,
-    parts: {
-      heard: (times: Readonly<Record<string, number>>) => void;
-      frame: (frame: Frame) => void;
-      up: () => void;
-      over: (why: WhyOver) => void;
-    },
-  ): BoxLine {
+  // One that takes the call and never finishes its list would hold the line for good.
+  #late(box: string): void {
+    this.#line?.close();
+    this.#wasLate = true;
+    this.#options.caution.asksFirst = true;
+    this.#options.home.wasLate(box);
+    this.#next();
+  }
+
+  #giveMoreTime(): void {
+    const { caution } = this.#options;
+    caution.untilUp = Math.min(caution.untilUp * 2, mostUntilUpAtAll);
+  }
+
+  #dial(box: Box, parts: DialParts): BoxLine {
     const { home } = this.#options;
     const { pair: own, relay } = home.own;
     return new BoxLine({
@@ -164,7 +180,7 @@ export class RelayLine implements Line {
     if (!this.#isUsable(box)) {
       this.#line?.close();
       // It has brought what it knows, and is not asked again.
-      if (this.#line !== undefined) this.#others.set(box, this.#line);
+      if (this.#line !== undefined) this.#others.add(box, this.#line);
       this.#next();
       return;
     }
@@ -173,18 +189,18 @@ export class RelayLine implements Line {
     this.#isUp = true;
     home.used(box);
     trouble({ state: 'none' });
+    clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
       this.#answered();
     }, mostWait);
-    this.#askOthers();
+    this.#others.ask();
     this.#flush();
   }
 
   #over(box: string, end: WhyOver): void {
     const { home, caution } = this.#options;
     // Before the others had answered. If it has said nothing at all it did not hide them.
-    const mayHide = this.#hasSpoken || home.inDispute().length > 0;
-    if (!this.#isSure && mayHide && end.why !== 'unreachable') caution.asksFirst = true;
+    if (!this.#isSure && this.#hasSpoken && end.why !== 'unreachable') caution.asksFirst = true;
     if (end.why === 'removed') home.removed(box);
     if (end.why === 'refused') this.#say({ state: 'refused', see: end.see });
     if (end.why === 'other_version') this.#say({ state: 'other_version' });
@@ -204,13 +220,14 @@ export class RelayLine implements Line {
     this.#timer = setTimeout(() => {
       this.#answered();
     }, mostWait);
-    this.#askOthers();
+    this.#others.ask();
   }
 
   // All that were asked have answered, or five seconds are over.
   #answered(): void {
-    if (this.#isSure) return;
-    if (this.#isRefused) {
+    // Between the two, the box that is called now has still to say what it knows.
+    if (this.#isSure || (!this.#isUp && this.#later === undefined)) return;
+    if (this.#others.isRefused) {
       this.#options.caution.asksFirst = true;
       this.#end();
       return;
@@ -220,66 +237,10 @@ export class RelayLine implements Line {
     else {
       this.#later = undefined;
       // Those that are silent had their time.
-      this.#waitedFor.clear();
+      this.#others.stopWaiting();
       clearTimeout(this.#timer);
       this.#next();
     }
-  }
-
-  // Before work is given, one more full box has to say who is a member, if there is one that can. So
-  // do all that are named as removed: the box in reach may have been removed itself, and name those
-  // that know. They are asked side by side, or one that is silent would hide the others.
-  #askOthers(): void {
-    const { home } = this.#options;
-    // Work goes after five seconds, and then nobody new is asked. Nor once the relay lets nobody in.
-    if (!this.#isSure && !this.#isRefused)
-      for (const box of home.inDispute()) this.#askInDispute(box);
-    // The word of one that is named itself is none.
-    const [second, inReach] = [this.#second, this.#box ?? this.#later];
-    if (second === undefined || second === inReach || !this.#isUsable(second)) {
-      const box = home.boxes().find(({ id }) => id !== inReach && !this.#others.has(id));
-      this.#second = box?.id;
-      if (box !== undefined && !this.#isRefused) this.#ask(box);
-    }
-    if (this.#waitedFor.size === 0) this.#answered();
-  }
-
-  // When one has answered this comes again, for the next.
-  #askInDispute(box: Box): void {
-    if (this.#others.has(box.id) || this.#disputed.size >= mostInDispute) return;
-    const open = [...this.#disputed].filter((id) => this.#calling.has(id));
-    if (open.length >= mostAtOnce) return;
-    this.#disputed.add(box.id);
-    this.#ask(box);
-  }
-
-  #ask(box: Box): void {
-    const over = (isAnswer: boolean): void => {
-      this.#calling.delete(box.id);
-      if (isAnswer) this.#waitedFor.delete(box.id);
-      // What it brought may name others.
-      this.#askOthers();
-    };
-    this.#waitedFor.add(box.id);
-    this.#calling.add(box.id);
-    const line = this.#dial(box, {
-      // Only the box in reach says when: another has a clock of its own.
-      heard: () => {},
-      frame: () => {},
-      up: () => {
-        // It is to have our list as well.
-        void line.leave();
-        over(true);
-      },
-      over: ({ why }) => {
-        if (why === 'removed') this.#options.home.removed(box.id);
-        if (this.#second === box.id) this.#second = undefined;
-        if (why === 'unreachable') this.#isRefused = true;
-        // Whoever fills its room, or changes what it says, could bring about a `lost`.
-        over(why !== 'lost');
-      },
-    });
-    this.#others.set(box.id, line);
   }
 
   // Those that have not answered after five seconds are still listened to: they may
@@ -287,6 +248,7 @@ export class RelayLine implements Line {
   #sure(): void {
     if (this.#isOver || this.#isSure) return;
     this.#isSure = true;
+    this.#options.caution.untilUp = mostUntilUp;
     this.#flush();
   }
 

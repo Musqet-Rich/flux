@@ -12,7 +12,7 @@ const boxId = (name: string): string => name.padEnd(22, '_');
 
 const benchOn = async (): Promise<Bench> => {
   const { box, tab } = await appAtRelay();
-  const fluxd = pretendFluxd({ pace: 1, clock: clocks.real });
+  const fluxd = pretendFluxd({ pace: 10, clock: clocks.real });
   answerWith(box, fluxd);
   const seam = await tab();
   const attic = boxId('attic-laptop');

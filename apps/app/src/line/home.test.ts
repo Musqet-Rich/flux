@@ -168,6 +168,7 @@ test.each([
   ['records from nobody', { records: [{ text: '{}' }] }],
   ['no box used last', { last: undefined }],
   ['no word on who removed it', { removedBy: [7] }],
+  ['late boxes that are none', { late: 'x' }],
 ])('what is kept with %s is damaged, and says to pair again', async (_, wrong) => {
   const { shelf } = await paired();
   shelf.value = { ...(shelf.value as object), ...wrong };

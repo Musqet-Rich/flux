@@ -26,6 +26,8 @@ interface Kept extends Own {
   last: string;
   // The boxes that said that this app was removed.
   removedBy: readonly string[];
+  // The boxes that never finished their list when they were called last.
+  late?: readonly string[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -41,6 +43,9 @@ const isPair = (value: unknown): value is KeyPair =>
   !value['privateKey'].extractable &&
   value['privateKey'].usages.includes('deriveBits');
 
+const without = (all: readonly string[] | undefined, box: string): string[] =>
+  (all ?? []).filter((one) => one !== box);
+
 const isBox = (value: unknown): value is Box =>
   isRecord(value) && ids.isMember(value['id']) && ids.isKey(value['key']);
 
@@ -55,7 +60,8 @@ const isKept = (value: unknown): value is Kept =>
   Array.isArray(value['records']) &&
   value['records'].every((one) => isHeld(one)) &&
   typeof value['last'] === 'string' &&
-  isStrings(value['removedBy']);
+  isStrings(value['removedBy']) &&
+  (value['late'] === undefined || isStrings(value['late']));
 
 // This app's key, and what it knows of the network, kept from one visit to the next. Two tabs have
 // one key. Each keeps to what it read at its start and adds what it learns, so neither undoes what
@@ -116,15 +122,16 @@ export class Home {
     return this.#members;
   }
 
-  // The boxes to try, the one used last first. None that is named as removed, and none that has said
-  // that this app was.
+  // The boxes to try, the one used last first and those that were late last. None that is named as
+  // removed, and none that has said that this app was.
   boxes(): Box[] {
-    const { records, box, last, removedBy } = this.#kept;
+    const { records, box, last, removedBy, late = [] } = this.#kept;
+    const place = (id: string): number => (late.includes(id) ? 2 : Number(id !== last));
     const listed = memberList.fullBoxes(records, box.id);
     // Until there is a list with the box of the pairing in it, that box is known from the link.
     return (memberList.names(records, box.id) ? listed : [box, ...listed])
       .filter(({ id }) => !removedBy.includes(id))
-      .toSorted((a, b) => Number(b.id === last) - Number(a.id === last));
+      .toSorted((a, b) => place(a.id) - place(b.id));
   }
 
   // Boxes that are named as removed, though it may be a lie. To be asked for their list, and for
@@ -158,7 +165,14 @@ export class Home {
   }
 
   used(box: string): void {
-    if (this.#kept.last !== box) this.#change((kept) => ({ ...kept, last: box }));
+    const { last, late = [] } = this.#kept;
+    if (last === box && !late.includes(box)) return;
+    this.#change((kept) => ({ ...kept, last: box, late: without(kept.late, box) }));
+  }
+
+  // It took the call and never finished its list. Also after a reload it is tried after the others.
+  wasLate(box: string): void {
+    this.#change((kept) => ({ ...kept, late: [...without(kept.late, box), box] }));
   }
 
   // The box said that this app was removed. That is for good: whoever comes back has a new key.
