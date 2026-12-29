@@ -1,7 +1,9 @@
 import type { Frame, Method, Requests, Topic, TopicData } from '@flux/protocol';
 import { channelMessage, rcFormat, requests, topics } from '@flux/protocol';
 
+import { longestMessage } from '../src/connection/longest-message.ts';
 import type { MemberLine, Serve } from '../src/connection/member-line.ts';
+import { MessageTooLongError } from '../src/connection/message-too-long-error.ts';
 
 // An app on a line that is made by hand: every frame arrives at once, as text.
 export interface HandApp {
@@ -50,6 +52,7 @@ const handLine = (serve: Serve, { isHeld = false, type = 'app' }: HandLine): Lin
     id: 'an-app'.padEnd(22, '_'),
     type,
     send: (sent, left = (): void => {}) => {
+      if (Buffer.byteLength(JSON.stringify(sent)) > longestMessage) throw new MessageTooLongError();
       frames.push(read(sent));
       if (isHeld) waiting.push(left);
       else left();

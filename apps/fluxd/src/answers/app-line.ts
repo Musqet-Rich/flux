@@ -1,8 +1,10 @@
 import type { Frame, FrameError, Method, SessionRow, Topic, TopicData } from '@flux/protocol';
-import { rcFormat, requests } from '@flux/protocol';
+import { channelMessage, rcFormat, requests } from '@flux/protocol';
 
 import type { Answering, MemberLine } from '../connection/member-line.ts';
+import { MessageTooLongError } from '../connection/message-too-long-error.ts';
 import type { Live } from '../session/live.ts';
+import { inParts } from './in-parts.ts';
 import type { Answered, Methods, ReadsFrom } from './reading.ts';
 import { reading } from './reading.ts';
 import { whereIs } from './where-is.ts';
@@ -26,12 +28,18 @@ export interface AppLineOptions {
   from: ReadsFrom;
   // What is under way in a session.
   soFar: (session: string) => Live[];
+  // Takes note that so many more bytes wait, or fewer. Whether that is still allowed.
+  keep: (bytes: number) => boolean;
   gone: () => void;
   warn: (sentence: string) => void;
 }
 
 // Questions that wait for their turn. An app asks a few at once.
 const mostWaiting = 256;
+// What each costs besides its text.
+const eachCosts = 1024;
+
+const costOf = (question: Buffer): number => question.length + eachCosts;
 
 const no = (code: string, text: string): { error: FrameError } => ({ error: { code, text } });
 
@@ -42,9 +50,12 @@ const no = (code: string, text: string): { error: FrameError } => ({ error: { co
 export class AppLine implements Answering {
   readonly #options: AppLineOptions;
   readonly #methods: Methods;
-  readonly #waiting: Request[] = [];
+  // As text, since what is made of it can take fifty times as much memory: a list of empty lists does.
+  readonly #waiting: Buffer[] = [];
   // The sessions it has open, and what it was last told of the queue of each.
   readonly #opened = new Map<string, string>();
+  // Of these the operator was told that their queue is too long.
+  readonly #tooLong = new Set<string>();
   #isGreeted = false;
   #answer: Answer | undefined;
 
@@ -63,16 +74,23 @@ export class AppLine implements Answering {
   frame(frame: Frame): void {
     if (frame.type === 'hello') this.#isGreeted = frame.rcFormat === rcFormat;
     if (frame.type !== 'req' || !this.#isGreeted) return;
-    if (this.#waiting.length === mostWaiting) {
-      this.close();
+    if (this.#answer === undefined) {
+      this.#start(frame);
       return;
     }
-    this.#waiting.push(frame);
-    this.#next();
+    const question = Buffer.from(JSON.stringify(frame));
+    this.#waiting.push(question);
+    const isAllowed = this.#options.keep(costOf(question));
+    if (!isAllowed || this.#waiting.length > mostWaiting) this.close();
+  }
+
+  // The sessions it has open.
+  opened(): string[] {
+    return [...this.#opened.keys()];
   }
 
   gone(): void {
-    this.#waiting.length = 0;
+    for (const question of this.#waiting.splice(0)) this.#options.keep(-costOf(question));
     this.#options.gone();
   }
 
@@ -83,6 +101,10 @@ export class AppLine implements Answering {
   // Whether it understands all of this is checked by types: it goes out as it is.
   tell<K extends Topic>(topic: K, data: TopicData[K]): void {
     if (this.#isGreeted) this.#options.line.send({ type: 'live', topic, data });
+  }
+
+  entries(texts: readonly string[]): void {
+    for (const entries of inParts(texts)) this.tell('entries', { entries });
   }
 
   // Of a session that it has open.
@@ -107,7 +129,21 @@ export class AppLine implements Answering {
     const ids = this.#ids(session);
     if (ids.join() === last) return;
     this.#opened.set(session, ids.join());
-    this.tell('queue', { session, ids });
+    try {
+      this.tell('queue', { session, ids });
+    } catch (error) {
+      if (!(error instanceof MessageTooLongError)) throw error;
+      this.#sayTooLong(session);
+    }
+  }
+
+  // Everything else about that session goes on, and a page of it still has the queue, in parts.
+  #sayTooLong(session: string): void {
+    if (this.#tooLong.has(session)) return;
+    this.#tooLong.add(session);
+    this.#options.warn(
+      'so many messages wait in one session that an app cannot be told of a change in their order. It sees them as they are when it opens the session again.',
+    );
   }
 
   // Of what waits in a session, in order.
@@ -116,9 +152,14 @@ export class AppLine implements Answering {
   }
 
   #next(): void {
-    if (this.#answer !== undefined) return;
-    const request = this.#waiting.shift();
-    if (request === undefined) return;
+    const question = this.#waiting.shift();
+    if (question === undefined) return;
+    this.#options.keep(-costOf(question));
+    const read = channelMessage(question.toString());
+    if (read.ok && read.value.type === 'req') this.#start(read.value);
+  }
+
+  #start(request: Request): void {
     this.#answer = this.#workOut(request);
     this.#part(this.#answer);
   }

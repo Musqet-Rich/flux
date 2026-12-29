@@ -139,6 +139,8 @@ If it fails here: whole entries that arrived before a cut are kept. A box gives 
 - The page itself stays one unbroken stretch. A waiting message inside it is in both, and one outside it only in `queue`, or the next older page would start from the wrong place.
 - **The box works out the order, never the app,** which sees only the newest entry of a message and not its first. Whenever the order or the set changes, the box sends the changed entries first and then the topic `queue`: the ids of the whole queue in order, also when it is empty. A change while a page is being answered follows after the last part. The app replaces its list by it. If it lacks the entry of an id, it asks for the page again.
 
+**What counts late.** An entry can count, or be readable again, only after the app has seen higher numbers of its log: one of a box that became a member since, or one that was damaged. The box then sends it live. When a box joins, that is every value in force, and the newest page of each session that an app has open, as the app uses an entry once however often it comes.
+
 Steps 5 and 6 are **[proved]** to be needed. Without 5 the phone showed 120 of 160 messages and believed it had all. Without 6 a message that no box has any more stayed for ever and blocked older pages. A deleted session is dropped when it leaves the list.
 
 First screen at 200 MB: about 0.2 s on a pretend phone link **[proved; not on a real phone]**. The app keeps the 50 MB opened last.
