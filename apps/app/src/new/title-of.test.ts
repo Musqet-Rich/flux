@@ -15,6 +15,11 @@ test.each([
     `Mend the page. Is it slow? Then ${long}`,
     'Mend the page. Is it slow?',
   ],
+  [
+    'a number at the start of a point ends nothing',
+    `1. Mend the page 2. Look at it. Then ${long}`,
+    '1. Mend the page 2. Look at it',
+  ],
   ['nothing written', ' \n ', ''],
 ])('%s', (_name, text, title = text) => {
   expect(titleOf(text)).toBe(title);
@@ -26,6 +31,15 @@ test('a long sentence is cut between two words, and says so', () => {
   );
   // A greeting alone says nothing.
   expect(titleOf(`Hi. Mend the page, ${long}`)).toMatch(/^Hi\. Mend the page, and .* a form on…$/u);
+});
+
+test.each([
+  `Look at the docs, e.g. the first page, ${long}`,
+  `Look at the docs, e.g. React, ${long}`,
+  `Mend this (see No. 5 of the list), ${long}`,
+  `Mend the login page 2. Then ${long}`,
+])('a stop inside a sentence does not end it: %s', (text) => {
+  expect(titleOf(text)).toMatch(/^.{50,79}…$/u);
 });
 
 test('it is never longer than 80 letters, and ends with a whole one', () => {

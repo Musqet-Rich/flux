@@ -37,7 +37,7 @@ test('the tools of a turn stay below its text, while it is written, after it and
       line.entries(made({ seq, kind, body }));
     });
   };
-  const tools = 'This turn has used 1 tool so far';
+  const tools = 'Latest tools of this turn';
   one.box(() => {
     line.live('tool', {
       session,
@@ -59,4 +59,19 @@ test('the tools of a turn stay below its text, while it is written, after it and
 test('the message box does not say the title again', () => {
   const one = openChat({ title: 'Write a short poem about the' });
   expect(one.page.querySelector('textarea')?.placeholder).toBe('Message');
+});
+
+test('opened in the middle of a turn, it does not count tools that it has not heard of', () => {
+  const one = openChat({ state: madeState({ run: 'working', doing: 'turn', turn }) });
+  // All that a box sends then is what runs, here the third.
+  const tool = { session, turn: 't2', id: 'c3', name: 'Read', title: 'c.ts', state: 'running' };
+  one.box(() => {
+    one.seam.line.live('tool', tool);
+  });
+  expect(textOf(one, '.act')).not.toMatch(/\d/u);
+  one.box(() => {
+    const body = { turn: 't2', how: 'finished', read: [], tools: 3 };
+    one.seam.line.entries(made({ seq: 100, kind: 'turn.ended', body }));
+  });
+  expect(order(one)[0]).toBe('This turn used 3 tools');
 });

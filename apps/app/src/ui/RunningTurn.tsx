@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 
-import { countOf } from '../chat/count-of.ts';
 import type { RunningTurn as Running } from '../chat/running-turn.ts';
 import type { SessionView } from '../connection/live-session.ts';
 import { Icon } from './Icon.tsx';
@@ -17,6 +16,8 @@ interface Props {
   stop: (turn: string) => void;
 }
 
+// No count: to an app that opens the session, or connects again, in the middle of a turn the box
+// sends only the tools that run then (2-messages-versions, 2.3).
 const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
   const [isOpen, setOpen] = useState(false);
   return (
@@ -29,7 +30,7 @@ const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
         }}
       >
         <Icon name="chevron" />
-        <span className="ell">This turn has used {countOf(tools.length, 'tool')} so far</span>
+        <span className="ell">Latest tools of this turn</span>
       </button>
       {isOpen ? (
         <ul className="steps">
