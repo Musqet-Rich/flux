@@ -32,11 +32,17 @@ test.each(sharedChecks.filter(({ name }) => !notYet.includes(name)))(
   async ({ run }) => {
     const { relay, app, box, start } = await wholeBox();
     await start(runs(benchAgent()));
-    const bench = { open: appLine(relay, app, box), box: box.id, agent: 'claude', long };
+    const bench = {
+      open: appLine(relay, app, box),
+      box: box.id,
+      agent: 'claude',
+      long,
+      patience: 60_000,
+    };
     await expect(run(bench)).resolves.toBeUndefined();
   },
   // It writes to a real disk, which other programs may keep busy.
-  30_000,
+  90_000,
 );
 
 test('only checks that exist are left out', () => {

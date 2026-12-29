@@ -80,7 +80,7 @@ In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1
 In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/open-box.ts` opens this box in it. One fluxd at a time has the folder, by a lock that ends with the process. In it are:
 
 - `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
-- `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
+- `members.db`, the member list: the records as the exact texts that came, and who claims what about whom: a row for each member and step, with a checksum, as a thief can make them millions. One of an older shape or with damage is refused, never read as empty;
 - `fluxd.lock`, always empty;
 - `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` (all, or one with all who let it in or accuse it) and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
 

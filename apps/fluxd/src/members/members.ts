@@ -49,7 +49,7 @@ export const members = async (
   now: () => number = Date.now,
   warn: (sentence: string) => void = () => {},
 ): Promise<Members> => {
-  const { list, change } = listKeeper(file, await readRecords.stored(file, path), now);
+  const { list, change, isSaved } = listKeeper(file, await readRecords.stored(file, path), now);
   let who = standings(self, list());
   const { watch, tellAll } = watchers(warn);
   const say = otherTypeWarner(warn);
@@ -78,7 +78,7 @@ export const members = async (
       // From here on nothing is waited for, so it is judged by the list as it is now.
       const { records, claims, ignored } = weigh(self, list(), read);
       say(ignored);
-      // Also if nothing is new: a removal that did not fit on the disk before is tried again.
+      if (isSaved() && records.length + claims.length === 0) return memberNews.news([], () => who);
       return store({ records, claims, settled: [] });
     },
     add: async (member) => {

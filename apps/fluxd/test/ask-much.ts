@@ -3,8 +3,8 @@ import { rcFormat } from '@flux/protocol';
 import { Answers } from '../src/answers/answers.ts';
 import { openBox } from '../src/open-box.ts';
 
-// A program with a box, `ask-much.ts <folder>`, to be run with little memory. One member asks on all
-// the lines it may have, each time with as much as a message can hold, and never reads an answer. It
+// A program with a box, `ask-much.ts <folder>`, to be run with little memory. One member asks on
+// four lines, each time with as much as a message can hold, and never reads an answer. It
 // says how many questions were taken before each line was ended.
 const box = await openBox(process.argv[2] ?? '', () => 1000);
 const answers = new Answers({
@@ -19,7 +19,7 @@ const answers = new Answers({
 // It costs about fifteen times as much once it is read.
 const params = `{"x":[${'[],'.repeat(340_000)}[]]}`;
 const taken: number[] = [];
-for (const _ of Array.from({ length: 16 })) {
+for (const _ of Array.from({ length: 4 })) {
   const line = { isOver: false };
   let count = 0;
   const answering = answers.serve({

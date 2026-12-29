@@ -11,7 +11,7 @@ import { wholeBox } from '../test/whole-box.ts';
 import { scriptedAgent } from './agent/scripted-agent.ts';
 
 // All of it writes to a real disk, which other programs may keep busy.
-const patience = 30_000;
+const patience = 90_000;
 const secret = 'words that only the two of us know';
 // What the agent has said, on the newest page.
 const saidIn = async (app: CheckApp, session: string): Promise<string[]> =>

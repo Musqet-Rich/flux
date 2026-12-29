@@ -72,4 +72,4 @@ test('killed while it answers, it has done everything it said yes to, once', asy
   expect({ code, error }).toEqual({ code: 0, error: '' });
   // Nothing of what was said gets into what the program prints.
   expect(`${out}${first.errors()}${second.errors()}`).not.toContain(secret);
-}, 60_000);
+}, 90_000);

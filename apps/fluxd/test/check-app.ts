@@ -7,7 +7,7 @@ import type { WholeBox } from './whole-box.ts';
 // An app that has said hello to a whole box, as the shared checks use it.
 export const checkApp = async ({ relay, app, box }: WholeBox): Promise<CheckApp> => {
   const open = appLine(relay, app, box);
-  const one = new CheckApp({ open, box: box.id, agent: 'claude', long: '' });
+  const one = new CheckApp({ open, box: box.id, agent: 'claude', long: '', patience: 60_000 });
   onTestFinished(() => {
     one.close();
   });
