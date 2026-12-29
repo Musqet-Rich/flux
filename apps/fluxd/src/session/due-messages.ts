@@ -6,7 +6,7 @@ import type { SessionParts } from './session-parts.ts';
 export interface DueMessages {
   // Those that may be given now, in order.
   readonly due: readonly QueueItem[];
-  // Since when nothing more has come of the files of one that is behind those by now.
+  // Since when what is behind one goes ahead of it, as its files are late: the last time that it began.
   readonly lateSince: number | undefined;
 }
 
@@ -33,7 +33,7 @@ export const dueMessages = (
       continue;
     }
     const last = Math.max(time, ...missing.map((one) => attachments.at(one)));
-    if (last + patience <= now()) lateSince = Math.max(last, lateSince ?? 0);
+    if (last + patience <= now()) lateSince = Math.max(last + patience, lateSince ?? 0);
     else isHeldUp = true;
   }
   return { due, lateSince };

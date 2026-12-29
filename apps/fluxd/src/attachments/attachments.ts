@@ -1,8 +1,9 @@
 import type { Attachment, FrameError, Requests } from '@flux/protocol';
 import { attachmentLimits } from '@flux/protocol';
-import { existsSync } from 'node:fs';
+import { accessSync, constants } from 'node:fs';
 
 import { refusal as no } from '../answers/refusal.ts';
+import { errorCode } from '../error-code.ts';
 import { mustHaveRoom } from '../must-have-room.ts';
 import { type AttachmentFiles, attachmentFiles, type Stored } from './attachment-files.ts';
 
@@ -72,7 +73,7 @@ export class Attachments {
     // It only asks, or leaves a gap. One that is empty is whole with its first part.
     const isNews = from <= has && (from + bytes.length > has || size === 0);
     if (!isNews) return { has };
-    if (!isSame && this.#waitingOf(by) - (known?.size ?? 0) + size > attachmentLimits.waiting) {
+    if (!isSame && this.#waitingOf(by, id) + size > attachmentLimits.waiting) {
       return no('too_much', 'this box holds too many files that were not sent yet');
     }
     if (isSame) return this.#add(known, has, bytes.subarray(has - from));
@@ -90,14 +91,19 @@ export class Attachments {
     return { data: data.toString('base64url'), size };
   }
 
-  // Where it is, once it is whole. Nothing if it is not the one that the message speaks of.
+  // Where it is, once it is whole. Nothing if it is not the one that the message speaks of, or cannot
+  // be read. Never throws, as all that waits in a session is asked for this.
   path({ id, size }: Named): string | undefined {
     const { path, size: has } = this.#all.get(id) ?? {};
     if (path === undefined || has !== size) return undefined;
-    if (existsSync(path)) return path;
-    // Somebody deleted it. It can come again.
-    this.#forget(id);
-    return undefined;
+    try {
+      accessSync(path, constants.R_OK);
+      return path;
+    } catch (error) {
+      // Somebody deleted it. It can come again. One that is only shut stays, as it may be opened again.
+      if (errorCode(error) === 'ENOENT') this.#all.delete(id);
+      return undefined;
+    }
   }
 
   // When the last of it came. 0 if nothing has.
@@ -163,10 +169,10 @@ export class Attachments {
     return { has: now.has };
   }
 
-  // In bytes, of what this app has sent and no agent was given yet.
-  #waitingOf(app: string): number {
+  // In bytes, of what this app has sent beside this one and no agent was given yet.
+  #waitingOf(app: string, besides: string): number {
     return [...this.#all.values()]
-      .filter(({ by, sessions }) => by === app && sessions.length === 0)
+      .filter(({ id, by, sessions }) => id !== besides && by === app && sessions.length === 0)
       .reduce((sum, { size }) => sum + Math.max(size, leastSize), 0);
   }
 }

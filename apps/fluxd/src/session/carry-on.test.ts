@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { aFile } from '../../test/a-file.ts';
 import { byText } from '../../test/by-text.ts';
 import { ended, handAgent } from '../../test/hand-agent.ts';
 import { never, say } from '../../test/running-agent.ts';
@@ -12,6 +13,27 @@ import type { Script } from '../agent/script.ts';
 const WORK = '00000000-0000-4000-8000-000000000001';
 const opened: AgentEvent = { kind: 'turn-opened', by: 'message' };
 const died: AgentEvent = { kind: 'exited', how: 'died', reason: 'It broke.' };
+
+test('it carries on before a steer that waits for a file', async () => {
+  const given: string[] = [];
+  const go = Promise.withResolvers<void>();
+  const steps = byText({
+    hello: [say('I begin.'), { do: 'wait', until: go.promise }, { do: 'crash' }],
+  });
+  const script: Script = (messages) => {
+    given.push(...messages.map(({ text }) => text));
+    return steps(messages);
+  };
+  const box = await runningBox(scriptedAgent(script));
+  const { session } = box.open('hello');
+  await box.running(session);
+  const message = { text: 'second', attachments: [aFile('abc').named] };
+  box.command('session.send', { message, mode: 'steer' }, { to: session });
+  go.resolve();
+  await box.turns(session, 2);
+  expect(given).toEqual(['hello', expect.stringContaining('carry on')]);
+  expect(box.queue(session)).toMatchObject([{ message, status: 'waiting' }]);
+});
 
 test('an agent that died in its work is told once what happened, and to carry on', async () => {
   const given: string[] = [];

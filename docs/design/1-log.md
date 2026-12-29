@@ -31,7 +31,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 - Nothing that came with a file is in its path: not its name, its `mime` or its id. It has an ending only if its content shows what it is (PNG, JPEG, GIF, WebP, HEIC, AVIF, BMP, TIFF, PDF), as agents go by that. Once whole it is read-only.
 - Each part is on the disk before the box says that it has it, so a part that was answered is still there after a crash.
-- While a new part would leave less than 256 MB free, the answer is `disk_full`, and nothing of that part is kept.
+- While the rest of a file would leave less than 256 MB free, the answer is `disk_full`, and nothing of that part is kept.
 - A file stays as long as a session whose agent was given it. Until then it stays while a message waits with it, and otherwise for 24 hours after its last part. fluxd looks for what can go at its start and every 6 hours.
 
 ### 2.2 The entry

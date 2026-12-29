@@ -1,10 +1,12 @@
 import { attachmentLimits } from '@flux/protocol';
-import { readFileSync } from 'node:fs';
+import { chmodSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 import { aFile, partOf, pathOf, putFile, textOf } from '../../test/a-file.ts';
 import { filesIn } from '../../test/files-in.ts';
 import { freeRoom } from '../../test/free-room.ts';
+import { fullAfter } from '../../test/full-after.ts';
 import { tempFolder } from '../../test/temp-folder.ts';
 import { DiskFullError } from '../log/disk-full-error.ts';
 
@@ -98,6 +100,50 @@ test('an app can have so much here that no agent was given, and another one its 
   expect(begin('app', aFile('abc'))).toEqual({ has: 3 });
 });
 
+test('a very small one counts as more, or there could be any number of them', async () => {
+  const files = filesIn(await tempFolder());
+  const begin = (size: number): object =>
+    files.put('app', { id: aFile('').named.id, from: 0, data: 'YQ', size });
+  const most = attachmentLimits.waiting / largest;
+  for (let count = 1; count < most; count += 1) expect(begin(largest)).toEqual({ has: 1 });
+  expect(begin(largest - 2 * 65_536)).toEqual({ has: 1 });
+  expect(begin(1)).toEqual({ has: 1 });
+  expect(begin(1)).toEqual({ has: 1 });
+  expect(begin(1)).toEqual(refused('too_much'));
+});
+
+test('one that another app began counts for whoever begins it again', async () => {
+  const files = filesIn(await tempFolder());
+  const begin = (by: string, id: string, size: number): object =>
+    files.put(by, { id, from: 0, data: 'YWJj', size });
+  const many = Array.from({ length: attachmentLimits.waiting / largest }, () => aFile('abc'));
+  for (const { named } of many) begin('app', named.id, largest);
+  const { id } = aFile('abc').named;
+  begin('another', id, largest);
+  expect(begin('app', id, largest - 1)).toEqual(refused('too_much'));
+  expect(begin('another', id, largest - 1)).toEqual({ has: 3 });
+});
+
+test.each([
+  ['file', '.'],
+  ['folder', '..'],
+  ['folder of all', '../..'],
+])('one whose %s is shut is not here, until it can be read', async (_, place) => {
+  const files = filesIn(await tempFolder());
+  const file = aFile('abc');
+  putFile(files, file);
+  const shut = join(pathOf(files, file), place);
+  chmodSync(shut, 0);
+  try {
+    expect(files.path(file.named)).toBeUndefined();
+    expect(files.piece(file.named.id, 0)).toBeUndefined();
+    expect(files.take('one', [file.named])).toBe(false);
+  } finally {
+    chmodSync(shut, 0o700);
+  }
+  expect(textOf(files, file)).toBe('abc');
+});
+
 test('without room nothing of it is kept, and it goes on once there is some', async () => {
   const files = filesIn(await tempFolder());
   const file = aFile('0123456789');
@@ -109,6 +155,30 @@ test('without room nothing of it is kept, and it goes on once there is some', as
   expect(files.put('app', partOf(file, 0, 0))).toEqual({ has: 4 });
   putFile(files, file);
   expect(textOf(files, file)).toBe('0123456789');
+});
+
+test.each(['ENOSPC', 'EDQUOT'])('a disk that is full in the middle of a part: %s', async (code) => {
+  const files = filesIn(await tempFolder());
+  const file = aFile('0123456789');
+  files.put('app', partOf(file, 0, 4));
+  const works = fullAfter(3, code);
+  expect(() => files.put('app', partOf(file, 4))).toThrow(DiskFullError);
+  works();
+  expect(files.put('app', partOf(file, 0, 0))).toEqual({ has: 4 });
+  files.put('app', partOf(file, 4));
+  expect(textOf(files, file)).toBe('0123456789');
+});
+
+test('what was written of a part before the disk was full is taken back', async () => {
+  const folder = await tempFolder();
+  const file = aFile('0123456789');
+  const files = filesIn(folder);
+  files.put('app', partOf(file, 0, 4));
+  const works = fullAfter(3, 'ENOSPC');
+  expect(() => files.put('app', partOf(file, 4))).toThrow(DiskFullError);
+  works();
+  // What the next fluxd finds.
+  expect(filesIn(folder).put('app', partOf(file, 0, 0))).toEqual({ has: 4 });
 });
 
 test('it is given back from any byte on', async () => {
