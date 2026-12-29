@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { delimiter, isAbsolute } from 'node:path';
 
 import { addressKey } from './address-key.ts';
@@ -25,6 +26,16 @@ const withoutRelative = (path: string): string =>
     .split(delimiter)
     .filter((folder) => isAbsolute(folder))
     .join(delimiter);
+
+// An update makes the link lead to another file, or writes the same one anew.
+const whichOf = (program: string): string => {
+  try {
+    const { dev, ino, size, mtimeNs } = statSync(program, { bigint: true });
+    return [dev, ino, size, mtimeNs].join(' ');
+  } catch {
+    return 'gone';
+  }
+};
 
 // The Claude Code that the person installed on this box, with the person's own sign-in.
 export const claudeHere = async ({
@@ -58,6 +69,7 @@ export const claudeHere = async ({
               warn(`Claude Code: ${text}`);
             },
           }),
+          () => whichOf(program),
         );
   return {
     // `default` is Claude's own word for the model it takes if nobody chose one.

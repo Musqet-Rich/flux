@@ -32,7 +32,7 @@ An account is **usable** on a box if it is signed in there, no `out until` that 
 
 A box that joins adds an `account` entry for each account the network lacks. For the others the network's name and limit stand (1-log, 3.8).
 
-**No current set** (a new box, or one that has just joined: its own four settings are gone, 1-log, 3.8): the box uses the subscription it used last, if usable, else any usable subscription signed in there, until the operator or Director picks. Never an API account. With none, sessions with a turn due become Waiting for account, and the operator gets a notice to pick one. With no current set, next counts as usual, and going back means going back to the subscription that the rule in section 2 gives.
+**No current set** (a new box, or one that has just joined: its own four settings are gone, 1-log, 3.8): the box uses the subscription it used last, if usable, else any usable subscription signed in there, until the operator or Director picks. The one that fluxd finds at its start counts as used from then on, as the app shows it as the one that pays: no turn runs on another without asking. So if the person signs in to another account before the first message, they are asked about it once. Never an API account. With none, sessions with a turn due become Waiting for account, and the operator gets a notice to pick one. With no current set, next counts as usual, and going back means going back to the subscription that the rule in section 2 gives.
 
 **On disk, on each box:**
 

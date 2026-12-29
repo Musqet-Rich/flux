@@ -122,7 +122,11 @@ export const checkClaude = async (check: CheckClaude): Promise<AgentCheck> => {
     await tryOut(session, check);
     return { usable: true, version, tested: testedVersions.include(version) };
   } catch (error) {
-    const reason = reasonOf(error, version, isRoot && folder !== undefined && !session);
+    const reason = reasonOf(
+      error,
+      version,
+      isRoot && mayRoot !== '1' && folder !== undefined && !session,
+    );
     return { usable: false, reason, where: program };
   } finally {
     if (folder !== undefined) await remove(folder, check.log);

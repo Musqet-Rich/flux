@@ -14,11 +14,18 @@ const watched = (): {
   agent: Agent;
   check: ReturnType<typeof vi.fn<Agent['check']>>;
   signIn: ReturnType<typeof vi.fn<Agent['signIn']>>;
+  // Another program is there from now on.
+  update: () => void;
 } => {
   const scripted = scriptedAgent(() => []);
   const check = vi.fn<Agent['check']>(() => Promise.resolve(good));
   const signIn = vi.fn<Agent['signIn']>(scripted.signIn);
-  return { agent: onlyUsable({ ...scripted, check, signIn }), check, signIn };
+  let version = 1;
+  const update = (): void => {
+    version += 1;
+  };
+  const agent = onlyUsable({ ...scripted, check, signIn }, () => String(version));
+  return { agent, check, signIn, update };
 };
 
 test('a good one is checked once, before it is first asked who pays', async () => {
@@ -83,4 +90,50 @@ test('a check that goes wrong is no yes, and the next look tries it anew', async
   expect(signIn).not.toHaveBeenCalled();
   await agent.signIn(place);
   expect(signIn).toHaveBeenCalledTimes(1);
+});
+
+test('one that was updated is checked before its next turn, and only once', async () => {
+  const { agent, check, signIn, update } = watched();
+  await agent.signIn(place);
+  update();
+  await agent.signIn(place);
+  await agent.signIn(place);
+  expect(check).toHaveBeenCalledTimes(2);
+  update();
+  check.mockResolvedValue(bad);
+  await expect(agent.signIn(place)).rejects.toThrow(AgentUnusableError);
+  expect(signIn).toHaveBeenCalledTimes(3);
+});
+
+test('a check of the one before an update does not count for the one after it', async () => {
+  const { agent, check, update } = watched();
+  const slow = Promise.withResolvers<AgentCheck>();
+  check.mockReturnValueOnce(slow.promise);
+  const first = agent.check(env);
+  update();
+  slow.resolve(good);
+  await first;
+  await agent.signIn(place);
+  expect(check).toHaveBeenCalledTimes(2);
+});
+
+test('a turn that waits for a check does not go to one that took its place meanwhile', async () => {
+  const { agent, check, signIn, update } = watched();
+  const slow = Promise.withResolvers<AgentCheck>();
+  check.mockReturnValueOnce(slow.promise).mockResolvedValue(bad);
+  const asked = agent.signIn(place);
+  update();
+  slow.resolve(good);
+  await expect(asked).rejects.toThrow(AgentUnusableError);
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(signIn).not.toHaveBeenCalled();
+});
+
+test('after a later check that went wrong, the yes of the one before does not count', async () => {
+  const { agent, check } = watched();
+  await agent.signIn(place);
+  check.mockRejectedValueOnce(new TypeError('made up'));
+  await expect(agent.check(env)).rejects.toThrow('made up');
+  await agent.signIn(place);
+  expect(check).toHaveBeenCalledTimes(3);
 });
