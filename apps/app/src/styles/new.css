@@ -1,0 +1,80 @@
+.fresh {
+  width: 100%;
+  max-width: 844px;
+  margin: 0 auto;
+  padding: 24px 22px;
+}
+.fresh h3 {
+  margin: 0 0 14px;
+  font-size: 1.45em;
+  font-weight: 600;
+}
+.fresh .comp {
+  padding: 0;
+}
+.fresh .field textarea,
+.fresh .field::after {
+  min-height: 120px;
+}
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.opts label {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 0.8em;
+  color: var(--muted);
+}
+.opts select,
+.opts input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  /* Smaller, and the browser of an iPhone zooms in on it. */
+  font-size: 16px;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+/* Safari keeps its own height for a list to choose from, unless it is drawn here. */
+.opts select {
+  appearance: none;
+  padding-right: 34px;
+  text-overflow: ellipsis;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
+  background-position:
+    right 18px center,
+    right 13px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.note {
+  margin: 10px 0 0;
+  font-size: 0.9em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.note.bad {
+  color: var(--danger);
+}
+.note.costs {
+  color: var(--need);
+  font-weight: 600;
+}
+.starting .btn {
+  margin-top: 10px;
+}
+@media (max-width: 760px) {
+  .fresh {
+    padding: 18px 14px;
+  }
+}

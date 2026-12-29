@@ -42,7 +42,7 @@ const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement |
 // All that scrolls in a chat, from the oldest to what has not been read yet.
 export const ChatColumn = (props: Props): ReactElement => {
   const { parts, shown, found, released, read, send, toBox } = props;
-  const { actions, places } = parts;
+  const { actions } = parts;
   const { view, text, items, running, out, late, choices } = shown;
   const { row, line } = found;
   const { session } = row;
@@ -80,7 +80,7 @@ export const ChatColumn = (props: Props): ReactElement => {
         <QueueList {...{ session, out, late, actions }} queue={view.queue} />
       )}
       <SendList {...{ session, out, actions, toBox }} />
-      <ChatEnd {...{ found, places, released }} />
+      <ChatEnd {...{ parts, found, released }} />
     </>
   );
 };

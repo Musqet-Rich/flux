@@ -4,16 +4,15 @@ import type { FoundSession } from '../list/find-session.ts';
 import { describeSession } from '../list/describe-session.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { Chat } from './Chat.tsx';
-import { Icon } from './Icon.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
+import { ScreenBar } from './ScreenBar.tsx';
 
 interface Props {
   parts: AppParts;
-  // Missing if the session that is open is not in the list, or none is open.
+  // Missing if the session that is open is not in the list.
   found: FoundSession | undefined;
   // Said in its place then.
   missing: string | undefined;
-  isOpen: boolean;
   isShown: boolean;
   now: number;
   mode: 'steer' | 'queue';
@@ -50,25 +49,14 @@ const Heading = ({ found, now }: Pick<Props, 'found' | 'now'>): ReactElement => 
 
 // The session that is open. One that cannot be drawn leaves the way back, and the list.
 export const ChatScreen = (props: Props): ReactElement => {
-  const { parts, found, missing, isOpen, isShown, now, mode, released } = props;
-  if (!isOpen) return <p className="nothing">Pick a session to see it here.</p>;
+  const { parts, found, missing, isShown, now, mode, released } = props;
   return (
     <>
-      <header className="bar">
-        <button
-          type="button"
-          className="ico phone-only"
-          aria-label="Back"
-          onClick={parts.navigation.back}
-        >
-          <Icon name="back" />
-        </button>
-        <div className="grow">
-          <ItemGuard of={found?.row} instead={plain}>
-            <Heading found={found} now={now} />
-          </ItemGuard>
-        </div>
-      </header>
+      <ScreenBar back={parts.navigation.back}>
+        <ItemGuard of={found?.row} instead={plain}>
+          <Heading found={found} now={now} />
+        </ItemGuard>
+      </ScreenBar>
       {found === undefined ? (
         <p className="nothing">{missing}</p>
       ) : (

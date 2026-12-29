@@ -4,14 +4,17 @@ import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 
 export interface Place {
-  // The one that is open, or on a phone the one that was, while the list is shown.
+  // The one that is open, or on a phone the one that was, while the list is shown. If there is
+  // none, the screen beside the list is the one for a new session.
   session: string | undefined;
-  // On a phone: whether the chat is on screen and not the list.
+  // On a phone: whether that screen is shown and not the list.
   isChat: boolean;
 }
 
 export interface Navigation extends Watched<Place> {
   open: (session: string) => void;
+  // To the screen for a new one.
+  openNew: () => void;
   // To the list.
   back: () => void;
 }
@@ -23,6 +26,7 @@ export interface Page {
 }
 
 const start = '#/session/';
+const forNew = '#/new';
 
 const readHash = (hash: string): string | undefined => {
   const id = hash.startsWith(start) ? hash.slice(start.length) : '';
@@ -33,27 +37,34 @@ const readHash = (hash: string): string | undefined => {
 // gesture of a phone goes from the chat to the list. The part after a `#` is never sent to a server.
 export const navigation = (page: Page): Navigation => {
   const first = readHash(page.location.hash);
-  const place = watched<Place>({ session: first, isChat: first !== undefined });
+  const isNew = (): boolean => page.location.hash === forNew;
+  const place = watched<Place>({ session: first, isChat: first !== undefined || isNew() });
 
   const look = (): void => {
     const session = readHash(page.location.hash);
     const before = place.now();
-    if (before.isChat === (session !== undefined) && (!before.isChat || before.session === session))
-      return;
-    place.set({ session: session ?? before.session, isChat: session !== undefined });
+    const isChat = session !== undefined || isNew();
+    if (before.isChat === isChat && (!isChat || before.session === session)) return;
+    place.set({ session: isChat ? session : before.session, isChat });
   };
   page.addEventListener('popstate', look);
   page.addEventListener('hashchange', look);
+
+  const goTo = (address: string): void => {
+    // From one chat to another the list stays one step back.
+    if (place.now().isChat) page.history.replaceState(page.history.state, '', address);
+    else page.history.pushState('from the list', '', address);
+    look();
+  };
 
   return {
     now: place.now,
     watch: place.watch,
     open: (session) => {
-      const address = `${start}${session}`;
-      // From one chat to another the list stays one step back.
-      if (place.now().isChat) page.history.replaceState(page.history.state, '', address);
-      else page.history.pushState('from the list', '', address);
-      look();
+      goTo(`${start}${session}`);
+    },
+    openNew: () => {
+      goTo(forNew);
     },
     back: () => {
       if (!place.now().isChat) return;
