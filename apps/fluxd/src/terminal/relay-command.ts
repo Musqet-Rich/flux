@@ -1,9 +1,13 @@
+import { settings } from '@flux/protocol';
+
 import type { LogStore } from '../log/log-store.ts';
 import { DiskFullError } from '../log/disk-full-error.ts';
 import type { Members } from '../members/members.ts';
 import { relayAddress } from '../relay-address.ts';
+import type { UnsetRelay } from '../unset-relay.ts';
 import { askYesNo } from './ask-yes-no.ts';
 import { CommandFailedError } from './command-failed-error.ts';
+import { relayWarning } from './relay-warning.ts';
 import type { Terminal } from './terminal.ts';
 
 export interface RelayOptions {
@@ -13,17 +17,27 @@ export interface RelayOptions {
   store: Pick<LogStore, 'values' | 'append'>;
   // Where it can be reached now, the first one first.
   relays: () => readonly string[];
+  // Where it goes without the setting.
+  unset: UnsetRelay;
 }
 
-const show = (terminal: Terminal, { store, relays }: RelayOptions): void => {
-  const set =
-    store.values('setting').find(({ body }) => body.name === 'relays')?.body.value ?? null;
-  terminal.say(`The relay of this box is ${relays().join(', then ')}`);
-  terminal.say(
-    set === null
-      ? 'The setting `relays` is not set. So it is FLUXD_RELAY, or without that the one of Flux.'
-      : `The setting \`relays\` is ${JSON.stringify(set)}. It holds for all boxes.`,
-  );
+// Never an address that is none: an app can store anything, also a password or what a terminal obeys.
+const shown = (address: string): string => relayAddress(address) ?? '(not an address of a relay)';
+
+const settingIn = ({ store, unset }: RelayOptions): string => {
+  const set = store.values('setting').find(({ body }) => body.name === 'relays')?.body.value;
+  const instead = `so this box goes to ${unset.name}.`;
+  if (set === undefined || set === null) return `The setting \`relays\` is not set, ${instead}`;
+  const addresses = settings.resolve('relays', set, 'full') ?? [];
+  const isOfUse = addresses.some((address) => relayAddress(address) !== undefined);
+  if (!isOfUse) return `The setting \`relays\` names no relay and is of no use, ${instead}`;
+  const all = `The setting \`relays\` is ${addresses.map((one) => shown(one)).join(', ')}. It holds for all boxes.`;
+  return addresses.length === 1 ? all : `${all} A box is only at the first relay in it.`;
+};
+
+const show = (terminal: Terminal, options: RelayOptions): void => {
+  terminal.say(`The relay of this box is ${options.relays()[0] ?? ''}`);
+  terminal.say(settingIn(options));
 };
 
 const addressIn = (given: string): string => {
@@ -45,11 +59,6 @@ const write = (store: RelayOptions['store'], value: string[] | null): void => {
   }
 };
 
-const warning = `All boxes go there, each as soon as it hears of it, and those that sleep when they wake.
-If no relay is there, no app reaches them any more, and nothing goes back by itself.
-Then run \`fluxd relay clear\` at each box.
-`;
-
 // `fluxd relay`, also with `set <address>` or `clear`. It works when no app can reach this box, as
 // the setting is wrong. `to`: null clears it, and without it nothing changes.
 export const relayCommand = async (
@@ -61,13 +70,13 @@ export const relayCommand = async (
     show(terminal, options);
     return;
   }
-  const { self, members, store, relays } = options;
+  const { self, members, store, relays, unset } = options;
   if (!members.isFull(self)) {
     throw new CommandFailedError('this is a limited box, and its settings come from the others.');
   }
   const address = to === null ? null : addressIn(to);
   show(terminal, options);
-  terminal.say(`\n${warning}`);
+  terminal.say(`\n${relayWarning({ old: relays()[0] ?? '', to: address, unset })}\n`);
   const question = address === null ? 'Clear the setting?' : `Set it to ${address}?`;
   if (!(await askYesNo(terminal, question))) {
     terminal.say('Nothing was changed.');

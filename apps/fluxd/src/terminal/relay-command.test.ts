@@ -19,11 +19,15 @@ beforeEach(async () => {
   folder = await tempFolder();
   box = await openBox(folder);
   fault.mockClear();
+  const { store } = box.log;
+  const env = { FLUXD_RELAY: unset };
   const close = await serveTerminal({
     folder,
     box,
+    store,
+    env,
     desk: { open: vi.fn<never>(), take: vi.fn<never>(), close: () => {} },
-    relays: relays(box.log.store, { FLUXD_RELAY: unset }),
+    relays: relays(store, env),
     tell: () => {},
     fault,
     now: () => 1000,
@@ -35,40 +39,72 @@ beforeEach(async () => {
 });
 
 const relay = (...args: readonly string[]): AtTerminal => atTerminal(folder, 'relay', ...args);
+const stored = (value: unknown): void => {
+  box.log.store.append([{ kind: 'setting', body: { name: 'relays', value } }]);
+};
+const shown = async (): Promise<string> => {
+  const at = relay();
+  expect(await at.code).toBe(0);
+  return at.screen();
+};
 const setting = (): unknown =>
   box.log.store.values('setting').find(({ body }) => body.name === 'relays')?.body.value;
 
-test('shows where this box is, and whether that is the setting', async () => {
-  const before = relay();
-  expect(await before.code).toBe(0);
-  expect(before.screen()).toContain(`The relay of this box is ${unset}\n`);
-  expect(before.screen()).toContain('`relays` is not set');
-  const value = [chosen, 'https://two.example.com'];
-  box.log.store.append([{ kind: 'setting', body: { name: 'relays', value } }]);
-  const after = relay();
-  await after.code;
-  expect(after.screen()).toContain(`is ${chosen}, then https://two.example.com\n`);
-  expect(after.screen()).toContain(`\`relays\` is ${JSON.stringify(value)}`);
+test('shows where this box is, and why', async () => {
+  const before = await shown();
+  expect(before).toContain(`The relay of this box is ${unset}\n`);
+  expect(before).toContain('`relays` is not set, so this box goes to its FLUXD_RELAY.');
+  stored([chosen]);
+  const after = await shown();
+  expect(after).toContain(`The relay of this box is ${chosen}\n`);
+  expect(after).toContain(`\`relays\` is ${chosen}. It holds for all boxes.\n`);
 });
 
-test('a setting that is of no use is shown as it is, and what holds instead', async () => {
-  box.log.store.append([{ kind: 'setting', body: { name: 'relays', value: ['ftp://a'] } }]);
-  const at = relay();
-  await at.code;
-  expect(at.screen()).toContain(`The relay of this box is ${unset}\n`);
-  expect(at.screen()).toContain('`relays` is ["ftp://a"]');
+test('of two in the setting this box is at the first, and it says so', async () => {
+  stored([chosen, 'https://two.example.com']);
+  const screen = await shown();
+  expect(screen).toContain(`The relay of this box is ${chosen}\n`);
+  expect(screen).toContain(`\`relays\` is ${chosen}, https://two.example.com. It holds`);
+  expect(screen).toContain('A box is only at the first relay in it.');
+});
+
+test.each([[['ftp://a']], [[]]])(
+  'of a setting that is of no use, as %j, it does not say that it holds',
+  async (value) => {
+    stored(value);
+    const screen = await shown();
+    expect(screen).toContain(`The relay of this box is ${unset}\n`);
+    expect(screen).toContain('is of no use, so this box goes to its FLUXD_RELAY.');
+    expect(screen).not.toContain('all boxes');
+  },
+);
+
+test('what an app stored that is no address is not repeated', async () => {
+  const bad = ['https://user:hunter2@relay.example.com', 'https://a.example.com/\u009B\u202E'];
+  stored([...bad, chosen]);
+  const screen = await shown();
+  expect(screen).toContain(
+    `is (not an address of a relay), (not an address of a relay), ${chosen}.`,
+  );
+  expect(screen).not.toMatch(/hunter2|\u009B|\u202E/u);
 });
 
 test('sets it after a yes, and clears it after another', async () => {
   const set = relay('set', `${chosen}/`);
-  expect(await set.until('(yes/no)')).toContain('no app reaches them any more');
+  const asked = await set.until('(yes/no)');
+  // It is the only record of the way back.
+  expect(asked).toContain(`The relay of this box is ${unset}\n`);
+  expect(asked).toContain(`\`fluxd relay set ${unset}\``);
   expect(setting()).toBeUndefined();
   set.type('yes');
   expect(await set.code).toBe(0);
   expect(setting()).toEqual([chosen]);
   expect(set.screen()).toContain(`This box is at ${chosen} in a few seconds.`);
   const clear = relay('clear');
-  await clear.answer('Clear the setting? (yes/no)', 'yes');
+  const again = await clear.until('Clear the setting? (yes/no)');
+  expect(again).toContain(`This box goes to its FLUXD_RELAY, ${unset}.`);
+  expect(again).toContain(`\`fluxd relay set ${chosen}\``);
+  clear.type('yes');
   expect(await clear.code).toBe(0);
   expect(setting()).toBeNull();
   expect(clear.screen()).toContain(`This box is at ${unset} in a few seconds.`);

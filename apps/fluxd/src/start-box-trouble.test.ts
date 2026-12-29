@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 import type { CheckApp } from '../../../packages/pretend-fluxd/src/checks/check-app.ts';
+import { atTerminal } from '../test/at-terminal.ts';
 import { checkApp } from '../test/check-app.ts';
 import { wholeBox } from '../test/whole-box.ts';
 import { RelayLine } from './connection/relay-line.ts';
@@ -81,6 +82,25 @@ test(
     const written = (await kindsIn(whole.folder)).filter((kinds) => kinds.includes('command'));
     expect(written).toEqual([expect.arrayContaining(['command'])]);
     expect(written[0]?.[0]).toBe('box.info');
+  },
+  patience,
+);
+
+test(
+  'after a start with a full disk, the relay command does not write before it either',
+  async () => {
+    const whole = await wholeBox();
+    logs.edit(
+      whole.folder,
+      "CREATE TRIGGER full BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT, 'full'); END",
+    );
+    const running = await whole.start();
+    logs.edit(whole.folder, 'DROP TRIGGER full');
+    const at = atTerminal(whole.folder, 'relay', 'clear');
+    await at.answer('(yes/no)', 'yes');
+    expect(await at.code).toBe(0);
+    await running.close();
+    expect(await kindsIn(whole.folder)).toContainEqual(['box.info', 'setting']);
   },
   patience,
 );
