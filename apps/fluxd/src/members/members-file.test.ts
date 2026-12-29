@@ -103,9 +103,9 @@ test('a change that fails half way leaves nothing, and the next one works', () =
   file.close();
 });
 
-test.each(['first', 'claimant'])('a wrong bit in %j stops the start', (word) => {
+test.each(['first', 'claimant', 'accused'])('a wrong bit in %j stops the start', (word) => {
   const file = begun();
-  file.write({ records: [], claims: [{ by: 'claimant', of: 'b' }], settled: [] });
+  file.write({ records: [], claims: [{ by: 'claimant', of: 'accused' }], settled: [] });
   file.close();
   const bytes = readFileSync(path);
   const at = bytes.indexOf(word);
@@ -144,4 +144,16 @@ test('one that another program has locked is not damaged', () => {
   expect(error).toBeInstanceOf(StartError);
   expect(error).not.toBeInstanceOf(DamagedListError);
   other.close();
+});
+
+test('a claim that came in two steps is there once', () => {
+  const file = begun();
+  const [one, other] = [
+    { by: 'a', of: 'b' },
+    { by: 'a', of: 'c' },
+  ];
+  file.write({ records: [], claims: [one], settled: [] });
+  file.write({ records: [], claims: [other, one], settled: [] });
+  expect(file.read().claims).toEqual([one, other]);
+  file.close();
 });
