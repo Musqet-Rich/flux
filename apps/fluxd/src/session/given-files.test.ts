@@ -71,22 +71,44 @@ test('a name cannot begin a line of its own, or be taken for a path', async () =
 });
 
 test.each([
-  ['a damaged one', pictures.png(10, 10).subarray(0, -6), 'the picture is damaged'],
-  ['one without a size', pictures.png(0, 10), 'the picture is damaged'],
+  ['a damaged one', pictures.png(10, 10).subarray(0, -6), '(damaged)'],
+  ['one without a size', pictures.png(0, 10), '(damaged)'],
   [
     'one that is too wide',
     pictures.png(101, 10),
-    'at most 100 pixels a side, and this one has 101',
+    'Flux shows the agent pictures of up to 100 pixels a side, and gives it larger ones as files',
   ],
-  ['one that is too large', pictures.png(10, 10, 1000), 'the picture is too large'],
-  ['a kind it does not know', pictures.gif(10, 10), 'it does not take pictures of that kind'],
-  ['a HEIC', Buffer.from('\0\0\0\u0018ftypheic', 'latin1'), 'it does not take HEIC'],
+  ['one that is too large', pictures.png(10, 10, 1000), 'too many bytes for one picture'],
+  [
+    'a kind it does not know',
+    pictures.gif(10, 10),
+    'the agent does not take pictures of that kind',
+  ],
+  ['a HEIC', Buffer.from('\0\0\0\u0018ftypheic', 'latin1'), 'the agent does not take HEIC'],
 ])('a picture it does not take is a file, and the person hears why: %s', async (_, bytes, why) => {
-  const { pictures: shown, note, text, paths } = await given([aFile(bytes, 'private name.png')]);
+  const { pictures: shown, note, text, paths } = await given([aFile(bytes, 'my name.png')]);
   expect(shown).toEqual([]);
   expect(note).toContain(why);
-  expect(note).not.toContain('private name');
+  expect(note).toContain('"my name.png"');
   expect(text).toContain(paths[0]);
+});
+
+test('the person hears which pictures were not shown, by the reason', async () => {
+  const wide = pictures.png(101, 10);
+  const heic = Buffer.from('\0\0\0\u0018ftypheic', 'latin1');
+  const { note } = await given([
+    aFile(wide, 'a.png'),
+    aFile(pictures.png(10, 10), 'shown.png'),
+    aFile(heic, 'b"\n\u202Ec.heic'),
+    aFile(wide, 'd'.repeat(61)),
+  ]);
+  const long = `"${'d'.repeat(60)}…"`;
+  expect(note).toMatch(
+    /: "a\.png", "d+…" \(Flux shows [^)]*\); "b[^)]*" \(the agent does not take HEIC\)\.$/u,
+  );
+  expect(note).toContain(long);
+  expect(note).toContain(String.raw`"b\"\n\u202ec.heic"`);
+  expect(note).not.toContain('shown.png');
 });
 
 test('pictures are shown until there are too many', async () => {
@@ -96,7 +118,7 @@ test('pictures are shown until there are too many', async () => {
   expect(shown.map(({ bytes }) => bytes.length)).toEqual(
     [one, two].map((file) => file?.bytes.length),
   );
-  expect(note).toContain('too many pictures in one message');
+  expect(note).toContain('too many bytes for the pictures of one message');
 });
 
 test('an agent that takes no pictures gets them as files, without a word to the person', async () => {

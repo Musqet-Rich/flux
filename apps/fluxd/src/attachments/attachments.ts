@@ -106,6 +106,11 @@ export class Attachments {
     }
   }
 
+  // Whether all of these are here, so that their message can go.
+  hasAll(files: readonly Named[] | null | undefined): boolean {
+    return (files ?? []).every((file) => this.path(file) !== undefined);
+  }
+
   // When the last of it came. 0 if nothing has.
   at({ id, size }: Named): number {
     const one = this.#all.get(id);

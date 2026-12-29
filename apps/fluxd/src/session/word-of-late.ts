@@ -1,7 +1,7 @@
 import type { SessionLog } from './session-log.ts';
 
 const word =
-  'No more has come of a file of your message for 10 minutes. The message goes to the agent as soon as the file is here, and what you wrote after it goes first. The file comes from the device that you wrote it on, so open Flux there, or take the file out of the message.';
+  'A file of your message is still missing or cannot be read, and no more of it has come for 10 minutes. The message goes to the agent as soon as this box can read the file, and what you wrote after it goes first. If the file has not come yet, open Flux on the device that you wrote the message on. You can also take the file out of the message.';
 
 // What to tell the person of files that are late, unless that was said since.
 export const wordOfLate = (log: SessionLog, since: number): string | undefined => {

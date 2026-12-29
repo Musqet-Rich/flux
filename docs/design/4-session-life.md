@@ -99,10 +99,10 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 
 **A message with files** is given only once the box has all of them whole:
 
-- Until then it keeps its place, and what was said after it waits too, as it may be about that file. Only a "carry on" goes before it. This holds for a first message, a queued one and a steer alike.
+- Until then it keeps its place, and what was said after it waits too, as it may be about that file. Only a "carry on" goes before it, and one is written as if this message were not there (5-accounts, 3.4). This holds for a first message, a queued one and a steer alike.
 - If nothing more of its files comes for 10 minutes, a `note` says so once, and what is behind it goes ahead. The message still goes as soon as its files are here. A file that is on the disk and cannot be read counts as not here. The person can also take the file out by an edit, or remove the message.
 - The agent is told the name, the size and the path of each file. The name is quoted, as somebody typed it, and the path is in Flux's own data folder, never in the repo.
-- Pictures that the agent takes are also shown to it. To Claude Code those are PNG, JPEG, GIF and WebP **[docs]**, whole, with at most 2000 pixels a side, 3.75 MB each and 10 MB in one message. What a picture is goes by its content, never by its name or `mime`. Any other picture is only a file, and a `note` says why. A picture that the API refuses would spoil the session, as it is sent again with every later message.
+- Pictures that the agent takes are also shown to it. To Claude Code those are PNG, JPEG, GIF and WebP **[docs]**, whole, with at most 3000 pixels a side, 3.75 MB each and 10 MB in one message. These are Flux's limits: the API takes 8000 pixels, but about 3000 once a request has more than 20 pictures, and the whole history counts **[docs]**. What a picture is goes by its content, never by its name or `mime`. Any other picture is only a file, and a `note` says which and why. A picture that the API refuses would spoil the session, as it is sent again with every later message.
 
 **Whenever fluxd ends an agent process, for any reason, or finds it gone,** the owner looks at each `given` message that is not settled. If the agent's history lacks it, it goes back to the front of the queue (held, after a Stop), to be given again with the same id and its text from `msg.user` **[proved: answered once]**. If the history has it, its turn is written as `cut`, or `stopped` after a Stop. This comes before any next step.
 

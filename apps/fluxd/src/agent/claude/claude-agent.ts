@@ -5,15 +5,15 @@ import { claudeHistory } from './claude-history.ts';
 import { claudeSignIn } from './claude-sign-in.ts';
 import { type ClaudeOptions, runClaude } from './run-claude.ts';
 
-// What the API takes, as documented (vision). It limits a picture by its size as base64, and to 5 MB on
-// the strictest of the platforms that Claude Code can use. The side is the limit of a request with
-// more than 20 pictures, as all of the history counts. Together they stay well below the 32 MB that
-// a request can have.
+// What Flux shows it, to stay within what the API takes, as documented (vision). A picture may have
+// 5 MB as base64 on the strictest of the platforms that Claude Code can use, and 8000 pixels a side.
+// With more than 20 pictures in a request, and all of the history counts, 3000 a side is what is safe
+// on all of them. A request may have 128 MB at Anthropic, and less on some of the others.
 const pictures: PicturesTaken = {
   kinds: ['png', 'jpeg', 'gif', 'webp'],
   bytes: 3_750_000,
   together: 10_000_000,
-  side: 2000,
+  side: 3000,
 };
 
 // The installed Claude Code, run directly.

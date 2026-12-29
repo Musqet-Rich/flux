@@ -36,7 +36,7 @@ export interface SessionParts {
   // What stays of the tools once they were shown. Never throws.
   readonly details: Pick<Details, 'started' | 'ended' | 'over'>;
   // The files that came with messages.
-  readonly attachments: Pick<Attachments, 'path' | 'at' | 'take' | 'watch'>;
+  readonly attachments: Pick<Attachments, 'path' | 'hasAll' | 'at' | 'take' | 'watch'>;
   // Something could not be written, so it was not done either. For the person at this box.
   readonly trouble: (error: unknown) => void;
   readonly now: () => number;

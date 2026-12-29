@@ -26,14 +26,23 @@ const names: ReadonlySet<string> = new Set([
 const stepOf = (step: Step | undefined): Outcome => step ?? { refused: 'not_possible' };
 
 // "Go on?", "Try again" and "Look again": what is held may go, and who pays is looked at anew.
-// With nothing in the queue the agent is told to carry on.
-const goOn = (log: SessionLog, newId: () => string): Outcome => {
+// With nothing in the queue that could go the agent is told to carry on.
+const goOn = (log: SessionLog, { attachments, newId }: SessionParts): Outcome => {
   const { session } = log;
-  if (log.queue().length > 0) return { entries: turnEntries.letGo(log), session, isFreed: true };
+  const queue = log.queue();
+  const freed = turnEntries.letGo(log);
+  const isIdle = log.state()?.doing === 'none';
+  if (
+    queue.some(({ message }) => attachments.hasAll(message?.attachments)) ||
+    (queue.length > 0 && !isIdle)
+  ) {
+    return { entries: freed, session, isFreed: true };
+  }
   // It is at it already.
-  if (log.state()?.doing !== 'none') return { refused: 'not_possible' };
+  if (!isIdle) return { refused: 'not_possible' };
   return {
     entries: [
+      ...freed,
       turnEntries.carryOn(log, newId(), { why: 'The person wants you to go on.', isGone: false }),
     ],
     session,
@@ -60,11 +69,12 @@ const toSession = (
   if (name === 'task.stop' && commands.understands(name, args)) {
     return stepOf(runner(to)?.stopTask(args.task, id));
   }
-  if (name === 'session.continue') return goOn(sessionLog(parts, to), parts.newId);
+  if (name === 'session.continue') return goOn(sessionLog(parts, to), parts);
   if (name === 'session.send' && commands.understands(name, args)) {
     const refused = whyNotTaken(args.message);
     if (refused !== undefined) return { refused };
-    return { entries: messageEntries(sessionLog(parts, to), id, args), session: to };
+    const hasFiles = parts.attachments.hasAll(args.message.attachments);
+    return { entries: messageEntries(sessionLog(parts, to), id, args, hasFiles), session: to };
   }
   if (name === 'session.model' && commands.understands(name, args)) {
     return choose(sessionLog(parts, to), args);

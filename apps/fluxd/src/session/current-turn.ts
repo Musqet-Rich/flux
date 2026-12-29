@@ -211,11 +211,14 @@ export class CurrentTurn {
     const isPaidTry =
       event.how === 'out' && event.why === 'service' && this.gate.mayCost(this.#payer);
     const tries = isPaidTry ? this.#paidTries + 1 : 0;
-    const isEnough = tries >= mostPaid && this.#log.queue().length === 0;
+    const { attachments } = this.#parts;
+    const waiting = this.#log.queue().filter((one) => attachments.hasAll(one.message?.attachments));
+    const isEnough = tries >= mostPaid && waiting.length === 0;
     // A message that the agent still holds opens a turn by itself.
     const mayCarryOn = !this.isStopping && !isEnough && read.length === this.#given.size;
     const end = {
       read,
+      waiting,
       account: this.#payer.account ?? null,
       ...(state && { state }),
       ...(isEnough && { state: { run: 'needs_you' } as const }),
