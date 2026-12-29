@@ -189,7 +189,9 @@ export class TurnStart {
   // old process took its time to end: somebody may have signed in to something else meanwhile.
   async #isSame({ agreed, payer, looked }: Giving): Promise<boolean> {
     const { gate } = this.#parts.current;
-    if (this.#parts.parts.now() - looked.at <= fresh) return true;
+    const age = this.#parts.parts.now() - looked.at;
+    // Below zero if the clock was put back meanwhile.
+    if (age >= 0 && age <= fresh) return true;
     const verdict = gate.judge(await gate.look());
     return verdict.go && isDeepStrictEqual([verdict.agreed, verdict.payer], [agreed, payer]);
   }

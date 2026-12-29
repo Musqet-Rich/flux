@@ -97,6 +97,20 @@ test('with a message that may not have been read, the person is asked and not th
   expect(hand.given).toHaveLength(1);
 });
 
+test('told to go on by the person, it does not hear that its work has ended while that runs', async () => {
+  const hand = handAgent();
+  const box = await runningBox(hand.agent);
+  const { session, id } = box.open('hello');
+  await hand.gave(1);
+  const work = [{ id: WORK, description: 'A server' }];
+  hand.tell(opened, { kind: 'background', work }, ended([id]));
+  box.command('session.continue', {}, { to: session });
+  await hand.gave(2);
+  expect(hand.given[1]?.text).toContain('The person wants you to go on.');
+  expect(hand.given[1]?.text).not.toContain('A server');
+  expect(box.state(session)?.background).toHaveLength(1);
+});
+
 test('a turn of its own that is cut is carried on with as well', async () => {
   const hand = handAgent();
   const box = await runningBox(hand.agent);

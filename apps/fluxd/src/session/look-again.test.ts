@@ -116,6 +116,39 @@ test('an account that is known only by then is the one that the turn is booked o
   ]);
 });
 
+test('if the clock was put back meanwhile, it looks again', async () => {
+  const { box, session, starts, gone } = await endingSlowly();
+  gone(-1, api);
+  await waits(box, session, 'other_account');
+  expect(starts).toHaveLength(1);
+});
+
+test('if what was there before does not end, it is not tried again after the last look', async () => {
+  let found: SignInFound = subscription;
+  let time = 1000;
+  // The first try takes long and fails, and by the end of a second one somebody has signed in.
+  const tries = [
+    (): Promise<never> => Promise.reject(new Error('It does not end.')),
+    (): Promise<void> => {
+      found = api;
+      return Promise.resolve();
+    },
+  ].values();
+  const { watched, starts } = watchedAgent(scriptedAgent(() => [], { signIn: () => found }));
+  const box = await runningBox(watched, {
+    now: () => time,
+    endLeftovers: async () => {
+      time += 9000;
+      await tries.next().value?.();
+    },
+  });
+  const { session } = box.open('one');
+  await box.turns(session, 1);
+  expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'failed', read: [] }]);
+  expect(box.bodies('note', session)).toMatchObject([{ text: 'It does not end.' }]);
+  expect(starts).toEqual([]);
+});
+
 test('another account is picked during a look: the agent of the one before gets nothing', async () => {
   let ends = 0;
   const hand = handAgent({

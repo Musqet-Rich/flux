@@ -194,10 +194,12 @@ export class CurrentTurn {
     const mayTryAgain = how === 'cut' && cameOf === 'nothing' && !this.#isSecondTry;
     const mayCarryOn = how === 'cut' && cameOf === 'some' && turn.openedBy !== 'carry_on';
     const carryOn = mayCarryOn ? this.#parts.newId() : undefined;
-    // Whoever wrote meanwhile wants it to go on.
+    // Whoever wrote meanwhile wants it to go on, but may not know that a message was perhaps not
+    // read. After a Stop that person did.
     const isNew = ({ id }: QueueItem): boolean => waited.every((one) => one.id !== id);
-    const hold =
-      !goOn && !mayTryAgain && !mayCarryOn && !this.#log.waiting().some((item) => isNew(item));
+    const hasNew =
+      !(how === 'cut' && cameOf === 'unsure') && this.#log.waiting().some((item) => isNew(item));
+    const hold = !goOn && !mayTryAgain && !mayCarryOn && !hasNew;
     this.write([
       ...turnEntries.cut(this.#log, turn, { how, text, given, history, hold, account, carryOn }),
       ...this.#stopResult(),

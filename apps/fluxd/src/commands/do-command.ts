@@ -45,7 +45,9 @@ const goOn = (log: SessionLog, newId: () => string): Outcome => {
   // It is at it already.
   if (log.state()?.doing !== 'none') return { refused: 'not_possible' };
   return {
-    entries: [turnEntries.carryOn(log, newId(), 'The person wants you to go on.')],
+    entries: [
+      turnEntries.carryOn(log, newId(), { why: 'The person wants you to go on.', isGone: false }),
+    ],
     session,
   };
 };

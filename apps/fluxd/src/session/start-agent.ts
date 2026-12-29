@@ -31,7 +31,7 @@ export const startAgent = async (
   const history = await agent.history(place);
   const process = await agent.start({
     ...place,
-    env: { ...place.env, [leftovers.marker]: session.session },
+    env: { ...place.env, ...leftovers.environment(session.session) },
     folder: state?.folder ?? reposFolder,
     resume: history !== undefined,
     model: state?.model ?? settingOf(log, { sort: 'model', of: name }) ?? ownModel,

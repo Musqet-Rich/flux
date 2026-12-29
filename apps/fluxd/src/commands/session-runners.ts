@@ -26,10 +26,10 @@ export class SessionRunners {
     this.#parts = parts;
     this.#poking = keepTrying((session) => {
       this.#goOn(session);
-    }, parts.trouble);
+    }, parts);
     this.#takingUp = keepTrying((session) => {
       if (hasMore(sessionLog(parts, session))) this.#goOn(session);
-    }, parts.trouble);
+    }, parts);
   }
 
   of(session: string): SessionRunner | undefined {
