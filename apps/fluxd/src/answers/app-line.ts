@@ -8,6 +8,7 @@ import { inParts } from './in-parts.ts';
 import type { Answered, Methods, ReadsFrom } from './reading.ts';
 import { reading } from './reading.ts';
 import { whereIs } from './where-is.ts';
+import { writing } from './writing.ts';
 
 type Request = Extract<Frame, { type: 'req' }>;
 
@@ -66,10 +67,14 @@ export class AppLine implements Answering {
 
   constructor(options: AppLineOptions) {
     this.#options = options;
-    this.#methods = reading(
-      options.from,
-      (session) => options.isLate(session) && !this.#fresh.has(session),
-    );
+    const isIncomplete = (session: string): boolean =>
+      options.isLate(session) && !this.#fresh.has(session);
+    const show = this.entries.bind(this);
+    this.#methods = {
+      ...reading(options.from, isIncomplete),
+      // Another box copies the log instead, and is not the one who asks for something.
+      ...(options.line.type === 'app' && writing(options.from, { app: this.id, show })),
+    };
     options.line.send({ type: 'hello', ...options.hello, rcFormat });
   }
 

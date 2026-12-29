@@ -1,0 +1,119 @@
+import { ids } from '@flux/protocol';
+import { randomUUID } from 'node:crypto';
+
+import type { CommandParts } from './commands/may-do.ts';
+import { runSessions } from './commands/run-sessions.ts';
+import { DiskFullError } from './log/disk-full-error.ts';
+import type { LogStore } from './log/log-store.ts';
+import type { Members } from './members/members.ts';
+
+export interface BoxSessionsOptions extends Pick<
+  CommandParts,
+  'agents' | 'signIn' | 'reposFolder' | 'features' | 'live' | 'now'
+> {
+  // This box.
+  self: string;
+  store: LogStore;
+  members: Members;
+  // Says a sentence to the operator.
+  warn: (sentence: string) => void;
+}
+
+const app = 'app:';
+
+// 2-messages-versions, 3.2 step 4. An app that nobody here knows may have been let in at the box
+// that took the command, and its record is on the way.
+const fromMember =
+  (self: string, members: Members): CommandParts['isFromMember'] =>
+  ({ log, body: { by } }) => {
+    const box = ids.boxOf(log);
+    // A limited one writes no commands that count.
+    if (box !== self && members.standing(box) !== 'served') return false;
+    return (
+      !by.startsWith(app) || ['served', 'stranger'].includes(members.standing(by.slice(app.length)))
+    );
+  };
+
+// Never what an error says, as that can have in it what is in the log.
+const full =
+  'the disk is full. What the sessions of this box do next waits until there is room and something new comes.';
+const sentenceOf = (error: unknown): string =>
+  error instanceof DiskFullError
+    ? full
+    : 'a step of a session went wrong and was not done. It is tried again when something new comes.';
+
+interface Troubles {
+  say: (error: unknown) => void;
+  // The same log, which notices that something was written.
+  log: LogStore;
+  // Does a step. What was said can be said again once one has written something without trouble.
+  during: (step: () => void) => void;
+}
+
+// Every new entry has the sessions look again, so each trouble is said once until a step has gone
+// well.
+const troublesOf = (store: LogStore, warn: (sentence: string) => void): Troubles => {
+  const said = new Set<string>();
+  let isWell = false;
+  let hasTrouble = false;
+  const say = (error: unknown): void => {
+    hasTrouble = true;
+    isWell = false;
+    const sentence = sentenceOf(error);
+    if (!said.has(sentence)) warn(sentence);
+    said.add(sentence);
+  };
+  return {
+    say,
+    log: {
+      ...store,
+      append: (drafts) => {
+        const written = store.append(drafts);
+        isWell = true;
+        return written;
+      },
+    },
+    during: (step) => {
+      hasTrouble = false;
+      try {
+        step();
+      } catch (error) {
+        say(error);
+      }
+      if (isWell && !hasTrouble) said.clear();
+    },
+  };
+};
+
+// The one place where the sessions of this box are started and ended. Gives what ends them, and
+// resolves when their agents are gone.
+export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) => {
+  const { self, store, members, warn, ...parts } = options;
+  const troubles = troublesOf(store, warn);
+  const running = runSessions({
+    ...parts,
+    box: self,
+    log: troubles.log,
+    isFromMember: fromMember(self, members),
+    trouble: troubles.say,
+    newId: randomUUID,
+  });
+  let isDue = false;
+  // Later, as whoever wrote is in the middle of a step, and once for all that is written in it.
+  const look = (): void => {
+    if (isDue) return;
+    isDue = true;
+    queueMicrotask(() => {
+      isDue = false;
+      troubles.during(running.look);
+    });
+  };
+  const unwatch = store.watch(look);
+  // Somebody who was in doubt may be believed now.
+  members.watch(look);
+  look();
+  return async () => {
+    unwatch();
+    await running.close();
+  };
+};

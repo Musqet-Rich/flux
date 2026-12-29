@@ -6,12 +6,16 @@ import { StartError } from './start-error.ts';
 // Flux's own, for release candidates. 3.0.0 has https://fluxagent.me (2-messages-versions, 3.5).
 const ours = 'https://rc.fluxagent.me';
 
+// The longest address that `box.info` can hold.
+const longest = 2048;
+
 // As a link has it: scheme, host and port. A key and a secret of zeros, only to ask whether a link
-// may name it.
+// may name it. An address in another script gets longer than it was given.
 const asInLink = (address: string): string | undefined => {
   const key = 'A'.repeat(43);
   const relay = address.replace(/\/$/u, '');
-  return pairingLink.read(pairingLink.write({ relay, key, secret: 'A'.repeat(22) }))?.relay;
+  const read = pairingLink.read(pairingLink.write({ relay, key, secret: 'A'.repeat(22) }))?.relay;
+  return read === undefined || read.length > longest ? undefined : read;
 };
 
 const givenIn = (env: NodeJS.ProcessEnv): string | undefined => {
