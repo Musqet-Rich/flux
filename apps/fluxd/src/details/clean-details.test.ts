@@ -48,7 +48,8 @@ const clean = (store: LogStore = world.store): (() => Promise<void>) => {
   });
   return close;
 };
-const after = async (count?: number): Promise<string[]> => {
+// More than the steps that all of them take.
+const after = async (count = 200): Promise<string[]> => {
   await rounds(count);
   return details.sessions();
 };

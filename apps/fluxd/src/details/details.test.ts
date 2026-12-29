@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, onTestFinished, test } from 'vitest';
 
+import { freeRoom } from '../../test/free-room.ts';
 import { filesIn, tempFolder } from '../../test/temp-folder.ts';
 import { toolsIn, wholeDetail } from '../../test/whole-detail.ts';
 import { Details } from './details.ts';
@@ -161,6 +162,38 @@ test('a session is forgotten in steps, no word of it stays, and the file gets sm
   expect(text('kept')).toBe('command: run kept');
   expect(statSync(path).size).toBeLessThan(before / 10);
   expect(await filesWith(secret)).toEqual([]);
+});
+
+const enough = 256 * 1024 * 1024;
+
+test('with too little room on the disk nothing more is kept, which is said once', () => {
+  start('a');
+  start('b');
+  freeRoom(enough - 4096);
+  end('a');
+  start('c');
+  expect(toolsIn(details, 't')).toMatchObject([
+    { id: 'a', state: 'running' },
+    { id: 'b', state: 'running' },
+  ]);
+  expect(text('a')).toBe('command: run a');
+  expect(said).toEqual([expect.stringContaining('cannot be kept')]);
+  // Nobody hears of its end any more.
+  details.over('t');
+  expect(toolsIn(details, 't')).toMatchObject([{ state: 'failed' }, { state: 'failed' }]);
+  freeRoom(enough);
+  start('d', { turn: 'u' });
+  end('d', 'out', false, 'u');
+  expect(text('d')).toBe('command: run d\n\nout');
+  expect(said).toHaveLength(1);
+});
+
+test('what is due is deleted with too little room too', () => {
+  start('a');
+  freeRoom(0);
+  forget('s');
+  expect(details.sessions()).toEqual([]);
+  expect(said).toEqual([]);
 });
 
 test.each([

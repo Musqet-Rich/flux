@@ -1,7 +1,10 @@
 import type { Requests, ToolDetail } from '@flux/protocol';
 import { ids, toolDetails } from '@flux/protocol';
+import { statfsSync } from 'node:fs';
+import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { DiskFullError } from '../log/disk-full-error.ts';
 import { detailText } from './detail-text.ts';
 import { detailsFile } from './details-file.ts';
 
@@ -23,8 +26,10 @@ export interface EndedTool {
 // Of one piece, in bytes. As base64url it stays below the size of a part (2-messages-versions, 2.4).
 const pieceSize = 180_000;
 // What is deleted in one go, so that fluxd does not stand still: calls, and pages of 4 KB.
-const callsAtOnce = 100;
-const pagesAtOnce = 5000;
+const callsAtOnce = 5;
+const pagesAtOnce = 500;
+// Left free for the log, and for deleting, which needs room too.
+const leftFree = 256 * 1_048_576;
 
 const textOf = (value: unknown): Uint8Array =>
   value instanceof Uint8Array ? value : new Uint8Array();
@@ -68,6 +73,7 @@ export class Details {
     if (!ids.isRandom(id)) return;
     const called = name === '' ? 'tool' : name.slice(0, 300);
     this.#safely((db) => {
+      this.#mustHaveRoom();
       db.prepare(
         `INSERT INTO tools (turn, id, session, name, title, state, input, output)
          SELECT ?, ?, ?, ?, ?, 'running', ?, x'' WHERE
@@ -79,6 +85,7 @@ export class Details {
 
   ended({ turn, id, output, failed }: EndedTool): void {
     this.#safely((db) => {
+      this.#mustHaveRoom();
       db.prepare('UPDATE tools SET state = ?, output = ? WHERE turn = ? AND id = ?').run(
         failed ? 'failed' : 'done',
         detailText.cut(output),
@@ -118,14 +125,16 @@ export class Details {
 
   // Deletes some of what there is of a session. To be called until it says that nothing is left.
   forgetSome(session: string): boolean {
-    const done = this.#safely((db) =>
-      db
+    const done = this.#safely((db) => {
+      // So that the side file need not grow, for which a full disk has no room.
+      db.exec('PRAGMA wal_checkpoint(RESTART)');
+      return db
         .prepare(
           `DELETE FROM tools WHERE rowid IN
            (SELECT rowid FROM tools WHERE session = ? LIMIT ${callsAtOnce})`,
         )
-        .run(session),
-    );
+        .run(session);
+    });
     return done?.changes === callsAtOnce;
   }
 
@@ -147,6 +156,11 @@ export class Details {
     this.#isClosed = true;
     this.#db?.close();
     this.#db = undefined;
+  }
+
+  #mustHaveRoom(): void {
+    const { bavail, bsize } = statfsSync(dirname(this.#path));
+    if (bavail * bsize < leftFree) throw new DiskFullError('too little room is left');
   }
 
   // Nothing if it did not work.

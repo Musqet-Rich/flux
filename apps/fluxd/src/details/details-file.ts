@@ -25,8 +25,9 @@ const tables = `
   PRAGMA user_version = 1;
   COMMIT;`;
 
-// Loses at most the last moments if the power fails, which harms nothing here, and never waits for
-// the drive while an agent works.
+// Loses at most the last moments if the power fails, which harms nothing here, and so does not wait
+// for the drive at each write. It does when SQLite empties the side file, which with calls of the
+// largest size was seen to take up to half a second (1-log, 4).
 const settings = `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
   PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY`;
 
