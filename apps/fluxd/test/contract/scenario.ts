@@ -8,6 +8,8 @@ export interface Scenario {
   readonly model?: string;
   // The setting its made-up sign-in is in.
   readonly signsInBy?: string;
+  // The settings of the person, all made up, in the folder of the account.
+  readonly settings?: object;
   readonly answerTo: (said: Said) => Answer;
   readonly run: (running: Running) => Promise<unknown>;
   // Goes on after that with the session resumed, in another process.

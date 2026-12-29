@@ -138,6 +138,14 @@ test('messages of a strange form or kind do no harm, and are logged once by name
   ]);
 });
 
+test('hooks and a guess at the thinking are known and left out, and a new kind is not', () => {
+  const claude = pretendClaude();
+  const subtypes = ['hook_started', 'hook_response', 'thinking_tokens', 'hook_new'];
+  claude.say(...subtypes.map((subtype) => ({ type: 'system', subtype })));
+  expect(claude.events).toEqual([]);
+  expect(claude.logged).toEqual(['a message of a kind not known: system:hook_new']);
+});
+
 test('each turn is opened and ended for itself, and a model is told once', () => {
   const claude = pretendClaude();
   claude.say(init, result(), init, result());

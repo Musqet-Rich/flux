@@ -26,7 +26,8 @@ export interface ClaudeStreamParts {
 }
 
 // Known, and of no use here: the list of background work tells all of it, and the end of a turn
-// tells why retries failed.
+// tells why retries failed. The hooks are the person's own, and what one says to Claude reaches it
+// without Flux. How much Claude has thought so far is a guess, and `usage` has the count that is paid.
 const ignored = new Set([
   'tool_progress',
   'conversation_reset',
@@ -36,6 +37,9 @@ const ignored = new Set([
   'system:task_progress',
   'system:task_notification',
   'system:api_retry',
+  'system:hook_started',
+  'system:hook_response',
+  'system:thinking_tokens',
 ]);
 
 // What Claude is doing, as far as its messages tell, and the events that follow from them.

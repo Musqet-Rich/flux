@@ -65,6 +65,15 @@ test('if the last thing cannot start, all before it is ended again', async () =>
   expect(said).toEqual([]);
 });
 
+test('members are told what the computer is called, before anything else', async () => {
+  const { start, folder } = await wholeBox();
+  await (await start({ name: () => Promise.resolve('Harbour') })).close();
+  const box = await openBox(folder);
+  const [info] = box.log.store.values('box.info');
+  box.close();
+  expect(info?.body).toMatchObject({ name: 'Harbour' });
+});
+
 test('shows one member by its id', async () => {
   const { start } = await wholeBox();
   const box = await start();

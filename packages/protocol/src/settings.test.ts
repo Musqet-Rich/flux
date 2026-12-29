@@ -24,6 +24,7 @@ const names = [
   ['effort/claude', { sort: 'effort', of: 'claude' }, true],
   ['price/pi/maker/large', { sort: 'price', of: 'pi/maker/large' }, true],
   ['required/queue-2', { sort: 'required', of: 'queue-2' }, true],
+  [`box/${box}/name`, { sort: 'name', box }, true],
   [`box/${box}/current`, { sort: 'current', box }, true],
   [`box/${box}/next`, { sort: 'next', box }, true],
   [`box/${box}/go-back`, { sort: 'go-back', box }, true],
@@ -50,11 +51,13 @@ test('any other name is no setting of 3.0', () => {
     'model/',
     'model/a/b',
     'price/claude',
+    'name',
     'send/x',
     'required',
     'box/x/current',
     `box/${box}`,
     `box/${box}/send`,
+    `box/${box}/name/x`,
     `box/${box}-current`,
     `box/${box}/sign-in`,
     `box/${box}/sign-in/`,
@@ -70,12 +73,13 @@ test('any other name is no setting of 3.0', () => {
 
 test("a limited member never gets another box's settings", () => {
   expect(settings.goesTo(`box/${other}/current`, box)).toBe(false);
+  expect(settings.goesTo(`box/${other}/name`, box)).toBe(false);
   expect(settings.goesTo(`box/${other}/sign-in/h1`, box)).toBe(false);
 });
 
-test('only an app sets the Director and answers about a sign-in', () => {
+test('only an app sets the Director, names a box and answers about a sign-in', () => {
   const guarded = names.filter(([name]) => settings.onlyApp(name)).map(([, { sort }]) => sort);
-  expect(guarded).toEqual(['director', 'sign-in']);
+  expect(guarded).toEqual(['director', 'name', 'sign-in']);
 });
 
 test('null is understood for every setting, and a choice from a later version is not', () => {
@@ -108,6 +112,7 @@ test('defaults are those of the design', () => {
     effort: null,
     price: null,
     required: false,
+    name: null,
     current: null,
     next: null,
     'go-back': false,

@@ -2,6 +2,7 @@ import { protocolVersion } from '@flux/protocol';
 import { homedir } from 'node:os';
 
 import { claudeHere } from './claude-here.ts';
+import { computerName } from './computer-name.ts';
 import { dataFolder } from './data-folder.ts';
 import { type BoxOptions, startBox } from './start-box.ts';
 import { StartError } from './start-error.ts';
@@ -34,7 +35,14 @@ const runBox = async (): Promise<void> => {
   process.once('SIGINT', stop).once('SIGTERM', stop);
   const { env } = process;
   const runs: BoxOptions['runs'] = (folder) => claudeHere({ folder, env, warn });
-  const box = await startBox({ env, home: homedir(), warn, fault: console.error, runs });
+  const box = await startBox({
+    env,
+    home: homedir(),
+    name: computerName,
+    warn,
+    fault: console.error,
+    runs,
+  });
   console.log(`fluxd, protocol ${protocolVersion}, data folder ${box.folder}`);
   await told.promise;
   await box.close();

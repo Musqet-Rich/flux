@@ -17,6 +17,8 @@ type Runs = Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'>;
 export interface BoxOptions {
   env: NodeJS.ProcessEnv;
   home: string;
+  // What this computer is called, which only members get to see. Never rejects.
+  name?: () => Promise<string | undefined>;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
   // Something is wrong with fluxd.
@@ -66,6 +68,7 @@ const startAll = async (
   {
     env,
     home,
+    name,
     fault,
     runs = (): Promise<Runs> => Promise.resolve(nothingRuns),
     now = Date.now,
@@ -75,7 +78,8 @@ const startAll = async (
 ): Promise<void> => {
   const { id: self, pair: own, members, log, version, warn } = box;
   const at = relays(log.store, env);
-  const info = sayBoxInfo({ store: log.store, version, features, relays: at, warn });
+  const called = await name?.();
+  const info = sayBoxInfo({ store: log.store, name: called, version, features, relays: at, warn });
   const { store } = info;
   started(info.close);
   const { details, close } = openDetails(folder, { store, now, warn });
