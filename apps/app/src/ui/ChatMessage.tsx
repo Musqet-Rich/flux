@@ -33,7 +33,7 @@ export const ChatMessage = ({ item, read }: { item: ChatItem; read: ReadWhole })
           Attached: {name}
         </p>
       ))}
-      {isUnsure ? <p className="small muted">The agent may not have read this.</p> : null}
+      {isUnsure ? <p className="small muted">This may not have been acted on.</p> : null}
     </div>
   );
 };

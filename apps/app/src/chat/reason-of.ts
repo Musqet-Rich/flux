@@ -10,6 +10,11 @@ const reasons: ReadonlyMap<string, string> = new Map([
   ['not_possible', 'it is not possible any more'],
   ['interrupted', 'Flux stopped part-way'],
   ['closed', 'the connection was closed'],
+  // It may be the app's own, from a line that broke. That one is over in about a minute.
+  [
+    'already_open',
+    'another pairing is open, perhaps your own from a moment ago. Try again in a minute, or end the other one where it was opened',
+  ],
   ['too_big', 'it is too long'],
   ['failed', 'its box had a fault'],
 ]);

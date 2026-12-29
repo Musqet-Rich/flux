@@ -115,6 +115,27 @@ test('what costs stands out, for what was found and for an account', () => {
   expect(costs(one)).toEqual(['An API account. It costs per use.']);
 });
 
+test('each account is read out with who pays, whatever its id is', () => {
+  const one = opened({ why: 'other_account' });
+  one.box(() => {
+    one.seam.line.entries(
+      madeValue(60, 'account', { id: 'team one', name: 'Team key', type: 'api' }),
+      madeValue(61, 'account.state', { account: 'team one', signedIn: true, readAt: 1 }),
+      madeValue(62, 'account', { id: 'plan', name: 'Work plan', type: 'subscription' }),
+      madeValue(63, 'account.state', { account: 'plan', signedIn: true, readAt: 1 }),
+    );
+  });
+  const about = [...one.page.querySelectorAll('.found button')].map((button) =>
+    String(button.getAttribute('aria-describedby'))
+      .split(' ')
+      .map((id) => one.page.querySelector(`[id="${id}"]`)?.textContent),
+  );
+  expect(about).toEqual([
+    ['An API account. It costs per use.'],
+    ['A subscription. It does not cost per use.'],
+  ]);
+});
+
 test('that at most one can pay is not said with only one that pays', () => {
   const one = opened({ why: 'sign_in', foundSignIns: [key, route] });
   expect(one.page.querySelectorAll('.found li')).toHaveLength(2);

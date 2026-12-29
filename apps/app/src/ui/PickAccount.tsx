@@ -35,18 +35,21 @@ export const PickAccount = ({ parts, row, all, asked }: Props): ReactElement => 
     <div {...hears}>
       <p>The one you pick is then the account of every session on this box.</p>
       <ul className="found" aria-label="Accounts to pick from">
-        {all.map(({ id, name, type }) => (
+        {all.map(({ id, name, type }, at) => (
           <li key={id}>
             <p dir="auto">
               <b>{name}</b>
             </p>
-            <p id={`${pays}${id}`} className={type === 'subscription' ? undefined : 'costs'}>
+            <p
+              id={`${pays}${String(at)}`}
+              className={type === 'subscription' ? undefined : 'costs'}
+            >
               {accountPays(type)}
             </p>
             <button
               type="button"
               className="btn"
-              aria-describedby={`${pays}${id}`}
+              aria-describedby={`${pays}${String(at)}`}
               aria-disabled={state?.is === 'sent'}
               onClick={() => {
                 take(() => {
