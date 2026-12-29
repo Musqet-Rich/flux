@@ -10,13 +10,17 @@ export interface ReadLimits {
 const deepest = 40;
 const most = 40_000;
 
-// A long message takes a phone a few milliseconds for a thousand letters.
-const timeFor = (letters: number): number => Math.min(50 + letters / 200, 400);
+// In milliseconds, and far more than an honest message takes, also the first one on a slow phone. One
+// that is being written is read again with each piece, and a miss lasts only until the next.
+const timeFor = { whole: 500, writing: 150 } as const;
 
 // What the reading of one message may cost. A text can be made so that reading it takes minutes, or
 // so that a short one makes millions of cells. Throws when it is too much.
-export const readLimits = (letters: number, now = (): number => performance.now()): ReadLimits => {
-  const end = now() + timeFor(letters);
+export const readLimits = (
+  state: keyof typeof timeFor,
+  now = (): number => performance.now(),
+): ReadLimits => {
+  const end = now() + timeFor[state];
   let drawn = 0;
   return {
     checkTime: () => {

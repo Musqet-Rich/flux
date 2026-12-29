@@ -9,7 +9,7 @@ const read = (text: string): Block[] =>
   (
     readMarkdown(
       text,
-      readLimits(text.length, () => 0),
+      readLimits('whole', () => 0),
     ) ?? []
   ).map(({ block }) => block);
 
@@ -156,6 +156,6 @@ test.each([
 
 test('stops when its time is over', () => {
   let now = 0;
-  const limits = readLimits(0, () => (now += 20));
+  const limits = readLimits('writing', () => (now += 20));
   expect(readMarkdown('a *b* c '.repeat(20), limits)).toBeUndefined();
 });

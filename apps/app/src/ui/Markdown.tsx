@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { memo } from 'react';
 
 import type { MarkdownPart } from '../chat/markdown-tree.ts';
+import { readLimits } from '../chat/read-limits.ts';
 import { readMarkdown } from '../chat/read-markdown.ts';
 import { withoutHalf } from '../chat/without-half.ts';
 import { MarkdownBlock } from './MarkdownBlock.tsx';
@@ -21,7 +22,9 @@ const Drawn = ({
   // It may end in the middle of something.
   isWriting?: boolean;
 }): ReactElement => {
-  const parts = readMarkdown(isWriting ? withoutHalf(text) : text);
+  const parts = isWriting
+    ? readMarkdown(withoutHalf(text), readLimits('writing'))
+    : readMarkdown(text);
   return parts === undefined ? (
     <PlainText text={text} />
   ) : (

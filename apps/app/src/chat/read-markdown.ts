@@ -143,7 +143,7 @@ const readParts = (text: string, limits: ReadLimits): readonly MarkdownPart[] =>
 // A message in Markdown, or nothing if it cannot be read: then it is shown as it was written.
 export const readMarkdown = (
   text: string,
-  limits = readLimits(text.length),
+  limits = readLimits('whole'),
 ): readonly MarkdownPart[] | undefined => {
   try {
     return readParts(text, limits);
