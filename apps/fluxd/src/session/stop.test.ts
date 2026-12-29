@@ -223,20 +223,30 @@ test('work that the agent does not stop is told as failed', async () => {
   expect(results(box, command)).toEqual(['started', 'failed agent']);
 });
 
-test('going on lets go of what is held, and is refused when nothing waits', async () => {
+test('going on lets go of what is held, and else tells the agent to carry on', async () => {
   const box = await runningBox(scriptedAgent(slow));
   const { session } = box.open('hello');
   const turn = await begun(box, session);
+  const early = box.command('session.continue', {}, { to: session });
   const second = box.send(session, 'second');
   stop(box, session, turn);
   await box.turns(session, 1);
   const goOn = box.command('session.continue', {}, { to: session });
   await box.turns(session, 2);
   expect(box.bodies('turn.ended', session)[1]).toMatchObject({ read: [second] });
-  const nothing = box.command('session.continue', {}, { to: session });
-  expect([goOn, nothing].map((id) => results(box, id))).toEqual([
+  const more = box.command('session.continue', {}, { to: session });
+  const again = box.command('session.continue', {}, { to: session });
+  await box.turns(session, 3);
+  expect([early, goOn, more, again].map((id) => results(box, id))).toEqual([
+    ['refused not_possible'],
     ['done'],
-    ['refused unsupported'],
+    ['done'],
+    ['done'],
+  ]);
+  expect(box.bodies('msg.user', session).map(({ from }) => from)).toEqual([
+    'operator',
+    'operator',
+    'flux',
   ]);
 });
 

@@ -16,6 +16,12 @@ const refusing =
   (drafts) =>
     JSON.stringify(drafts).includes(bad) ? refuse(drafts) : store.append(drafts);
 
+// A log in which the queue of this session cannot be read.
+const hiding =
+  (store: LogStore, bad: string | undefined): LogStore['queue'] =>
+  (session) =>
+    session === bad ? wrong() : store.queue(session);
+
 const refuse = (drafts: readonly Draft[]): never => {
   throw new TypeError(JSON.stringify(drafts));
 };
@@ -43,7 +49,8 @@ test('one that has started already is not done again', async () => {
   store.append([draft, { kind: 'command.result', body: { id, state: 'started' } }]);
   run();
   expect(await opened()).toEqual([]);
-  expect(results(id)).toEqual(['started']);
+  // Nobody knows how far it came.
+  expect(results(id)).toEqual(['started', 'failed']);
 });
 
 test('a command of an app that was removed, or is said to be, is left alone', async () => {
@@ -186,6 +193,22 @@ test('one command that goes wrong each time is said once, however well the other
   store.append([draft]);
   await opened();
   for (const more of [1, 2, 3]) {
+    store.append([order()[1]]);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one after the other
+    expect(await opened()).toHaveLength(more);
+  }
+  expect(warnings).toHaveLength(1);
+});
+
+test('a session that can never be read is said once, and the others go on', async () => {
+  const { store, run, order, opened, warnings } = await sessionsWorld();
+  const close = run();
+  store.append([order()[1]]);
+  await opened();
+  await close();
+  const [bad] = store.values('session.created').map(({ session }) => session);
+  run({ store: { ...store, queue: hiding(store, bad) } });
+  for (const more of [2, 3, 4]) {
     store.append([order()[1]]);
     // oxlint-disable-next-line eslint/no-await-in-loop -- one after the other
     expect(await opened()).toHaveLength(more);

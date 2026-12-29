@@ -43,9 +43,10 @@ test('after a failed write in a turn, a look waits until the agent is gone', asy
   expect(box.bodies('turn.ended', session)).toEqual([]);
   // Nobody has to call for another look.
   gone.resolve();
-  await box.turns(session, 2);
+  await box.turns(session, 3);
   expect(box.bodies('turn.ended', session)).toMatchObject([
     { how: 'cut', read: [id], unsure: [] },
+    { how: 'finished' },
     { how: 'finished', read: [more] },
   ]);
   expect(starts).toHaveLength(2);

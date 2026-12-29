@@ -38,11 +38,19 @@ const forSessions = new Set(['session.send', 'session.stop', 'session.continue',
 const stepOf = (step: Step | undefined): Outcome => step ?? { refused: 'not_possible' };
 
 // "Go on?", "Try again" and "Look again": what is held may go, and who pays is looked at anew.
-// With nothing in the queue the agent would have to be told to carry on, which it cannot be yet.
-const goOn = (log: SessionLog): Outcome =>
-  log.queue().length === 0
-    ? { refused: 'unsupported' }
-    : { entries: turnEntries.letGo(log), session: log.session };
+// With nothing in the queue the agent is told to carry on.
+const goOn = (log: SessionLog, newId: () => string): Outcome => {
+  const { session } = log;
+  if (log.queue().length > 0) return { entries: turnEntries.letGo(log), session };
+  // It is at it already.
+  if (log.state()?.doing !== 'none') return { refused: 'not_possible' };
+  return {
+    entries: [
+      turnEntries.carryOn(log, newId(), { why: 'The person wants you to go on.', isGone: false }),
+    ],
+    session,
+  };
+};
 
 // What a command to a running session comes to.
 const toSession = (
@@ -56,7 +64,7 @@ const toSession = (
   if (name === 'task.stop' && commands.understands(name, args)) {
     return stepOf(runner(to)?.stopTask(args.task, id));
   }
-  if (name === 'session.continue') return goOn(sessionLog(parts, to));
+  if (name === 'session.continue') return goOn(sessionLog(parts, to), parts.newId);
   if (name === 'session.send' && commands.understands(name, args)) {
     if (!isWhole(args.message)) return { refused: 'unsupported' };
     return { entries: messageEntries(sessionLog(parts, to), id, args), session: to };

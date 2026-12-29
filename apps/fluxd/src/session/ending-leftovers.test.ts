@@ -1,0 +1,67 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import { leftovers } from './leftovers.ts';
+import { LeftoversError } from './leftovers-error.ts';
+import { type ProcessRow, processTable } from './process-table.ts';
+
+// No signal gets out of here: the processes are made up.
+const kill = vi.fn<typeof process.kill>();
+const read = vi.fn<typeof processTable.read>();
+beforeEach(() => {
+  kill.mockReset().mockReturnValue(true);
+  read.mockReset();
+  vi.spyOn(process, 'kill').mockImplementation(kill);
+  vi.spyOn(processTable, 'read').mockImplementation(read);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const mine: ProcessRow = { pid: 20, parent: 1, born: 'then', mark: 'a' };
+const refused = (code: string) => (): never => {
+  throw Object.assign(new Error('made up'), { code });
+};
+// One that ends only if it is killed. Gives when it was sent each signal.
+const stubborn = (): number[] => {
+  const at: number[] = [];
+  let running = [mine];
+  read.mockImplementation(() => Promise.resolve(running));
+  kill.mockImplementation((_, signal) => {
+    at.push(performance.now());
+    if (signal === 'SIGKILL') running = [];
+    return true;
+  });
+  return at;
+};
+const signals = (): unknown[] => kill.mock.calls.map(([, signal]) => signal);
+
+test('each is asked first, has its time, and is killed only after that', async () => {
+  const at = stubborn();
+  await leftovers.end('a', 350);
+  expect(signals()).toEqual(['SIGTERM', 'SIGKILL']);
+  const [asked = 0, killed = 0] = at;
+  expect(killed - asked).toBeGreaterThan(300);
+});
+
+test('one that does not end even then is given up', async () => {
+  read.mockResolvedValue([mine]);
+  await expect(leftovers.end('a', 100)).rejects.toThrow(LeftoversError);
+  await expect(leftovers.end('a', 100)).rejects.toThrow('it does not end');
+  expect(signals()).toContain('SIGKILL');
+});
+
+test('another program that has the number of one that ended is left alone', async () => {
+  read.mockResolvedValueOnce([mine]);
+  read.mockResolvedValue([{ pid: 20, parent: 1, born: 'later' }]);
+  await leftovers.end('a', 1000);
+  expect(signals()).toEqual(['SIGTERM']);
+});
+
+test('one that ends by itself just then is no trouble, and one of another user is', async () => {
+  read.mockResolvedValueOnce([mine]).mockResolvedValueOnce([]);
+  kill.mockImplementation(refused('ESRCH'));
+  await leftovers.end('a');
+  read.mockResolvedValue([mine]);
+  kill.mockImplementation(refused('EPERM'));
+  await expect(leftovers.end('a')).rejects.toThrow('EPERM');
+});

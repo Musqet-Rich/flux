@@ -16,8 +16,10 @@ const pause = 5 * minute;
 const outWithoutReset = 30 * minute;
 
 export type MayGo = Extract<SignInVerdict, { go: true }>;
+export type MustWait = Exclude<SignInVerdict, MayGo>;
 
 export interface Looked {
+  readonly at: number;
   readonly found?: SignInFound;
   // Why there is no answer, if it is not just that the agent gave none.
   readonly trouble?: string;
@@ -62,11 +64,13 @@ export class SignInGate {
   // Never rejects. What is in the log counts only once this is known, as it can change meanwhile.
   async look(): Promise<Looked> {
     const folder = this.#log.state()?.folder ?? this.#parts.reposFolder;
+    const { now } = this.#parts;
     try {
-      return { found: await this.#here.agent.signIn({ ...this.#parts.signIn(), folder }) };
+      const found = await this.#here.agent.signIn({ ...this.#parts.signIn(), folder });
+      return { at: now(), found };
     } catch (error) {
-      if (error instanceof NoSignInAnswerError) return {};
-      return { trouble: error instanceof Error ? error.message : String(error) };
+      if (error instanceof NoSignInAnswerError) return { at: now() };
+      return { at: now(), trouble: error instanceof Error ? error.message : String(error) };
     }
   }
 

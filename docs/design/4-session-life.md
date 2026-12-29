@@ -302,6 +302,9 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 12. **A box is off for more than 30 days, and Claude is started there by hand before fluxd.** Rare. Claude may delete the old histories. A session whose history is missing starts a new agent with the chat in front (3.2).
 13. **A repo asks for a very short time, such as one day, and Claude is started there by hand while fluxd has been off or asleep for that long.** Rare. Histories in every project can go. The same rule covers it.
 14. **`claude -p --continue`, run by hand in a folder that Flux uses, may pick up a Flux chat,** because it takes the newest file **[proved]**. `claude --continue` and the list of `claude --resume` leave Flux's chats out, also after their dates are renewed **[proved]**. Claude seems to tell them apart by a mark on how each was started, so fluxd does not set `CLAUDE_CODE_ENTRYPOINT` **[assumed]**.
+15. **On Linux, a browser or another app that an agent opened is closed with the agent,** if it was not running before. fluxd ends all that a session started, and there nothing tells such an app from the rest. On a Mac it stays open.
+16. **On a Mac, some programs that an agent left running are not found** once whatever started them is gone: Apple's own, such as a shell or `sleep`, and those that give themselves another name, as `npm run` does. They go on until somebody ends them or the Mac restarts.
+17. **A second fluxd on a copy of the data folder ends the agents of the first one,** as both have the same sessions. Try out a backup only while the real one is stopped, or on another machine.
 
 ## 5. Left out on purpose
 
