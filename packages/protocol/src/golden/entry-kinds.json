@@ -172,6 +172,16 @@
       "key": "[\"account.state\",\"\",\"boxA-boxA_boxA-boxA_01\",\"org-1 a@example.com api\"]"
     },
     {
+      "name": "the name a person gave a box",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":105,\"stamp\":1105,\"time\":1798000000105,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/name\",\"value\":\"Harbour\"}}",
+      "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/name\"]"
+    },
+    {
+      "name": "no longer a name of its own, so the computer's",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":106,\"stamp\":1106,\"time\":1798000000106,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/name\",\"value\":null}}",
+      "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/name\"]"
+    },
+    {
       "name": "yes to an address that was found",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":85,\"stamp\":1085,\"time\":1798000000085,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}}}",
       "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\"]"

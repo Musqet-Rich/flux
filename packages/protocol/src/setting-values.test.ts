@@ -38,6 +38,7 @@ const cases: Record<SettingSort, { good: unknown[]; bad: unknown[] }> = {
   effort: { good: ['high'], bad: [5] },
   price: { good: [{}, { input: 3, output: 0, cacheRead: null }], bad: [{ input: -1 }, 3] },
   required: { good: [true, false], bad: ['yes', 1] },
+  name: { good: ['Desk', 'x'.repeat(300)], bad: ['', 'x'.repeat(301), 5] },
   current: { good: ['org-1 a@example.com api'], bad: [5] },
   next: { good: ['org-1 a@example.com api'], bad: [5] },
   'go-back': { good: [true, false], bad: ['on'] },

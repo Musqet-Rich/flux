@@ -278,12 +278,12 @@ All of this serves (a). So it cannot claim another session, take part in ownersh
 
 ### 3.6 Who may ask for what
 
-| Asked by                                              | Allowed                                                                                                                                                               |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App                                                   | everything                                                                                                                                                            |
-| Session on a full box                                 | its Flux tools as 4 and 6 define them: on any box if it is the Director, on its own team if a Lead                                                                    |
-| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_choices`, `flux_show`                                                             |
-| Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), taking over a session, deleting one, updating a box, API accounts, agreeing to a sign-in that was found (5-accounts, 3.6) |
+| Asked by                                              | Allowed                                                                                                                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App                                                   | everything                                                                                                                                                                                  |
+| Session on a full box                                 | its Flux tools as 4 and 6 define them: on any box if it is the Director, on its own team if a Lead                                                                                          |
+| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_choices`, `flux_show`                                                                                   |
+| Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), what a box is called, taking over a session, deleting one, updating a box, API accounts, agreeing to a sign-in that was found (5-accounts, 3.6) |
 
 The accepting box fills in who asked, and other full boxes believe it. It also refuses what only an app may ask for. Between full boxes this guards only against agents' mistakes.
 

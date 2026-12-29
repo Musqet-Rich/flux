@@ -59,6 +59,8 @@ export interface SettingValues {
   effort: string;
   price: Price;
   required: boolean;
+  // What a person calls the box. It wins over the name in its `box.info`.
+  name: string;
   current: string;
   next: string;
   'go-back': boolean;
@@ -126,6 +128,7 @@ export const settingValues: { [K in keyof SettingValues]: Guard<SettingValues[K]
     output: isPrice,
   }),
   required: isBoolean,
+  name: isName,
   current: isName,
   next: isName,
   'go-back': isBoolean,

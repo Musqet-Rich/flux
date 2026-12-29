@@ -242,4 +242,13 @@ export const scenarios: readonly Scenario[] = [
   },
   ...backgroundScenarios,
   ...failingScenarios,
+  {
+    // A hook of the person's runs at the start, and it thinks before it answers. Flux shows neither.
+    name: 'known-kinds',
+    settings: { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo made' }] }] } },
+    answerTo: () => ({ say: 'answer', thinks: 'made up '.repeat(200) }),
+    run: oneTurn,
+    expected: [...opened, 'text: answer', `finished [a] ${spent(1)} files=0`],
+    read: [A],
+  },
 ];

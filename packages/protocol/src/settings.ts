@@ -21,8 +21,8 @@ export interface SettingName {
 // A box is full or limited, and one default differs by it.
 type BoxType = 'full' | 'limited';
 
-// `null` means there is none: an agent's own model, Flux's own relay, no Director yet, and
-// nobody has answered, so ask.
+// `null` means there is none: an agent's own model, Flux's own relay, no Director yet, a box goes
+// by the name of its computer, and nobody has answered, so ask.
 type Defaults = { [K in SettingSort]: SettingValues[K] | null };
 
 const defaults: Defaults = {
@@ -48,6 +48,7 @@ const defaults: Defaults = {
   effort: null,
   price: null,
   required: false,
+  name: null,
   current: null,
   next: null,
   'go-back': false,
@@ -71,7 +72,7 @@ const plain = [
   'director',
   'relays',
 ] as const;
-const perBox = ['current', 'next', 'go-back', 'go-back-from-api'] as const;
+const perBox = ['name', 'current', 'next', 'go-back', 'go-back-from-api'] as const;
 const perAgent = ['model', 'effort'] as const;
 
 // These stay among full boxes and apps. Everything else goes to limited members as well, a box's
@@ -88,7 +89,7 @@ const notForLimited: ReadonlySet<SettingSort> = new Set<SettingSort>([
 // asked for it, so the box that accepts the change has to look. It also has to check that the
 // Director does not choose an API account as `current` or `next`: that depends on the account's
 // type, which is not known here.
-const forApps: ReadonlySet<SettingSort> = new Set<SettingSort>(['director', 'sign-in']);
+const forApps: ReadonlySet<SettingSort> = new Set<SettingSort>(['director', 'name', 'sign-in']);
 
 const pick = <T extends string>(options: readonly T[], text: string): T | undefined =>
   options.find((option) => option === text);

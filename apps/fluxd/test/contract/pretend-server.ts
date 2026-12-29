@@ -9,7 +9,7 @@ import { list } from '../../src/agent/claude/list.ts';
 import { record } from '../../src/agent/claude/record.ts';
 
 export type Answer =
-  | { readonly say: string; readonly afterMs?: number }
+  | { readonly say: string; readonly afterMs?: number; readonly thinks?: string }
   // Begins to answer and never ends.
   | { readonly begin: string }
   | { readonly tool: string; readonly input: object }
@@ -71,13 +71,22 @@ const stream = (response: ServerResponse, model: unknown, id: number, answer: An
   };
   response.setHeader('content-type', 'text/event-stream');
   send('message_start', { message: { ...message, stop_reason: null, stop_sequence: null } });
-  send('content_block_start', {
-    index: 0,
-    content_block: isTool ? tool : { type: 'text', text: '' },
-  });
-  send('content_block_delta', { index: 0, delta });
+  const block = (index: number, content_block: object, ...deltas: object[]): void => {
+    send('content_block_start', { index, content_block });
+    for (const one of deltas) send('content_block_delta', { index, delta: one });
+    if (!('begin' in answer)) send('content_block_stop', { index });
+  };
+  const thinks = 'say' in answer ? answer.thinks : undefined;
+  if (thinks !== undefined) {
+    block(
+      0,
+      { type: 'thinking', thinking: '', signature: '' },
+      { type: 'thinking_delta', thinking: thinks },
+      { type: 'signature_delta', signature: 'made-up' },
+    );
+  }
+  block(thinks === undefined ? 0 : 1, isTool ? tool : { type: 'text', text: '' }, delta);
   if ('begin' in answer) return;
-  send('content_block_stop', { index: 0 });
   const stop_reason = isTool ? 'tool_use' : 'end_turn';
   send('message_delta', { delta: { stop_reason, stop_sequence: null }, usage });
   send('message_stop', {});

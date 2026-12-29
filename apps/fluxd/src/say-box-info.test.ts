@@ -63,6 +63,14 @@ test('says at once what this box is', async () => {
   expect(infos()).toEqual([{ version: '3.0.0', features: ['x'], relays: ['http://127.0.0.1:9'] }]);
 });
 
+test('says what its computer is called, also with an address that cannot be told', async () => {
+  const { store, infos } = await world();
+  const relays = [`https://${'a'.repeat(3000)}.example.com`];
+  const options = { store, name: 'harbour', version: '3.0.0', features: [], warn: (): void => {} };
+  sayBoxInfo({ ...options, relays: () => relays });
+  expect(infos()).toEqual([{ name: 'harbour', version: '3.0.0', features: [] }]);
+});
+
 test('with a full disk it goes on, and nothing gets into the log before it', async () => {
   const { say, disk, warnings, kinds } = await world();
   disk.isFull = true;

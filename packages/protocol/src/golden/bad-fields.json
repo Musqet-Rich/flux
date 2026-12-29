@@ -630,6 +630,14 @@
     {
       "reader": "entry",
       "of": "setting",
+      "good": { "name": "box/boxA-boxA_boxA-boxA_01/name", "value": "Harbour" },
+      "bad": {
+        "value": ["", 5, ["Harbour"]]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "setting",
       "good": {
         "name": "box/boxA-boxA_boxA-boxA_01/sign-in/h1",
         "value": {

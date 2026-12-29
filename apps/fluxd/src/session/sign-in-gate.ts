@@ -123,12 +123,12 @@ export class SignInGate {
     };
   }
 
-  // Grows with each choice the operator makes for this box.
+  // Grows with each choice the operator makes for this box. What the box is called is none.
   #answers(): number {
     const ours = `box/${this.#parts.box}/`;
     return this.#parts.log
       .values('setting')
-      .filter(({ body }) => body.name.startsWith(ours))
+      .filter(({ body }) => body.name.startsWith(ours) && body.name !== `${ours}name`)
       .reduce((highest, { stamp }) => Math.max(highest, stamp), 0);
   }
 }

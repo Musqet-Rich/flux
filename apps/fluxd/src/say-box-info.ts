@@ -3,6 +3,8 @@ import type { LogStore } from './log/log-store.ts';
 
 export interface BoxInfoOptions {
   store: LogStore;
+  // What its computer is called.
+  name?: string | undefined;
   version: string;
   features: readonly string[];
   relays: () => readonly string[];
@@ -20,7 +22,7 @@ export interface BoxInfo {
 // Relays come from a setting, and what is wrong with one must not keep this box from writing.
 const writeInfo = (
   { store, warn }: BoxInfoOptions,
-  { relays, ...always }: { version: string; features: string[]; relays: string[] },
+  { relays, ...always }: { name?: string; version: string; features: string[]; relays: string[] },
 ): void => {
   const write = (body: object): void => {
     store.append([{ kind: 'box.info', body }]);
@@ -36,10 +38,15 @@ const writeInfo = (
 
 // Writes what this box is: at every start, and again when its relays change.
 export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
-  const { store, version, features, relays, warn } = options;
+  const { store, name, version, features, relays, warn } = options;
   let said = '';
   const say = (): void => {
-    const body = { version, features: [...features], relays: [...relays()] };
+    const body = {
+      ...(name !== undefined && { name }),
+      version,
+      features: [...features],
+      relays: [...relays()],
+    };
     const text = JSON.stringify(body);
     if (text === said) return;
     writeInfo(options, body);

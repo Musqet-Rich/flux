@@ -1,5 +1,5 @@
 // Runs one scenario with whatever program it is given, real or replayed.
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Agent, AgentStart } from '../../src/agent/agent.ts';
@@ -77,6 +77,11 @@ const oneProcess = async (one: OneProcess): Promise<Told> => {
   };
 };
 
+const writeSettings = async (folder: string, settings: object): Promise<void> => {
+  await mkdir(folder);
+  await writeFile(join(folder, 'settings.json'), JSON.stringify(settings));
+};
+
 export const runScenario = async (
   {
     permission = 'allow-all',
@@ -84,12 +89,14 @@ export const runScenario = async (
     run,
     resumed,
     model = 'sonnet',
+    settings,
   }: Scenario,
   { program, folder, server, recording, env = {}, giveUp }: RunScenario,
 ): Promise<Seen> => {
   const [work, home] = [join(folder, 'work'), join(folder, 'home')];
   const [privateFolder, accountFolder] = [join(folder, 'private'), join(folder, 'account')];
   await Promise.all([work, home, privateFolder].map((one) => mkdir(one)));
+  if (settings !== undefined) await writeSettings(accountFolder, settings);
   const logged: string[] = [];
   const agent = claudeAgent({
     program,

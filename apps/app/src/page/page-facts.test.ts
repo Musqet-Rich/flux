@@ -82,3 +82,25 @@ test('a setting is as it is in force, or at its default', () => {
   expect(valuesNow.boxName(some, box)).toBe('harbour');
   expect(valuesNow.boxName(some, 'another')).toBeUndefined();
 });
+
+const named = (value: unknown): [string, object] => ['setting', { name: `box/${box}/name`, value }];
+const info: [string, object] = ['box.info', { name: 'desk', version: '3.0.0', features: [] }];
+
+test.each<[string, [string, object][], string | undefined]>([
+  ['the name a person gave it wins', [info, named('Harbour')], 'Harbour'],
+  ['it is known without the box, which may be asleep', [named('Harbour')], 'Harbour'],
+  ['without it the box goes by its computer', [info, named(null)], 'desk'],
+  ['one that cannot be shown is none', [info, named('\u200B')], 'desk'],
+  ['one that makes no sense is none', [info, named(5)], 'desk'],
+  ['nothing in it turns the writing round', [named('a\u202Eb\nc')], 'ab c'],
+  ['a box may have none', [named(null)], undefined],
+])('what a box is called: %s', (_, all, name) => {
+  expect(valuesNow.boxName(values(...all), box)).toBe(name);
+});
+
+test('the name of one box is not that of another', () => {
+  const other = 'boxB-boxB_boxB-boxB_02';
+  const some = values(['setting', { name: `box/${other}/name`, value: 'Harbour' }], info);
+  expect(valuesNow.boxName(some, box)).toBe('desk');
+  expect(valuesNow.boxName(some, other)).toBe('Harbour');
+});
