@@ -2,7 +2,7 @@
 // Stands in for the installed program in the tests of how fluxd starts and ends it. It says how it
 // was started, then does what each line it is sent asks for.
 import { spawn } from 'node:child_process';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 
@@ -108,8 +108,10 @@ const asSession = ({ type, uuid, request_id, request }: Line): void => {
     const response = process.env['FAKE_GOOD'] === undefined ? {} : (good[asked] ?? {});
     say({ type: 'control_response', response: { subtype, request_id, response } });
   }
-  if (type === 'control_request' && request?.subtype !== 'initialize' && answersLeft === 0)
-    writeFileSync(process.env['FAKE_UNANSWERED'] ?? '/dev/null', `${String(process.pid)}\n`);
+  if (type === 'control_request' && request?.subtype !== 'initialize' && answersLeft === 0) {
+    // Never emptied, as it can be killed in the middle of this.
+    appendFileSync(process.env['FAKE_UNANSWERED'] ?? '/dev/null', `${String(process.pid)}\n`);
+  }
   if (type === 'user') {
     say({ type: 'command_lifecycle', command_uuid: uuid, state: 'started' });
     const apiKeySource = process.env['FAKE_SOURCE'] ?? 'none';
