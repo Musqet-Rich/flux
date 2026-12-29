@@ -109,3 +109,20 @@ test(
   },
   patience,
 );
+
+const out = { how: 'out', reason: 'No more.' } as const;
+
+test.each([
+  ['service', { ...out, why: 'service' }, 'tries again by itself'],
+  ['no_account', { ...out, why: 'limit' }, 'It goes on '],
+] as const)(
+  'after a turn that ended early, "%s", it is true that it goes on by itself',
+  async (why, end, words) => {
+    const { connection } = await begunWith(() => signIns.subscription, undefined, [end]);
+    const session = firstSession(connection);
+    await session.waitsFor(why);
+    expect(session.row()?.queued).toBe(1);
+    expect(session.whyText()).toContain(words);
+  },
+  patience,
+);

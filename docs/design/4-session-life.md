@@ -150,7 +150,7 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 1. Stop names the turn it was pressed for. If that is over: "already finished".
 2. Write `doing: stop`. Cancel each unread steer in the agent by its id, then send a plain interrupt **[proved]**. A cancel that does not answer yes proves nothing: that steer's state follows the usual rule (3.2). **Never have the agent drop everything it has queued:** that also loses a waiting notice that a background command ended **[proved]**.
 3. When its result comes, or after 10 seconds by ending the process (5-accounts, 3.5), write `turn.ended: stopped`.
-4. Unread steers go back to the front (3.2). The whole queue is held until the operator or its manager writes, or taps "send now".
+4. Unread steers go back to the front (3.2). An unread "carry on" from Flux is taken out instead (5-accounts, 3.4). The whole queue is held until the operator or its manager writes, or taps "send now".
 
 The running command and subagents end. **Background commands keep running [proved]**; the app lists them, each with a stop button (`stop_task` **[proved]**). Until the queue is released, a turn the agent opens by itself is interrupted at once **[proved]**. Several can come in a row, one per command that ended. Each is written as `stopped`, though the agent reports an error, and the agent reads the kept notices with the next message **[proved]**. Not proved: a real model, and a notice that lands between the cancel and the interrupt.
 

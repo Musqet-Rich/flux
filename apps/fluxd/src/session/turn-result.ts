@@ -10,7 +10,16 @@ export interface TurnResult {
   readonly text?: string;
   readonly run: SessionState['run'];
   readonly why: string | null;
+  // What stopped it, for the agent that is to carry on once that is over (5-accounts, 3.3 and 3.4).
+  readonly stopped?: string;
 }
+
+const stoppedBy = {
+  service: 'The service could not be reached',
+  limit: 'The account that paid was used up',
+  billing: 'The account that paid was refused',
+  'signed-out': 'The account that paid was signed out',
+};
 
 // Nobody manages these sessions, so there is no report to say it (4-session-life, 2.2).
 const isQuestion = (text: string): boolean => /[?？]["'”’)\]*_`]*$/u.test(text.trimEnd());
@@ -26,5 +35,6 @@ export const turnResult = (end: TurnEnd, last: string): TurnResult => {
   const said = { how: end.how, reason: end.why, text: end.reason };
   if (end.how === 'failed') return { ...said, run: 'needs_you', why: 'failed' };
   const why = end.why === 'service' ? 'service' : 'no_account';
-  return { ...said, run: 'waiting_for_account', why };
+  const stopped = `${stoppedBy[end.why]}, so your last turn stopped before its end.`;
+  return { ...said, run: 'waiting_for_account', why, stopped };
 };

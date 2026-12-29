@@ -13,6 +13,8 @@ export interface FirstSession {
   row: () => SessionRow | undefined;
   send: (text: string) => void;
   waitsFor: (why: string) => Promise<void>;
+  // What its chat says of why it waits, before any message of it is there.
+  whyText: () => string | undefined;
   // Until the agent has said this.
   says: (text: string) => Promise<void>;
   // Picks the first account that its chat offers, and gives that back.
@@ -29,6 +31,10 @@ export const firstSession = (connection: Connection): FirstSession => {
     },
     waitsFor: async (why) => {
       await reached(connection.sessions, ({ sessions }) => sessions[0]?.state?.why === why);
+    },
+    whyText: () => {
+      const { state, owner = '', queued = 0 } = row() ?? {};
+      return whyWaits({ state, owner }, connection.values.now().values, 0, queued > 0)?.text;
     },
     says: async (text) => {
       await reached(connection.sessions, ({ sessions }) => sessions.length > 0);

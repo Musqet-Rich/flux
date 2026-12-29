@@ -160,7 +160,14 @@ export class CurrentTurn {
     if (!turn) return;
     const read = event.answered.filter((id) => this.#given.has(id));
     const { state, entries } = this.gate.ended(event, this.#payer);
-    const end = { read, account: this.#payer.account ?? null, ...(state && { state }) };
+    // A message that the agent still holds opens a turn by itself.
+    const mayCarryOn = !this.isStopping && read.length === this.#given.size;
+    const end = {
+      read,
+      account: this.#payer.account ?? null,
+      ...(state && { state }),
+      ...(mayCarryOn && { carryOn: this.#parts.newId() }),
+    };
     this.write([
       ...entries,
       ...turnEntries.end(this.#log, turn, event, end),
@@ -178,7 +185,11 @@ export class CurrentTurn {
     if (!given || state !== 'dropped') return;
     // Whoever wrote after a Stop wants it to go on.
     const isFree = this.isStopping && this.#log.waiting().length > 0;
-    this.write([turnEntries.takeBack(this.#log, given, isFree ? 'waiting' : 'held')]);
+    this.write([
+      isFree
+        ? turnEntries.takeBack(this.#log, given, 'waiting')
+        : turnEntries.stopped(this.#log, given),
+    ]);
     this.#given.delete(id);
   }
 

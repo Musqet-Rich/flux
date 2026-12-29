@@ -28,6 +28,9 @@ export interface End {
   readonly account: string | null;
   // What the session comes to, if its account says more about it than the turn.
   readonly state?: Partial<SessionState>;
+  // Under this id the agent is told to carry on, if the service or the account ended the turn. Not
+  // if something waits already, as that goes on by itself.
+  readonly carryOn?: string;
 }
 
 export interface Cut {
@@ -89,9 +92,10 @@ const end = (
   log: SessionLog,
   turn: Turn,
   event: TurnEnded,
-  { read, account, state }: End,
+  { read, account, state, carryOn: next }: End,
 ): readonly Draft[] => {
-  const { how, reason, text, run, why } = turnResult(event, turn.said);
+  const { how, reason, text, run, why, stopped: by } = turnResult(event, turn.said);
+  const isDue = next !== undefined && by !== undefined && log.queue().length === 0;
   const { files, fast } = event;
   return [
     log.entry('turn.ended', {
@@ -106,6 +110,7 @@ const end = (
       usage: usageLines(event.usage),
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
+    ...(isDue ? [carryOn(log, next, { why: by, isGone: false })] : []),
     over(log, turn, how, { run, why, ...state }),
   ];
 };
@@ -117,6 +122,14 @@ const takeBack = (
   { item, message }: GivenMessage,
   status: 'waiting' | 'held',
 ): Draft => log.entry('queue', { ...item, mode: 'steer', status, turn: null, message });
+
+// Out of the queue, unread.
+const drop = (log: SessionLog, item: QueueItem): Draft =>
+  log.entry('queue', { ...item, status: 'removed', turn: null, message: null });
+
+// After a Stop. That the agent is to carry on is not true any more.
+const stopped = (log: SessionLog, given: GivenMessage): Draft =>
+  given.item.from === 'flux' ? drop(log, given.item) : takeBack(log, given, 'held');
 
 // What waits, until somebody writes.
 const holdAll = (log: SessionLog): Draft[] =>
@@ -171,7 +184,14 @@ const letGo = (log: SessionLog): Draft[] =>
     .filter(({ status }) => status === 'held')
     .map((item) => log.entry('queue', { ...item, status: 'waiting' }));
 
-const stopping = (log: SessionLog): Draft[] => [log.change({ doing: 'stop' }), ...holdAll(log)];
+const stopping = (log: SessionLog): Draft[] => [
+  log.change({ doing: 'stop' }),
+  ...holdAll(log),
+  ...log
+    .waiting()
+    .filter(({ from }) => from === 'flux')
+    .map((item) => drop(log, item)),
+];
 
 // Why no turn may start, unless that is known already. `trouble`: more about it, for the person.
 const waits = (log: SessionLog, change: Partial<SessionState>, trouble?: string): Draft[] => {
@@ -234,7 +254,9 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
       ...(turn.tools !== undefined && { tools: turn.tools }),
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
-    ...unread.map((one) => takeBack(log, one, hold ? 'held' : 'waiting')),
+    ...unread.map((one) =>
+      how === 'stopped' ? stopped(log, one) : takeBack(log, one, hold ? 'held' : 'waiting'),
+    ),
     ...(hold ? holdAll(log) : []),
     ...(next === undefined ? [] : [carryOn(log, next, { why: text, isGone: true })]),
     over(log, turn, how, {
@@ -269,6 +291,8 @@ export const turnEntries = {
   end,
   cut,
   takeBack,
+  drop,
+  stopped,
   hold: holdAll,
   letGo,
   stopping,
