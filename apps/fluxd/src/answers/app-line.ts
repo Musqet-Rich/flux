@@ -69,12 +69,11 @@ export class AppLine implements Answering {
     this.#options = options;
     const isIncomplete = (session: string): boolean =>
       options.isLate(session) && !this.#fresh.has(session);
-    const show = (entries: string[]): void => {
-      this.entries(entries);
-    };
+    const show = this.entries.bind(this);
     this.#methods = {
       ...reading(options.from, isIncomplete),
-      ...writing(options.from, { app: this.id, show }),
+      // Another box copies the log instead, and is not the one who asks for something.
+      ...(options.line.type === 'app' && writing(options.from, { app: this.id, show })),
     };
     options.line.send({ type: 'hello', ...options.hello, rcFormat });
   }

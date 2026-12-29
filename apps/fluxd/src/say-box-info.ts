@@ -1,3 +1,4 @@
+import { EntryRefusedError } from './log/entry-refused-error.ts';
 import type { LogStore } from './log/log-store.ts';
 
 export interface BoxInfoOptions {
@@ -16,6 +17,23 @@ export interface BoxInfo {
   close: () => void;
 }
 
+// Relays come from a setting, and what is wrong with one must not keep this box from writing.
+const writeInfo = (
+  { store, warn }: BoxInfoOptions,
+  { relays, ...always }: { version: string; features: string[]; relays: string[] },
+): void => {
+  const write = (body: object): void => {
+    store.append([{ kind: 'box.info', body }]);
+  };
+  try {
+    write({ ...always, relays });
+  } catch (error) {
+    if (!(error instanceof EntryRefusedError)) throw error;
+    write(always);
+    warn('the setting `relays` has an address that cannot be told to others, so none is.');
+  }
+};
+
 // Writes what this box is: at every start, and again when its relays change.
 export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
   const { store, version, features, relays, warn } = options;
@@ -23,7 +41,8 @@ export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
   const say = (): void => {
     const body = { version, features: [...features], relays: [...relays()] };
     const text = JSON.stringify(body);
-    if (text !== said) store.append([{ kind: 'box.info', body }]);
+    if (text === said) return;
+    writeInfo(options, body);
     said = text;
   };
   // The next entry of this box brings it along if it does not work now.

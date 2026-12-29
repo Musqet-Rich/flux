@@ -102,6 +102,18 @@ test('when another is chosen it moves, but the app that did it gets its answer f
   expect(first.callers.size()).toBe(0);
 });
 
+test('it moves each time another is chosen', async () => {
+  const { first, second, choose } = await housed();
+  await (await first.callers.next()).letIn();
+  choose([second]);
+  vi.advanceTimersByTime(5000);
+  await (await second.callers.next()).letIn();
+  choose([first]);
+  vi.advanceTimersByTime(5000);
+  await (await first.callers.next()).letIn();
+  expect(second.callers.size()).toBe(0);
+});
+
 test('it stays while the first one is the same, or something else has changed', async () => {
   const { first, second, choose, hosted } = await housed();
   const caller = await first.callers.next();

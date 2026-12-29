@@ -6,6 +6,16 @@ import { DiskFullError } from './log/disk-full-error.ts';
 import type { Draft, LogStore } from './log/log-store.ts';
 import { logs } from './log/test/logs.ts';
 
+const wrong = (): never => {
+  throw new TypeError(secret);
+};
+
+// A log that refuses what holds this text.
+const refusing =
+  (store: LogStore, bad: string): LogStore['append'] =>
+  (drafts) =>
+    JSON.stringify(drafts).includes(bad) ? refuse(drafts) : store.append(drafts);
+
 const refuse = (drafts: readonly Draft[]): never => {
   throw new TypeError(JSON.stringify(drafts));
 };
@@ -134,6 +144,53 @@ test('trouble with a session that ran is said, and the next step is tried', asyn
   reading.mockReset();
   store.append([order()[1]]);
   expect(await opened()).toHaveLength(2);
+});
+
+test('a trouble is said again once a step has gone well in between, and not before', async () => {
+  const { store, run, order, opened, warnings } = await sessionsWorld();
+  const append = vi.fn<LogStore['append']>(refuse);
+  run({ store: { ...store, append } });
+  const next = async (): Promise<number> => {
+    store.append([order()[1]]);
+    await opened();
+    return warnings.length;
+  };
+  expect([await next(), await next()]).toEqual([1, 1]);
+  append.mockImplementation(store.append);
+  expect(await next()).toBe(1);
+  append.mockImplementation(refuse);
+  expect([await next(), await next()]).toEqual([2, 2]);
+});
+
+test('a look that finds nothing to do does not have the same trouble said again', async () => {
+  const { store, run, order, opened, warnings } = await sessionsWorld();
+  const openCommands = vi.fn<LogStore['openCommands']>(store.openCommands);
+  run({ store: { ...store, openCommands } });
+  const next = async (): Promise<number> => {
+    store.append([{ kind: 'setting', body: { name: 'settle-after', value: 5 } }]);
+    await opened();
+    return warnings.length;
+  };
+  store.append([order()[1]]);
+  expect(await opened()).toHaveLength(1);
+  openCommands.mockImplementationOnce(wrong);
+  expect([await next(), await next()]).toEqual([1, 1]);
+  openCommands.mockImplementationOnce(wrong);
+  expect(await next()).toBe(1);
+});
+
+test('one command that goes wrong each time is said once, however well the others go', async () => {
+  const { store, run, order, opened, warnings } = await sessionsWorld();
+  const [bad, draft] = order();
+  run({ store: { ...store, append: refusing(store, bad) } });
+  store.append([draft]);
+  await opened();
+  for (const more of [1, 2, 3]) {
+    store.append([order()[1]]);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one after the other
+    expect(await opened()).toHaveLength(more);
+  }
+  expect(warnings).toHaveLength(1);
 });
 
 test('a box that somebody says was removed goes on with what its own apps ask', async () => {

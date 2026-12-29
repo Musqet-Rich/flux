@@ -58,16 +58,19 @@ test(
     const app = await checkApp(whole);
     const session = await app.begin(secret);
     await app.wait('the first words', () => app.bodies('msg.agent', session)[0]);
-    let isClosed = false;
-    const closing = running.close().then(() => {
-      isClosed = true;
-      return null;
-    });
+    let closed = 0;
+    // Who asks a second time waits as long.
+    const closing = Promise.all(
+      [running.close(), running.close()].map(async (close) => {
+        await close;
+        closed += 1;
+      }),
+    );
     await until(() => isEnding);
     // The apps are gone by then, and the folder is not free yet.
     await expect(app.rows()).rejects.toThrow('the line closed');
     await expect(whole.start()).rejects.toThrow('another fluxd is running');
-    expect(isClosed).toBe(false);
+    expect(closed).toBe(0);
     isGone = true;
     ring();
     await closing;

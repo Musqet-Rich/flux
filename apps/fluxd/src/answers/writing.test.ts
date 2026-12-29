@@ -101,3 +101,14 @@ test('an app that has not said hello can have nothing stored', async () => {
   send(silent, sent(session));
   expect(store.command(id)).toBeUndefined();
 });
+
+test('only an app hands in commands and changes values, and not another box', async () => {
+  const { store, session, app } = await answersWorld();
+  const box = app({ type: 'full' });
+  box.hello();
+  expect(box.refusal('command.send', sent(session))).toBe('unsupported');
+  const setting = { kind: 'setting', body: { name: 'send', value: 'steer' }, stamp: null };
+  expect(box.refusal('value.set', setting)).toBe('unsupported');
+  expect(store.command(id)).toBeUndefined();
+  expect(store.values('setting')).toEqual([]);
+});

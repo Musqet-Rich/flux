@@ -46,30 +46,68 @@ const fromMember =
   };
 
 // Never what an error says, as that can have in it what is in the log.
-const full = 'the disk is full. What the sessions of this box do next waits until there is room.';
+const full =
+  'the disk is full. What the sessions of this box do next waits until there is room and something new comes.';
 const sentenceOf = (error: unknown): string =>
   error instanceof DiskFullError
     ? full
     : 'a step of a session went wrong and was not done. It is tried again when something new comes.';
 
-// The one place where the sessions of this box are started and ended. Gives what ends them, and
-// resolves when their agents are gone.
-export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) => {
-  const { self, store, members, warn, ...parts } = options;
-  // Every new entry has them look again, and once is enough.
+interface Troubles {
+  say: (error: unknown) => void;
+  // The same log, which notices that something was written.
+  log: LogStore;
+  // Does a step. What was said can be said again once one has written something without trouble.
+  during: (step: () => void) => void;
+}
+
+// Every new entry has the sessions look again, so each trouble is said once until a step has gone
+// well.
+const troublesOf = (store: LogStore, warn: (sentence: string) => void): Troubles => {
   const said = new Set<string>();
-  const trouble = (error: unknown): void => {
+  let isWell = false;
+  let hasTrouble = false;
+  const say = (error: unknown): void => {
+    hasTrouble = true;
+    isWell = false;
     const sentence = sentenceOf(error);
     if (!said.has(sentence)) warn(sentence);
     said.add(sentence);
   };
+  return {
+    say,
+    log: {
+      ...store,
+      append: (drafts) => {
+        const written = store.append(drafts);
+        isWell = true;
+        return written;
+      },
+    },
+    during: (step) => {
+      hasTrouble = false;
+      try {
+        step();
+      } catch (error) {
+        say(error);
+      }
+      if (isWell && !hasTrouble) said.clear();
+    },
+  };
+};
+
+// The one place where the sessions of this box are started and ended. Gives what ends them, and
+// resolves when their agents are gone.
+export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) => {
+  const { self, store, members, warn, ...parts } = options;
+  const troubles = troublesOf(store, warn);
   const running = runSessions({
     ...parts,
     box: self,
-    log: store,
+    log: troubles.log,
     reads: readsOf(store),
     isFromMember: fromMember(self, members),
-    trouble,
+    trouble: troubles.say,
     newId: randomUUID,
   });
   let isDue = false;
@@ -79,18 +117,10 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
     isDue = true;
     queueMicrotask(() => {
       isDue = false;
-      try {
-        running.look();
-      } catch (error) {
-        trouble(error);
-      }
+      troubles.during(running.look);
     });
   };
-  const unwatch = store.watch(() => {
-    // There was room.
-    said.delete(full);
-    look();
-  });
+  const unwatch = store.watch(look);
   // Somebody who was in doubt may be believed now.
   members.watch(look);
   look();
