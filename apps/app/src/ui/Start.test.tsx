@@ -152,4 +152,10 @@ test('a browser that cannot keep a key says so in plain words', async () => {
   made.trial.mockImplementation(trials.gives);
   const other = await show(made.visit().start, 'Flux cannot start here');
   expect(other.textContent).toContain('cannot be read any more');
+  // And how to pair it again.
+  expect(other.textContent).toContain('fluxd pair');
+  made.shelf.isBroken = true;
+  const stuck = await show(made.visit().start, 'does not let Flux keep its key');
+  expect(stuck.textContent).toContain('a full disk');
+  expect(stuck.textContent).not.toContain('fluxd pair');
 });

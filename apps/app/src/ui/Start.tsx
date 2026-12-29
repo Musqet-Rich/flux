@@ -29,6 +29,7 @@ export const Start = ({ start }: { start: AppStart }): ReactElement | null => {
       ) : (
         <FirstScreen title="Flux cannot start here">
           <p>{state.error.message}</p>
+          {state.error.code === 'damaged' && <NewLink />}
         </FirstScreen>
       );
     case 'pairing':

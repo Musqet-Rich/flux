@@ -15,10 +15,10 @@ const list = `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>`;
 
 // It starts a program as a terminal would, which is not marked as an app's. Both go on until they
-// are killed.
+// are killed, or for a minute, should the test never get to that.
 const code = `#!${process.execPath}
 const { writeFileSync } = require('node:fs');
-const wait = "require('node:net').createServer().listen(0)";
+const wait = 'setTimeout(() => {}, 60_000)';
 const env = { ...process.env, XPC_SERVICE_NAME: '0' };
 const child = require('node:child_process').spawn(process.execPath, ['-e', wait], { env });
 writeFileSync(__dirname + '/pids', process.pid + ' ' + child.pid + ' ');
