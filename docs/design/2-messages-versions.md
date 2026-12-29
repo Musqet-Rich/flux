@@ -176,11 +176,20 @@ A `command.result` entry, in the log of the box that acted on it:
 
 **Known limit:** once a box has taken a new session for one that is away, only the open page shows it. After a reload the app says nothing of it and cannot take it back, for up to 7 days: there is no session in the list yet, and what was written is gone from the screen. Whoever writes it again gets two sessions. Until a box has taken it, it is held by the page alone, and the app says to keep that open.
 
-**`session.model`** changes the model or effort of an open session. It carries `model` and `effort`, each optional; `null` goes back to the default. It holds from the next turn. It waits as long as a message does, 24 hours from a manager, so it never runs out before one sent with it.
+**`session.model`** changes the model or effort of an open session. It carries `model` and `effort`, each optional; `null` goes back to the default. The model holds from the next request, the effort from the next turn (4-session-life, 3.8). It waits as long as a message does, 24 hours from a manager, so it never runs out before one sent with it.
 
 ### 2.6 Features and unknown things
 
 `features` is a list of names. The same list, the version, the name of the box's computer, its direct addresses and its relays are in its `box.info` entry, so a sleeping box's features are known too.
+
+**`agents`** in `box.info` lists what the agents installed on the box let a person choose, as the agents themselves list it. A box writes it again when it changes: when a session starts under an account that has other models, or after an update of the agent. It is left out until the box knows it, and an older box never has it, so an app cannot count on it.
+
+| Field     | Holds                                                                                                                                                                                              |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`      | the agent, as in `session.created`                                                                                                                                                                 |
+| `version` | of the agent, if it says                                                                                                                                                                           |
+| `own`     | the `id` of the model it takes if nobody chose one                                                                                                                                                 |
+| `models`  | each `{id, name, about, runs, efforts}`: what a setting or `session.model` takes, two texts for the person, the full name of the model behind it, and its efforts. Empty if the agent does not say |
 
 | Case                                                  | Rule                                                                                                                                                                                                                                                                                                                              |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

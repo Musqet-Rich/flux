@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { AgentEvent, AgentHistory, AgentSession, AgreedSignIn } from '../agent/agent.ts';
+import type { ChosenModel } from './chosen-model.ts';
 import { hasEnded } from './has-ended.ts';
 import type { SessionLog } from './session-log.ts';
 import { sessionNames } from './session-names.ts';
@@ -13,6 +14,16 @@ interface Run {
   session?: AgentSession;
   // It has read nothing yet, in no process of this session.
   hasReadNothing: boolean;
+}
+
+export interface StartedProcess {
+  readonly session: AgentSession;
+  // Its history of this session is gone.
+  readonly isLost: boolean;
+  // It has no history of this session, lost or not.
+  readonly isNew: boolean;
+  // The model and effort it was started with.
+  readonly chosen: ChosenModel;
 }
 
 // The one process that the agent of a session has at a time.
@@ -83,16 +94,14 @@ export class AgentProcess {
   }
 
   // To be called after `tidyUp`, and rejects with its reason if that did not work.
-  // Nothing if it was let go of meanwhile. `isLost`: its history of this session is gone.
-  async start(
-    agreed: AgreedSignIn,
-  ): Promise<{ session: AgentSession; isLost: boolean } | undefined> {
+  // Nothing if it was let go of meanwhile.
+  async start(agreed: AgreedSignIn): Promise<StartedProcess | undefined> {
     // Not tried once more here, as who pays was looked at just now and that can take a while.
     if (!this.#isClear) throw this.#notClear;
     const run: Run = { agreed, hasReadNothing: false };
     this.#run = run;
     this.#isClear = false;
-    const { process, isNew, hasReadNothing } = await startAgent(
+    const { process, isNew, hasReadNothing, chosen } = await startAgent(
       this.#parts,
       this.#here,
       this.#log,
@@ -117,7 +126,7 @@ export class AgentProcess {
     run.hasReadNothing = hasReadNothing;
     const isLost = isNew && this.#hasHistory;
     this.#hasHistory = !isNew;
-    return { session: process, isLost };
+    return { session: process, isLost, isNew, chosen };
   }
 
   // Nothing if it does not say, or is gone by then.

@@ -18,14 +18,40 @@
         "version": "3.0.0",
         "features": ["steer"],
         "addresses": ["ws://192.0.2.7:8798"],
-        "relays": ["https://relay.example.com"]
+        "relays": ["https://relay.example.com"],
+        "agents": [
+          {
+            "id": "claude",
+            "version": "1.2.3",
+            "own": "default",
+            "models": [
+              {
+                "id": "default",
+                "name": "Default",
+                "about": "For most work",
+                "runs": "large-1",
+                "efforts": ["low", "high"]
+              }
+            ]
+          }
+        ]
       },
       "bad": {
         "name": [""],
         "version": ["", null],
         "features": ["steer", [""], null],
         "addresses": ["x", [""]],
-        "relays": ["x", [""]]
+        "relays": ["x", [""]],
+        "agents": ["claude", ["claude"]],
+        "agents.0.id": ["", null],
+        "agents.0.version": [""],
+        "agents.0.own": [""],
+        "agents.0.models": ["default", null],
+        "agents.0.models.0.id": ["", null],
+        "agents.0.models.0.name": ["", null],
+        "agents.0.models.0.about": [5],
+        "agents.0.models.0.runs": [""],
+        "agents.0.models.0.efforts": ["low", [""], null]
       }
     },
     {
@@ -209,7 +235,8 @@
           }
         ],
         "model": "large",
-        "effort": "high"
+        "effort": "high",
+        "answered": { "turn": "t1", "model": "large-1" }
       },
       "bad": {
         "run": ["odd", null],
@@ -262,7 +289,10 @@
         "foundSignIns.0.address.hasPath": ["yes", null],
         "foundSignIns.0.address.hash": ["x"],
         "model": [""],
-        "effort": [""]
+        "effort": [""],
+        "answered": ["large-1"],
+        "answered.turn": ["a b", null],
+        "answered.model": ["", null]
       }
     },
     {

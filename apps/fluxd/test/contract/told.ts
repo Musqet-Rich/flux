@@ -43,6 +43,7 @@ const asText = (event: AgentEvent, calls: ReadonlySet<string>): string => {
       return `exited ${event.how} ${event.reason}`;
     case 'turn-ended':
       return endAsText(event);
+    case 'answering':
     case 'text-part':
     case 'compacted':
       break;
@@ -57,7 +58,7 @@ export const told = (events: readonly AgentEvent[]): string[] => {
   );
   return (
     events
-      .filter(({ kind }) => kind !== 'text-part')
+      .filter(({ kind }) => kind !== 'text-part' && kind !== 'answering')
       .map((event) => asText(event, calls))
       // Some versions try another model after an error, and others try it more than once.
       .filter((text, at, all) => !text.startsWith('model ') || all[at - 1] !== text)

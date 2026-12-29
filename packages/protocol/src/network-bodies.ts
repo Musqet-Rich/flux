@@ -3,6 +3,8 @@ import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
+import type { OfferedAgent } from './offered-agent.ts';
+import { offeredAgent } from './offered-agent.ts';
 import { settings } from './settings.ts';
 
 // What the entries hold that are not about how a session runs. As in `session-bodies`, a field
@@ -24,6 +26,8 @@ export interface BoxInfo {
   addresses?: string[] | null | undefined;
   // Where it hosts its room.
   relays?: string[] | null | undefined;
+  // The agents it can run. Missing if it does not know yet.
+  agents?: OfferedAgent[] | null | undefined;
 }
 
 // The pair of keys that signs notifications. Full boxes only (3-security, 2.2).
@@ -166,6 +170,7 @@ export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]
     features: features.isFeatures,
     addresses: isAddresses,
     relays: isAddresses,
+    agents: isMaybe(isList(offeredAgent)),
   }),
   'push.key': isShape<PushKey>({ public: isText(200), private: isText(200) }),
   'push.target': isShape<PushTarget>({

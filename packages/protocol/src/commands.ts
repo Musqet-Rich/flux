@@ -33,7 +33,8 @@ export interface CommandArgs {
   'session.move': { box: string; now: boolean };
   // To the box that is to take over. `term` is the one the app saw.
   'session.take': { session: string; term: number };
-  // From the next turn. `null` is back to the default, and what is left out stays.
+  // The model from the next request, the effort from the next turn. `null` is back to the default, and
+  // what is left out stays.
   'session.model': { model?: string | null | undefined; effort?: string | null | undefined };
   // `message` is the id, `edited` all that it is to say now, its attachments too. For what `edited`
   // lacks, the owner writes `null` (`whole`, `attachments`), or the item would keep the old ones.

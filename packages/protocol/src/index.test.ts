@@ -24,6 +24,7 @@ test('exports exactly the public names', () => {
     'limits',
     'memberId',
     'memberRecord',
+    'offeredAgent',
     'openPairing',
     'pairingLink',
     'protocolVersion',

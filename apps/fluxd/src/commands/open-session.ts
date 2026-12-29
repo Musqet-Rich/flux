@@ -37,6 +37,7 @@ const fresh = (args: Asked, folder: string, now: number): SessionState => ({
   foundSignIns: null,
   model: args.model ?? null,
   effort: args.effort ?? null,
+  answered: null,
 });
 
 // A session in the folder of the repos, or in one that is named (4-session-life, 3.1).

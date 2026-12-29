@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import type {
   AgentEvent,
   AgentMessage,
+  AgentOffers,
   AgentSession,
+  AgentStart,
   CompactResult,
   ContextSize,
   ModelUsage,
@@ -30,9 +32,11 @@ export interface ClaudeSessionParts {
   readonly emit: (event: AgentEvent) => void;
   readonly log: (text: string) => void;
   readonly stopWithinMs: number;
+  // What it was started with.
+  readonly start: Pick<AgentStart, 'model' | 'compactAt'>;
 }
 
-const { requests } = undocumented;
+const { requests, belowWindow } = undocumented;
 const nothing = (): void => {};
 
 // One running Claude process, as a session that keeps the promises of agent.ts.
@@ -49,12 +53,17 @@ export class ClaudeSession implements AgentSession {
   // Set once fluxd ends the process. From then on nothing it says counts.
   #ending: { readonly how: 'ended' | 'died'; readonly reason: string } | undefined;
   #gone = false;
+  #model: string;
+  // Of the models that were too small for it.
+  readonly #windows = new Map<string, number>();
+  offers: AgentOffers = { models: [] };
 
   constructor(parts: ClaudeSessionParts) {
     const { id, process, agreed, emit, log } = parts;
     this.id = id;
     this.#parts = parts;
     this.#emit = emit;
+    this.#model = parts.start.model;
     this.#control = controlRequests(process.write);
     this.#questions = claudeQuestions(process.write, emit);
     this.#stream = new ClaudeStream({
@@ -80,7 +89,9 @@ export class ClaudeSession implements AgentSession {
 
   // Resolves when Claude is ready for a message. `settingsRead`: see `StartedClaude`.
   async ready(settingsRead: () => Promise<void>): Promise<void> {
-    await this.#control.ask(requests.initialize(), nothing);
+    await this.#control.ask(requests.initialize(), (answer) => {
+      this.offers = undocumented.offersIn(answer);
+    });
     await settingsRead();
     // A resumed session goes on with the totals of its last process.
     await this.#control.ask(requests.usage(), (answer) => {
@@ -137,11 +148,28 @@ export class ClaudeSession implements AgentSession {
     this.#questions.answer(questionId, answer);
   }
 
-  setModel(model: string): Promise<void> {
-    return this.#control.ask(requests.setModel(model), nothing);
+  // Only once it has the model does it say how large its window is. Asking takes some milliseconds,
+  // and a request that it sends in between fails at worst as one that is too long. Each change leaves
+  // a few words in its history, so one that was too small is not tried again before it can fit.
+  async setModel(model: string): Promise<'set' | 'too-large'> {
+    const known = this.#windows.get(model);
+    if (known !== undefined && (await this.contextSize()).size > known - belowWindow) {
+      return 'too-large';
+    }
+    await this.#control.ask(requests.setModel(model), nothing);
+    const { size, window } = await this.contextSize();
+    const { compactAt = 0 } = this.#parts.start;
+    // The window that Flux set hides a larger one of the model.
+    if (size <= window - belowWindow || window === compactAt + belowWindow) {
+      this.#model = model;
+      return 'set';
+    }
+    this.#windows.set(model, window);
+    await this.#control.ask(requests.setModel(this.#model), nothing);
+    return 'too-large';
   }
 
-  setEffort(effort: string): Promise<void> {
+  setEffort(effort: string | null): Promise<void> {
     return this.#control.ask(requests.setEffort(effort), nothing);
   }
 
@@ -159,9 +187,11 @@ export class ClaudeSession implements AgentSession {
 
   contextSize(): Promise<ContextSize> {
     return this.#control.ask(requests.contextSize(), (answer) => {
-      const { totalTokens: size, isAutoCompactEnabled, autoCompactThreshold } = answer;
+      const { totalTokens: size, isAutoCompactEnabled, autoCompactThreshold, model } = answer;
       // `maxTokens` is the size Flux itself set, so the model's own window is better.
-      const window = this.#stream.meter.windowOf(this.#stream.model) ?? answer['maxTokens'];
+      // It says which one it has by now, and the stream only which one the last turn began with.
+      const now = typeof model === 'string' ? model : this.#stream.model;
+      const window = this.#stream.meter.windowOf(now) ?? answer['maxTokens'];
       if (typeof size !== 'number' || typeof window !== 'number') {
         throw new AgentRefusedError('no size given');
       }

@@ -1,9 +1,12 @@
 import { onTestFinished, expect, test, vi } from 'vitest';
 
-import { boxLog } from '../test/box-log.ts';
+import { BOX, boxLog } from '../test/box-log.ts';
+import { open } from '../test/running-agent.ts';
 import { tempFolder } from '../test/temp-folder.ts';
+import { scriptedAgent } from './agent/scripted-agent.ts';
 import { DiskFullError } from './log/disk-full-error.ts';
 import type { Draft, LogStore } from './log/log-store.ts';
+import type { OfferedAgents } from './offered-agents.ts';
 import type { BoxInfo } from './say-box-info.ts';
 import { sayBoxInfo } from './say-box-info.ts';
 
@@ -44,6 +47,7 @@ const world = async (): Promise<World> => {
     warnings,
     say: () =>
       sayBoxInfo({
+        self: BOX,
         store: limited,
         version: '3.0.0',
         features: ['x'],
@@ -66,7 +70,14 @@ test('says at once what this box is', async () => {
 test('says what its computer is called, also with an address that cannot be told', async () => {
   const { store, infos } = await world();
   const relays = [`https://${'a'.repeat(3000)}.example.com`];
-  const options = { store, name: 'harbour', version: '3.0.0', features: [], warn: (): void => {} };
+  const options = {
+    self: BOX,
+    store,
+    name: 'harbour',
+    version: '3.0.0',
+    features: [],
+    warn: (): void => {},
+  };
   sayBoxInfo({ ...options, relays: () => relays });
   expect(infos()).toEqual([{ name: 'harbour', version: '3.0.0', features: [] }]);
 });
@@ -106,7 +117,7 @@ test('a disk that is full for a moment is not taken for a wrong address', async 
   const warn = (sentence: string): void => {
     warnings.push(sentence);
   };
-  const box = { version: '3.0.0', features: [], relays: oneRelay, warn };
+  const box = { self: BOX, version: '3.0.0', features: [], relays: oneRelay, warn };
   sayBoxInfo({ ...box, store: { ...store, append } }).store.append([setting]);
   expect(infos()).toEqual([{ version: '3.0.0', features: [], relays: oneRelay() }]);
   expect(warnings).toEqual([expect.stringMatching(/^what this box is could not be written/u)]);
@@ -135,4 +146,47 @@ test('writes nothing once it is closed, also when a setting came just before', a
   store.append([setting]);
   await Promise.resolve();
   expect(infos()).toHaveLength(1);
+});
+
+const openWith = async (agents: OfferedAgents['agents']): Promise<void> => {
+  const here = agents.get('claude');
+  if (here) await open(here.agent);
+};
+const large = { id: 'large', name: 'Large', efforts: ['low'] };
+
+test('says what its agents offer once that is known, and at the next start at once', async () => {
+  const { say, infos } = await world();
+  const agent = scriptedAgent(() => [], { offers: { models: [large] } });
+  const first = say();
+  const agents = first.tellOf(new Map([['claude', { agent, ownModel: 'large' }]]));
+  await Promise.resolve();
+  expect(infos()).toHaveLength(1);
+  await openWith(agents);
+  await openWith(agents);
+  first.close();
+  const offered = [{ id: 'claude', own: 'large', models: [large] }];
+  expect(infos().slice(1)).toEqual([expect.objectContaining({ agents: offered })]);
+  // With one that is gone it says that there is none.
+  const second = say();
+  expect(infos().at(-1)).toMatchObject({ agents: offered });
+  second.tellOf(new Map([['claude', undefined]]));
+  await Promise.resolve();
+  expect(infos().at(-1)).toMatchObject({ agents: [] });
+});
+
+test('an offer that is too long for an entry keeps nobody from writing', async () => {
+  const { say, warnings, infos, store } = await world();
+  const models = Array.from({ length: 2000 }, (_, at) => ({
+    ...large,
+    id: `m${String(at)}`,
+    about: 'a'.repeat(200),
+  }));
+  const agent = scriptedAgent(() => [], { offers: { models } });
+  const info = say();
+  await openWith(info.tellOf(new Map([['claude', { agent, ownModel: 'm0' }]])));
+  await Promise.resolve();
+  info.store.append([setting]);
+  expect(warnings).toEqual([expect.stringMatching(/^what the agents of this box offer/u)]);
+  expect(infos().at(-1)).toEqual({ version: '3.0.0', features: ['x'], relays: oneRelay() });
+  expect(store.values('setting')).toHaveLength(1);
 });

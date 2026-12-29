@@ -1,0 +1,69 @@
+import type { OfferedAgent } from '@flux/protocol';
+import { offeredAgent } from '@flux/protocol';
+
+import type { Agent, AgentOffers } from './agent/agent.ts';
+import type { AgentHere } from './session/session-parts.ts';
+
+type Agents = ReadonlyMap<string, AgentHere | undefined>;
+
+export interface OfferedAgentsOptions {
+  // By name.
+  agents: Agents;
+  // What this box said last, maybe before a restart.
+  known: readonly OfferedAgent[];
+  // The list is another one now.
+  changed: () => void;
+}
+
+export interface OfferedAgents {
+  // The same agents, which are listened to.
+  agents: Agents;
+  // Those that are installed here. Nothing if it is not known yet what they offer.
+  list: () => OfferedAgent[] | undefined;
+}
+
+// What the agents of this box let a person choose, as they list it themselves, for its `box.info`.
+export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions): OfferedAgents => {
+  const offered = new Map<string, AgentOffers>(
+    known.map(({ id, version, models }) => [id, { version, models }]),
+  );
+  const note = (id: string, { version, models }: AgentOffers): void => {
+    const offers = { ...(typeof version === 'string' && { version }), models };
+    // What the log would refuse is not told, as this box writes nothing without its `box.info`.
+    if (!offeredAgent({ id, ...offers })) return;
+    const before = JSON.stringify(offered.get(id));
+    offered.set(id, offers);
+    if (JSON.stringify(offers) !== before) changed();
+  };
+  const listen = (id: string, agent: Agent): Agent => ({
+    ...agent,
+    // It lists what somebody gets who is not signed in, and an account can have other models. So a
+    // session knows better, until the agent is another version.
+    check: async (env) => {
+      const check = await agent.check(env);
+      if (check.usable && check.offers) {
+        const last = offered.get(id);
+        if (!last || last.version !== check.offers.version) note(id, check.offers);
+      }
+      return check;
+    },
+    start: async (start) => {
+      const session = await agent.start(start);
+      note(id, session.offers);
+      return session;
+    },
+  });
+  return {
+    agents: new Map(
+      [...agents].map(([id, here]) => [id, here && { ...here, agent: listen(id, here.agent) }]),
+    ),
+    list: () => {
+      const here = [...agents].flatMap(([id, one]) => (one ? [{ id, own: one.ownModel }] : []));
+      const list = here.flatMap(({ id, own }) => {
+        const offers = offered.get(id);
+        return offers ? [{ id, own, ...offers }] : [];
+      });
+      return list.length === 0 && here.length > 0 ? undefined : list;
+    },
+  };
+};

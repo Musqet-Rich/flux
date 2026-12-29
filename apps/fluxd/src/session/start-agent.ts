@@ -1,4 +1,5 @@
 import type { AgentEvent, AgentSession, AgreedSignIn } from '../agent/agent.ts';
+import { type ChosenModel, chosenModel } from './chosen-model.ts';
 import { leftovers } from './leftovers.ts';
 import type { SessionLog } from './session-log.ts';
 import { sessionNames } from './session-names.ts';
@@ -11,6 +12,8 @@ export interface StartedAgent {
   readonly isNew: boolean;
   // Nothing was read in that history, as far as anybody can tell.
   readonly hasReadNothing: boolean;
+  // What it was started with.
+  readonly chosen: ChosenModel;
 }
 
 // Starts the agent of a session as the log says, and goes on with its history if it has one.
@@ -22,10 +25,10 @@ export const startAgent = async (
   onEvent: (event: AgentEvent) => void,
 ): Promise<StartedAgent> => {
   const { log, reposFolder } = parts;
-  const name = session.created()?.agent ?? '';
   const state = session.state();
   const signIn = parts.signIn();
-  const effort = state?.effort ?? settingOf(log, { sort: 'effort', of: name });
+  const chosen = chosenModel(log, session);
+  const { model, effort } = chosen;
   const compactAt = settingOf(log, { sort: 'compact-at' });
   const place = { ...signIn, session: sessionNames.forAgent(session.session) };
   const history = await agent.history(place);
@@ -34,7 +37,7 @@ export const startAgent = async (
     env: { ...place.env, ...leftovers.environment(session.session) },
     folder: state?.folder ?? reposFolder,
     resume: history !== undefined,
-    model: state?.model ?? settingOf(log, { sort: 'model', of: name }) ?? ownModel,
+    model: model ?? ownModel,
     ...(effort !== null && { effort }),
     ...(compactAt !== null && { compactAt }),
     permission: 'allow-all',
@@ -44,6 +47,7 @@ export const startAgent = async (
   return {
     process,
     isNew: history === undefined,
+    chosen,
     hasReadNothing: !history || (history.read.size === 0 && !history.doubtful),
   };
 };

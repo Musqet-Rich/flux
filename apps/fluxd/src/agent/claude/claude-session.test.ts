@@ -7,6 +7,7 @@ import {
   openTurn,
   pretendClaude,
   result,
+  said,
   totals,
 } from '../../../test/pretend-claude.ts';
 import { kinds } from '../../../test/running-agent.ts';
@@ -277,14 +278,95 @@ test('the size, the window of the model, and where it compacts', async () => {
 
 test('model, effort and background work are set by what the person picked', async () => {
   const claude = pretendClaude();
-  await claude.session.setModel('small');
+  await expect(claude.session.setModel('small')).resolves.toBe('set');
   await claude.session.setEffort('low');
+  await claude.session.setEffort(null);
   await claude.session.stopBackground('work-1');
   expect(claude.got).toMatchObject([
     request('set_model', { model: 'small' }),
+    request('get_context_usage', {}),
     request('apply_flag_settings', { settings: { effortLevel: 'low' } }),
+    request('apply_flag_settings', { settings: { effortLevel: null } }),
     request('stop_task', { task_id: 'work-1' }),
   ]);
+});
+
+const usageOf =
+  (size: number, window: number): (() => object) =>
+  () => ({
+    totalTokens: size,
+    maxTokens: window,
+  });
+
+test('a model that is too small for what the session holds is given back', async () => {
+  const claude = pretendClaude();
+  // Room for the answer goes off the window, as Claude itself reckons.
+  claude.answers['get_context_usage'] = usageOf(167_000, 200_000);
+  await expect(claude.session.setModel('small')).resolves.toBe('set');
+  claude.answers['get_context_usage'] = usageOf(167_001, 200_000);
+  await expect(claude.session.setModel('tiny')).resolves.toBe('too-large');
+  // It leaves words in the history each time, so it is not set again as long as it cannot fit.
+  await expect(claude.session.setModel('tiny')).resolves.toBe('too-large');
+  expect(claude.got).toMatchObject([
+    request('set_model', { model: 'small' }),
+    request('get_context_usage', {}),
+    request('set_model', { model: 'tiny' }),
+    request('get_context_usage', {}),
+    request('set_model', { model: 'small' }),
+    request('get_context_usage', {}),
+  ]);
+  claude.answers['get_context_usage'] = usageOf(9000, 200_000);
+  await expect(claude.session.setModel('tiny')).resolves.toBe('set');
+});
+
+test('the window that Flux set itself says nothing of how large that of a model is', async () => {
+  const claude = pretendClaude({ compactAt: 200_000 });
+  claude.answers['get_context_usage'] = usageOf(210_000, 233_000);
+  await expect(claude.session.setModel('small')).resolves.toBe('set');
+});
+
+test('it lists its models and their efforts as it gave them when it was started', async () => {
+  const claude = pretendClaude();
+  expect(claude.session.offers).toEqual({ models: [] });
+  const model = {
+    value: 'default',
+    displayName: 'Default',
+    description: 'For most work',
+    resolvedModel: 'large-1',
+    supportedEffortLevels: ['low', 'high', 5],
+  };
+  claude.answers['initialize'] = () => ({
+    claude_code_version: '9.8.7',
+    models: [model, model, { value: 'small' }, { displayName: 'No name to choose it by' }, 'odd'],
+  });
+  await claude.session.ready(() => Promise.resolve());
+  expect(claude.session.offers).toEqual({
+    version: '9.8.7',
+    models: [
+      {
+        id: 'default',
+        name: 'Default',
+        about: 'For most work',
+        runs: 'large-1',
+        efforts: ['low', 'high'],
+      },
+      { id: 'small', name: 'small', efforts: [] },
+    ],
+  });
+});
+
+const by = (model: string, more = {}): ReturnType<typeof said> =>
+  said('text', { message: { model, content: [{ type: 'text', text: 'text' }] }, ...more });
+
+test('which model answers is told once, and not that of a subagent or of its own words', () => {
+  const claude = pretendClaude();
+  openTurn(claude);
+  claude.say(by('<synthetic>'), by('tiny', { parent_tool_use_id: 'tool-1' }));
+  claude.say(by('large'), by('large'), by('small'), result());
+  openTurn(claude);
+  claude.say(by('small'));
+  const answering = claude.events.filter(({ kind }) => kind === 'answering');
+  expect(answering).toMatchObject([{ model: 'large' }, { model: 'small' }, { model: 'small' }]);
 });
 
 test('text that would begin another session reaches it as plain text', () => {

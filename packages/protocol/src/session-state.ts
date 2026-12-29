@@ -90,6 +90,9 @@ export interface SessionState {
   // Only if chosen for this session.
   model?: string | null | undefined;
   effort?: string | null | undefined;
+  // The model that answered last, by its full name, and the turn it did that in. Taken from the
+  // answers, so it can be another one than was chosen.
+  answered?: { turn: string; model: string } | null | undefined;
 }
 
 const { isShape, isOneOf, isMaybe, isList, isText, isBoolean } = guards;
@@ -142,4 +145,7 @@ export const sessionState: Guard<SessionState> = isShape<SessionState>({
   foundSignIns: isMaybe(signIn.isFoundList),
   model: isMaybe(isName),
   effort: isMaybe(isName),
+  answered: isMaybe(
+    isShape<{ turn: string; model: string }>({ turn: ids.isRandom, model: isName }),
+  ),
 });

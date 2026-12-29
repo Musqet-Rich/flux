@@ -25,6 +25,7 @@ export const handAgent = (more: Partial<AgentSession> = {}): HandAgent => {
       onEvent = options.onEvent;
       return Promise.resolve({
         id: options.session,
+        offers: { models: [] },
         send: (message) => {
           given.push(message);
           ring();

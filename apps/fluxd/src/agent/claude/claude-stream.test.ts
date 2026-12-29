@@ -25,6 +25,7 @@ test('a message opens a turn, a second one is read in it, and both are answered'
     'turn-opened',
     'a read',
     'model',
+    'answering',
     'text',
     'b waiting',
     'b read',

@@ -1,3 +1,6 @@
+import type { OfferedModel } from '@flux/protocol';
+
+import type { AgentOffers } from '../agent.ts';
 import { list } from './list.ts';
 import { record } from './record.ts';
 
@@ -12,11 +15,41 @@ export interface ControlRequest {
 // of it. With a space in front Claude reads it as plain text. Every other command works as usual.
 const startsAnew = /^\/(?:clear|reset|new)(?!\S)/iu;
 
+// It ends up in an entry that has to be small, and that this box writes before any other.
+const most = { models: 40, efforts: 10, name: 200, about: 300 };
+const isName = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && value.length <= most.name;
+
+const modelIn = (one: unknown): OfferedModel[] => {
+  const {
+    value: id,
+    displayName: name,
+    description: about,
+    resolvedModel: runs,
+    supportedEffortLevels: efforts,
+  } = record(one);
+  if (!isName(id)) return [];
+  return [
+    {
+      id,
+      name: isName(name) ? name : id,
+      ...(typeof about === 'string' && about !== '' && { about: about.slice(0, most.about) }),
+      ...(isName(runs) && { runs }),
+      efforts: list(efforts)
+        .filter((effort) => isName(effort))
+        .slice(0, most.efforts),
+    },
+  ];
+};
+
 // Every part of Claude's own protocol that Flux depends on and Anthropic does not document is
 // named here and nowhere else. Each was seen to work on the versions Flux is tested with, and may
 // change in any release: the contract tests are what notices.
 
 export const undocumented = {
+  // Claude compacts this far below the window it is given.
+  belowWindow: 33_000,
+
   // Makes Claude ask its permission questions on the same stream, as `control_request`.
   askOnStream: ['--permission-prompt-tool', 'stdio'],
 
@@ -52,7 +85,8 @@ export const undocumented = {
     interrupt: (): ControlRequest => ({ subtype: 'interrupt' }),
     cancel: (id: string): ControlRequest => ({ subtype: 'cancel_async_message', message_uuid: id }),
     setModel: (model: string): ControlRequest => ({ subtype: 'set_model', model }),
-    setEffort: (effort: string): ControlRequest => ({
+    // `null` is back to its own.
+    setEffort: (effort: string | null): ControlRequest => ({
       subtype: 'apply_flag_settings',
       settings: { effortLevel: effort },
     }),
@@ -60,6 +94,19 @@ export const undocumented = {
     contextSize: (): ControlRequest => ({ subtype: 'get_context_usage', detail: 'summary' }),
     // Without `skip_behaviors` it reads through old histories first, which can take long.
     usage: (): ControlRequest => ({ subtype: 'get_usage', skip_behaviors: true }),
+  },
+
+  // What the answer to `initialize` lists. `set_model` takes one of these without asking anybody, and
+  // for any other it sends a request to the model.
+  offersIn: (answer: Message): AgentOffers => {
+    const { claude_code_version: version } = answer;
+    const models = list(answer['models'])
+      .slice(0, most.models)
+      .flatMap((one) => modelIn(one));
+    return {
+      ...(isName(version) && version.length <= 64 && { version }),
+      models: models.filter(({ id }, at) => models.findIndex((one) => one.id === id) === at),
+    };
   },
 
   // The totals in the answer to `requests.usage`, in the form a `result` has them.

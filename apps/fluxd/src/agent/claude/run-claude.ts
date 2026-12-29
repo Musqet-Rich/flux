@@ -56,7 +56,6 @@ export const runClaude = async (
   asNobody = false,
 ): Promise<ClaudeSession> => {
   const { log, readyWithinMs = 30_000, stopWithinMs = 10_000, signal } = options;
-  const { session: id } = start;
   const read = await readBefore(start);
   if (signal?.aborted === true) throw new AgentGoneError();
   const { emit, release } = holdEvents(start.onEvent);
@@ -70,13 +69,14 @@ export const runClaude = async (
     },
   });
   const session: ClaudeSession = new ClaudeSession({
-    id,
+    id: start.session,
     process,
     read,
     agreed: agreedSource(start.agreed),
     emit,
     log,
     stopWithinMs,
+    start,
   });
   const giveUp = (): void => {
     void process.end();

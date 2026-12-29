@@ -79,7 +79,8 @@ const startAll = async (
   const { id: self, pair: own, members, log, version, warn } = box;
   const at = relays(log.store, env);
   const called = await name?.();
-  const info = sayBoxInfo({ store: log.store, name: called, version, features, relays: at, warn });
+  const about = { self, name: called, version, features, relays: at };
+  const info = sayBoxInfo({ ...about, store: log.store, warn });
   const { store } = info;
   started(info.close);
   const { details, close } = openDetails(folder, { store, now, warn });
@@ -90,7 +91,8 @@ const startAll = async (
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
   const { desk, pass: tell, open } = room;
   const here = await runs(folder);
-  started(boxSessions({ ...parts, ...here, live, reposFolder: home }));
+  const agents = info.tellOf(here.agents);
+  started(boxSessions({ ...parts, ...here, agents, live, reposFolder: home }));
   started(open());
   started(await serveTerminal({ folder, box, store, env, desk, relays: at, tell, fault, now }));
 };

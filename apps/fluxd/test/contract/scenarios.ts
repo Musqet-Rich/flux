@@ -4,6 +4,7 @@
 import { backgroundScenarios } from './background-scenarios.ts';
 import { failingScenarios } from './failing-scenarios.ts';
 import { A, B, C } from './message-ids.ts';
+import { modelScenarios } from './model-scenarios.ts';
 import type { Scenario } from './scenario.ts';
 import { scenarioParts } from './scenario-parts.ts';
 
@@ -240,6 +241,7 @@ export const scenarios: readonly Scenario[] = [
     ],
     read: [A],
   },
+  ...modelScenarios,
   ...backgroundScenarios,
   ...failingScenarios,
   {

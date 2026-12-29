@@ -1,0 +1,47 @@
+import { fields } from './fields.ts';
+import type { Guard } from './guards.ts';
+import { guards } from './guards.ts';
+
+// What an agent on a box lets a person choose, as the agent itself lists it (4-session-life, 3.8).
+// It is in the `box.info` of that box, so it is known of a box that sleeps too.
+
+export interface OfferedModel {
+  // What `setting/model/<agent>` and `session.model` take.
+  id: string;
+  name: string;
+  // A line of the agent's own about it.
+  about?: string | null | undefined;
+  // The full name of the model behind it, as the agent's answers give it. More than one can have
+  // the same.
+  runs?: string | null | undefined;
+  // What `setting/effort/<agent>` and `session.model` take with this model. Empty: it has none.
+  efforts: string[];
+}
+
+export interface OfferedAgent {
+  // As in `session.created`.
+  id: string;
+  version?: string | null | undefined;
+  // Of the models, the one it takes if nobody chose.
+  own?: string | null | undefined;
+  // Empty if it does not say.
+  models: OfferedModel[];
+}
+
+const { isShape, isMaybe, isList, isText } = guards;
+const { isName } = fields;
+
+const isModel = isShape<OfferedModel>({
+  id: isName,
+  name: isName,
+  about: isMaybe(isText(2000)),
+  runs: isMaybe(isName),
+  efforts: isList(isName),
+});
+
+export const offeredAgent: Guard<OfferedAgent> = isShape<OfferedAgent>({
+  id: isName,
+  version: isMaybe(isText(64)),
+  own: isMaybe(isName),
+  models: isList(isModel),
+});

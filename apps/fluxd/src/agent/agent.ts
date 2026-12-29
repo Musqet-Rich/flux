@@ -1,3 +1,5 @@
+import type { OfferedAgent } from '@flux/protocol';
+
 // What fluxd needs from an agent, and nothing about which agent it is. The session runner sees
 // only this file. An agent that cannot do something says so in `features`.
 
@@ -10,9 +12,19 @@ export interface AgentFeatures {
 
 // `tested`: this release of Flux was tested with that version. One that was not can still work.
 // `reason` is for the person, and `where` is the program that was tried. That is for this box only.
+// `offers`: what it lists to somebody who is not signed in.
 export type AgentCheck =
-  | { readonly usable: true; readonly version: string; readonly tested: boolean }
+  | {
+      readonly usable: true;
+      readonly version: string;
+      readonly tested: boolean;
+      readonly offers?: AgentOffers;
+    }
   | { readonly usable: false; readonly reason: string; readonly where?: string };
+
+// The models it lists, each with its efforts, and none if it does not say. It can differ from one
+// account to the next.
+export type AgentOffers = Pick<OfferedAgent, 'version' | 'models'>;
 
 export interface Agent {
   readonly features: AgentFeatures;
@@ -165,6 +177,8 @@ export interface AgentMessage {
 // does not know, rejects with AgentRefusedError.
 export interface AgentSession {
   readonly id: string;
+  // Known once it is ready.
+  readonly offers: AgentOffers;
   // `repeat`: the agent has read this message or still holds it, and nothing was sent.
   // `given` is no proof that it was never read, after a `doubtful` history.
   // `resume-first`: this process dropped it before, and would now ignore it without a word. Nothing
@@ -179,8 +193,11 @@ export interface AgentSession {
   // own, which takes a stop of its own.
   readonly stop: () => Promise<void>;
   readonly answer: (questionId: string, answer: PermissionAnswer) => void;
-  readonly setModel: (model: string) => Promise<void>;
-  readonly setEffort: (effort: string) => Promise<void>;
+  // From its next request on, also in the middle of a turn. Only for one that it lists. `too-large`:
+  // what the session holds does not fit into that one, and it goes on with the one it had.
+  readonly setModel: (model: string) => Promise<'set' | 'too-large'>;
+  // `null` is its own.
+  readonly setEffort: (effort: string | null) => Promise<void>;
   // Only between turns. `keep` says in words what the summary must hold on to.
   readonly compact: (keep: string) => Promise<CompactResult>;
   readonly contextSize: () => Promise<ContextSize>;
@@ -238,7 +255,10 @@ export type AgentEvent =
       readonly id: string;
       readonly state: 'waiting' | 'read' | 'dropped';
     }
+  // What it is about to use.
   | { readonly kind: 'model'; readonly model: string }
+  // The model that gave the answers from here on in this turn, by its full name.
+  | { readonly kind: 'answering'; readonly model: string }
   // Live text. The finished piece follows as `text` and is the one to keep.
   | { readonly kind: 'text-part'; readonly text: string }
   // `within` is the id of the tool call whose subagent this belongs to.

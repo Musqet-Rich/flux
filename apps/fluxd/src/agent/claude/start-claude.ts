@@ -24,9 +24,6 @@ export interface StartedClaude {
   readonly settingsRead: () => Promise<void>;
 }
 
-// Claude compacts this far below the window it is given. It is Claude's own number.
-const belowWindow = 33_000;
-
 // The one place that starts Claude, so that it never runs without the held settings. Starting it
 // already contacts servers with the sign-in found, so the person must have agreed to that before.
 export const startClaude = async ({
@@ -49,7 +46,7 @@ export const startClaude = async ({
       // Claude deletes histories after 30 days unless told otherwise. This is the longest.
       cleanupPeriodDays: 36_500,
       autoCompactEnabled: true,
-      ...(compactAt !== undefined && { autoCompactWindow: compactAt + belowWindow }),
+      ...(compactAt !== undefined && { autoCompactWindow: compactAt + undocumented.belowWindow }),
     },
     privateFolder,
   );

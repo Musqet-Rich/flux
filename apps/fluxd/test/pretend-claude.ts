@@ -63,6 +63,7 @@ const usual = (): PretendClaude['answers'] => ({
   set_model: nothing,
   apply_flag_settings: nothing,
   stop_task: nothing,
+  get_context_usage: () => ({ totalTokens: 500, maxTokens: 1_000_000 }),
   get_usage: () => ({ session: { model_usage: {} } }),
   cancel_async_message: () => ({ cancelled: true }),
 });
@@ -83,12 +84,14 @@ interface PretendOptions {
   readonly read?: readonly string[];
   readonly stopWithinMs?: number;
   readonly agreed?: AgreedSignIn;
+  readonly compactAt?: number;
 }
 
 export const pretendClaude = ({
   read,
   stopWithinMs = 60_000,
   agreed = { beside: [] },
+  compactAt,
 }: PretendOptions = {}): PretendClaude => {
   const [events, logged, got]: [AgentEvent[], string[], Message[]] = [[], [], []];
   const gone = Promise.withResolvers<string>();
@@ -116,10 +119,9 @@ export const pretendClaude = ({
     read: read && new Set(read),
     agreed: agreedSource(agreed),
     emit: (event) => void events.push(event),
-    log: (text) => {
-      logged.push(text);
-    },
+    log: (text) => void logged.push(text),
     stopWithinMs,
+    start: { model: 'large', ...(compactAt !== undefined && { compactAt }) },
   });
   return {
     session,
