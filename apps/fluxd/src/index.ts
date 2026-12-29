@@ -1,8 +1,9 @@
 import { protocolVersion } from '@flux/protocol';
 import { homedir } from 'node:os';
 
+import { claudeHere } from './claude-here.ts';
 import { dataFolder } from './data-folder.ts';
-import { startBox } from './start-box.ts';
+import { type BoxOptions, startBox } from './start-box.ts';
 import { StartError } from './start-error.ts';
 import { terminalClient } from './terminal/terminal-client.ts';
 import { terminalCommand } from './terminal/terminal-command.ts';
@@ -28,7 +29,9 @@ const runBox = async (): Promise<void> => {
     told.resolve();
   };
   process.once('SIGINT', stop).once('SIGTERM', stop);
-  const box = await startBox({ env: process.env, home: homedir(), warn, fault: console.error });
+  const { env } = process;
+  const runs: BoxOptions['runs'] = (folder) => claudeHere({ folder, env, warn });
+  const box = await startBox({ env, home: homedir(), warn, fault: console.error, runs });
   console.log(`fluxd, protocol ${protocolVersion}, data folder ${box.folder}`);
   await told.promise;
   await box.close();

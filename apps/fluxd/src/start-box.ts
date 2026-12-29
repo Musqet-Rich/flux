@@ -11,6 +11,8 @@ import { sayBoxInfo } from './say-box-info.ts';
 import { serveTerminal } from './serve-terminal.ts';
 import { version } from './version.ts';
 
+type Runs = Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'>;
+
 export interface BoxOptions {
   env: NodeJS.ProcessEnv;
   home: string;
@@ -20,7 +22,8 @@ export interface BoxOptions {
   fault: (error: unknown) => void;
   // The agents of this box, and what they sign in with. Without it sessions can be opened, and
   // their messages wait for a fluxd that has their agent.
-  runs?: Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'>;
+  // Is called once no other fluxd has the folder, which it gets.
+  runs?: (folder: string) => Promise<Runs>;
   now?: () => number;
 }
 
@@ -33,7 +36,7 @@ export interface RunningBox {
 
 type End = () => void | Promise<void>;
 
-const nothingRuns: Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'> = {
+const nothingRuns: Runs = {
   agents: new Map([['claude', undefined]]),
   signIn: () => ({ env: {} }),
   endLeftovers: () => Promise.resolve(),
@@ -58,7 +61,14 @@ const endAll = async (ends: End[]): Promise<void> => {
 const startAll = async (
   folder: string,
   box: Box,
-  { env, home, warn, fault, runs = nothingRuns, now = Date.now }: BoxOptions,
+  {
+    env,
+    home,
+    warn,
+    fault,
+    runs = (): Promise<Runs> => Promise.resolve(nothingRuns),
+    now = Date.now,
+  }: BoxOptions,
   // Is told at once how to end each, in case the next one cannot start.
   started: (end: End) => void,
 ): Promise<void> => {
@@ -71,7 +81,8 @@ const startAll = async (
   started(mendFromOthers(parts));
   const { serve, live } = answerApps({ ...parts, version });
   const room = boxRoom({ ...parts, own, serve, relays: at });
-  started(boxSessions({ ...parts, ...runs, live, reposFolder: home }));
+  const here = await runs(folder);
+  started(boxSessions({ ...parts, ...here, live, reposFolder: home }));
   started(await serveTerminal({ folder, box, relays: at, tell: room.pass, fault, now }));
   started(room.open());
 };

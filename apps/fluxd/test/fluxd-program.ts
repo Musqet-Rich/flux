@@ -2,6 +2,7 @@ import type { ChildProcessByStdio } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import type { Readable, Writable } from 'node:stream';
+import { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
 
@@ -12,8 +13,8 @@ export interface Running {
   // Everything it wrote until this is in it.
   until: (text: string) => Promise<string>;
   ended: Promise<{ code: number | null; signal: string | null; out: string; error: string }>;
-  // All that it has said so far of what is wrong. `ended` leaves out that the relay is away, as it
-  // nearly always is here.
+  // All that it has said so far of what is wrong. That there is no Claude is left out, as there
+  // never is one. `ended` also leaves out that the relay is away, as it nearly always is here.
   errors: () => string;
 }
 
@@ -25,6 +26,11 @@ const atTerminal = (line: string): [string, string[]] =>
     ? ['bash', ['-c', 'script -q /dev/null sh -c "$1" < <(cat 2> /dev/null)', 'bash', line]]
     : ['script', ['-qec', line, '/dev/null']];
 
+// So that no test ever starts the Claude Code of whoever runs it.
+const path = [fileURLToPath(new URL('no-claude', import.meta.url)), process.env['PATH'] ?? ''].join(
+  delimiter,
+);
+
 const watched = (
   home: string,
   folder: string,
@@ -33,7 +39,13 @@ const watched = (
   relay = 'http://127.0.0.1:9',
 ): Running => {
   const child = spawn(command, args, {
-    env: { ...process.env, HOME: home, FLUXD_DATA: folder, FLUXD_RELAY: relay },
+    env: {
+      ...process.env,
+      PATH: path,
+      HOME: home,
+      FLUXD_DATA: folder,
+      FLUXD_RELAY: relay,
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   onTestFinished(() => {
@@ -52,16 +64,18 @@ const watched = (
     await once(child.stdout, 'data');
     return until(text);
   };
+  const errors = (): string =>
+    error.replace(/^fluxd: Claude Code was not found on this box\..*\n/mu, '');
   const ended = (async () => {
     await once(child, 'close');
     return {
       code: child.exitCode,
       signal: child.signalCode,
       out,
-      error: error.replace(/^fluxd: the relay cannot be reached\..*\n/mu, ''),
+      error: errors().replace(/^fluxd: the relay cannot be reached\..*\n/mu, ''),
     };
   })();
-  return { child, until, ended, errors: () => error };
+  return { child, until, ended, errors };
 };
 
 // fluxd as a program, on this data folder and with a relay on this machine that is not there.

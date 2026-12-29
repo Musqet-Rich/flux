@@ -9,7 +9,7 @@ import type { Draft, LogStore } from '../src/log/log-store.ts';
 import type { Box } from '../src/open-box.ts';
 import { openBox } from '../src/open-box.ts';
 import { echoAgent } from './echo-agent.ts';
-import { runs } from './runs.ts';
+import { hereWith } from './here-with.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export const secret = 'words that only the two of us know';
@@ -43,7 +43,7 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
         self: box.id,
         store,
         members: box.members,
-        ...runs(echoAgent).runs,
+        ...hereWith(echoAgent),
         reposFolder: folder,
         features: [],
         live: () => {},

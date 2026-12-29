@@ -1,6 +1,7 @@
 import { ids } from '@flux/protocol';
 import { randomUUID } from 'node:crypto';
 
+import { checkAgents } from './check-agents.ts';
 import type { CommandParts } from './commands/may-do.ts';
 import { runSessions } from './commands/run-sessions.ts';
 import { DiskFullError } from './log/disk-full-error.ts';
@@ -20,6 +21,10 @@ export interface BoxSessionsOptions extends Pick<
 }
 
 const app = 'app:';
+// Some sessions wait only for a time, such as a reset. After a sleep this comes soon as well.
+const minute = 60_000;
+// Claude cleans up histories that nobody used for some weeks.
+const betweenRenewals = 6 * 60 * minute;
 
 // 2-messages-versions, 3.2 step 4. An app that nobody here knows may have been let in at the box
 // that took the command, and its record is on the way.
@@ -35,12 +40,11 @@ const fromMember =
   };
 
 // Never what an error says, as that can have in it what is in the log.
-const full =
-  'the disk is full. What the sessions of this box do next waits until there is room and something new comes.';
+const full = 'the disk is full. What the sessions of this box do next waits until there is room.';
 const sentenceOf = (error: unknown): string =>
   error instanceof DiskFullError
     ? full
-    : 'a step of a session went wrong and was not done. It is tried again when something new comes.';
+    : 'a step of a session went wrong and was not done. It is tried again within a minute.';
 
 interface Troubles {
   say: (error: unknown) => void;
@@ -112,8 +116,16 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
   // Somebody who was in doubt may be believed now.
   members.watch(look);
   look();
+  // Never rejects.
+  const renew = (): void => void running.renewHistories();
+  renew();
+  const endChecks = checkAgents({ agents: parts.agents, env: parts.signIn().env, warn });
+  const clocks = [setInterval(look, minute), setInterval(renew, betweenRenewals)];
   return async () => {
     unwatch();
+    for (const clock of clocks) clearInterval(clock);
+    // The sessions first, so that none goes on while a check is waited for.
     await running.close();
+    await endChecks();
   };
 };

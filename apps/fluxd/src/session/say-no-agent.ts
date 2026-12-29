@@ -8,7 +8,9 @@ const why = 'no_agent';
 // starts with one that does, and until then the session says why they wait.
 export const sayNoAgent = (parts: SessionParts, session: string): void => {
   const log = sessionLog(parts, session);
-  if (!log.isOurs() || log.isDeleted() || log.waiting().length === 0) return;
+  if (!log.isOurs() || log.isDeleted()) return;
+  // A turn that a fluxd which is gone left open is closed by one that has the agent.
+  if (log.waiting().length === 0 && log.state()?.run !== 'working') return;
   if (log.state()?.why === why) return;
   writeEntries(parts, [log.change({ run: 'needs_you', why })]);
 };

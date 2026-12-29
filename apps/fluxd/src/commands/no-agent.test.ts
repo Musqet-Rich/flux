@@ -105,6 +105,21 @@ test('a session of an agent that Flux does not know any more says so too', async
   expect(box.state(before.session)).toMatchObject({ run: 'needs_you', why: 'no_agent' });
 });
 
+test('a turn that was open when fluxd was killed does not look as if it went on', async () => {
+  const slow = scriptedAgent(() => [{ do: 'wait', until: new Promise(() => {}) }]);
+  const before = await runningBox(slow);
+  const { session, id } = before.open('one');
+  await before.running(session);
+  await before.sessions.close();
+  const between = await without({ in: before.folder });
+  expect(between.state(session)).toMatchObject({ run: 'needs_you', why: 'no_agent' });
+  await between.sessions.close();
+
+  const box = await runningBox(agent, { in: before.folder });
+  await box.until(() => box.bodies('turn.ended', session).some(({ how }) => how === 'finished'));
+  expect(box.bodies('turn.ended', session).filter(({ read }) => read.includes(id))).toHaveLength(1);
+});
+
 test('an agent that Flux does not know is refused as before', async () => {
   const box = await without();
   const { id } = box.open('one', { agent: 'other' });
