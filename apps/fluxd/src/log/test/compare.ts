@@ -65,8 +65,12 @@ const known = (one: Machine): [place: string, entry: KnownEntry][] =>
     return entryKinds.understands(reading.value) ? [[place, reading.value]] : [];
   });
 
-// The places of results whose command is gone. One that came when its command was erased already
-// stays, and is erased where it came before that. So boxes may differ in these for good (1-log, 3.7).
+// The result that names the session a command opened. It stays on every box (1-log, 3.7).
+const isOpening = (answer: unknown): boolean =>
+  typeof answer === 'object' && answer !== null && 'session' in answer;
+
+// The places of all other results whose command is gone. One that came when its command was erased
+// already stays, and is erased where it came before that. So boxes may differ in these for good.
 const lateResults = (members: readonly Machine[]): Set<string> =>
   new Set(
     members.flatMap((one) => {
@@ -75,7 +79,7 @@ const lateResults = (members: readonly Machine[]): Set<string> =>
         all.flatMap(([, { kind, body }]) => (kind === 'command' ? [body.id] : [])),
       );
       return all.flatMap(([place, { kind, body }]) =>
-        kind === 'command.result' && !asked.has(body.id) ? [place] : [],
+        kind === 'command.result' && !asked.has(body.id) && !isOpening(body.answer) ? [place] : [],
       );
     }),
   );
