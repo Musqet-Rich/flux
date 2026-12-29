@@ -32,6 +32,9 @@ interface Desk extends Boxes {
   others: () => readonly string[];
   // By place, for what is damaged now.
   searches: Map<string, Search>;
+  // Where to note the answer of each, by place: with the search in which it was asked. If all were
+  // asked again since, it may have got a good copy after it answered, and is asked once more.
+  asked: WeakMap<Peer, Map<string, Search>>;
   failed: WeakMap<Peer, Set<string>>;
 }
 
@@ -54,6 +57,10 @@ const ask = (desk: Desk, place: Place): void => {
   );
   if (peer === undefined) return;
   peer.asking.add(log);
+  const search = desk.searches.get(name);
+  if (search !== undefined) {
+    desk.asked.set(peer, (desk.asked.get(peer) ?? new Map<string, Search>()).set(name, search));
+  }
   desk.line.ask(peer.id, { method: 'log.page', params: { log, after: seq - 1 } });
 };
 
@@ -81,13 +88,22 @@ const giveUpOne = (desk: Desk, gaveUp: (log: string) => void): boolean => {
 };
 
 export const repairing = (boxes: Boxes, others: () => readonly string[]): Repairing => {
-  const desk: Desk = { ...boxes, others, searches: new Map(), failed: new WeakMap() };
+  const desk: Desk = {
+    ...boxes,
+    others,
+    searches: new Map(),
+    asked: new WeakMap(),
+    failed: new WeakMap(),
+  };
   return {
     met: (peer) => {
       for (const { without } of desk.searches.values()) without.delete(peer);
     },
     answered: (peer, log, after) => {
-      desk.searches.get(nameOf({ log, seq: after + 1 }))?.without.add(peer.id);
+      desk.asked
+        .get(peer)
+        ?.get(nameOf({ log, seq: after + 1 }))
+        ?.without.add(peer.id);
     },
     failed: (peer, log, after) => {
       const places = desk.failed.get(peer) ?? new Set();
