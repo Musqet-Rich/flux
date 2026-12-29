@@ -5,7 +5,7 @@ import { Answers } from '../src/answers/answers.ts';
 import { appPairing } from '../src/answers/app-pairing.ts';
 import type { HandApp, HandLine } from './hand-app.ts';
 import { handApp } from './hand-app.ts';
-import { noDetails } from './no-details.ts';
+import { bareBox } from './bare-box.ts';
 import type { World } from './pairing-world.ts';
 import { pairingWorld } from './pairing-world.ts';
 import type { Phone } from './phone.ts';
@@ -50,7 +50,7 @@ export const appsThatPair = async (): Promise<AppsThatPair> => {
     self: box.id,
     store: box.log.store,
     members: box.members,
-    details: noDetails,
+    ...bareBox,
     now: () => 1000,
     version: '3.0.0',
     features: [],

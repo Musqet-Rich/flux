@@ -377,6 +377,34 @@
         "pairing": "p1"
       },
       "result": {}
+    },
+    {
+      "name": "the repos of a box",
+      "method": "box.repos",
+      "params": {},
+      "result": {
+        "repos": [
+          {
+            "repo": { "remote": "example.com/team/web" },
+            "folder": "/work/web",
+            "branch": "main"
+          },
+          {
+            "repo": { "box": "boxA-boxA_boxA-boxA_01", "folder": "/work/notes" },
+            "folder": "/work/notes",
+            "branch": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the repos of a box that has too many to look at",
+      "method": "box.repos",
+      "params": {},
+      "result": {
+        "repos": [],
+        "cut": true
+      }
     }
   ]
 }

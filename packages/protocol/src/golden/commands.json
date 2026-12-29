@@ -21,6 +21,36 @@
       "good": true
     },
     {
+      "name": "open a session in a worktree of a repo that has no remote",
+      "of": "session.open",
+      "value": {
+        "agent": "claude",
+        "title": "Fix it",
+        "message": {
+          "text": "Go"
+        },
+        "repo": {
+          "box": "boxA-boxA_boxA-boxA_01",
+          "folder": "/work/notes"
+        },
+        "worktree": true
+      },
+      "good": true
+    },
+    {
+      "name": "open a session in a worktree that is no yes or no",
+      "of": "session.open",
+      "value": {
+        "agent": "claude",
+        "title": "Fix it",
+        "message": {
+          "text": "Go"
+        },
+        "worktree": "yes"
+      },
+      "good": false
+    },
+    {
       "name": "send",
       "of": "session.send",
       "value": {

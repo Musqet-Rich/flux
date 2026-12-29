@@ -1,0 +1,9 @@
+import { RepoError } from '../src/repos/repo-error.ts';
+import type { Repos } from '../src/repos/open-repos.ts';
+
+// Of a box that has none and can get none.
+export const noRepos: Repos = {
+  list: () => Promise.resolve({ repos: [] }),
+  worktree: () => Promise.reject(new RepoError('There are no repos here.')),
+  close: () => {},
+};

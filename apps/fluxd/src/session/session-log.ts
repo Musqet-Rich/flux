@@ -29,24 +29,34 @@ export interface SessionLog {
   // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
   readonly chat: () => Iterable<KnownEntry>;
   readonly isDeleted: () => boolean;
+  // Whether it is to work in a worktree that it does not have. No agent may start before that, as it
+  // would start in the folder that holds all the repos.
+  readonly needsWorktree: () => boolean;
   // Whether this box is its owner, so that what it writes counts (4-session-life, 2.4).
   readonly isOurs: () => boolean;
   // Entries are of the term this box had when this was called last, or at first. So what is left of
   // a turn never counts as written by a later owner, not even if that is this box again.
   readonly renewTerm: () => void;
+  readonly term: () => number;
   readonly entry: <K extends OwnersKind>(kind: K, body: EntryBodies[K]) => Draft;
   // The fields of its state that change. The others stay.
   readonly change: (change: Partial<SessionState>) => Draft;
 }
 
+// Whether a session of this state is to work in a worktree that it does not have.
+const lacksWorktree = (state: SessionState | undefined): boolean =>
+  (state?.repo ?? null) !== null && (state?.folder ?? null) === null;
+
+const ownerOf = (log: SessionParts['log'], session: string): { box: string; term: number } => {
+  const [last] = log.values('session.owner', session);
+  return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
+};
+
 export const sessionLog = (
   { box, log, now }: Pick<SessionParts, 'box' | 'log' | 'now'>,
   session: string,
 ): SessionLog => {
-  const owner = (): { box: string; term: number } => {
-    const [last] = log.values('session.owner', session);
-    return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
-  };
+  const owner = (): { box: string; term: number } => ownerOf(log, session);
   let { term } = owner();
   const queue = (): QueueItem[] => log.queue(session).map(({ body }) => body);
   const state = (): SessionState | undefined => log.values('session.state', session)[0]?.body;
@@ -69,10 +79,12 @@ export const sessionLog = (
         .map(({ body }) => body.id),
     chat: () => chatBack(log, session),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
+    needsWorktree: () => lacksWorktree(state()),
     isOurs: () => owner().box === box,
     renewTerm: () => {
       ({ term } = owner());
     },
+    term: () => term,
     entry: (kind, body) => ({ kind, session, term, body }),
     change: (change) => ({
       kind: 'session.state',

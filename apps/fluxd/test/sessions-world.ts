@@ -9,7 +9,7 @@ import type { Box } from '../src/open-box.ts';
 import { openBox } from '../src/open-box.ts';
 import { echoAgent } from './echo-agent.ts';
 import { hereWith } from './here-with.ts';
-import { noDetails } from './no-details.ts';
+import { bareBox } from './bare-box.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export const secret = 'words that only the two of us know';
@@ -47,7 +47,7 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
         reposFolder: folder,
         features: [],
         live: () => {},
-        details: noDetails,
+        ...bareBox,
         now: () => 1000,
         warn: (sentence) => {
           warnings.push(sentence);
