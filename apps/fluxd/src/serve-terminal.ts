@@ -1,5 +1,5 @@
 import type { Box } from './open-box.ts';
-import { pairingDesk } from './pairing/pairing-desk.ts';
+import type { PairingDesk } from './pairing/pairing-desk.ts';
 import type { News } from './members/member-news.ts';
 import { membersCommand } from './terminal/members-command.ts';
 import { pairCommand } from './terminal/pair-command.ts';
@@ -10,6 +10,7 @@ import { terminalServer } from './terminal/terminal-server.ts';
 export interface ServeTerminalOptions {
   folder: string;
   box: Box;
+  desk: PairingDesk;
   relays: () => readonly string[];
   // Passes on what was changed at the terminal to every member that is connected.
   tell: (news: News) => void;
@@ -20,18 +21,8 @@ export interface ServeTerminalOptions {
 
 // Takes the commands typed at this machine. Gives what ends it.
 export const serveTerminal = async (options: ServeTerminalOptions): Promise<() => void> => {
-  const { folder, box, relays, tell, fault, now } = options;
+  const { folder, box, desk, relays, tell, fault, now } = options;
   const { id: self, members, pair } = box;
-  const desk = pairingDesk(self, {
-    own: pair,
-    members,
-    tell,
-    // It connects again, and is known by its key then.
-    joined: ({ line }) => {
-      line.close();
-    },
-    now,
-  });
   const run: TerminalOptions['run'] = async (command, terminal, tellFault) => {
     if (command.type === 'pair') {
       await pairCommand(terminal, command.member, {
