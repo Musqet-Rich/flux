@@ -1,5 +1,5 @@
 // The box's end of one line, made from the protocol package as a real box is. Not a test itself.
-import type { Answered, ChannelMessage } from '@flux/protocol';
+import type { Answered, Candidate, ChannelMessage } from '@flux/protocol';
 import { channelMessage, handshake } from '@flux/protocol';
 
 import type { ScriptedBox } from './scripted-box.ts';
@@ -21,6 +21,8 @@ export class BoxEnd {
   // The id of whoever called.
   caller = '';
   isOver = false;
+  // Who wants in, if the box is pairing.
+  candidate: Candidate | undefined;
   readonly #box: ScriptedBox;
   readonly #way: Way;
   #answered: Answered | undefined;
@@ -72,8 +74,12 @@ export class BoxEnd {
   async #hello(data: Bytes): Promise<void> {
     const caller = await handshake.receive(data);
     if (caller.type !== 'caller') return;
-    const answered = await caller.answer(this.#box.pair);
-    if (answered.type !== 'secured') return;
+    const { pair, pairing } = this.#box;
+    const answered = await (pairing === undefined ? caller.answer(pair) : pairing.answer(caller));
+    if (answered?.type !== 'secured') {
+      this.end();
+      return;
+    }
     this.caller = caller.id;
     this.#answered = answered;
     this.#way.send(answered.hello);
@@ -84,6 +90,10 @@ export class BoxEnd {
     const reading = channelMessage(text);
     if (!reading.ok) throw new Error(reading.refusal);
     const isFirst = this.got.all.length === 0;
+    if (isFirst && this.#answered !== undefined && this.#box.pairing !== undefined) {
+      this.candidate = await this.#box.pairing.check(this.#answered, text);
+      if (this.candidate === undefined) this.end();
+    }
     this.got.put(reading.value);
     if (isFirst) await this.#box.welcome(this);
     this.#box.heard(reading.value, this);

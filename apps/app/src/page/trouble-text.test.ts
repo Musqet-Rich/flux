@@ -1,0 +1,26 @@
+import { expect, test } from 'vitest';
+
+import { troubleText } from './trouble-text.ts';
+
+const nameless = (): undefined => {};
+
+test('nothing wrong, nothing said', () => {
+  expect(troubleText({ state: 'none' }, nameless)).toBeUndefined();
+});
+
+test('a removed device has nothing to try, and is told how to come back', () => {
+  const said = troubleText({ state: 'removed' }, nameless);
+  expect(said).toMatchObject({ canTry: false });
+  expect(said?.text).toContain('fluxd pair');
+});
+
+test('one in dispute is told at which box that is settled, by its name if there is one', () => {
+  const trouble = { state: 'refused', see: 'x'.repeat(22) } as const;
+  expect(troubleText(trouble, () => 'attic')?.text).toContain('fluxd members on attic.');
+  expect(troubleText(trouble, nameless)?.text).toContain(`on ${trouble.see}.`);
+});
+
+test('the others can be tried again, and say what to do', () => {
+  expect(troubleText({ state: 'no_box' }, nameless)).toMatchObject({ canTry: true });
+  expect(troubleText({ state: 'other_version' }, nameless)?.text).toContain('Update Flux');
+});

@@ -7,4 +7,4 @@ import { lineText } from './line-text.ts';
 export const missingText = (line: LineState, view: SessionsView): string | undefined =>
   view.state === 'ready'
     ? 'This session is not in your list.'
-    : lineText(line, { ...view, sessions: [] }).list;
+    : lineText(line, { ...view, sessions: [], leftOut: 0 }).list;

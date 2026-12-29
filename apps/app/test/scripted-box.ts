@@ -1,5 +1,5 @@
 // A box that says what a test wants, over whatever carries its frames. Not a test itself.
-import type { ChannelMessage, KeyPair } from '@flux/protocol';
+import type { ChannelMessage, KeyPair, OpenPairing } from '@flux/protocol';
 import { keyPair, memberId } from '@flux/protocol';
 
 import { BoxEnd } from './box-end.ts';
@@ -41,6 +41,8 @@ export class ScriptedBox implements Person {
   // Its list, each record as text.
   records: string[] = [];
   isAwake = true;
+  // While it is open the box answers strangers, and only them.
+  pairing: OpenPairing | undefined;
   // Everyone who has called, in order.
   readonly calls = new Inbox<BoxEnd>();
   // What it says to the first frame of a caller, and then to each message.

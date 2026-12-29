@@ -1,4 +1,4 @@
-import type { Call, ChannelMessage, Frame, KeyPair, SecureChannel } from '@flux/protocol';
+import type { Call, Called, ChannelMessage, Frame, KeyPair, SecureChannel } from '@flux/protocol';
 import { channelMessage, handshake, relayMessage, roomPath, SecureError } from '@flux/protocol';
 
 import { listMessages } from './list-messages.ts';
@@ -8,6 +8,16 @@ import type { WhyOver } from './why-over.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 type Of<T extends ChannelMessage['type']> = Extract<ChannelMessage, { type: T }>;
+
+// For a browser that is no member yet (3-security, 3.1).
+export interface AsNewcomer {
+  // From the link.
+  secret: string;
+  // What it calls itself.
+  name: string;
+  // To be compared with those at the box. Once at most.
+  digits: (digits: string) => void;
+}
 
 export interface BoxLineOptions {
   // Scheme, host and port of the relay.
@@ -23,6 +33,8 @@ export interface BoxLineOptions {
   frame: (frame: Frame) => void;
   // It has ended, and not by `close`. Last, once, and never before the constructor has returned.
   over: (why: WhyOver) => void;
+  // It is then up once the operator has let it in, and none of our records go out.
+  newcomer?: AsNewcomer | undefined;
 }
 
 // A type that nobody knows, and so is ignored.
@@ -186,7 +198,7 @@ export class BoxLine {
     if (!this.#hasProved) {
       // Only now is it sure who reads this.
       this.#hasProved = true;
-      for (const message of listMessages(this.#options.records())) this.#say(message);
+      if (this.#options.newcomer === undefined) this.#sayList();
     }
     const message = channelMessage(text);
     if (message.ok) await this.#hear(message.value);
@@ -202,8 +214,21 @@ export class BoxLine {
     }
     this.#channel = called.channel;
     this.#pulse.heard();
+    if (this.#options.newcomer !== undefined) {
+      await this.#introduce(called, this.#options.newcomer);
+      return;
+    }
     // The hello proves nothing, so this holds nothing (3-security, 2.3).
     this.#say(JSON.stringify({ type: 'members', records: [], more: true }));
+  }
+
+  // The digits are shown only once `pair` is sent, and from then on the operator has all the time.
+  async #introduce(called: Called, { secret, name, digits }: AsNewcomer): Promise<void> {
+    const made = await called.pair({ secret, name, as: 'app' });
+    if (this.#isOver) return;
+    this.#socket?.send(made.frame);
+    this.#pulse.up();
+    digits(made.digits);
   }
 
   async #hear(message: ChannelMessage): Promise<void> {
@@ -225,9 +250,11 @@ export class BoxLine {
         if (this.#isUp) this.#pass(message);
         else this.#end({ why: 'lost' });
         break;
-      // For a newcomer, or for a box. And `wait`, which only says that the box is there.
-      case 'pair':
       case 'not_paired':
+        if (this.#options.newcomer !== undefined) this.#end({ why: 'not_paired' });
+        break;
+      // For a box. And `wait`, which only says that the box is there.
+      case 'pair':
       case 'unknown':
     }
   }
@@ -245,6 +272,10 @@ export class BoxLine {
     queueMicrotask(() => {
       if (!this.#isOver) this.#options.frame(frame);
     });
+  }
+
+  #sayList(): void {
+    for (const message of listMessages(this.#options.records())) this.#say(message);
   }
 
   #say(message: string): void {

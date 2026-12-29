@@ -69,7 +69,10 @@ test('a good row takes its session off those left out, and a bad one leaves what
   const { seam, connection, titles } = start();
   const leftOut = (): number => connection.sessions.now().leftOut;
   // Of one of them nobody can say which it is.
-  answer(seam, row(session, 'One'), { session: other, title: 7 }, { title: 7 }, { session: 7 });
+  answer(seam, row(session, 'One'), { session: other, title: 7 }, { title: 7 }, { session: 'x' });
+  expect(leftOut()).toBe(3);
+  // Not the id of any session, so it could never be taken off again.
+  seam.line.live('session', { session: 'y', title: 7 });
   expect(leftOut()).toBe(3);
   seam.line.live('session', row(other, 'Two'));
   expect(titles()).toEqual(['One', 'Two']);
