@@ -1,4 +1,4 @@
-import type { Answered, ChannelMessage, KeyPair } from '@flux/protocol';
+import type { Answered, ChannelMessage, Frame, KeyPair } from '@flux/protocol';
 import { channelMessage, handshake } from '@flux/protocol';
 
 import { listMessages } from '../members/list-messages.ts';
@@ -207,7 +207,7 @@ export class GuestLine {
       case 'live':
         // The list comes first.
         if (this.#answering === undefined) this.end();
-        else this.#answering.frame(message);
+        else this.#answer(this.#answering, message);
         break;
       // From a newcomer, or a box: a member has no use for them.
       case 'pair':
@@ -218,15 +218,26 @@ export class GuestLine {
     }
   }
 
+  // A fault in it is ours and not the guest's, also a message too long to be sent. It ends the line,
+  // and the operator hears of it.
+  #answer(answering: Answering, frame: Frame): void {
+    try {
+      answering.frame(frame);
+    } catch {
+      this.#options.warn('a device or box could not be answered, and has to connect again.');
+      this.end();
+    }
+  }
+
   #serve(): Answering {
     const id = this.#id ?? '';
     return this.#options.serve({
       id,
       type: this.#typeOf(id) === 'full' ? 'full' : 'app',
-      send: (frame) => {
+      send: (frame, left) => {
         const message = JSON.stringify(frame);
         if (Buffer.byteLength(message) > longestMessage) throw new MessageTooLongError();
-        void this.#say(message);
+        void this.#say(message, left);
       },
       close: () => {
         this.end();
@@ -234,7 +245,7 @@ export class GuestLine {
     });
   }
 
-  async #say(message: string): Promise<void> {
+  async #say(message: string, left = (): void => {}): Promise<void> {
     const channel = this.#answered?.channel;
     if (channel === undefined) return;
     const cost = Buffer.byteLength(message) + eachCosts;
@@ -250,6 +261,7 @@ export class GuestLine {
       if (this.#isServed()) {
         this.#send(sealed, () => {
           this.#waiting -= cost;
+          left();
         });
       } else this.end();
     } catch {

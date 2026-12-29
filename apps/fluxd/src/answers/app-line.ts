@@ -1,0 +1,210 @@
+import type { Frame, FrameError, Method, SessionRow, Topic, TopicData } from '@flux/protocol';
+import { rcFormat, requests } from '@flux/protocol';
+
+import type { Answering, MemberLine } from '../connection/member-line.ts';
+import type { Live } from '../session/live.ts';
+import type { Answered, Methods, ReadsFrom } from './reading.ts';
+import { reading } from './reading.ts';
+import { whereIs } from './where-is.ts';
+
+type Request = Extract<Frame, { type: 'req' }>;
+
+// An answer on its way.
+interface Answer {
+  // The parts that have not gone.
+  frames: Frame[];
+  // Of a page that opens a session: the ids of its queue.
+  page?: { session: string; ids: string };
+  // Of the list: the lines that have changed since it was worked out.
+  rows?: Map<string, SessionRow>;
+}
+
+export interface AppLineOptions {
+  line: MemberLine;
+  // What this box says first.
+  hello: Extract<Frame, { type: 'hello' }>;
+  from: ReadsFrom;
+  // What is under way in a session.
+  soFar: (session: string) => Live[];
+  gone: () => void;
+  warn: (sentence: string) => void;
+}
+
+// Questions that wait for their turn. An app asks a few at once.
+const mostWaiting = 256;
+
+const no = (code: string, text: string): { error: FrameError } => ({ error: { code, text } });
+
+// One connected app, or box. Its questions are answered one after the other, and an answer part by
+// part, each once the one before has left: so a slow line does not fill the memory, and what comes
+// live gets through. An answer is worked out in one go, so what is written meanwhile is either in it
+// or comes live.
+export class AppLine implements Answering {
+  readonly #options: AppLineOptions;
+  readonly #methods: Methods;
+  readonly #waiting: Request[] = [];
+  // The sessions it has open, and what it was last told of the queue of each.
+  readonly #opened = new Map<string, string>();
+  #isGreeted = false;
+  #answer: Answer | undefined;
+
+  constructor(options: AppLineOptions) {
+    this.#options = options;
+    this.#methods = reading(options.from);
+    options.line.send(options.hello);
+  }
+
+  // Only once it has said hello, and never one of another release candidate (2-messages-versions,
+  // 3.5).
+  get isGreeted(): boolean {
+    return this.#isGreeted;
+  }
+
+  frame(frame: Frame): void {
+    if (frame.type === 'hello') this.#isGreeted = frame.rcFormat === rcFormat;
+    if (frame.type !== 'req' || !this.#isGreeted) return;
+    if (this.#waiting.length === mostWaiting) {
+      this.close();
+      return;
+    }
+    this.#waiting.push(frame);
+    this.#next();
+  }
+
+  gone(): void {
+    this.#waiting.length = 0;
+    this.#options.gone();
+  }
+
+  close(): void {
+    this.#options.line.close();
+  }
+
+  // Whether it understands all of this is checked by types: it goes out as it is.
+  tell<K extends Topic>(topic: K, data: TopicData[K]): void {
+    if (this.#isGreeted) this.#options.line.send({ type: 'live', topic, data });
+  }
+
+  // Of a session that it has open.
+  show(live: Live): void {
+    if (live.topic !== 'entries' && this.#opened.has(live.data.session)) {
+      this.tell(live.topic, live.data);
+    }
+  }
+
+  // A line of the list that has changed. While the list is on its way it is kept for after it, or the
+  // app would take it for the older of the two.
+  row(row: SessionRow): void {
+    if (this.#answer?.rows) this.#answer.rows.set(row.session, row);
+    else this.tell('session', row);
+  }
+
+  // The queue of a session may be another than before. While a page of it is on its way, that is
+  // looked at after it.
+  queue(session: string): void {
+    const last = this.#opened.get(session);
+    if (last === undefined || this.#answer?.page?.session === session) return;
+    const ids = this.#ids(session);
+    if (ids.join() === last) return;
+    this.#opened.set(session, ids.join());
+    this.tell('queue', { session, ids });
+  }
+
+  // Of what waits in a session, in order.
+  #ids(session: string): string[] {
+    return this.#options.from.store.queue(session).map(({ body }) => body.id);
+  }
+
+  #next(): void {
+    if (this.#answer !== undefined) return;
+    const request = this.#waiting.shift();
+    if (request === undefined) return;
+    this.#answer = this.#workOut(request);
+    this.#part(this.#answer);
+  }
+
+  // The next part goes once this one has left, so that what comes live never waits behind a whole
+  // answer.
+  #part(answer: Answer): void {
+    const frame = answer.frames.shift();
+    if (frame === undefined) {
+      this.#answer = undefined;
+      this.#next();
+      return;
+    }
+    this.#options.line.send(frame, () => {
+      this.#left(answer);
+    });
+    if (answer.frames.length === 0) this.#after(answer);
+  }
+
+  // Whoever says that a part has left is the connection to the relay, and nothing may go wrong for
+  // it. The app comes again, and asks again.
+  #left(answer: Answer): void {
+    try {
+      this.#part(answer);
+    } catch {
+      this.#options.warn('an answer to an app broke off, and it has to connect again.');
+      this.close();
+    }
+  }
+
+  // What had to wait for the last part.
+  #after(answer: Answer): void {
+    const { page, rows } = answer;
+    delete answer.page;
+    delete answer.rows;
+    for (const row of rows?.values() ?? []) this.tell('session', row);
+    if (page === undefined) return;
+    this.#opened.set(page.session, page.ids);
+    for (const live of this.#options.soFar(page.session)) this.show(live);
+    this.queue(page.session);
+  }
+
+  #workOut(request: Request): Answer {
+    const { id, method, params } = request;
+    try {
+      const answered = this.#ask(request);
+      if ('error' in answered) {
+        return { frames: [{ type: 'res', id, ok: false, error: answered.error }] };
+      }
+      const last = answered.parts.length - 1;
+      const frames = answered.parts.map((result, at): Frame => ({
+        type: 'res',
+        id,
+        ok: true,
+        result,
+        more: at < last,
+      }));
+      if (method === 'sessions.list') return { frames, rows: new Map() };
+      if (method === 'session.leave' && requests.isParams(method, params)) {
+        this.#opened.delete(params.session);
+      }
+      const isOpening = method === 'session.page' && requests.isParams(method, params);
+      if (!isOpening || params.before !== undefined) return { frames };
+      const { session } = params;
+      return { frames, page: { session, ids: this.#ids(session).join() } };
+    } catch {
+      this.#options.warn('a question of an app could not be answered.');
+      const { error } = no('failed', 'something went wrong on this box');
+      return { frames: [{ type: 'res', id, ok: false, error }] };
+    }
+  }
+
+  #ask({ method, params, to }: Request): Answered {
+    const where = whereIs(this.#options.from, to);
+    if (where === 'away') return no('away', 'that box cannot be reached now');
+    if (where === 'nowhere') return no('not_found', 'there is no such box or session');
+    return requests.has(method)
+      ? this.#call(method, params)
+      : no('unsupported', 'this box does not know that question');
+  }
+
+  #call<M extends Method>(method: M, params: unknown): Answered<M> {
+    const answer = this.#methods[method];
+    if (answer === undefined) return no('unsupported', 'this box cannot do that yet');
+    return requests.isParams(method, params)
+      ? answer(params)
+      : no('bad_request', 'this question makes no sense');
+  }
+}

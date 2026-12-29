@@ -186,3 +186,31 @@ test('`seen` has the whole of each log that holds the session, and no other log'
     older: false,
   });
 });
+
+const upTo = (from: number, to: number): string[] =>
+  Array.from({ length: to - from + 1 }, (_one, at) => String(from + at));
+
+test('a page of long messages has the newest that fit into 2 MB, and the pages leave nothing out', () => {
+  const a = logs.writer('a');
+  const long = 'x'.repeat(200_000);
+  logs.give(
+    store,
+    ...Array.from({ length: 25 }, (_one, at) => say(a, `${at + 1} ${long}`, at + 1)),
+  );
+  const numbers = ({ shown }: ReturnType<typeof page>): (string | undefined)[] =>
+    shown.map((text) => text?.split(' ')[0]);
+  const end = page();
+  expect(numbers(end)).toEqual(upTo(16, 25));
+  expect(end.older).toBe(true);
+  const middle = page({ before: { log: a.log, seq: 16 } });
+  expect(numbers(middle)).toEqual(upTo(6, 15));
+  expect(middle.older).toBe(true);
+  const start = page({ before: { log: a.log, seq: 6 } });
+  expect(numbers(start)).toEqual(upTo(1, 5));
+  expect(start.older).toBe(false);
+
+  const newer = (last: number): ReturnType<typeof page> =>
+    page({ newer: true, seen: { [a.log]: last } });
+  expect(numbers(newer(15))).toEqual(upTo(16, 25));
+  expect(newer(14)).toMatchObject({ entries: [], older: true, seen: { [a.log]: 14 } });
+});

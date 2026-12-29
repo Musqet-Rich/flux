@@ -180,6 +180,7 @@ test('a fault in what answers a member ends that line only', async () => {
   expect(two.isDropped()).toBe(false);
   events.over();
   expect(warnings).toEqual([
+    'a device or box could not be answered, and has to connect again.',
     'something went wrong when a device or box had disconnected.',
     'something went wrong when a device or box had disconnected.',
   ]);
