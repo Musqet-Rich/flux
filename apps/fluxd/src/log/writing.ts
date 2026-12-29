@@ -70,6 +70,7 @@ const take = (
     file
       .sql('UPDATE entries SET text = ? WHERE log = ? AND seq = ?')
       .run(value.text, value.log, value.seq);
+    known.mended(value);
     return 'healed';
   }
   if (value.log === ownLog) return 'own';

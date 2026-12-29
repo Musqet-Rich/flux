@@ -20,8 +20,8 @@ export interface Holding {
   // What follows a number in a log, oldest first and holes too: up to 256 KB, and none that is
   // damaged. Nothing if there is no more to give.
   after: (log: string, seq: number) => string[];
-  // What follows a number in a log that an app may see.
-  shown: (log: string, seq: number) => Shown[];
+  // What follows a number in a log that an app may see, up to another number if one is given.
+  shown: (log: string, seq: number, upTo?: number) => Shown[];
   // The first damaged entry of each log. Those after it come when it is good again or given up.
   // `watchDamage` tells when a read has found one.
   damaged: () => Place[];
@@ -83,7 +83,7 @@ export const holding = (file: LogFile): Holding => ({
   whole: (log) => wholeUpTo(file, log),
   held: () => heldIn(file),
   after: (log, seq) => logPage(file, log, seq),
-  shown: (log, seq) => shown(file, log, seq),
+  shown: (log, seq, upTo = Number.MAX_SAFE_INTEGER) => shown(file, log, seq, upTo),
   // Of a log whose name is damaged, nobody can be asked.
   damaged: () =>
     damage(file)

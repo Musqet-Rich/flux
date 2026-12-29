@@ -14,6 +14,9 @@ import { beforeEach, expect, onTestFinished, test } from 'vitest';
 import { DiskFullError } from './disk-full-error.ts';
 import { faults } from './test/faults.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // Mending a damaged log (1-log, 3.5) while more goes wrong: whatever happens, the damaged file stays
 // or the new one has all that could be read.

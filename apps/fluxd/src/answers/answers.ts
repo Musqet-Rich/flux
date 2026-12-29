@@ -1,15 +1,13 @@
-import type { SessionRow } from '@flux/protocol';
-import { rcFormat } from '@flux/protocol';
-
 import type { Serve } from '../connection/member-line.ts';
 import type { Change } from '../log/facts.ts';
 import type { Live } from '../session/live.ts';
 import { AppLine } from './app-line.ts';
 import { boxPresences } from './box-presences.ts';
-import { inParts } from './in-parts.ts';
+import { changedRows } from './changed-rows.ts';
+import { LateSessions } from './late-sessions.ts';
 import type { ReadsFrom } from './reading.ts';
-import { sessionRows } from './session-rows.ts';
 import { SoFar } from './so-far.ts';
+import { valuesInForce } from './values-in-force.ts';
 
 export interface AnswersOptions extends ReadsFrom {
   // As in the `box.info` of this box.
@@ -22,8 +20,8 @@ export interface AnswersOptions extends ReadsFrom {
 // Changed lines of the list that are sent one by one. If more change at once, as when a box that
 // wrote many turns out not to be a full one, apps ask for the whole list again.
 const mostRows = 500;
-// To work out all of them at once is quicker than more than these one after the other.
-const rowsOneByOne = 20;
+// Of the questions of one member. Commands that an app had no line for come all at once.
+const mostKept = 32 * 1_048_576;
 
 // What this box says to the apps that are connected: answers, and by itself what is new
 // (2-messages-versions, 2.3 and 2.4).
@@ -34,6 +32,9 @@ export class Answers {
   // The last number of each log that was given to the apps.
   readonly #given: Map<string, number>;
   #boxes: ReadonlySet<string>;
+  // Those of other boxes too.
+  readonly #lines = new Set<AppLine>();
+  readonly #late = new LateSessions();
 
   constructor(options: AnswersOptions) {
     this.#options = options;
@@ -57,18 +58,31 @@ export class Answers {
     const { version, features, now, warn } = this.#options;
     const app = new AppLine({
       line,
-      hello: { type: 'hello', version, features: [...features], clock: now(), rcFormat },
+      hello: { version, features: [...features], clock: now() },
       from: this.#options,
       soFar: (session) => this.#soFar.of(session),
+      isLate: (session) => this.#late.has(session),
+      waits: () => {
+        this.#limit(line.id);
+      },
       gone: () => {
         this.#apps.delete(app);
+        this.#lines.delete(app);
       },
       warn,
     });
+    this.#lines.add(app);
     // Other boxes copy the log, and are not told what is only for the eye.
     if (line.type === 'app') this.#apps.add(app);
     return app;
   };
+
+  // One line that keeps much does not keep the others of its member from asking.
+  #limit(member: string): void {
+    const lines = [...this.#lines].filter(({ id }) => id === member);
+    const all = lines.reduce((sum, { kept }) => sum + kept, 0);
+    if (all > mostKept) lines.toSorted((a, b) => b.kept - a.kept)[0]?.close();
+  }
 
   // What the sessions that run here show while they work, in order. New entries are not taken from
   // here, as the log tells of all of them.
@@ -86,6 +100,7 @@ export class Answers {
       step();
     } catch {
       this.#options.warn('the apps could not be told what is new, and have to connect again.');
+      this.#late.addAll();
       this.#startAgain();
     }
   }
@@ -95,8 +110,10 @@ export class Answers {
   }
 
   // An entry goes before the row and the queue that follow from it.
-  #changed({ logs, sessions }: Change): void {
+  #changed({ logs, sessions, mended }: Change): void {
     const { store } = this.#options;
+    const late = mended.flatMap(({ log, seq }) => store.shown(log, seq - 1, seq));
+    for (const { session } of late) if (session !== undefined) this.#late.add(session);
     const fresh = [...logs].flatMap((log) => {
       const last = this.#given.get(log);
       const entries = store.shown(log, last ?? 0);
@@ -111,22 +128,25 @@ export class Answers {
       this.#startAgain();
       return;
     }
-    if (fresh.length > 0) {
-      for (const entries of inParts(fresh.map(({ text }) => text))) {
-        for (const app of this.#apps) app.tell('entries', { entries });
-      }
-    }
-    for (const row of this.#rows(sessions)) {
+    this.#tell([...late, ...fresh].map(({ text }) => text));
+    for (const row of changedRows(store, sessions)) {
       for (const app of this.#apps) app.row(row);
     }
     for (const session of sessions) for (const app of this.#apps) app.queue(session);
   }
 
-  #rows(sessions: ReadonlySet<string>): SessionRow[] {
-    const { store } = this.#options;
-    return sessions.size > rowsOneByOne
-      ? sessionRows(store).filter(({ session }) => sessions.has(session))
-      : [...sessions].flatMap((session) => sessionRows(store, session));
+  #tell(texts: readonly string[]): void {
+    if (texts.length > 0) for (const app of this.#apps) app.entries(texts);
+  }
+
+  // Entries that a box wrote before it was known here as a member count from now on, and were not
+  // told of. An app uses each entry once, however often it comes.
+  #tellAgain(): void {
+    this.#tell(valuesInForce(this.#options.store));
+    // A newer entry of that box may overtake a page, and the line may break before it has come.
+    for (const app of this.#apps) {
+      for (const session of app.pagesAgain()) this.#late.add(session);
+    }
   }
 
   #presences(): ReturnType<typeof boxPresences> {
@@ -139,6 +159,8 @@ export class Answers {
     const boxes = this.#presences();
     const added = boxes.filter(({ box }) => !this.#boxes.has(box));
     this.#boxes = new Set(boxes.map(({ box }) => box));
+    if (added.length === 0) return;
     for (const box of added) for (const app of this.#apps) app.tell('boxes', box);
+    this.#tellAgain();
   }
 }

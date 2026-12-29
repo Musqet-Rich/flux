@@ -1,36 +1,41 @@
 import type { Draft } from '../log/log-store.ts';
 import { DiskFullError } from '../log/disk-full-error.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
-import type { CommandEntry } from '../session/log-reads.ts';
 import { writeEntries } from '../session/write-entries.ts';
-import { doCommand } from './do-command.ts';
+import type { CommandEntry } from './command-entry.ts';
+import { doCommand, type RunnerOf } from './do-command.ts';
 import type { CommandParts } from './may-do.ts';
 import { mayDo } from './may-do.ts';
 import type { Outcome } from './outcome.ts';
 
 const withResult = (id: string, outcome: Outcome): Draft[] => {
   const kind = 'command.result';
-  return 'refused' in outcome
-    ? [{ kind, body: { id, state: 'refused', code: outcome.refused } }]
-    : [
-        ...outcome.entries,
-        { kind, body: { id, state: 'done', code: null, answer: outcome.answer } },
-      ];
+  if ('refused' in outcome) {
+    return [{ kind, body: { id, state: 'refused', code: outcome.refused } }];
+  }
+  const { entries, answer, after } = outcome;
+  return [
+    ...entries,
+    { kind, body: { id, state: after ? 'started' : 'done', code: null, answer } },
+  ];
 };
 
 // Gives back the session whose next step may be due now.
 const act = (
   parts: CommandParts,
   command: CommandEntry,
-  open: readonly CommandEntry[],
+  { open, runner }: { open: readonly CommandEntry[]; runner: RunnerOf },
 ): string | undefined => {
   const verdict = mayDo(parts, command);
   if (verdict === 'leave') return undefined;
   const { id } = command.body;
-  const outcome = verdict === 'yes' ? doCommand(parts, command.body, open) : { refused: verdict };
+  const outcome =
+    verdict === 'yes' ? doCommand(parts, command.body, { open, runner }) : { refused: verdict };
   try {
     writeEntries(parts, withResult(id, outcome));
-    return 'refused' in outcome ? undefined : outcome.session;
+    if ('refused' in outcome) return undefined;
+    outcome.after?.();
+    return outcome.session;
   } catch (error) {
     // Such as a message that just fits in a command, and not beside what else its entry holds.
     if (!(error instanceof EntryRefusedError)) throw error;
@@ -43,13 +48,17 @@ const isCancel = ({ body }: CommandEntry): boolean => body.name === 'cancel';
 
 // Does every command that is for this box and has no result yet, each in one go with its result.
 // `due` is told the sessions whose next step may be due now.
-export const actOnCommands = (parts: CommandParts, due: (session: string) => void): void => {
-  const open = parts.reads.openCommands();
+export const actOnCommands = (
+  parts: CommandParts,
+  runner: RunnerOf,
+  due: (session: string) => void,
+): void => {
+  const open = parts.log.openCommands();
   // A cancel goes first, so one that came together with what it withdraws is in time.
   const inOrder = open.toSorted((a, b) => Number(isCancel(b)) - Number(isCancel(a)));
   for (const command of inOrder) {
     try {
-      const session = act(parts, command, open);
+      const session = act(parts, command, { open, runner });
       if (session !== undefined) due(session);
     } catch (error) {
       // With a full disk the others would fail as well. Anything else is about this one, and must

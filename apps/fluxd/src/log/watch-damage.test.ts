@@ -4,7 +4,10 @@ import { StartError } from '../start-error.ts';
 import type { LogStore } from './log-store.ts';
 import type { LogWorld, Writer } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
 import { watchDamage } from './watch-damage.ts';
+
+slowDrive();
 
 let world: LogWorld;
 let store: LogStore;

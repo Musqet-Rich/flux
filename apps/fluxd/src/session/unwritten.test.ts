@@ -47,7 +47,7 @@ test('what the log refuses closes the turn, as no later try can mend it', async 
   await box.turns(session, 1);
   expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'failed' }]);
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'failed' });
-  expect(box.reads.queue(session)).toMatchObject([{ id }, { id: second, status: 'held' }]);
+  expect(box.queue(session)).toMatchObject([{ id }, { id: second, status: 'held' }]);
   expect(box.troubles).toHaveLength(1);
 });
 

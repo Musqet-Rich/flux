@@ -27,13 +27,13 @@ export interface Agent {
   // turn, as all this can change at any time. Rejects with NoSignInAnswerError when the agent does
   // not answer, and with SettingsUnreadableError as `start` does; then nothing may be sent.
   readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
-  // Resolves when the agent is ready for a message. No event comes before that. Rejects with
-  // NoHistoryError when it has no history to resume, with SessionRunningError when an earlier
+  // Resolves when the agent is ready for a message. Until then it holds back its events. Rejects
+  // with NoHistoryError when it has no history to resume, with SessionRunningError when an earlier
   // process of that session is not gone yet, with SettingsUnreadableError when it cannot be told
   // what the person or the repo has set, and with AgentGoneError when the process ends, or has to
-  // be ended, before it was ready. With SignInChangedError when something in `agreed` is gone or
-  // is another one by now, or is also set in a place that was not agreed to, or when managed
-  // settings hold more than was agreed to. After a rejection nothing is left running.
+  // be ended, before it was ready. With SignInChangedError when something in `agreed` is gone or is
+  // another one by now, or is also set in a place that was not agreed to, or when managed settings
+  // hold more than was agreed to. After a rejection nothing is left running.
   readonly start: (options: AgentStart) => Promise<AgentSession>;
   // What the agent itself has kept of a session, or undefined when it has nothing. Rejects when it
   // cannot be looked at: nothing may be given again on that. Only true once

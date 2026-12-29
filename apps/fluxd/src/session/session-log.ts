@@ -27,7 +27,7 @@ export interface SessionLog {
 }
 
 export const sessionLog = (
-  { box, log, reads, now }: Pick<SessionParts, 'box' | 'log' | 'reads' | 'now'>,
+  { box, log, now }: Pick<SessionParts, 'box' | 'log' | 'now'>,
   session: string,
 ): SessionLog => {
   const owner = (): { box: string; term: number } => {
@@ -35,14 +35,15 @@ export const sessionLog = (
     return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
   };
   let { term } = owner();
+  const queue = (): QueueItem[] => log.queue(session).map(({ body }) => body);
   const state = (): SessionState | undefined => log.values('session.state', session)[0]?.body;
   return {
     session,
     now,
     created: () => log.values('session.created', session)[0]?.body,
     state,
-    queue: () => reads.queue(session),
-    waiting: () => reads.queue(session).filter(({ status }) => status === 'waiting'),
+    queue,
+    waiting: () => queue().filter(({ status }) => status === 'waiting'),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     isOurs: () => owner().box === box,
     renewTerm: () => {

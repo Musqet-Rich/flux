@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { LogStore } from './log-store.ts';
 import type { LogWorld, Writer } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 const [me, session] = [logs.boxId('me'), logs.session('a')];
 
@@ -201,8 +204,10 @@ test('and that also if they are in the logs of two boxes', () => {
   expect(store.results('x').map(({ body }) => body.state)).toEqual(['started', 'done']);
 });
 
-// It was a minute, not a second, when each result went over all others.
+// It was a minute, not a second, when each result went over all others. Only the time of the
+// processor counts, as other programs may keep the machine busy.
 test('thousands of results of one command are taken, worked out and erased quickly', () => {
+  const before = process.cpuUsage();
   const by = logs.writer('limited');
   const its = logs.session('limited');
   const a = logs.writer('a');
@@ -217,7 +222,9 @@ test('thousands of results of one command are taken, worked out and erased quick
   logs.give(store, a.text('session.deleted', { deleted: true }, { session: its, time: 1 }));
   store.erase(its);
   expect(store.results('x')).toEqual([]);
-}, 15_000);
+  const { user, system } = process.cpuUsage(before);
+  expect((user + system) / 1_000_000).toBeLessThan(15);
+});
 
 test('a command whose result was erased with a session is not open again', () => {
   const a = logs.writer('a');

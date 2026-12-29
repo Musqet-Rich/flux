@@ -10,6 +10,12 @@ import { record } from '../../src/agent/claude/record.ts';
 import { readRows, type Row } from './read-rows.ts';
 import { recordingFiles } from './recording-files.ts';
 
+// Asked who is signed in: nobody, in a home that is made up.
+if (process.argv.includes('auth')) {
+  console.log(JSON.stringify({ loggedIn: false }));
+  process.exit(1);
+}
+
 const session = process.argv.map((arg) => /^--(session-id|resume)=(.*)$/u.exec(arg)).find(Boolean);
 const files = recordingFiles(process.env['REPLAY_FILE'] ?? '', session?.[1] === 'resume');
 const rows = readRows(files.said);

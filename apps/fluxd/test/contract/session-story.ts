@@ -4,11 +4,10 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { claudeAgent } from '../../src/agent/claude/claude-agent.ts';
-import type { RunningBox } from '../start-box.ts';
-import { startBox } from '../start-box.ts';
-import { madeUpSignIn } from './made-up-sign-in.ts';
+import { signIns } from '../sign-ins.ts';
+import { type RunningBox, startBox } from '../start-box.ts';
 import type { Answer, Said } from './pretend-server.ts';
-import { environment, type RunScenario } from './run-scenario.ts';
+import { box as signsInOn, environment, type RunScenario } from './run-scenario.ts';
 import { scenarioParts } from './scenario-parts.ts';
 import { tellSession } from './tell-session.ts';
 import type { Trial } from './try-with-claude.ts';
@@ -38,6 +37,16 @@ const idsFrom = (start: number): (() => string) => {
 // Its first fluxd: four messages, of which the last leaves work behind that ends after its turn.
 const begin = async (box: RunningBox, told: string[]): Promise<void> => {
   const { session } = box.open('MARK-one');
+  await box.until(() => box.state(session)?.why === 'sign_in');
+  told.push(
+    `found: ${box
+      .state(session)
+      ?.foundSignIns?.map(({ name }) => name)
+      .join(' ')}`,
+  );
+  signIns.answer(box, session, 'use');
+  box.sessions.look();
+  await box.running(session);
   box.send(session, 'MARK-two');
   box.send(session, 'MARK-three', 'steer');
   await box.turns(session, 3);
@@ -69,7 +78,7 @@ const run = async (place: RunScenario): Promise<string[]> => {
   const log = (text: string): void => {
     told.push(text);
   };
-  const agent = claudeAgent({ program, box: madeUpSignIn.box, privateFolder, log });
+  const agent = claudeAgent({ program, box: signsInOn, privateFolder, log });
   const during = async (
     firstId: number,
     doing: (box: RunningBox, told: string[]) => Promise<void>,
@@ -79,7 +88,6 @@ const run = async (place: RunScenario): Promise<string[]> => {
       signIn: () => ({
         env: { ...environment(home, server, signsInBy), ...env },
         accountFolder,
-        agreed: madeUpSignIn.agreedTo(signsInBy, server),
       }),
       newId: idsFrom(firstId),
     });
@@ -109,6 +117,7 @@ export const sessionStory: Trial = {
   answerTo,
   run,
   expected: [
+    `found: ANTHROPIC_BASE_URL ${signsInBy}`,
     'beside it: made up',
     ...first,
     'needs_you question none, context number',
