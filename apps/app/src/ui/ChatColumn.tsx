@@ -80,7 +80,7 @@ export const ChatColumn = (props: Props): ReactElement => {
         <QueueList {...{ session, out, late, actions }} queue={view.queue} />
       )}
       <SendList {...{ session, out, actions, toBox }} />
-      <ChatEnd {...{ parts, found, released }} />
+      <ChatEnd {...{ parts, found, released }} hasQueue={view.queue.length > 0} />
     </>
   );
 };

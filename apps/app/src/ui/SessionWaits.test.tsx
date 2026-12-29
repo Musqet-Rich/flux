@@ -56,6 +56,7 @@ test('the chat says what its session waits for, and has the box look again, once
   const one = openChat({ state });
   expect(said(one)).toContain('Claude Code is not signed in');
   expect(one.page.querySelector('section.why code')?.textContent).toBe('claude auth login');
+  wait();
   one.click('Look again');
   one.click('Look again');
   const sent = one.seam.line.asked('command.send').map(({ params }) => params);
@@ -137,6 +138,9 @@ test('an answer given somewhere else stands, and the next one goes by it', async
   });
   expect(said(one)).toContain('Your last answer: no.');
   one.click('Use it');
+  expect(saved(one)).toHaveLength(1);
+  wait();
+  one.click('Use it');
   const { stamp } = JSON.parse(text) as { stamp: number };
   expect(saved(one).at(-1)).toMatchObject({ stamp });
 });
@@ -181,4 +185,40 @@ test('an account is picked by its name, after it says who pays, and never by its
   one.click('Use Team key');
   const body = { name: `box/${home}/current`, value: 'team' };
   expect(saved(one)).toEqual([{ kind: 'setting', body, stamp: null }]);
+});
+
+test('what a button does cannot change under the finger', () => {
+  const one = asked(key);
+  press(one, 'Look again');
+  one.box(() => {
+    const state = madeState({ run: 'needs_you', why: 'held' });
+    one.seam.line.live('session', madeRow('one', { state }));
+  });
+  wait();
+  one.click('Go on');
+  expect(one.seam.line.asked('command.send')).toEqual([]);
+});
+
+const pays = ({ page }: OpenPage): string[] =>
+  [...page.querySelectorAll('.found button')].map((button) => {
+    const ids = String(button.getAttribute('aria-describedby')).split(' ');
+    return ids.map((id) => page.querySelector(`[id="${id}"]`)?.textContent).join(' ');
+  });
+
+test('each button is read out with who pays', () => {
+  const costs = 'ANTHROPIC_API_KEY It costs per use.';
+  expect(pays(asked(key))).toEqual([costs, costs]);
+  const one = openChat({ state: madeState({ run: 'needs_you', why: 'other_account' }) });
+  one.box(() => {
+    one.seam.line.entries(
+      madeValue(60, 'account', { id: 'key', name: 'One person', type: 'api' }),
+      madeValue(61, 'account.state', { account: 'key', signedIn: true, readAt: 1 }),
+      madeValue(62, 'account', { id: 'plan', name: 'One person', type: 'subscription' }),
+      madeValue(63, 'account.state', { account: 'plan', signedIn: true, readAt: 1 }),
+    );
+  });
+  expect(pays(one)).toEqual([
+    'An API account. It costs per use.',
+    'A subscription. It does not cost per use.',
+  ]);
 });

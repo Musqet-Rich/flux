@@ -7,12 +7,17 @@ import { SessionWaits } from './SessionWaits.tsx';
 interface Props {
   found: FoundSession;
   parts: Pick<AppParts, 'actions' | 'answers' | 'clock' | 'connection' | 'places'>;
+  hasQueue: boolean;
   // The session no longer has to stay where it was in the list.
   released: () => void;
 }
 
 // Puts a session that is over away, or brings it back.
-const Settle = ({ parts: { places }, found, released }: Props): ReactElement | null => {
+const Settle = ({
+  parts: { places },
+  found,
+  released,
+}: Omit<Props, 'hasQueue'>): ReactElement | null => {
   const { row, standing, canPutAway } = found;
   if (!canPutAway || (standing !== 'finished' && standing !== 'settled')) return null;
   const isSettled = standing === 'settled';
@@ -35,9 +40,9 @@ const Settle = ({ parts: { places }, found, released }: Props): ReactElement | n
 };
 
 // Below the messages: what the session waits for, or what to do once it is over.
-export const ChatEnd = ({ parts, found, released }: Props): ReactElement => (
+export const ChatEnd = ({ parts, found, hasQueue, released }: Props): ReactElement => (
   <>
-    <SessionWaits {...{ parts, found }} />
+    <SessionWaits {...{ parts, found, hasQueue }} />
     <Settle {...{ parts, found, released }} />
   </>
 );

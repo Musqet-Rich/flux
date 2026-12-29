@@ -5,7 +5,12 @@ import type { WhyWaits } from './why-waits.ts';
 const again = 'Look again';
 
 // One word of the box for three things, which what it says of its accounts tells apart.
-export const noAccount = (accounts: BoxAccounts, name: string, now: number): WhyWaits => {
+export const noAccount = (
+  accounts: BoxAccounts,
+  name: string,
+  now: number,
+  hasQueue: boolean,
+): WhyWaits => {
   const signedIn = accounts.all.filter(({ state }) => state?.signedIn === true);
   const { picked } = accounts;
   const isIn = picked === undefined ? signedIn.length > 0 : picked.state?.signedIn === true;
@@ -21,7 +26,13 @@ export const noAccount = (accounts: BoxAccounts, name: string, now: number): Why
     ...meant.map(({ state }) => state?.outUntil ?? 0).filter((time) => time > now),
   );
   if (Number.isFinite(until)) {
-    return { text: `The account is used up. It goes on ${whenText(until, now)}.`, goOn: again };
+    const when = whenText(until, now);
+    return hasQueue
+      ? { text: `The account is used up. It goes on ${when}.`, goOn: again }
+      : {
+          text: `The account is used up, and can be used again ${when}. Let it go on, and it does so then.`,
+          goOn: 'Go on',
+        };
   }
   const paid = picked === undefined ? signedIn.filter(({ type }) => type === 'api') : [];
   return paid.length === 0

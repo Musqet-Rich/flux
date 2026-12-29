@@ -16,9 +16,16 @@ export interface WhyWaits {
   goOn?: string;
 }
 
-type Reason = (name: string) => WhyWaits;
+// `hasQueue`: a message waits below, or is held there.
+type Reason = (name: string, hasQueue: boolean) => WhyWaits;
 
 const lookAgain = 'Look again';
+
+// Only with nothing in the queue is the agent told to look and carry on. Else the queue goes.
+const goesOn = (hasQueue: boolean): string =>
+  hasQueue
+    ? 'If you let it go on, it gets the messages below, and is not told to look first or to finish that work.'
+    : 'If you let it go on, it looks first how far it came.';
 
 // By code. A map, as a box may send any text.
 const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
@@ -28,15 +35,15 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
   ],
   [
     'cut',
-    () => ({
-      text: 'Its work was cut off, and Flux cannot tell how far it came. If you let it go on, it looks first.',
+    (_, hasQueue) => ({
+      text: `Its work was cut off, and Flux cannot tell how far it came. ${goesOn(hasQueue)}`,
       goOn: 'Go on',
     }),
   ],
   [
     'away',
-    (name) => ({
-      text: `Its work was cut off while ${name} was away. If you let it go on, it looks first how far it came.`,
+    (name, hasQueue) => ({
+      text: `Its work was cut off while ${name} was away. ${goesOn(hasQueue)}`,
       goOn: 'Go on',
     }),
   ],
@@ -60,8 +67,8 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
   ],
   [
     'sign_in',
-    (name) => ({
-      text: `Claude Code on ${name} would use something that you have not agreed to. Nothing is sent before you answer.`,
+    (name, hasQueue) => ({
+      text: `Claude Code on ${name} would use something that you have not agreed to. Nothing is sent before you answer.${hasQueue ? '' : ' No message waits, so tap "Look again" after your answer to let it go on.'}`,
       goOn: lookAgain,
     }),
   ],
@@ -85,10 +92,16 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
       goOn: lookAgain,
     }),
   ],
-  // It would not look sooner if it was asked to.
   [
     'service',
-    () => ({ text: 'The service cannot be reached. It tries again by itself, every few minutes.' }),
+    (_, hasQueue) =>
+      // It would not look sooner if it was asked to. With nothing to send it does not look at all.
+      hasQueue
+        ? { text: 'The service cannot be reached. It tries again by itself, every few minutes.' }
+        : {
+            text: 'The service could not be reached, and its work stopped there. Let it go on, and it tries every few minutes.',
+            goOn: 'Go on',
+          },
   ],
 ]);
 
@@ -121,14 +134,17 @@ export const whyWaits = (
   { state, owner }: Pick<SessionRow, 'state' | 'owner'>,
   values: readonly Value[],
   now: number,
+  hasQueue = true,
 ): WhyWaits | undefined => {
   if (state?.run !== 'needs_you' && state?.run !== 'waiting_for_account') return undefined;
   const name = valuesNow.boxName(values, owner) ?? 'its box';
   const why = state.why ?? '';
   if (why === 'question') return undefined;
-  if (why === 'no_account') return noAccount(boxAccounts(values, owner), name, now);
+  if (why === 'no_account') {
+    return noAccount(boxAccounts(values, owner), name, now, hasQueue);
+  }
   if (why === 'other_account') return otherAccount(boxAccounts(values, owner), name);
-  const known = reasons.get(why)?.(name);
+  const known = reasons.get(why)?.(name, hasQueue);
   if (known !== undefined) return known;
   return {
     text:

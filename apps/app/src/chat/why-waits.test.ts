@@ -119,3 +119,26 @@ test('another account of the same name and type is said to be that', () => {
   );
   expect(said?.text).toContain('It has the same name, as when one person is in two organisations.');
 });
+
+const empty = (why: string, ...all: [string, object][]): WhyWaits | undefined => {
+  const state = madeState({ run: 'waiting_for_account', why });
+  return whyWaits(madeRow('one', { state }), boxValues(...all), noon, false);
+};
+
+test('with nothing in the queue nothing goes on by itself, so there is a button for it', () => {
+  expect(empty('service')).toMatchObject({ goOn: 'Go on' });
+  const up = empty('no_account', stateOf(plan, { outUntil: noon + 3_600_000 }));
+  expect(up).toMatchObject({ goOn: 'Go on', text: expect.stringContaining('Let it go on') });
+  expect(empty('sign_in')?.text).toContain('after your answer');
+});
+
+test('that it looks first is said only if it is told to', () => {
+  expect(empty('cut')?.text).toContain('it looks first');
+  expect(waits({ run: 'needs_you', why: 'cut' })?.text).toContain('is not told to look first');
+});
+
+test('a key that ran out is no account that could be picked, or be signed in', () => {
+  const ran = stateOf({ id: `${box}.found` });
+  expect(waits({ run: 'needs_you', why: 'other_account' }, ran)?.accounts).toEqual([]);
+  expect(noAccount(ran)?.command).toBe('claude auth login');
+});

@@ -51,7 +51,11 @@ export const boxAccounts = (values: readonly Value[], box: string): BoxAccounts 
   return {
     picked: picked === null ? undefined : find(picked),
     using: using === undefined || using === null ? undefined : find(using),
-    all: states.map(({ body }) => find(body.account)),
+    // What a key came to is written down as if it was an account, by the id of its box. No box can be
+    // signed in to that.
+    all: states
+      .filter(({ body }) => !body.account.startsWith(`${box}.`))
+      .map(({ body }) => find(body.account)),
     allowed: chosen
       .filter(({ sort }) => sort === 'sign-in')
       .map(({ value }) => settings.resolve('sign-in', value, 'full'))

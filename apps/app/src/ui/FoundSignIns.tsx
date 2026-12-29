@@ -23,6 +23,7 @@ interface OneProps extends Pick<Props, 'parts'> {
 
 const Found = ({ parts: { answers, connection }, one, answer }: OneProps): ReactElement => {
   const title = useId();
+  const pays = useId();
   const state = useWatched(answers.standing).get(one.setting);
   const isUp = useWatched(connection).state === 'ready';
   const choices = [
@@ -39,7 +40,9 @@ const Found = ({ parts: { answers, connection }, one, answer }: OneProps): React
           {line}
         </p>
       ))}
-      <p className={one.costs ? 'costs' : undefined}>{one.pays}</p>
+      <p id={pays} className={one.costs ? 'costs' : undefined}>
+        {one.pays}
+      </p>
       {one.reach.map((line) => (
         <p key={line}>{line}</p>
       ))}
@@ -50,7 +53,7 @@ const Found = ({ parts: { answers, connection }, one, answer }: OneProps): React
               key={label}
               type="button"
               className="btn"
-              aria-describedby={title}
+              aria-describedby={`${title} ${pays}`}
               aria-disabled={state?.is === 'sent'}
               onClick={() => {
                 answer(value);
@@ -71,7 +74,7 @@ export const FoundSignIns = ({ parts, row: { owner }, all }: Props): ReactElemen
   const { values } = useWatched(parts.connection.values);
   const box = valuesNow.boxName(values, owner) ?? 'its box';
   const texts = all.map((one) => foundText(one, values, owner, box));
-  const { take, hears } = useSettledTap(JSON.stringify(all));
+  const { take, hears } = useSettledTap(JSON.stringify([all, texts.map(({ seen }) => seen)]));
   const paying = texts.filter(({ costs }) => costs);
   return (
     <div {...hears}>
