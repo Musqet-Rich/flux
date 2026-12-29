@@ -14,21 +14,32 @@ const hasMore = (log: SessionLog): boolean => {
   return turn !== undefined || given.length > 0;
 };
 
+const next = (runner: SessionRunner): void => {
+  runner.next(true);
+};
+
 // The runners of this box, each made when its session first has something to do.
 export class SessionRunners {
   readonly #parts: SessionParts;
   readonly #runners = new Map<string, SessionRunner>();
   readonly #poking: ReturnType<typeof keepTrying>;
+  readonly #freeing: ReturnType<typeof keepTrying>;
   readonly #takingUp: ReturnType<typeof keepTrying>;
   #isClosed = false;
 
   constructor(parts: SessionParts) {
     this.#parts = parts;
     this.#poking = keepTrying((session) => {
-      this.#goOn(session);
+      this.#run(session);
+    }, parts);
+    this.#freeing = keepTrying((session) => {
+      this.#run(session, (runner) => {
+        runner.goOn();
+      });
     }, parts);
     this.#takingUp = keepTrying((session) => {
-      if (hasMore(sessionLog(parts, session))) this.#goOn(session);
+      if (!hasMore(sessionLog(parts, session))) return;
+      this.#run(session);
     }, parts);
   }
 
@@ -41,6 +52,11 @@ export class SessionRunners {
     this.#poking.now(session);
   }
 
+  // The person let go of what is held in this one.
+  goOn(session: string): void {
+    this.#freeing.now(session);
+  }
+
   // Those that the last fluxd left open are closed, and what waited goes on.
   takeUp(): void {
     for (const session of this.#sessions()) this.#takingUp.now(session);
@@ -50,6 +66,7 @@ export class SessionRunners {
   next(): void {
     this.#takingUp.again();
     this.#poking.again();
+    this.#freeing.again();
     for (const runner of this.#runners.values()) {
       try {
         runner.next();
@@ -90,7 +107,7 @@ export class SessionRunners {
     }
   }
 
-  #goOn(session: string): void {
+  #run(session: string, step: (runner: SessionRunner) => void = next): void {
     const here = this.#agentOf(session);
     if (here === undefined) {
       sayNoAgent(this.#parts, session);
@@ -98,7 +115,7 @@ export class SessionRunners {
     }
     const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
     this.#runners.set(session, runner);
-    runner.next(true);
+    step(runner);
   }
 
   #agentOf(session: string): AgentHere | undefined {

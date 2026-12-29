@@ -28,7 +28,7 @@ const stepOf = (step: Step | undefined): Outcome => step ?? { refused: 'not_poss
 // With nothing in the queue the agent is told to carry on.
 const goOn = (log: SessionLog, newId: () => string): Outcome => {
   const { session } = log;
-  if (log.queue().length > 0) return { entries: turnEntries.letGo(log), session };
+  if (log.queue().length > 0) return { entries: turnEntries.letGo(log), session, isFreed: true };
   // It is at it already.
   if (log.state()?.doing !== 'none') return { refused: 'not_possible' };
   return {

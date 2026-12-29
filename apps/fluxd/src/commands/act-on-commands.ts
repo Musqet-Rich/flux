@@ -22,27 +22,30 @@ const withResult = (id: string, outcome: Outcome): Draft[] => {
   ];
 };
 
-// Gives back the session whose next step may be due now.
+// What is to come of it once it is written.
+type Next = Pick<Extract<Outcome, { entries: unknown }>, 'session' | 'isFreed'>;
+
+// Gives back the session whose next step may be due now, if any.
 const act = (
   parts: CommandParts,
   command: CommandEntry,
   { open, runner }: { open: readonly CommandEntry[]; runner: RunnerOf },
-): string | undefined => {
+): Next => {
   const verdict = mayDo(parts, command);
-  if (verdict === 'leave') return undefined;
+  if (verdict === 'leave') return {};
   const { id } = command.body;
   const outcome =
     verdict === 'yes' ? doCommand(parts, command.body, { open, runner }) : { refused: verdict };
   try {
     writeEntries(parts, withResult(id, outcome));
-    if ('refused' in outcome) return undefined;
+    if ('refused' in outcome) return {};
     outcome.after?.();
-    return outcome.session;
+    return outcome;
   } catch (error) {
     // Such as a message that just fits in a command, and not beside what else its entry holds.
     if (!(error instanceof EntryRefusedError)) throw error;
     writeEntries(parts, withResult(id, { refused: 'not_possible' }));
-    return undefined;
+    return {};
   }
 };
 
@@ -51,7 +54,7 @@ const isCancel = ({ body }: CommandEntry): boolean => body.name === 'cancel';
 // Does every command that is for this box and has no result yet, each in one go with its result.
 export const actOnCommands = (
   parts: CommandParts,
-  runners: Pick<SessionRunners, 'of' | 'poke'>,
+  runners: Pick<SessionRunners, 'of' | 'poke' | 'goOn'>,
 ): void => {
   const runner: RunnerOf = (session) => runners.of(session);
   const open = parts.log.openCommands();
@@ -59,8 +62,10 @@ export const actOnCommands = (
   const inOrder = open.toSorted((a, b) => Number(isCancel(b)) - Number(isCancel(a)));
   for (const command of inOrder) {
     try {
-      const session = act(parts, command, { open, runner });
-      if (session !== undefined) runners.poke(session);
+      const { session, isFreed } = act(parts, command, { open, runner });
+      if (session === undefined) continue;
+      if (isFreed) runners.goOn(session);
+      else runners.poke(session);
     } catch (error) {
       // With a full disk the others would fail as well. Anything else is about this one, and must
       // not keep the box from the commands behind it. It has no result, so it is tried again.

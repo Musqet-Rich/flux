@@ -51,7 +51,9 @@ const toQueue = (log: SessionLog, name: string, args: unknown): Outcome => {
   }
   if (name === 'queue.now' && commands.understands(name, args)) {
     const item = find(args.message);
-    return item ? { entries: now(log, item), session: log.session } : { refused: 'not_possible' };
+    return item
+      ? { entries: now(log, item), session: log.session, isFreed: true }
+      : { refused: 'not_possible' };
   }
   return { refused: 'unsupported' };
 };
