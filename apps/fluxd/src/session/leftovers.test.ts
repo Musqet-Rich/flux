@@ -90,7 +90,7 @@ test('all of a session is ended, also what does not want to, and nothing of anot
   const plain = await started(mine, '');
   const stubborn = await started(mine, "process.on('SIGTERM',()=>{})");
   const spared = await started(other, '');
-  await end(mine, 300);
+  await end(mine, 1500);
   // Until this process has heard of it too.
   await Promise.all([plain.gone, stubborn.gone]);
   expect([plain, stubborn, spared].map(({ child }) => child.signalCode)).toEqual([

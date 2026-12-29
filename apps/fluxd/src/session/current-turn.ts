@@ -5,7 +5,7 @@ import type { Draft } from '../log/log-store.ts';
 import type { SignInVerdict } from './judge-sign-in.ts';
 import type { SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
-import { SignInGate } from './sign-in-gate.ts';
+import { type Looked, SignInGate } from './sign-in-gate.ts';
 import { Turn } from './turn.ts';
 import { type Cut, type GivenMessage, turnEntries } from './turn-entries.ts';
 import { writeEntries } from './write-entries.ts';
@@ -68,6 +68,12 @@ export class CurrentTurn {
   // Whether an agent that was started with this may open turns by itself.
   mayGoOn(agreed: AgreedSignIn): boolean {
     return this.gate.isStillAgreed(agreed, this.#payer);
+  }
+
+  // Whether the next turn may start with what was found. `running`: what an agent that runs was
+  // started with.
+  judge(looked: Looked, running: AgreedSignIn | undefined): SignInVerdict {
+    return this.gate.judge(looked, running && { agreed: running, payer: this.#payer });
   }
 
   // A message the agent still holds opens a turn by itself.

@@ -10,7 +10,7 @@ import type { RunningBox } from '../../test/start-box.ts';
 import { watchedAgent } from '../../test/watched-agent.ts';
 import type { Script } from '../agent/script.ts';
 
-const { subscription, api, key, address, and, answer, pick, idOf } = signIns;
+const { subscription, api, key, address, managed, and, answer, pick, idOf } = signIns;
 const WORK = '00000000-0000-4000-8000-000000000001';
 
 // Its first turn leaves something running, whose end opens a turn of the agent's own.
@@ -51,12 +51,11 @@ test.each([
 });
 
 test.each([
-  ['an account that costs money for each turn', api, null],
-  ['a subscription', subscription, 'org/other/subscription'],
-])('%s that is not picked any more is left, though nothing waits', async (_, found, next) => {
-  const over = Promise.withResolvers<void>();
-  const { box, running } = await payingBox(found, leaving(over.promise));
-  pick(box, idOf(found));
+  ['another account', 'org/other/subscription'],
+  ['none', null],
+])('one that costs money for each turn is left at once when %s is picked', async (_, next) => {
+  const { box, running } = await payingBox(api, leaving(new Promise(() => {})));
+  pick(box, idOf(api));
   const { session } = box.open('one');
   await box.turns(session, 1);
   box.sessions.look();
@@ -65,6 +64,20 @@ test.each([
   box.sessions.look();
   await dropped(box, session);
   expect(running()).toBe(0);
+});
+
+test('nobody knows the account under managed settings, so no pick ends that agent', async () => {
+  const hidden = { pays: 'unknown', others: [managed] } as const;
+  const { box, running } = await payingBox(hidden, leaving(new Promise(() => {})));
+  const { session } = box.open('one');
+  await waits(box, session, 'sign_in');
+  answer(box, session, 'use');
+  pick(box, 'org/other/subscription');
+  box.sessions.look();
+  await box.turns(session, 1);
+  box.sessions.look();
+  expect(running()).toBe(1);
+  expect(box.state(session)?.background).toHaveLength(1);
 });
 
 test('a subscription goes on when no account is picked any more', async () => {
@@ -120,9 +133,10 @@ test('a message that the agent still holds goes back when its account is left', 
 
 test('the agent is ended also if what was lost cannot be written at first', async () => {
   const disk = fullDisk((kinds) => kinds.includes('note'));
-  const inner = await payingBox(subscription, leaving(new Promise(() => {})));
+  const inner = await payingBox(api, leaving(new Promise(() => {})));
   const { watched, running } = watchedAgent(inner.watched);
   const box = await runningBox(watched, { around: disk.around });
+  pick(box, idOf(api));
   const { session } = box.open('one');
   await box.turns(session, 1);
   pick(box, 'org/other/subscription');

@@ -94,7 +94,7 @@ export class TurnStart {
     const item = isOver() ? undefined : this.#due();
     if (!item) return;
     try {
-      const verdict = gate.judge(looked);
+      const verdict = current.judge(looked, process.agreed);
       if (verdict.go) await this.#begin(item, verdict, looked);
       else this.#wait(verdict, looked);
     } catch (error) {
@@ -135,6 +135,11 @@ export class TurnStart {
         await stopped();
         return;
       }
+      // The last look at it. Nothing may be waited for from here until it is sent.
+      if (!current.mayGoOn(how.agreed)) {
+        await this.#takenBack();
+        return;
+      }
       const { id } = given.item;
       const text = process.hasReadNothing
         ? chatInFront(log, { id, text: given.message.text })
@@ -158,12 +163,26 @@ export class TurnStart {
   async #start({ agreed }: Giving): Promise<AgentProcess['session']> {
     const { log, current, process, isOver } = this.#parts;
     await process.end();
+    // Can take seconds, so it comes before the question, and not after it in the start.
+    await process.tidyUp();
     if (isOver()) return undefined;
+    if (!current.mayGoOn(agreed)) {
+      await this.#takenBack();
+      return undefined;
+    }
     const started = await process.start(agreed);
     if (!started) return undefined;
     this.#hasChanged = false;
     if (started.isLost) current.write(turnEntries.lostHistory(log));
     return started.session;
+  }
+
+  // The person chose something else while the agent started. The message was not sent, and goes the
+  // way that is agreed to now.
+  async #takenBack(): Promise<void> {
+    const { current, fail, stopped } = this.#parts;
+    if (current.isStopping) await stopped();
+    else await fail('Who pays was changed while the agent started, so it was ended.', true);
   }
 
   async #notGiven(error: unknown, looked: Looked): Promise<void> {

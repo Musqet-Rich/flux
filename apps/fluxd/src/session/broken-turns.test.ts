@@ -185,14 +185,18 @@ test('a message is not given while it cannot be written that it is', async () =>
 });
 
 test('closing while an agent starts leaves none behind', async () => {
-  const starting = Promise.withResolvers<void>();
+  const [begun, starting] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   const agent = watchedAgent(
     scriptedAgent(byText({ hello: [{ do: 'wait', until: never }] })),
     starting.promise,
   );
-  const box = await runningBox(agent.watched);
+  const start: typeof agent.watched.start = (options) => {
+    begun.resolve();
+    return agent.watched.start(options);
+  };
+  const box = await runningBox({ ...agent.watched, start });
   const { session } = box.open('hello');
-  await box.running(session);
+  await begun.promise;
   const closed = box.sessions.close();
   starting.resolve();
   await closed;
