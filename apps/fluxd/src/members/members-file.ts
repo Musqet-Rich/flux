@@ -129,8 +129,7 @@ export const membersFile = (path: string): MembersFile => {
   const db = open(path);
   try {
     // A commit returns when the drive has it. On a Mac an ordinary fsync does not wait for that.
-    // The large pages count for a new file only. A step that changes much then takes few writes.
-    db.exec('PRAGMA page_size = 65536; PRAGMA synchronous = EXTRA; PRAGMA fullfsync = 1');
+    db.exec('PRAGMA synchronous = EXTRA; PRAGMA fullfsync = 1');
     const check = db.prepare('PRAGMA integrity_check').get();
     if (check?.['integrity_check'] !== 'ok') throw new DamagedListError(path);
     refuseOther(db, path);

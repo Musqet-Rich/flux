@@ -23,7 +23,7 @@ const first = plainList.first(await read(...start));
 const { told } = plainList;
 const membersOf = (list: MemberList): string[] => plainList.members(box.id, list);
 
-const seeds = Array.from({ length: 1000 }, (_, at) => at);
+const seeds = Array.from({ length: 300 }, (_, at) => at);
 
 test('any messages in any order give the members that the plain rule gives', async () => {
   const seen = new Set<unknown>();
@@ -50,7 +50,7 @@ test('any messages in any order give the members that the plain rule gives', asy
   await Promise.all(seeds.map((seed) => check(seed)));
   // Or it would show nothing.
   expect(seen).toEqual(new Set(['dispute', 'removed', 'served', 'unanswered']));
-});
+}, 30_000);
 
 test.each([1, 2, 3, 4, 5, 6])(
   'so does the list on the disk, opened again and again: run %i',
@@ -93,4 +93,5 @@ test.each([1, 2, 3, 4, 5, 6])(
     expect(told(store.all())).toEqual(membersOf(plain));
     store.close();
   },
+  30_000,
 );

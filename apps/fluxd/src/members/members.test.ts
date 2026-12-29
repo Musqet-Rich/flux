@@ -210,6 +210,16 @@ test('new records go to each member as the whole list would, and to nobody else'
   expect(news.for(c.id)).toEqual([]);
 });
 
+test('a message with nothing new in it is over at once', async () => {
+  await store.take([{ from: a.id, texts: [removed(t)] }]);
+  const changed = vi.fn<() => void>();
+  store.watch(changed);
+  expect(await bring(a, removed(t), 'no record', 7)).toEqual([]);
+  expect(changed).not.toHaveBeenCalled();
+  expect(await bring(a, removed(c))).toEqual([removed(c)]);
+  expect(changed).toHaveBeenCalledOnce();
+});
+
 test('whoever listens changes nothing about what is stored or said', async () => {
   const later = vi.fn<() => void>();
   store.watch(() => {
@@ -231,14 +241,10 @@ const room = (pages: number): void => {
 
 test('on a full disk a removal holds, nothing else counts, and it is stored later', async () => {
   const long = added(app, a, { name: 'x'.repeat(200) });
-  // More than there is room for in the pages that the file has.
-  const pads = Array.from(
-    { length: 10 },
-    (_, at) => `{"kind":"pad","at":${at},"x":"${'x'.repeat(16_000)}"}`,
-  );
+  const pad = `{"kind":"pad","x":"${'x'.repeat(16_000)}"}`;
   room(1);
   // With the removal, so that whoever is connected is told now.
-  await expect(bring(a, long, ...pads, removed(t))).rejects.toMatchObject({
+  await expect(bring(a, long, pad, removed(t))).rejects.toMatchObject({
     name: 'NotStoredError',
     isFull: true,
     removals: [removed(t)],

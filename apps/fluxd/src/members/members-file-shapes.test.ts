@@ -33,7 +33,7 @@ test('one from before 3.0 is refused in plain words and left as it is', async ()
     PRAGMA user_version = 1;`);
   expect(() => membersFile(path)).toThrow(OldListError);
   await expect(openBox(folder)).rejects.toThrow(
-    /^the member list .* was written by a fluxd from before 3\.0, and this one cannot read it\./u,
+    /^the member list .* is from a fluxd before 3\.0, or damaged.* Put it back from a backup\. Only if there is none, move/u,
   );
   expect(readFileSync(path).equals(before)).toBe(true);
 });

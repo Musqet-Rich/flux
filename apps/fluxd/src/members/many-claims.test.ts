@@ -37,14 +37,14 @@ const pagesOf = (change: Partial<Change>): number => {
   file.write({ records: [], claims: [], settled: [], ...change });
   exec.mockRestore();
   expect(old).toBeGreaterThan(0);
-  return Math.ceil((statSync(path).size - before + old) / 65_536);
+  return Math.ceil((statSync(path).size - before + old) / 4096);
 };
 
 test('storing and settling a flood of claims changes few pages', () => {
-  // 3.7 MB of text are 57 of them.
-  expect(pagesOf({ claims })).toBeLessThan(90);
+  // With a row for each claim it would be some 4,000.
+  expect(pagesOf({ claims })).toBeLessThan(1500);
   expect(file.read().claims).toEqual(claims);
-  expect(pagesOf({ settled: ids })).toBeLessThan(90);
+  expect(pagesOf({ settled: ids })).toBeLessThan(1500);
   expect(file.read().claims).toEqual([]);
 });
 
