@@ -1,5 +1,5 @@
 import type { KeptMemberRecord, MemberType } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import type { HeardRecord, MemberList, Standings } from './standings.ts';
 import { standings } from './standings.ts';
@@ -96,4 +96,13 @@ test('the newest name shows, and of two with one time the same in any order', ()
 test('first heard of is the first add, whatever comes later or the clock says then', () => {
   const list = [remove('b'), add('a', self, { heard: 50 }), add('a', 'b', { heard: 20, time: 0 })];
   expect(judge(list).members[0]?.heard).toBe(50);
+});
+
+test('who named a member is looked up only when somebody asks', () => {
+  const asked = vi.fn<() => string>(() => 'b');
+  const claim = Object.defineProperty({ by: '', of: 'a' }, 'by', { get: asked });
+  const [member] = judge([add('a', self)], [claim]).members;
+  expect(asked).not.toHaveBeenCalled();
+  expect(member?.standing).toBe('dispute');
+  expect(member?.namedBy).toEqual(['b']);
 });
