@@ -23,6 +23,9 @@ test.each([
   [3, 4],
   [3, 5],
   [3, 6],
+  // In these a result comes when its command is erased already.
+  [3, 9013],
+  [3, 9104],
 ])(
   '%i boxes that anything may happen to end up the same, seed %i',
   { timeout: 60_000 },
@@ -39,9 +42,11 @@ test.each([
     expect(compare.areCaughtUp(members)).toBe(true);
 
     all.eraseAll();
+    // Whether these are holes may differ. `wrong` below looks at each of them.
+    const late = compare.lateResults(members);
     const [first, ...others] = members.map((one) => ({
-      entries: compare.entries(one),
-      workedOut: compare.workedOut(one),
+      entries: Object.entries(compare.entries(one)).filter(([place]) => !late.has(place)),
+      workedOut: compare.workedOut(one, late),
     }));
     for (const other of others) expect(other).toEqual(first);
 
@@ -50,7 +55,7 @@ test.each([
       const { said, byHand } = compare.openCommands(one);
       expect(said).toEqual(byHand);
       one.reopen('3.0.1');
-      expect(compare.workedOut(one)).toEqual(first?.workedOut);
+      expect(compare.workedOut(one, late)).toEqual(first?.workedOut);
     }
   },
 );

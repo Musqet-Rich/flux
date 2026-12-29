@@ -1,4 +1,4 @@
-import type { Entry } from '@flux/protocol';
+import type { Entry, KnownEntry } from '@flux/protocol';
 import { entry, entryKinds, ids } from '@flux/protocol';
 
 import type { LogStore } from '../log-store.ts';
@@ -10,8 +10,13 @@ import type { Machine } from './machine.ts';
 const tables = ['d_facts', 'd_in_force', 'd_owners', 'd_commands', 'd_about', 'd_writers'];
 
 // Everything that is worked out, but for `raises`: a box's own entries always do that.
-const workedOut = ({ folder }: Machine): unknown =>
-  tables.map((name) => logs.table(folder(), name).map(({ raises: _own, ...row }) => row));
+const workedOut = ({ folder }: Machine, leftOut: ReadonlySet<string> = new Set()): unknown =>
+  tables.map((name) =>
+    logs
+      .table(folder(), name)
+      .filter(({ log, seq }) => !leftOut.has(`${String(log)} ${String(seq)}`))
+      .map(({ raises: _own, ...row }) => row),
+  );
 
 const allAfter = (store: LogStore, log: string): string[] => {
   const texts: string[] = [];
@@ -53,13 +58,35 @@ const wrong = (one: Machine, written: ReadonlyMap<string, string>): string[] =>
     return text === written.get(place) && !isGone ? [] : [place];
   });
 
-// The ids of the commands that have no end in the entries, and of those that the box says are open.
-const openCommands = (one: Machine): { byHand: string[]; said: string[] } => {
-  const all = Object.values(entries(one)).flatMap((text) => {
+const known = (one: Machine): [place: string, entry: KnownEntry][] =>
+  Object.entries(entries(one)).flatMap(([place, text]): [string, KnownEntry][] => {
     const reading = entry.read(text);
     if (!reading.ok || reading.value.type === 'hole') return [];
-    return entryKinds.understands(reading.value) ? [reading.value] : [];
+    return entryKinds.understands(reading.value) ? [[place, reading.value]] : [];
   });
+
+// The result that names the session a command opened. It stays on every box (1-log, 3.7).
+const isOpening = (answer: unknown): boolean =>
+  typeof answer === 'object' && answer !== null && 'session' in answer;
+
+// The places of all other results whose command is gone. One that came when its command was erased
+// already stays, and is erased where it came before that. So boxes may differ in these for good.
+const lateResults = (members: readonly Machine[]): Set<string> =>
+  new Set(
+    members.flatMap((one) => {
+      const all = known(one);
+      const asked = new Set(
+        all.flatMap(([, { kind, body }]) => (kind === 'command' ? [body.id] : [])),
+      );
+      return all.flatMap(([place, { kind, body }]) =>
+        kind === 'command.result' && !asked.has(body.id) && !isOpening(body.answer) ? [place] : [],
+      );
+    }),
+  );
+
+// The ids of the commands that have no end in the entries, and of those that the box says are open.
+const openCommands = (one: Machine): { byHand: string[]; said: string[] } => {
+  const all = known(one).map(([, value]) => value);
   const ended = new Set(
     all.flatMap(({ kind, body }) =>
       kind === 'command.result' && body.state !== 'started' ? [body.id] : [],
@@ -80,4 +107,4 @@ const areCaughtUp = (members: readonly Machine[]): boolean =>
     members.every((other) => one === other || one.copier.isCaughtUp(other.id)),
   );
 
-export const compare = { workedOut, entries, wrong, openCommands, areCaughtUp };
+export const compare = { workedOut, entries, wrong, lateResults, openCommands, areCaughtUp };
