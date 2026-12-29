@@ -7,21 +7,38 @@ const sentencesOf = /^.{1,79}(?:[!?]|(?<!(?:^|[ (])(?:\d+|(?:\p{L}\.)*\p{L}))\.)
 const greeting =
   /^(?:[Hh][Ii]|[Hh]iya|[Hh]ello|[Hh]ey|[Dd]ear|[Gg]ood [Mm]orning|[Gg]ood [Aa]fternoon|[Gg]ood [Ee]vening)(?:,? (?:there|all|both|folks|again|everyone|team|claude|\p{Lu}[\p{L}\p{M}'-]*|[\p{L}\p{M}'-]+(?=,)))?[^\p{L}\p{N}]*$/u;
 
-const fence = /^(?:`{3,}[^`]*|~{3,}.*)$/u;
+const fence = /^(?:(`{3,})[^`]*|(~{3,}).*)$/u;
 
 // Neither does a line without a letter or a number.
-const saysSomething = (line: string): boolean =>
-  /[\p{L}\p{N}]/u.test(line) && !fence.test(line) && !greeting.test(line);
+const saysSomething = (line: string): boolean => /[\p{L}\p{N}]/u.test(line) && !greeting.test(line);
+
+// The lines of the message, those of its code blocks last. The marks of a block are not among them.
+const wordsFirst = (lines: readonly string[]): string[] => {
+  const words: string[] = [];
+  const code: string[] = [];
+  let mark: string | undefined;
+  for (const line of lines) {
+    if (mark === undefined) {
+      const [, ticks, waves] = fence.exec(line) ?? [];
+      mark = ticks ?? waves;
+      if (mark === undefined) words.push(line);
+      // It ends with the same mark, or a longer one, and nothing else.
+    } else if (line.startsWith(mark) && new Set(line).size === 1) mark = undefined;
+    else code.push(line);
+  }
+  return [...words, ...code];
+};
 
 // The title of a session that begins with this message: the first line that says something, if it
 // is short enough, else as many whole sentences as fit, else what fits of it, cut between two
-// words. At most 80 letters. The patterns count letters, so none is cut in two.
+// words. A line of code only if there are no words beside it. At most 80 letters. The patterns
+// count letters, so none is cut in two.
 export const titleOf = (text: string): string => {
   const lines = text
     .trim()
     .split(/[\r\n]/u)
     .map((one) => one.trim().replaceAll(/\s+/gu, ' '));
-  const line = lines.find((one) => saysSomething(one)) ?? lines[0] ?? '';
+  const line = wordsFirst(lines).find((one) => saysSomething(one)) ?? lines[0] ?? '';
   const [sentences = ''] = sentencesOf.exec(line) ?? [];
   // "Hi." says nothing, so it takes three words.
   const enough = sentences.split(' ').length > 2 ? sentences : undefined;

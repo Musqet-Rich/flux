@@ -19,8 +19,9 @@ export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
       offered={[1, 3, 7, 'off']}
       nameOf={daysText}
     >
-      Applies at once, to every session. With Never, sessions stay in the list until you settle
-      them.
+      Applies at once. A session that needs you, that has something new for you or that still has
+      work to do never settles by itself. Nor do the Director and the sessions it leads. With Never,
+      sessions stay in the list until you settle them.
     </ChooseSetting>
     <ChooseSetting
       {...{ parts }}
@@ -29,8 +30,8 @@ export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
       offered={[30, 90, 365, 'forever']}
       nameOf={daysText}
     >
-      Counted from when a session settled. Older ones are deleted for good at the next daily
-      clean-up. The chat itself stays.
+      Counted from when a session settled. Each box deletes older ones for good, every six hours and
+      each time Flux starts there. The chat itself stays.
     </ChooseSetting>
   </>
 );
