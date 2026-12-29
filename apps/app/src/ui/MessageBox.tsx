@@ -1,24 +1,31 @@
 import type { ReactElement, RefObject } from 'react';
 
-import { isSendKey } from '../chat/is-send-key.ts';
 import type { Watchable } from '../connection/watched.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import { Icon } from './Icon.tsx';
+import { MessageField } from './MessageField.tsx';
 
 interface Props {
-  title: string;
+  // What the field says while it is empty.
+  hint: string;
   draft: Watchable<string>;
   isTouch: boolean;
   field: RefObject<HTMLTextAreaElement | null>;
+  // In place of the arrow, on a screen that begins something.
+  action?: string | undefined;
+  // What is written is on its way and cannot be changed.
+  isStill?: boolean | undefined;
   // Whether there was anything to send.
   send: (text: string) => boolean;
 }
 
 // Where the operator writes. It grows with the text, up to the height in `styles/chat.css`.
-export const MessageBox = ({ title, draft, isTouch, field, send }: Props): ReactElement => {
+export const MessageBox = (props: Props): ReactElement => {
+  const { hint, draft, isTouch, field, action, isStill = false, send } = props;
   const text = useWatched(draft);
 
   const submit = (): void => {
+    if (isStill) return;
     if (send(text)) draft.set('');
     field.current?.focus();
   };
@@ -32,29 +39,14 @@ export const MessageBox = ({ title, draft, isTouch, field, send }: Props): React
       }}
     >
       <div className="cbox">
-        {/* Behind the field is its text once more, which gives it its height. */}
-        <div className="field" data-text={`${text} `}>
-          <textarea
-            ref={field}
-            rows={1}
-            dir="auto"
-            aria-label="Message"
-            placeholder={`Message ${title}`}
-            value={text}
-            onChange={({ target }) => {
-              draft.set(target.value);
-            }}
-            onKeyDown={(event) => {
-              const { key, shiftKey, nativeEvent } = event;
-              const { isComposing } = nativeEvent;
-              if (!isSendKey({ key, shiftKey, isComposing }, isTouch)) return;
-              event.preventDefault();
-              submit();
-            }}
-          />
-        </div>
-        <button type="submit" className="btn pri" aria-label="Send">
-          <Icon name="send" />
+        <MessageField {...{ hint, text, isStill, isTouch, field, submit }} change={draft.set} />
+        <button
+          type="submit"
+          className="btn pri"
+          aria-label={action === undefined ? 'Send' : undefined}
+          aria-disabled={isStill}
+        >
+          {action ?? <Icon name="send" />}
         </button>
       </div>
     </form>

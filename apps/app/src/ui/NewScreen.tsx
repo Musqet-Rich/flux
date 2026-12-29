@@ -1,0 +1,55 @@
+import type { ReactElement } from 'react';
+import { useEffect, useRef } from 'react';
+
+import { useNew } from '../hooks/useNew.ts';
+import { useWatched } from '../hooks/useWatched.ts';
+import type { AppParts } from '../page/app-parts.ts';
+import { MessageBox } from './MessageBox.tsx';
+import { NewPlace } from './NewPlace.tsx';
+import { ScreenBar } from './ScreenBar.tsx';
+import { StartState } from './StartState.tsx';
+import { WhoPays } from './WhoPays.tsx';
+
+interface Props {
+  parts: Pick<AppParts, 'connection' | 'fresh' | 'isTouch' | 'navigation'>;
+  now: number;
+}
+
+// Where a session begins: what to do, on which box, and in which folder.
+export const NewScreen = ({ parts, now }: Props): ReactElement => {
+  const { fresh, navigation } = parts;
+  const { starting, isStill, isUp, pays, start, ...place } = useNew(parts, now);
+  const isTouch = useWatched(parts.isTouch);
+  const { isChat } = useWatched(navigation);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (isChat) field.current?.focus({ preventScroll: true });
+  }, [isChat]);
+
+  return (
+    <>
+      <ScreenBar back={navigation.back}>
+        <h2 className="ttl ell">New session</h2>
+      </ScreenBar>
+      <div className="scroll">
+        <section className="fresh" aria-label="New session">
+          <h3>What needs doing?</h3>
+          <MessageBox
+            {...{ field, isStill, isTouch }}
+            hint="What do you want done?"
+            draft={fresh.draft}
+            action="Start"
+            send={() => {
+              start();
+              // It stays until there is a session that has it.
+              return false;
+            }}
+          />
+          <NewPlace {...{ fresh, isStill, ...place }} />
+          <WhoPays lines={pays} />
+          <StartState {...{ starting, isUp }} all={place.all} withdraw={fresh.withdraw} />
+        </section>
+      </div>
+    </>
+  );
+};

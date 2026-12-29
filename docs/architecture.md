@@ -51,6 +51,8 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 Its tests in `src/line/` have a relay in memory that cheats. Those in `test/relay/` run the real relay on a free port, with the `sharedChecks` too, and have a `tsconfig.json` of their own, since browser code and Node code meet there.
 
+**`apps/app/src/new/`** is a session that is not there yet. `new-session.ts` keeps what is written until a session has it, and lets one start run at a time, so two taps or a lost answer never open two. `who-pays-text.ts` says before each start which Claude sign-in the box uses and who pays for it, from what the box has said (`box-accounts.ts`). Why a session waits afterwards is in `chat/why-waits.ts`.
+
 `packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions, and lines that break, go silent or slow down on request. It is never in a release. Its `sharedChecks` say, frame by frame, what the design promises an app; they run against it now and against the real fluxd once there is one.
 
 ## The app's screens

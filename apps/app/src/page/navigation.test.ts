@@ -78,3 +78,18 @@ test('an address that names no session is the list, and nothing is told twice', 
   to.open(one);
   expect(told).toBe(1);
 });
+
+test('the screen for a new session has an address of its own, one step from the list', () => {
+  const window = page();
+  const to = navigation(window);
+  to.openNew();
+  expect(isAt(to)).toEqual([undefined, true]);
+  expect(window.location.hash).toBe('#/new');
+  expect(isAt(navigation(page('#/new')))).toEqual([undefined, true]);
+  to.open(one);
+  expect(window.steps).toHaveLength(2);
+  to.openNew();
+  expect(isAt(to)).toEqual([undefined, true]);
+  to.back();
+  expect(isAt(to)).toEqual([undefined, false]);
+});

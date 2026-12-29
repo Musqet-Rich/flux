@@ -240,3 +240,20 @@
   max-height: 12em;
   overflow-y: auto;
 }
+.why {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin: 12px 0;
+  padding: 12px 14px;
+  background: var(--panel2);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.why p {
+  margin: 0;
+}
+.why code {
+  display: block;
+  font-family: var(--code);
+}

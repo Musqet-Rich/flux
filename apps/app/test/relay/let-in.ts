@@ -1,0 +1,35 @@
+// A browser that a real fluxd has just let in. Not a test itself.
+import type { Mock } from 'vitest';
+import { vi } from 'vitest';
+
+import type { Connection } from '../../src/connection/connection.ts';
+import { watched } from '../../src/connection/watched.ts';
+import type { NewSession } from '../../src/new/new-session.ts';
+import { newSession } from '../../src/new/new-session.ts';
+import { pairingAt } from '../pairing-world.ts';
+import { reached } from '../reached.ts';
+import type { NewAtFluxd } from './new-at-fluxd.ts';
+import { newAtFluxd } from './new-at-fluxd.ts';
+
+export interface LetIn extends NewAtFluxd {
+  connection: Connection;
+  // The start of a session, as its screen has it, and the sessions that were opened with it.
+  fresh: NewSession;
+  opened: Mock<(session: string) => void>;
+}
+
+export const letIn = async (): Promise<LetIn> => {
+  const fluxd = await newAtFluxd();
+  fluxd.terminal.type('yes');
+  await pairingAt(fluxd.pairing, 'joined');
+  const connection = await fluxd.visit();
+  await reached(connection.boxes, ({ boxes }) => boxes.some(({ awake }) => awake));
+  const opened = vi.fn<(session: string) => void>();
+  const place = watched({ session: undefined, isChat: true });
+  const fresh = newSession({
+    connection,
+    navigation: { ...place, open: opened, openNew: vi.fn<() => void>(), back: vi.fn<() => void>() },
+    isPhone: watched(false),
+  });
+  return { ...fluxd, connection, opened, fresh };
+};
