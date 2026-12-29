@@ -5,9 +5,9 @@ Eleven steps, from nothing to a chat with a real agent and back to nothing. V2 m
 ## Read this first
 
 - **It is for this Mac only.** Nothing here can be reached from another machine. A phone needs an address with HTTPS, and that is not part of this.
-- **Use a normal terminal window,** not one inside V2. V2 ends what its sessions have started when a session is archived.
+- **Use a normal terminal window,** not one inside V2. V2 ends what its sessions have started when a session is archived, so the start command refuses there.
 - **It uses the Claude Code that is installed on this Mac, and its sign-in.** What you do here counts against the same plan as V2 and everything else you do with Claude. The app says who pays before each start.
-- **Your own Claude settings apply,** also your hooks, plugins, MCP servers and `CLAUDE.md`, as in any `claude` you start yourself.
+- **Your own Claude settings apply,** also your hooks, plugins, MCP servers and `CLAUDE.md`, as in any `claude` you start yourself. A hook or plugin that keeps a file or a port of its own then shares it with V2's sessions.
 - **Agents may do everything without asking.** There are no permission questions. An agent can change any file that you can, also outside its folder, and also the Claude settings that V2's sessions use. So begin in a folder made for this, with a harmless task.
 
 All steps were followed as written, from an empty folder, but with a made-up agent in place of Claude Code. **The chat with the real one has not been tried by us.** You would be the first.
@@ -27,14 +27,21 @@ claude auth status
 
 You see three version numbers, the first one `v24.11.0` or higher, and then the account Claude Code is signed in to. If Claude Code is missing or signed out, put that right now. fluxd looks for it only when it starts, so **after installing Claude Code, stop Flux and start it again**.
 
+Then see that the three folders of this trial are not there yet, as step 11 deletes them with all that is in them:
+
+```sh
+ls -d ~/.fluxd ~/flux-v3 ~/flux-try
+```
+
+You see `No such file or directory` three times. If one of them is there, do not go on before you have moved it, or know that it may be deleted.
+
 **2. Get the code.**
 
 ```sh
-git clone --branch v3 https://github.com/Musqet-Rich/flux.git flux-v3
-cd flux-v3
+git clone --branch v3 https://github.com/Musqet-Rich/flux.git ~/flux-v3 && cd ~/flux-v3
 ```
 
-You see `Cloning into 'flux-v3'...`, and are in the new folder.
+You see `Cloning into` and the folder, and are in it.
 
 **3. Build it.**
 
@@ -49,7 +56,7 @@ The first command may ask whether corepack may download pnpm: say yes. It ends w
 
 **4. Start.** Before you do, two things.
 
-- **Always start it like this.** fluxd by itself goes to the public relay on the internet, unless `FLUXD_RELAY` names another. This command starts a relay on this Mac and sends fluxd there.
+- **Always start it like this.** fluxd by itself goes to the public relay on the internet, unless `FLUXD_RELAY` names another. This command starts a relay on this Mac and sends fluxd there and nowhere else.
 - **From now on it keeps things, in `~/.fluxd`:** your chats, the key of this Mac, and who was let in. All of it is plain text to whoever can read your files. What tools were given and what they gave back, so also the content of files and the output of commands, is kept in plain text for 90 days after a session is settled. That happens by hand, or by itself three days after you have seen that it finished. Claude Code keeps its own history of each chat in `~/.claude/projects`, as always.
 
 ```sh
@@ -75,8 +82,7 @@ The terminal says `It is a member now.`, and the page says `No sessions yet.` Th
 **6. Make a folder for the agent.** In the second window:
 
 ```sh
-mkdir ~/flux-try
-echo ~/flux-try
+mkdir ~/flux-try && echo ~/flux-try
 ```
 
 You see the whole path of the folder, which the next step needs.
@@ -95,7 +101,9 @@ If the session says that it needs you, the reason is above the message box, with
 
 **9. Close and start again.** You can close the page at any time: the agent goes on, and the page shows what happened when you open `http://127.0.0.1:8797` again. Type it with `127.0.0.1`, as `localhost` counts as another address, where your browser was not let in.
 
-To stop everything, press Ctrl-C in the first window. You see `Stopping.` and `Stopped.` A turn that is under way is cut off. After the next start it goes on, or asks you first if Flux cannot tell how far it came. To start again, in the `flux-v3` folder:
+To stop everything, press Ctrl-C in the first window. You see `Stopping.` and `Stopped.` A turn that is under way is cut off. After the next start it goes on, or asks you first if Flux cannot tell how far it came. If `Stopped.` does not come, press Ctrl-C again after a moment. **A program that an agent started and left running, such as a server, goes on.** The next start ends it.
+
+To start again, in the `flux-v3` folder:
 
 ```sh
 corepack pnpm start
@@ -107,19 +115,21 @@ For a newer version, stop it, and type `git pull`, `corepack pnpm install` and `
 
 ## Remove it
 
-**10. Stop it** with Ctrl-C, and wait for `Stopped.`
+**10. Clear the browser, then stop.** Your browser has a key, which is of no use without the box. To delete it, open `http://127.0.0.1:8797` while Flux still runs, then Chrome's developer tools, **Application**, **Storage**, **Clear site data**. Do not use Chrome's list of sites for this: it deletes by name without the port, and so V2's app too, if you open that at `127.0.0.1`.
 
-**11. Delete what it kept.** This cannot be undone, and takes all chats of V3 with it. V2 keeps nothing in these places. Go out of the `flux-v3` folder first, to where you were in step 2.
+If an agent has left a program running, stop and start Flux once more, which ends it. After step 11 nothing does.
+
+Then stop Flux with Ctrl-C, and wait for `Stopped.`
+
+**11. Delete what it kept.** This cannot be undone, and takes all chats of V3 with it. V2 keeps nothing in these places. These are the three folders that were not there in step 1. Look once more that nothing of yours is in them.
 
 ```sh
-cd ..
-rm -rf ~/.fluxd flux-v3 ~/flux-try
+cd ~
+rm -rf ~/.fluxd ~/flux-v3 ~/flux-try
 ls -d ~/.claude/projects/*-flux-try
 ```
 
-The deleting may take a minute. The last command shows where Claude Code has its own history of the chats in that folder. Delete that folder too if you want it gone.
-
-Your browser still has a key, to a box that is no longer there, so it opens nothing. To delete it, open `http://127.0.0.1:8797` once more before step 10, then Chrome's developer tools, **Application**, **Storage**, **Clear site data**. Do not use Chrome's list of sites for this: it deletes by name without the port, and so V2's app too, if you open that at `127.0.0.1`.
+The deleting may take a minute. The last command shows where Claude Code has its own history of the chats in that folder. Delete that folder too if you want it gone. What corepack and pnpm have downloaded stays in `~/.cache/node` and `~/Library/pnpm`, about 200 MB, as other projects may use it.
 
 ## What V3 cannot do yet
 

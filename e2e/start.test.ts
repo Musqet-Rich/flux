@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, writeFile } from 'node:fs/promises';
+import { cp, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setInterval as every } from 'node:timers/promises';
 
 import { built } from './built.ts';
 import type { Started } from './test/start-script.ts';
@@ -25,19 +26,19 @@ const isAnswered = async (address: string): Promise<boolean> => {
   }
 };
 
-const fluxdOf = ({ child }: Started): number =>
+const partOf = ({ child }: Started, app: 'fluxd' | 'relay'): number =>
   Number(
-    execFileSync('pgrep', ['-P', String(child.pid), '-f', 'apps/fluxd'], { encoding: 'utf8' }),
+    execFileSync('pgrep', ['-P', String(child.pid), '-f', `apps/${app}`], { encoding: 'utf8' }),
   );
+const fluxdOf = (all: Started): number => partOf(all, 'fluxd');
 
 const limit = { timeout: 20_000 };
 
 await test('starts all, sends fluxd to the relay here, and Ctrl-C ends all', limit, async (t) => {
   const { home, env } = await madeUpHome(t);
-  // As in a window of V2.
   const typedIn = {
     ...env,
-    FLUX_SESSION: 'of V2',
+    FLUX_VERSION: 'of V2',
     FLUX_DATA_DIR: join(home, 'v2'),
   };
   const all = start(t, typedIn);
@@ -51,14 +52,19 @@ await test('starts all, sends fluxd to the relay here, and Ctrl-C ends all', lim
 
   const seen = execFileSync('ps', ['eww', '-p', String(fluxdOf(all))], { encoding: 'utf8' });
   assert.match(seen, / FLUX_DATA_DIR=/u);
-  assert.doesNotMatch(seen, / FLUX_SESSION=/u);
+  assert.doesNotMatch(seen, / FLUX_VERSION=/u);
   // Ctrl-C at a terminal goes to a whole group, and is not for fluxd and its agents.
   const group = execFileSync('ps', ['-o', 'pgid=', '-p', String(fluxdOf(all))]);
   assert.equal(Number(group), fluxdOf(all));
 
+  // Typed once, it comes twice: from the terminal and from pnpm.
+  all.child.kill('SIGINT');
+  await all.until('Stopping.');
   all.child.kill('SIGINT');
   const { code, said } = await all.ended;
   assert.equal(code, 0, said);
+  // fluxd has ended by itself. If it is killed, this stays.
+  assert.ok(!(await readdir(join(home, '.fluxd'))).includes('log.db-wal'));
   assert.match(said, /Stopping\.\nStopped\.\n$/u);
   assert.equal(await isAnswered(address), false);
 
@@ -101,6 +107,11 @@ await test('if one cannot start or ends, the other is ended', limit, async (t) =
   assert.equal(code, 1);
   assert.match(said, /One of the two has ended, so the other is stopped\.\n$/u);
   assert.equal(await isAnswered(address), false);
+
+  const other = start(t, env);
+  await other.until('Ctrl-C');
+  process.kill(partOf(other, 'relay'), 'SIGKILL');
+  assert.equal((await other.ended).code, 1);
 });
 
 await test('a second Ctrl-C does not wait for one that hangs', limit, async (t) => {
@@ -109,9 +120,37 @@ await test('a second Ctrl-C does not wait for one that hangs', limit, async (t) 
   process.kill(fluxdOf(all), 'SIGSTOP');
   all.child.kill('SIGINT');
   await all.until('Stopping.');
-  all.child.kill('SIGINT');
+  // Not at once, as that would be the same Ctrl-C twice.
+  for await (const _ of every(200)) {
+    if (!all.child.kill('SIGINT')) break;
+  }
   assert.equal((await all.ended).code, 0);
 });
+
+await test('killed itself, it takes both along', limit, async (t) => {
+  const { env } = await madeUpHome(t);
+  const all = start(t, env);
+  await all.until('Ctrl-C');
+  all.child.kill('SIGKILL');
+  // Over once nobody holds what the two write to.
+  await all.ended;
+  const next = start(t, env);
+  assert.match(await next.until('Ctrl-C'), /Flux V3 is running/u);
+});
+
+await test(
+  'a session of V2 is no place for it, and fluxd alone is not started',
+  limit,
+  async (t) => {
+    const { env } = await madeUpHome(t);
+    const inV2 = await start(t, { ...env, FLUX_SESSION: 'of V2' }).ended;
+    assert.equal(inV2.code, 1);
+    assert.match(inV2.said, /^This is a session of V2/u);
+    const alone = await start(t, env, join(script, '../fluxd.ts')).ended;
+    assert.equal(alone.code, 2);
+    assert.match(alone.said, /^Say what to do/u);
+  },
+);
 
 await test('a window that is closed ends all too', limit, async (t) => {
   const all = start(t, (await madeUpHome(t)).env);

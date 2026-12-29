@@ -12,11 +12,11 @@
     "typecheck": "tsc --noEmit -p . && pnpm -r exec tsc --noEmit && tsc --noEmit -p apps/app/test/relay && pnpm --filter @flux/protocol exec tsc --noEmit false --emitDeclarationOnly --outDir node_modules/.tsc-dts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "build": "pnpm -r run build",
+    "build": "corepack pnpm -r run build",
     "e2e": "pnpm run build && node --test e2e/start-built.test.ts e2e/app-build.test.ts e2e/served-page.test.ts e2e/start.test.ts",
     "e2e:path": "pnpm run build && node --test e2e/whole-path.test.ts",
     "start": "node scripts/start.ts",
-    "fluxd": "node apps/fluxd/dist/index.mjs"
+    "fluxd": "node scripts/fluxd.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

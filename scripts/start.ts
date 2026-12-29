@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 
 // `pnpm start`: the built relay, which serves the built app, and the built fluxd, on this machine
 // only, until Ctrl-C (docs/try-it.md). fluxd is always sent to the relay started here, as without
-// FLUXD_RELAY it would go to the public one.
+// FLUXD_RELAY it would go to the public one, and also if the setting `relays` names another.
 
 const root = join(import.meta.dirname, '..');
 const built = {
@@ -26,11 +26,18 @@ const env = Object.fromEntries(
 );
 
 const running: ChildProcess[] = [];
+// One Ctrl-C comes twice, from the terminal and from pnpm. Only a later one is a second one.
+const sameKey = 1000;
+let toldAt = 0;
 const told = Promise.withResolvers<null>();
 let isTold = false;
 const stop = (): void => {
-  if (isTold) for (const child of running) child.kill('SIGKILL');
+  if (isTold) {
+    if (Date.now() - toldAt > sameKey) for (const child of running) child.kill('SIGKILL');
+    return;
+  }
   isTold = true;
+  toldAt = Date.now();
   told.resolve(null);
 };
 process.on('SIGINT', stop).on('SIGTERM', stop).on('SIGHUP', stop);
@@ -44,6 +51,19 @@ interface Part {
   end: () => Promise<void>;
 }
 
+// Ends this program when the script is gone, also if that was killed and could end nothing itself:
+// then what it reads from here is over.
+const endWithScript = (child: ChildProcess): void => {
+  const line = 'read -r _; kill -TERM "$1" 2> /dev/null';
+  const guard = spawn('/bin/sh', ['-c', line, 'sh', String(child.pid)], {
+    detached: true,
+    stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  child.once('exit', () => {
+    guard.kill('SIGKILL');
+  });
+};
+
 // In a process group of its own, so that Ctrl-C reaches this script only, which then ends one after
 // the other.
 const start = (program: string, more: NodeJS.ProcessEnv, sign: RegExp): Part => {
@@ -53,6 +73,7 @@ const start = (program: string, more: NodeJS.ProcessEnv, sign: RegExp): Part => 
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   running.push(child);
+  endWithScript(child);
   const gone = once(child, 'exit');
   const said = Promise.withResolvers<string>();
   createInterface({ input: child.stdout }).on('line', (line) => {
@@ -81,7 +102,11 @@ Flux V3 is running at ${address}
 
 // Until one of the two ends or this is told to stop. Gives whether it was told.
 const runBoth = async (address: string): Promise<boolean> => {
-  const fluxd = start(built.fluxd, { FLUXD_RELAY: address }, /data folder (.+)$/u);
+  const fluxd = start(
+    built.fluxd,
+    { FLUXD_RELAY: address, FLUXD_RELAY_ONLY: '1' },
+    /data folder (.+)$/u,
+  );
   try {
     if ((await fluxd.started) === null) return isTold;
     console.log(welcome(address));
@@ -93,12 +118,19 @@ const runBoth = async (address: string): Promise<boolean> => {
   }
 };
 
+// V2 ends what its sessions have started when one is archived.
+if ((process.env['FLUX_SESSION'] ?? '') !== '') {
+  console.error(
+    'This is a session of V2, which would end Flux together with itself. Use a normal terminal window.',
+  );
+  process.exit(1);
+}
 const missing = Object.values(built).some((file) => !existsSync(file));
 if (missing) {
   console.error('Flux is not built yet. Run `corepack pnpm run build` first.');
   process.exit(1);
 }
-const relay = start(built.relay, {}, /listening on (http:\S+)$/u);
+const relay = start(built.relay, { FLUX3_APP_DIR: '' }, /listening on (http:\S+)$/u);
 const address = await relay.started;
 const isFine = address === null ? isTold : await runBoth(address);
 await relay.end();

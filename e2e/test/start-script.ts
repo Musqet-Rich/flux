@@ -4,11 +4,13 @@ import { once } from 'node:events';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { Readable } from 'node:stream';
 import type { TestContext } from 'node:test';
 
 import { leaveNothing } from './leave-nothing.ts';
 
+const onlyHere = pathToFileURL(join(import.meta.dirname, 'only-here.ts')).href;
 const script = join(import.meta.dirname, '../../scripts/start.ts');
 
 interface Place {
@@ -26,6 +28,7 @@ const madeUpHome = async (t: TestContext): Promise<Place> => {
       HOME: home,
       PATH: '/usr/bin:/bin',
       FLUX3_RELAY_PORT: '0',
+      NODE_OPTIONS: `--import=${onlyHere}`,
       // Nobody is there. If the script failed to name its own, fluxd would go to the public one.
       FLUXD_RELAY: 'http://127.0.0.1:9',
     },
