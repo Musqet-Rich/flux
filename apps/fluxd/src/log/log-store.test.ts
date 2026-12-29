@@ -7,6 +7,9 @@ import { EntryRefusedError } from './entry-refused-error.ts';
 import type { LogStore } from './log-store.ts';
 import type { LogWorld } from './test/logs.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 const me = logs.boxId('me');
 const mine = logs.session('me');

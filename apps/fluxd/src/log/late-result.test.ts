@@ -4,6 +4,9 @@ import { expect, onTestFinished, test } from 'vitest';
 import type { LogStore } from './log-store.ts';
 import { testBoxes } from './test/boxes.ts';
 import { logs } from './test/logs.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // The one thing in which two boxes that have everything may differ for good (1-log, 3.7).
 

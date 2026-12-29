@@ -5,6 +5,9 @@ import { memberRules } from './test/member-rules.ts';
 import type { Model } from './test/model.ts';
 import { model } from './test/model.ts';
 import { random } from './test/random.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 let running: Model | undefined;
 afterEach(() => {
