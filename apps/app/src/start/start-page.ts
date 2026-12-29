@@ -2,8 +2,8 @@ import type { ReactElement } from 'react';
 import { createElement } from 'react';
 
 import type { Seam } from '../connection/seam.ts';
-import { indexedShelf } from '../line/indexed-shelf.ts';
-import { indexedTrial } from '../line/indexed-trial.ts';
+import { browserStorage } from '../line/browser-storage.ts';
+import { moveKey } from '../line/move-key.ts';
 import { deviceName } from '../pair/device-name.ts';
 import { takeLink } from '../pair/take-link.ts';
 import { App } from '../ui/App.tsx';
@@ -37,11 +37,15 @@ export const startPage = async (
     });
     return createElement(App, { parts });
   }
+  const { shelf, trial, clear } = browserStorage(page.indexedDB);
+  // Nobody waits for these: the key works either way.
+  void clear();
+  void moveKey(shelf, trial);
   const start = new AppStart({
     page,
     link,
-    shelf: indexedShelf(page.indexedDB),
-    trial: indexedTrial(page.indexedDB),
+    shelf,
+    trial,
     name: deviceName(page.navigator.userAgent),
     open,
   });

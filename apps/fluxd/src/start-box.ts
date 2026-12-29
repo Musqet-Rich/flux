@@ -1,6 +1,7 @@
 import { answerApps } from './answers/answer-apps.ts';
 import type { BoxSessionsOptions } from './box-sessions.ts';
 import { boxSessions } from './box-sessions.ts';
+import type { BoxRoom } from './connection/box-room.ts';
 import { boxRoom } from './connection/box-room.ts';
 import { mendFromOthers } from './mend-from-others.ts';
 import type { Box } from './open-box.ts';
@@ -65,7 +66,6 @@ const startAll = async (
   {
     env,
     home,
-    warn,
     fault,
     runs = (): Promise<Runs> => Promise.resolve(nothingRuns),
     now = Date.now,
@@ -73,15 +73,16 @@ const startAll = async (
   // Is told at once how to end each, in case the next one cannot start.
   started: (end: End) => void,
 ): Promise<void> => {
-  const { id: self, pair: own, members, log } = box;
+  const { id: self, pair: own, members, log, warn } = box;
   const at = relays(log.store, env);
   const info = sayBoxInfo({ store: log.store, version, features, relays: at, warn });
   const { store } = info;
   const parts = { self, store, members, features, now, warn };
   started(info.close);
   started(mendFromOthers(parts));
-  const { serve, live } = answerApps({ ...parts, version });
-  const { desk, pass: tell, open } = boxRoom({ ...parts, own, serve, relays: at });
+  const { serve, live } = answerApps({ ...parts, version, more: (line) => room.pairs(line) });
+  const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
+  const { desk, pass: tell, open } = room;
   const here = await runs(folder);
   started(boxSessions({ ...parts, ...here, live, reposFolder: home }));
   started(open());

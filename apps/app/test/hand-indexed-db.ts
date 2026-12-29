@@ -2,7 +2,9 @@
 // one writing transaction at a time and can fail in the ways browsers do. Real browsers are looked
 // at by hand. Not a test itself.
 
-type Trouble = 'none' | 'throws' | 'refuses' | 'takes no key' | 'full';
+import { webkitFault } from './webkit-fault.ts';
+
+type Trouble = 'none' | 'throws' | 'refuses' | 'takes no key' | 'loses keys' | 'full';
 
 type Asked = EventTarget & { result?: unknown };
 
@@ -51,6 +53,11 @@ export class HandIndexedDb {
     give(asked, database);
   }
 
+  #read(kept: unknown): unknown {
+    const value: unknown = structuredClone(kept);
+    return this.trouble === 'loses keys' ? webkitFault(value) : value;
+  }
+
   #transaction(values: Map<string, unknown>): object {
     const events = new EventTarget();
     const writes: (() => void)[] = [];
@@ -63,7 +70,7 @@ export class HandIndexedDb {
       return reading;
     };
     const store = {
-      get: (key: string) => ask(() => structuredClone(values.get(key))),
+      get: (key: string) => ask(() => this.#read(values.get(key))),
       getAllKeys: () => ask(() => [...values.keys()]),
       delete: (key: string) => {
         writes.push(() => {

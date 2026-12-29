@@ -1,3 +1,4 @@
+import { keyPair } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { HandIndexedDb } from '../../test/hand-indexed-db.ts';
@@ -49,6 +50,17 @@ test.each(['throws', 'refuses', 'takes no key', 'full'] as const)(
     expect(await indexedShelf(database.factory).read()).toBeUndefined();
   },
 );
+
+test('what a browser cannot read now is not written over by what leaves it as it is', async () => {
+  const database = new HandIndexedDb();
+  const { privateKey } = await keyPair.make();
+  const shelf = indexedShelf(database.factory);
+  await shelf.change(() => ({ privateKey }));
+  database.trouble = 'loses keys';
+  expect(await shelf.change((now) => now)).toBeNull();
+  database.trouble = 'none';
+  expect(await shelf.read()).toHaveProperty('privateKey');
+});
 
 test('a browser without IndexedDB says so too', async () => {
   const { indexedDB } = globalThis as { indexedDB?: IDBFactory };

@@ -347,6 +347,36 @@
         "session": "boxA-boxA_boxA-boxA_01-s1"
       },
       "result": {}
+    },
+    {
+      "name": "opening a pairing",
+      "method": "pairing.open",
+      "params": {
+        "type": "app"
+      },
+      "result": {
+        "pairing": "p1",
+        "link": "https://relay.example.com/#made-up",
+        "until": 1800000000000
+      }
+    },
+    {
+      "name": "saying that the digits are the same",
+      "method": "pairing.answer",
+      "params": {
+        "pairing": "p1",
+        "question": "q1",
+        "same": true
+      },
+      "result": {}
+    },
+    {
+      "name": "cancelling a pairing",
+      "method": "pairing.cancel",
+      "params": {
+        "pairing": "p1"
+      },
+      "result": {}
     }
   ]
 }

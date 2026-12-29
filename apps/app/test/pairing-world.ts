@@ -11,6 +11,7 @@ import { MemoryShelf } from './memory-shelf.ts';
 import type { PairingBox } from './pairing-box.ts';
 import { pairingBox } from './pairing-box.ts';
 import { reached } from './reached.ts';
+import { trials } from './trials.ts';
 
 export interface PairingWorld extends PairingBox {
   relay: HandRelay;
@@ -26,7 +27,7 @@ export const pairingWorld = async (): Promise<PairingWorld> => {
     ...made,
     relay,
     shelf: new MemoryShelf(),
-    trial: vi.fn<Trial>((value) => Promise.resolve(structuredClone(value))),
+    trial: vi.fn<Trial>(trials.gives),
   };
 };
 

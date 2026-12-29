@@ -72,6 +72,11 @@ export class Pairing {
     return this.#open.secret;
   }
 
+  // Until when somebody can come by the link.
+  get until(): number {
+    return this.#open.until;
+  }
+
   get isOver(): boolean {
     return this.#stage.is === 'over';
   }
