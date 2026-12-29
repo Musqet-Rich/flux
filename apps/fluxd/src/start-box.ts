@@ -74,7 +74,7 @@ const startAll = async (
   const { desk, pass: tell, open } = boxRoom({ ...parts, own, serve, relays: at });
   started(boxSessions({ ...parts, ...runs, live, reposFolder: home }));
   started(open());
-  started(await serveTerminal({ folder, box, desk, relays: at, tell, fault, now }));
+  started(await serveTerminal({ folder, box, store, env, desk, relays: at, tell, fault, now }));
 };
 
 // fluxd, from its data folder to the apps that reach it. It runs until it is closed.

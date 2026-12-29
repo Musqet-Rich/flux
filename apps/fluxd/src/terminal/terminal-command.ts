@@ -6,7 +6,9 @@ export type TerminalCommand =
   | { type: 'pair'; member: MemberType }
   // All of them, or all about one.
   | { type: 'members'; id?: string }
-  | { type: 'remove'; id: string };
+  | { type: 'remove'; id: string }
+  // Shows it. With `to` it is set to that, or cleared.
+  | { type: 'relay'; to?: string | null };
 
 const pairFor = new Map<string | undefined, MemberType>([
   [undefined, 'app'],
@@ -15,6 +17,13 @@ const pairFor = new Map<string | undefined, MemberType>([
   ['limited', 'limited'],
 ]);
 
+const relayCommand = ([second, third, ...more]: readonly string[]): TerminalCommand | undefined => {
+  if (more.length > 0) return undefined;
+  if (second === undefined) return { type: 'relay' };
+  if (second === 'clear' && third === undefined) return { type: 'relay', to: null };
+  return second === 'set' && third !== undefined ? { type: 'relay', to: third } : undefined;
+};
+
 // Nothing if it is none.
 export const terminalCommand = (args: readonly string[]): TerminalCommand | undefined => {
   const [name, second, third] = args;
@@ -22,6 +31,7 @@ export const terminalCommand = (args: readonly string[]): TerminalCommand | unde
     const member = pairFor.get(second);
     return member === undefined ? undefined : { type: 'pair', member };
   }
+  if (name === 'relay') return relayCommand(args.slice(1));
   if (name !== 'members') return undefined;
   if (args.length === 1) return { type: 'members' };
   if (args.length === 2 && ids.isMember(second)) return { type: 'members', id: second };

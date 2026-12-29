@@ -85,6 +85,15 @@ test('the list of members works through a pipe', async () => {
   );
 });
 
+test('the relay is shown through a pipe, and set only by a person', async () => {
+  await started();
+  const shown = await typed('fluxd relay < /dev/null | cat').ended;
+  expect(shown.out).toContain('The relay of this box is http://127.0.0.1:9');
+  const { code, error } = await fluxd('relay', 'clear').ended;
+  expect(code).toBe(1);
+  expect(error).toContain('only a person can answer');
+});
+
 test('after a kill the commands say that none runs, and the next one starts', async () => {
   const { child, ended } = await started();
   child.kill('SIGKILL');
