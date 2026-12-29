@@ -116,3 +116,24 @@ test('a check of the one before an update does not count for the one after it', 
   await agent.signIn(place);
   expect(check).toHaveBeenCalledTimes(2);
 });
+
+test('a turn that waits for a check does not go to one that took its place meanwhile', async () => {
+  const { agent, check, signIn, update } = watched();
+  const slow = Promise.withResolvers<AgentCheck>();
+  check.mockReturnValueOnce(slow.promise).mockResolvedValue(bad);
+  const asked = agent.signIn(place);
+  update();
+  slow.resolve(good);
+  await expect(asked).rejects.toThrow(AgentUnusableError);
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(signIn).not.toHaveBeenCalled();
+});
+
+test('after a later check that went wrong, the yes of the one before does not count', async () => {
+  const { agent, check } = watched();
+  await agent.signIn(place);
+  check.mockRejectedValueOnce(new TypeError('made up'));
+  await expect(agent.check(env)).rejects.toThrow('made up');
+  await agent.signIn(place);
+  expect(check).toHaveBeenCalledTimes(3);
+});

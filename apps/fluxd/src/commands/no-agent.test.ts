@@ -83,6 +83,7 @@ const state = (session: string, body: object): Draft => ({
 });
 
 const another = 'A'.repeat(22);
+const background = [{ id: another, title: 'a server', since: 1 }];
 
 // With how often what is left of it is ended: that of another box's is not this one's to end.
 test.each<[string, number, Parameters<typeof againWith>[0]]>([
@@ -174,21 +175,29 @@ test('if that does not work it is said, and the session still says why it waits'
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'no_agent' });
 });
 
-test('it is then tried again at each look until it works', async () => {
+test('it is then tried again until it works, but not more often than every 30 seconds', async () => {
   const endLeftovers = vi.fn<(session: string) => Promise<void>>(() => Promise.resolve());
   endLeftovers.mockRejectedValueOnce(new Error('made up'));
   endLeftovers.mockRejectedValueOnce(new Error('made up'));
-  const box = await without({ endLeftovers });
+  let time = 1000;
+  const box = await without({ endLeftovers, now: () => time });
   const { session } = box.open('one');
-  await round();
-  expect(endLeftovers).toHaveBeenCalledTimes(1);
-  box.sessions.look();
-  await round();
-  box.sessions.look();
-  await round();
-  box.sessions.look();
-  await round();
-  expect(endLeftovers.mock.calls).toEqual([[session], [session], [session]]);
+  // How often it was tried in all, once this much more time has gone by.
+  const triesAfter = async (more: number): Promise<number> => {
+    time += more;
+    box.sessions.look();
+    await round();
+    return endLeftovers.mock.calls.length;
+  };
+  expect(await triesAfter(0)).toBe(1);
+  // Every entry brings a look, and each try reads all processes of the box.
+  expect(await triesAfter(29_999)).toBe(1);
+  expect(await triesAfter(1)).toBe(2);
+  expect(await triesAfter(29_999)).toBe(2);
+  // A clock that was set back holds nothing up.
+  expect(await triesAfter(-40_000)).toBe(3);
+  expect(await triesAfter(60_000)).toBe(3);
+  expect(endLeftovers).toHaveBeenLastCalledWith(session);
   expect(box.troubles).toHaveLength(2);
 });
 
@@ -196,7 +205,6 @@ test('what was ended that way is not listed as running any more, and a note says
   const before = await without();
   const { session, id } = before.open('one');
   await before.sessions.close();
-  const background = [{ id: another, title: 'a server', since: 1 }];
   before.store.append([
     drafts.queued(session, id, { status: 'removed', message: null }),
     state(session, { run: 'finished', background }),
@@ -213,9 +221,52 @@ test('what was ended that way is not listed as running any more, and a note says
   ]);
 });
 
+test('nor is anything written if the session went to another box meanwhile', async () => {
+  const before = await without();
+  const { session } = before.open('one');
+  await before.sessions.close();
+  before.store.append([state(session, { run: 'needs_you', why: 'no_agent', background })]);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const box = await without({ in: before.folder, endLeftovers: () => promise });
+  const position = { log: `${another}.one`, seq: 1 };
+  const body = { box: another, how: 'handed', position };
+  box.store.append([{ kind: 'session.owner', session, term: 2, body }]);
+  const count = box.written(session).length;
+  resolve();
+  await round();
+  expect(box.written(session)).toHaveLength(count);
+});
+
+test('with a turn left open the list stays, so that the agent is told what it lost', async () => {
+  const slow = scriptedAgent(() => [say('starting'), { do: 'wait', until: new Promise(() => {}) }]);
+  const before = await runningBox(slow);
+  const { session, id } = before.open('one');
+  await before.until(() => before.bodies('msg.agent', session).length > 0);
+  before.store.append([state(session, { ...before.state(session), background })]);
+  await before.sessions.close();
+  const between = await without({ in: before.folder });
+  await round();
+  expect(between.state(session)?.background).toHaveLength(1);
+  await between.sessions.close();
+
+  const read = { read: new Set([id]), doubtful: false };
+  const box = await runningBox(
+    { ...agent, history: () => Promise.resolve(read) },
+    { in: before.folder },
+  );
+  const told = (): string[] =>
+    box
+      .bodies('msg.user', session)
+      .filter(({ from }) => from === 'flux')
+      .map(({ text }) => text);
+  await box.until(() => told().length > 0);
+  expect(told()).toEqual([expect.stringContaining('ended with it: a server')]);
+  expect(box.state(session)?.background).toBeNull();
+});
+
 test('of a deleted session nothing more is written then', async () => {
   const { box, session, count } = await againWith((of) => [
-    state(of, { run: 'finished', background: [{ id: another, title: 'a server', since: 1 }] }),
+    state(of, { run: 'finished', background }),
     { kind: 'session.deleted', session: of, body: { deleted: true } },
   ]);
   await round();
@@ -227,7 +278,12 @@ test.each<[string, (session: string, id: string) => Draft[]]>([
     'a turn that the agent opened by itself',
     (session, id) => [
       drafts.queued(session, id, { status: 'removed', message: null }),
-      state(session, { run: 'working', doing: 'turn', turn: { id: 't', openedBy: 'agent' } }),
+      state(session, {
+        background,
+        run: 'working',
+        doing: 'turn',
+        turn: { id: 't', openedBy: 'agent' },
+      }),
     ],
   ],
   [
@@ -240,7 +296,7 @@ test.each<[string, (session: string, id: string) => Draft[]]>([
         term: 1,
         body: { id, text: 'one', from: 'operator', turn: 't' },
       },
-      state(session, { run: 'finished' }),
+      state(session, { background, run: 'finished' }),
     ],
   ],
 ])('nor does %s, with nothing that waits', async (_, left) => {
@@ -249,8 +305,11 @@ test.each<[string, (session: string, id: string) => Draft[]]>([
   await before.sessions.close();
   before.store.append(left(session, id));
   const box = await without({ in: before.folder });
+  await round();
   expect(box.queue(session)).toEqual([]);
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'no_agent' });
+  // Whoever closes it names to the agent what is gone.
+  expect(box.state(session)?.background).toEqual(background);
 });
 
 test('an agent that Flux does not know is refused as before', async () => {

@@ -25,15 +25,12 @@ export const onlyUsable = (agent: Agent, which: () => string = () => ''): Agent 
       if (running === mine) running = undefined;
     }
   };
-  return {
-    ...agent,
-    check,
-    signIn: async (place) => {
-      if (running || !isUsable || checked !== which()) {
-        const found = await check(place.env);
-        if (!found.usable) throw new AgentUnusableError(found.reason);
-      }
-      return agent.signIn(place);
-    },
+  const signIn: Agent['signIn'] = async (place) => {
+    if (!running && isUsable && checked === which()) return agent.signIn(place);
+    const found = await check(place.env);
+    if (!found.usable) throw new AgentUnusableError(found.reason);
+    // It may have been updated while it was checked.
+    return signIn(place);
   };
+  return { ...agent, check, signIn };
 };
