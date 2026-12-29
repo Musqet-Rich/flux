@@ -64,6 +64,7 @@ export class SessionRunner {
       process: this.#process,
       isOver: () => this.#isOver,
       isBroken: () => this.#broken !== undefined,
+      dropUnagreed: () => this.#dropUnagreed(),
       end: () => {
         this.#end();
       },
@@ -147,15 +148,18 @@ export class SessionRunner {
   }
 
   // Between turns, an agent is ended that was started with something the person has taken back, or
-  // on an account that is not picked any more. Otherwise its own turns would go on with it.
-  #dropUnagreed(): void {
+  // on an account that is not picked any more. Otherwise its own turns would go on with it. Gives
+  // back whether it was, and then the session looks again once it is gone.
+  #dropUnagreed(): boolean {
     const { agreed } = this.#process;
-    if (!agreed || this.#current.turn || this.#isCutting || this.#current.mayGoOn(agreed)) return;
+    if (!agreed || this.#current.turn || this.#isCutting || this.#current.mayGoOn(agreed)) {
+      return false;
+    }
     if (this.#current.holdsMessages) {
       // It would open a turn with them by itself.
       const text = 'Who pays was changed, so the agent was ended.';
       this.#alsoWait(this.#cut('cut', { text }));
-      return;
+      return true;
     }
     try {
       this.#current.noBackground();
@@ -163,6 +167,7 @@ export class SessionRunner {
     } catch (error) {
       this.#giveUp(error);
     }
+    return true;
   }
 
   #hear(event: AgentEvent): void {

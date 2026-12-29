@@ -86,6 +86,17 @@ test('while some of the work goes on, the agent is kept however often it tells o
   expect(ends()).toBe(0);
 });
 
+test('work that ends in the turn that tells of other work is told of as well', async () => {
+  const { box, session, id, hand, ends } = await leaving();
+  const second = { id: '00000000-0000-4000-8000-000000000002', description: 'A test' };
+  hand.tell({ kind: 'background', work: [...work, second] }, ended([id]), left);
+  hand.tell(byAgent, over, ended([]));
+  expect(ends()).toBe(0);
+  hand.tell(byAgent, { kind: 'text', text: 'It is built.' }, ended([]));
+  expect(ends()).toBe(1);
+  expect(box.bodies('msg.agent', session)).toMatchObject([{ text: 'It is built.' }]);
+});
+
 test('nor is a turn for a message that came too late for the one before', async () => {
   const { id, hand, ends } = await leaving();
   hand.tell(ended([]), over, byMessage, ended([id]));
