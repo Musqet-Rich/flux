@@ -4,10 +4,13 @@ import type { Frame } from '@flux/protocol';
 export interface MemberLine {
   id: string;
   type: 'app' | 'full';
-  // Nothing more goes out once the member is not served any more, or the line is gone. A frame has at
-  // most `longestMessage` bytes as JSON, and whoever has more to say splits it: a longer one throws a
-  // `MessageTooLongError`, and the line goes on, unless that gets out of `frame`. `left` is called once, when it does not wait here
-  // any more. Never if the line ends before.
+  // Nothing more goes out once the member is not served any more, or the line is gone.
+  //
+  // A frame has at most `longestMessage` bytes as JSON, and whoever has more to say splits it. A
+  // longer one is not sent and throws a `MessageTooLongError`, which is for the caller to catch: the
+  // line goes on, but what `Answering.frame` lets out ends it.
+  //
+  // `left` is called once, when the frame does not wait here any more. Never if the line ends before.
   send: (frame: Frame, left?: () => void) => void;
   close: () => void;
 }
