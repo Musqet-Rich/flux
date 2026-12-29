@@ -20,7 +20,7 @@ export interface BoxOptions {
   fault: (error: unknown) => void;
   // The agents of this box, and what they sign in with. Without it sessions can be opened, and
   // their messages wait for a fluxd that has their agent.
-  runs?: Pick<BoxSessionsOptions, 'agents' | 'signIn'>;
+  runs?: Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'>;
   now?: () => number;
 }
 
@@ -33,9 +33,10 @@ export interface RunningBox {
 
 type End = () => void | Promise<void>;
 
-const nothingRuns: Pick<BoxSessionsOptions, 'agents' | 'signIn'> = {
+const nothingRuns: Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'> = {
   agents: new Map([['claude', undefined]]),
   signIn: () => ({ env: {} }),
+  endLeftovers: () => Promise.resolve(),
 };
 
 // What this box can do beyond 3.0 (2-messages-versions, 2.6).

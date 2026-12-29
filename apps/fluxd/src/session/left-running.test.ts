@@ -86,6 +86,17 @@ test('while some of the work goes on, the agent is kept however often it tells o
   expect(ends()).toBe(0);
 });
 
+test('work that ends in the turn that tells of other work is told of as well', async () => {
+  const { box, session, id, hand, ends } = await leaving();
+  const second = { id: '00000000-0000-4000-8000-000000000002', description: 'A test' };
+  hand.tell({ kind: 'background', work: [...work, second] }, ended([id]), left);
+  hand.tell(byAgent, over, ended([]));
+  expect(ends()).toBe(0);
+  hand.tell(byAgent, { kind: 'text', text: 'It is built.' }, ended([]));
+  expect(ends()).toBe(1);
+  expect(box.bodies('msg.agent', session)).toMatchObject([{ text: 'It is built.' }]);
+});
+
 test('nor is a turn for a message that came too late for the one before', async () => {
   const { id, hand, ends } = await leaving();
   hand.tell(ended([]), over, byMessage, ended([id]));
@@ -99,8 +110,8 @@ test('a new process has nothing to hear of, and starts only with the picked acco
   const answers: string[] = ['given', 'resume-first'];
   const sent: string[] = [];
   const first = Promise.withResolvers<void>();
-  const send: AgentSession['send'] = ({ text }) => {
-    sent.push(text);
+  const send: AgentSession['send'] = (message) => {
+    sent.push(message.id);
     first.resolve();
     return answers.shift() as 'given';
   };
@@ -111,8 +122,8 @@ test('a new process has nothing to hear of, and starts only with the picked acco
   await first.promise;
   hand.tell(byMessage, left, ended([id]), over);
   signIns.pick(box, 'org/other/subscription');
-  box.send(session, 'two');
+  const second = box.send(session, 'two');
   await box.until(() => box.state(session)?.why === 'other_account');
-  expect(sent).toEqual(['one', 'two']);
+  expect(sent).toEqual([id, second]);
   expect(starts).toHaveLength(1);
 });

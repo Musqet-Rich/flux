@@ -26,6 +26,9 @@ export interface SessionParts {
   readonly reposFolder: string;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
+  // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects
+  // if that cannot be said.
+  readonly endLeftovers: (session: string) => Promise<void>;
   // Must never be called back from inside a step: `runSessions` sees to that.
   readonly live: (live: Live) => void;
   // Something could not be written, so it was not done either. For the person at this box.

@@ -1,4 +1,4 @@
-import type { QueueItem } from '@flux/protocol';
+import type { LatestTurn, QueueItem } from '@flux/protocol';
 
 import type {
   AgentEvent,
@@ -20,6 +20,14 @@ export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly item: QueueItem;
   // No process of the agent runs yet that could take it.
   readonly isStart: boolean;
+}
+
+interface Left {
+  // Nothing if none ran.
+  readonly turn: Pick<LatestTurn, 'id' | 'openedBy'> | undefined;
+  // The last it wrote.
+  readonly said: string;
+  readonly given: readonly GivenMessage[];
 }
 
 interface Cutting {
@@ -87,12 +95,23 @@ export class CurrentTurn {
     return this.#stopping !== undefined;
   }
 
+  // What a fluxd that is gone left open, to be cut. Gives back whether that is anything.
+  takeUp({ turn, said, given }: Left): boolean {
+    if (turn) {
+      this.#turn = new Turn(this.#log.session, turn, this.#parts.live);
+      this.#turn.takeUp(said);
+    }
+    for (const one of given) this.#given.set(one.item.id, one);
+    if (this.#log.state()?.doing === 'stop') this.stop();
+    return this.isBusy;
+  }
+
   // Nothing for a message that has no text here.
   begin({ item, payer, entries, isStart }: Beginning): GivenMessage | undefined {
     const { message } = item;
     if (!message) return undefined;
     const given: GivenMessage = { item, message, sent: false, saidRead: false };
-    const turn = this.#open('message');
+    const turn = this.#open(item.from === 'flux' ? 'carry_on' : 'message');
     try {
       this.write([...entries, ...turnEntries.begin(this.#log, turn, given, isStart)]);
     } catch (error) {
@@ -169,14 +188,20 @@ export class CurrentTurn {
     const given = [...this.#given.values()];
     const account = this.#payer.account ?? null;
     // A message that was not read is given again, but once, or a crash at every start would go on
-    // for ever. Work that was cut is the person's to look at, until Flux can say "carry on".
-    const isUntouched = turnEntries.isUntouched(turn, { given, history });
-    const mayTryAgain = how === 'cut' && isUntouched && !this.#isSecondTry;
-    // Whoever wrote meanwhile wants it to go on.
+    // for ever. Work that was cut goes on once Flux says "carry on". If that is cut as well, the
+    // person has to look.
+    const cameOf = turnEntries.cameOf(turn, { given, history });
+    const mayTryAgain = how === 'cut' && cameOf === 'nothing' && !this.#isSecondTry;
+    const mayCarryOn = how === 'cut' && cameOf === 'some' && turn.openedBy !== 'carry_on';
+    const carryOn = mayCarryOn ? this.#parts.newId() : undefined;
+    // Whoever wrote meanwhile wants it to go on, but may not know that a message was perhaps not
+    // read. After a Stop that person did.
     const isNew = ({ id }: QueueItem): boolean => waited.every((one) => one.id !== id);
-    const hold = !goOn && !mayTryAgain && !this.#log.waiting().some((item) => isNew(item));
+    const hasNew =
+      !(how === 'cut' && cameOf === 'unsure') && this.#log.waiting().some((item) => isNew(item));
+    const hold = !goOn && !mayTryAgain && !mayCarryOn && !hasNew;
     this.write([
-      ...turnEntries.cut(this.#log, turn, { how, text, given, history, hold, account }),
+      ...turnEntries.cut(this.#log, turn, { how, text, given, history, hold, account, carryOn }),
       ...this.#stopResult(),
     ]);
     this.#isSecondTry = mayTryAgain;

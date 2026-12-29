@@ -4,6 +4,7 @@ import { say } from '../../test/running-agent.ts';
 import { waits } from '../../test/paying-box.ts';
 import { runningBox } from '../../test/running-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
+import { slowToEnd } from '../../test/slow-to-end.ts';
 import type { RunningBox } from '../../test/start-box.ts';
 import { watchedAgent } from '../../test/watched-agent.ts';
 import type { Agent, AgentStart, SignInFound } from '../agent/agent.ts';
@@ -81,24 +82,6 @@ test('a Stop meanwhile is a Stop, and the message is held', async () => {
   expect(box.queue(session)).toMatchObject([{ status: 'held' }]);
 });
 
-// The end of its first process waits for `gone`.
-const slowEnd = (agent: Agent): { agent: Agent; ending: Promise<void>; gone: () => void } => {
-  const [ending, gone] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const waiting = [gone.promise].values();
-  const start: Agent['start'] = async (options) => {
-    const session = await agent.start(options);
-    const inner = session.end.bind(session);
-    return Object.assign(session, {
-      end: async (): Promise<void> => {
-        ending.resolve();
-        await waiting.next().value;
-        await inner();
-      },
-    });
-  };
-  return { agent: { ...agent, start }, ending: ending.promise, gone: gone.resolve };
-};
-
 // The second turn has to start an agent anew, with a yes that is taken back by then.
 const takenBack = async (): Promise<{
   box: RunningBox;
@@ -110,7 +93,7 @@ const takenBack = async (): Promise<{
   const { watched, starts } = watchedAgent(
     scriptedAgent(() => [say('Done.')], { signIn: () => found }),
   );
-  const { agent, ending, gone } = slowEnd(watched);
+  const { agent, ending, gone } = slowToEnd(watched);
   const box = await runningBox(agent);
   const { session } = box.open('one');
   await box.turns(session, 1);
@@ -144,4 +127,24 @@ test('with a Stop as well, none is started at all', async () => {
   expect(starts).toHaveLength(1);
   expect(box.bodies('turn.ended', session)[1]).toMatchObject({ how: 'stopped' });
   expect(box.queue(session)).toMatchObject([{ status: 'held' }]);
+});
+
+test('taken back while something of before still ends, none is started with that yes', async () => {
+  const [ending, gone] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const { watched, starts } = watchedAgent(scriptedAgent(() => [], { signIn: () => and(key) }));
+  const box = await runningBox(watched, {
+    endLeftovers: () => {
+      ending.resolve();
+      return gone.promise;
+    },
+  });
+  const { session } = box.open('one');
+  await waits(box, session, 'sign_in');
+  const asked = answer(box, session, 'use');
+  box.sessions.look();
+  await ending.promise;
+  answer(box, session, 'picked', asked);
+  gone.resolve();
+  await box.turns(session, 2);
+  expect(starts.map(({ agreed }) => agreed)).toEqual([none]);
 });

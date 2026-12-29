@@ -171,8 +171,7 @@ test('after a good start, a sign-in that changes once more is looked at again to
   await waits(box, session, 'sign_in');
   answer(box, session, 'use');
   box.sessions.look();
-  await box.turns(session, 2);
-  box.send(session, 'more');
+  // The third start is for telling it to carry on.
   await box.turns(session, 4);
   expect(box.bodies('turn.ended', session).map(({ how }) => how)).toEqual([
     'failed',
