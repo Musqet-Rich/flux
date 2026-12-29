@@ -47,6 +47,7 @@ const values = ({ store, self, members, now }: ReadsFrom): Answered<'values.list
 
 const page = (
   { store }: ReadsFrom,
+  isIncomplete: (session: string) => boolean,
   params: Requests['session.page']['params'],
 ): Answered<'session.page'> => {
   const found = store.page(params);
@@ -55,7 +56,12 @@ const page = (
     return no('not_found', 'there is no such session');
   }
   if (found === 'unknown_place') return no('not_found', 'there is no such entry');
-  const { entries, queue, seen, older } = found;
+  const { queue } = found;
+  // As if there were more new ones than a page holds: the app drops what it has and loads the end.
+  const { entries, seen, older } =
+    params.newer === true && isIncomplete(params.session)
+      ? { entries: [], seen: params.seen, older: true }
+      : found;
   // The two share the size of a part.
   const all = [
     ...(queue ?? []).map((text) => ({ text, waits: true })),
@@ -73,11 +79,12 @@ const page = (
   };
 };
 
-// What an app can read of this box.
-export const reading = (from: ReadsFrom): Methods => ({
+// What an app can read of this box. `isIncomplete`: whether it may lack something of this session
+// that is not newer than what it has seen.
+export const reading = (from: ReadsFrom, isIncomplete: (session: string) => boolean): Methods => ({
   'sessions.list': () => list(from),
   'values.list': () => values(from),
-  'session.page': (params) => page(from, params),
+  'session.page': (params) => page(from, isIncomplete, params),
   'session.leave': () => ({ parts: [{}] }),
   // Nothing is kept yet that it could give: the details of past turns come with their slice.
   'detail.get': () => no('not_found', 'this box does not have that'),

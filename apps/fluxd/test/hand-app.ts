@@ -29,6 +29,8 @@ export interface HandLine {
   // What is sent waits until the test says that it has left.
   isHeld?: boolean;
   type?: MemberLine['type'];
+  // Of the member.
+  id?: string;
 }
 
 type Answer = Extract<Frame, { type: 'res' }>;
@@ -44,12 +46,15 @@ const read = (message: object): Frame => {
 
 type Line = Pick<HandApp, 'frames' | 'closed' | 'gone' | 'say' | 'left'>;
 
-const handLine = (serve: Serve, { isHeld = false, type = 'app' }: HandLine): Line => {
+const handLine = (
+  serve: Serve,
+  { isHeld = false, type = 'app', id = 'an-app'.padEnd(22, '_') }: HandLine,
+): Line => {
   const frames: Frame[] = [];
   const waiting: (() => void)[] = [];
   let closes = 0;
   const answering = serve({
-    id: 'an-app'.padEnd(22, '_'),
+    id,
     type,
     send: (sent, left = (): void => {}) => {
       if (Buffer.byteLength(JSON.stringify(sent)) > longestMessage) throw new MessageTooLongError();
