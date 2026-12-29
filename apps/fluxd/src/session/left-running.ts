@@ -27,7 +27,10 @@ export class LeftRunning {
   changed(write: () => void): void {
     const wasAny = this.#isAny();
     write();
-    if (wasAny) this.#over = this.#log.now();
+    if (!wasAny) return;
+    this.#over = this.#log.now();
+    // The turn that runs may have been opened for something that ended before.
+    this.#telling = undefined;
   }
 
   // The agent opened this turn by itself.

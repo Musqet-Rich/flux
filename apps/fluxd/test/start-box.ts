@@ -48,6 +48,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     signIn: () => ({ env: {} }),
     reposFolder: folder,
     features: [],
+    endLeftovers: () => Promise.resolve(),
     live: keepIn(live),
     trouble: keepIn(troubles),
     now,

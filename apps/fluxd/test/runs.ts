@@ -7,5 +7,6 @@ export const runs = (agent: Agent): Required<Pick<BoxOptions, 'runs'>> => ({
   runs: {
     agents: new Map([['claude', { agent: named(agent), ownModel: 'large' }]]),
     signIn: () => ({ env: {} }),
+    endLeftovers: () => Promise.resolve(),
   },
 });

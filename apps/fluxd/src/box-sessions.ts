@@ -9,7 +9,7 @@ import type { Members } from './members/members.ts';
 
 export interface BoxSessionsOptions extends Pick<
   CommandParts,
-  'agents' | 'signIn' | 'reposFolder' | 'features' | 'live' | 'now'
+  'agents' | 'signIn' | 'endLeftovers' | 'reposFolder' | 'features' | 'live' | 'now'
 > {
   // This box.
   self: string;

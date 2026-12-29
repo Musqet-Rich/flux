@@ -7,6 +7,7 @@ import { doCommand, type RunnerOf } from './do-command.ts';
 import type { CommandParts } from './may-do.ts';
 import { mayDo } from './may-do.ts';
 import type { Outcome } from './outcome.ts';
+import type { SessionRunners } from './session-runners.ts';
 
 const withResult = (id: string, outcome: Outcome): Draft[] => {
   const kind = 'command.result';
@@ -47,19 +48,18 @@ const act = (
 const isCancel = ({ body }: CommandEntry): boolean => body.name === 'cancel';
 
 // Does every command that is for this box and has no result yet, each in one go with its result.
-// `due` is told the sessions whose next step may be due now.
 export const actOnCommands = (
   parts: CommandParts,
-  runner: RunnerOf,
-  due: (session: string) => void,
+  runners: Pick<SessionRunners, 'of' | 'poke'>,
 ): void => {
+  const runner: RunnerOf = (session) => runners.of(session);
   const open = parts.log.openCommands();
   // A cancel goes first, so one that came together with what it withdraws is in time.
   const inOrder = open.toSorted((a, b) => Number(isCancel(b)) - Number(isCancel(a)));
   for (const command of inOrder) {
     try {
       const session = act(parts, command, { open, runner });
-      if (session !== undefined) due(session);
+      if (session !== undefined) runners.poke(session);
     } catch (error) {
       // With a full disk the others would fail as well. Anything else is about this one, and must
       // not keep the box from the commands behind it. It has no result, so it is tried again.
