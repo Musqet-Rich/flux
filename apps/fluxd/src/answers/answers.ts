@@ -66,8 +66,7 @@ export class Answers {
       soFar: (session) => this.#soFar.of(session),
       keep: (bytes) => {
         const kept = (this.#kept.get(line.id) ?? 0) + bytes;
-        if (kept > 0) this.#kept.set(line.id, kept);
-        else this.#kept.delete(line.id);
+        this.#kept.set(line.id, kept);
         return kept <= mostKept;
       },
       gone: () => {
@@ -107,10 +106,7 @@ export class Answers {
   // An entry goes before the row and the queue that follow from it.
   #changed({ logs, sessions, mended }: Change): void {
     const { store } = this.#options;
-    // One that waits for its turn still, with those after it, is among the fresh ones.
-    const late = mended
-      .filter(({ log, seq }) => seq <= (this.#given.get(log) ?? 0))
-      .flatMap(({ log, seq }) => store.shown(log, seq - 1, seq));
+    const late = mended.flatMap(({ log, seq }) => store.shown(log, seq - 1, seq));
     const fresh = [...logs].flatMap((log) => {
       const last = this.#given.get(log);
       const entries = store.shown(log, last ?? 0);
