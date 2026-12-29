@@ -92,7 +92,8 @@ What two apps share lives in `packages/protocol` or does not exist; `packages/pr
 - An app test draws with `react-dom/server`. One that needs a real document (clicks, focus, an error inside React) starts with `// @vitest-environment happy-dom`.
 - No sleeps: await the thing. No snapshots. No `.only`, `.skip` or `.todo`.
 - Tests use a temp folder and a free port, never a real data folder, login or running Flux.
-- `pnpm run e2e` builds everything, starts the built relay and fluxd, and searches the built app for the pretend fluxd. The browser flow joins it in slice S12.
+- `pnpm run e2e` builds everything, starts the built relay and fluxd, and searches the built app for the pretend fluxd.
+- `pnpm run e2e:path` builds everything and goes the whole path: the installed Chrome with the built app, the built relay and fluxd, and a scripted agent that is the only `claude` on fluxd's PATH. It needs Google Chrome, and reaches nothing outside the machine. Each wait is for something the page or fluxd shows.
 
 ## Dependencies
 

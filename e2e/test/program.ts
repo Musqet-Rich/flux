@@ -1,0 +1,69 @@
+import type { ChildProcessByStdio } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import type { Readable, Writable } from 'node:stream';
+import type { TestContext } from 'node:test';
+
+import { built } from '../built.ts';
+
+export interface Program {
+  child: ChildProcessByStdio<Writable, Readable, null>;
+  // Everything it wrote until this is in it. Fails if it ends without that.
+  until: (text: string) => Promise<string>;
+  type: (line: string) => void;
+  ended: Promise<unknown>;
+}
+
+type Env = Record<string, string>;
+
+const watched = (t: TestContext, env: Env, command: string, args: readonly string[]): Program => {
+  const child = spawn(command, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => {
+    child.kill('SIGKILL');
+  });
+  let out = '';
+  let changed = Promise.withResolvers<void>();
+  const change = (): void => {
+    changed.resolve();
+    changed = Promise.withResolvers();
+  };
+  let isOver = false;
+  child.stdout.setEncoding('utf8').on('data', (text: string) => {
+    out += text;
+    change();
+  });
+  const ended = once(child, 'close').then(() => {
+    isOver = true;
+    change();
+    return child.exitCode;
+  });
+  const until = async (text: string): Promise<string> => {
+    if (out.includes(text)) return out;
+    if (isOver) throw new TypeError(`it ended without saying "${text}"`);
+    await changed.promise;
+    return until(text);
+  };
+  const type = (line: string): void => {
+    child.stdin.write(`${line}\n`);
+  };
+  return { child, until, type, ended };
+};
+
+// Gives a line of a shell a real terminal, as `apps/fluxd/test/fluxd-program.ts` does, which says
+// why the two systems differ.
+const atTerminal = (line: string): [string, string[]] =>
+  process.platform === 'darwin'
+    ? ['bash', ['-c', 'script -q /dev/null sh -c "$1" < <(cat 2> /dev/null)', 'bash', line]]
+    : ['script', ['-qec', line, '/dev/null']];
+
+export const program = {
+  // The built fluxd, once it runs.
+  fluxd: async (t: TestContext, env: Env): Promise<Program> => {
+    const fluxd = watched(t, env, process.execPath, [built('fluxd')]);
+    await fluxd.until('data folder');
+    return fluxd;
+  },
+  // A command for the fluxd that runs, typed at a real terminal.
+  typed: (t: TestContext, env: Env, command: string): Program =>
+    watched(t, env, ...atTerminal(`'${process.execPath}' '${built('fluxd')}' ${command}`)),
+};

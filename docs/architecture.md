@@ -69,6 +69,8 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 
 `choose-seam.ts` gives the pretend way to a box to a build that has one. `e2e/served-page.test.ts` holds that the page, as the relay serves it, runs its own files only. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
 
+`e2e/whole-path.test.ts` holds the parts together: a browser is paired by link and digits, a session is started in a folder on the screen for it, messages are answered, a turn is stopped, the page is reloaded, fluxd is killed in the middle of a turn and started again, and the browser is removed. `e2e/test/scripted-claude.ts` stands in for Claude Code.
+
 ## What exists today
 
 `packages/protocol` has every message definition of 3.0, one reader per message, from untrusted text to a typed value or a named refusal:
