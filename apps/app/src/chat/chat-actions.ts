@@ -1,3 +1,5 @@
+import type { CommandArgs } from '@flux/protocol';
+
 import type { Connection } from '../connection/connection.ts';
 import { cutEnds } from './cut-ends.ts';
 import type { Deliveries } from './deliveries.ts';
@@ -8,6 +10,8 @@ export interface ChatActions {
   // Whether there was anything to send.
   send: (session: string, text: string, mode: 'steer' | 'queue') => boolean;
   stop: (session: string, turn: string) => void;
+  // Its model or effort. What is left out stays, and `null` is back to the default.
+  choose: (session: string, choice: CommandArgs['session.model']) => void;
   // Has its box look again at what holds the session up.
   goOn: (session: string) => void;
   // Of a message in the queue.
@@ -35,6 +39,9 @@ export const chatActions = (
   },
   stop: (session, turn) => {
     command('session.stop', session, { turn });
+  },
+  choose: (session, choice) => {
+    command('session.model', session, choice);
   },
   goOn: (session) => {
     command('session.continue', session, {});

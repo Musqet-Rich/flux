@@ -107,6 +107,21 @@ test('going back to a default writes null, and not the default itself', async ()
   expect(asked().at(-1)).toEqual([null, { mode: null, colours: { light: {}, dark: {} } }]);
 });
 
+test('a default for an agent keeps its name, also in the change that waited', async () => {
+  const { seam, change } = start();
+  change('model', 'middle', 'claude');
+  change('model', null, 'claude');
+  const body = { name: 'model/claude', value: 'middle' };
+  expect(seam.line.last('value.set').params).toMatchObject({ body });
+  seam.line.answer(seam.line.last('value.set'), { stamp: 5 });
+  await vi.waitFor(() => {
+    expect(seam.line.last('value.set').params).toMatchObject({
+      body: { name: 'model/claude', value: null },
+      stamp: 5,
+    });
+  });
+});
+
 test('a value that comes by before the first answer does not make the others known', () => {
   const values = start(days(4, 7)).values();
   expect(values).toHaveLength(1);

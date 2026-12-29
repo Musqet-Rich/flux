@@ -5,16 +5,27 @@ import type { Value, ValuesView } from '../connection/value-list.ts';
 import { shownName } from '../line/shown-name.ts';
 
 // Those that go for the whole network.
-export type SharedSort = 'send' | 'settle-after' | 'keep-details' | 'theme' | 'director';
+export type SharedSort =
+  | 'send'
+  | 'settle-after'
+  | 'keep-details'
+  | 'theme'
+  | 'director'
+  | 'model'
+  | 'effort';
+
+// By its sort, and for `model` and `effort` the agent.
+const nameOf = (sort: SharedSort, of?: string): string =>
+  settings.writeName({ sort, ...(of !== undefined && { of }) });
 
 // A setting of the whole network as it is in force, or its default.
 const setting = <K extends SharedSort>(
   values: readonly Value[],
   sort: K,
+  of?: string,
 ): SettingValues[K] | null => {
-  const found = values.find(
-    (one) => one.kind === 'setting' && settings.readName(one.body.name)?.sort === sort,
-  );
+  const name = nameOf(sort, of);
+  const found = values.find((one) => one.kind === 'setting' && one.body.name === name);
   return settings.resolve(sort, found?.kind === 'setting' ? found.body.value : undefined, 'full');
 };
 
@@ -47,10 +58,12 @@ const director = ({ values, state }: ValuesView): string | null | undefined =>
 
 export const valuesNow: {
   setting: typeof setting;
+  nameOf: typeof nameOf;
   director: typeof director;
   boxName: typeof boxName;
 } = {
   setting,
+  nameOf,
   director,
   boxName,
 };

@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
+import { choosers } from '../../test/choosers.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
 import { madeValue } from '../../test/made-value.ts';
 
@@ -13,23 +14,6 @@ const has = ({ page }: OpenPage, selector: string): HTMLElement => {
   return found;
 };
 const text = (one: OpenPage): string => has(one, 'dialog').textContent;
-const chooser = (one: OpenPage, label: string): HTMLSelectElement => {
-  const found = [...one.page.querySelectorAll('label')].find(({ textContent }) =>
-    textContent.startsWith(label),
-  );
-  const select = found?.querySelector('select') ?? null;
-  if (select === null) throw new Error(`there is no ${label}`);
-  return select;
-};
-const choose = (one: OpenPage, label: string, value: string): void => {
-  act(() => {
-    const select = chooser(one, label);
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-};
-const inForce = (select: HTMLSelectElement): string | undefined =>
-  select.options.item(select.selectedIndex)?.textContent ?? undefined;
 const lastSet = ({ seam }: OpenPage): unknown => seam.line.last('value.set').params;
 const settle = 'Settle quiet sessions after';
 
@@ -90,16 +74,16 @@ test('an address of a later version is the menu on a phone, and the first page e
 
 test('a default says which it is, is saved at once, and says so', async () => {
   const one = openPage([], { settings: { page: 'defaults' } });
-  expect(inForce(chooser(one, settle))).toBe('3 days (default)');
-  expect(inForce(chooser(one, 'Keep tool details'))).toBe('90 days (default)');
-  choose(one, settle, 'off');
+  expect(choosers.now(one.page, settle)).toBe('3 days (default)');
+  expect(choosers.now(one.page, 'Keep tool details')).toBe('90 days (default)');
+  choosers.choose(one.page, settle, 'Never');
   expect(lastSet(one)).toMatchObject({ body: { name: 'settle-after', value: 'off' }, stamp: null });
   expect(text(one)).toContain('Saving.');
   one.box(() => {
     one.seam.line.answer(one.seam.line.last('value.set'), { stamp: 5 });
   });
   await one.settled();
-  expect(inForce(chooser(one, settle))).toBe('Never');
+  expect(choosers.now(one.page, settle)).toBe('Never');
   expect(text(one)).toContain('Saved.');
 });
 
@@ -108,7 +92,7 @@ test('what another device changes is shown, also a number that is not offered', 
   one.box(() => {
     one.seam.line.entries(madeValue(3, 'setting', { name: 'settle-after', value: 12 }));
   });
-  expect(inForce(chooser(one, settle))).toBe('12 days');
+  expect(choosers.now(one.page, settle)).toBe('12 days');
 });
 
 test('without a box a change waits and says so, and a refused one says why', async () => {
@@ -116,7 +100,7 @@ test('without a box a change waits and says so, and a refused one says why', asy
   one.box(() => {
     one.seam.line.events.closed();
   });
-  choose(one, settle, '7');
+  choosers.choose(one.page, settle, '7 days');
   expect(text(one)).toContain('saved as soon as a box can be reached. Keep this page open');
   one.box(() => {
     one.parts.connection.tryNow();
@@ -126,13 +110,13 @@ test('without a box a change waits and says so, and a refused one says why', asy
     one.seam.line.refuse(one.seam.line.last('value.set'), 'newer');
   });
   await one.settled();
-  expect(inForce(chooser(one, settle))).toBe('3 days (default)');
+  expect(choosers.now(one.page, settle)).toBe('3 days (default)');
   expect(text(one)).toContain('Not saved: it was changed somewhere else just now.');
 });
 
 test('before a box has said what is in force, there is nothing to change', () => {
   const one = openPage([], { settings: { page: 'defaults' }, leaves: 'values.list' });
-  expect(chooser(one, settle).disabled).toBe(true);
+  expect(choosers.of(one.page, settle).disabled).toBe(true);
   expect(text(one)).toContain('You can change this once a box has been reached.');
 });
 
