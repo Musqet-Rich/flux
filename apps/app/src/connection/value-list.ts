@@ -75,7 +75,7 @@ export class ValueList {
   // What came live on this line while the answer was on its way: it may be newer, or be in there.
   #early: (Entry | Hole)[] = [];
   #boxes: readonly BoxPresence[] = [];
-  readonly #leftOut = new LeftOut('box');
+  readonly #leftOut = new LeftOut('box', ids.isMember);
   // What was said live of the boxes on this line. It has no stamps, but it comes in order: it is
   // never older than an answer on the same line. The last of each box, as it came.
   readonly #heard = new Map<string, unknown>();

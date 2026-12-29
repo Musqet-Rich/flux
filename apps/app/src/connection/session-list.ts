@@ -1,5 +1,5 @@
 import type { SessionRow } from '@flux/protocol';
-import { topics } from '@flux/protocol';
+import { ids, topics } from '@flux/protocol';
 
 import type { Asker } from './asker.ts';
 import type { Standing } from './kept-up.ts';
@@ -28,7 +28,7 @@ export class SessionList {
   });
   readonly keptUp: KeptUp<'sessions.list'>;
   #rows: readonly SessionRow[] = [];
-  readonly #leftOut = new LeftOut('session');
+  readonly #leftOut = new LeftOut('session', ids.isSession);
 
   constructor(asker: Asker) {
     this.keptUp = new KeptUp({

@@ -6,3 +6,6 @@ export interface Shelf {
   // even another tab.
   change: (next: (now: unknown) => unknown) => Promise<unknown>;
 }
+
+// Puts a value where nobody else does, and gives what comes back of it. Nothing of it is left.
+export type Trial = (value: unknown) => Promise<unknown>;

@@ -151,20 +151,38 @@ const sendNow = ({ box, session, second }: Closing): string =>
 const goOn = ({ box, session }: Closing): string =>
   box.command('session.continue', {}, { to: session });
 
-test.each(
-  moments.flatMap(([moment, arrange]) => [
-    ['"send now"', moment, arrange, sendNow] as const,
-    ['"go on"', moment, arrange, goOn] as const,
-  ]),
-)('%s counts for a turn that is not closed yet: %s', async (_, _moment, arrange, act) => {
+const all = moments.flatMap(([moment, arrange]) => [
+  ['"send now"', moment, arrange, sendNow] as const,
+  ['"go on"', moment, arrange, goOn] as const,
+]);
+
+test.each(all)(
+  '%s counts for a turn that is not closed yet: %s',
+  async (_, _moment, arrange, act) => {
+    const closing = await arrange();
+    const { box, hand, session, first, second, close } = closing;
+    const before = hand.given.length;
+    expect(box.result(act(closing))?.state).toBe('done');
+    close();
+    await hand.gave(before + 1);
+    expect(hand.given.slice(before)).toMatchObject([{ id: second }]);
+    expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'cut', unsure: [first] }]);
+  },
+);
+
+test.each(all)('%s does not count if nothing waits any more: %s', async (...given) => {
+  const [, , arrange, act] = given;
   const closing = await arrange();
   const { box, hand, session, first, second, close } = closing;
   const before = hand.given.length;
-  expect(box.result(act(closing))?.state).toBe('done');
+  act(closing);
+  box.command('queue.remove', { message: second }, { to: session });
   close();
-  await hand.gave(before + 1);
-  expect(hand.given.slice(before)).toMatchObject([{ id: second }]);
+  await box.turns(session, 1);
+  // Or nobody would hear of the first one.
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'cut' });
   expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'cut', unsure: [first] }]);
+  expect(hand.given).toHaveLength(before);
 });
 
 test.each(moments)('a new message holds all, as nobody was asked yet: %s', async (_, arrange) => {
