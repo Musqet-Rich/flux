@@ -125,6 +125,7 @@ const empty = (why: string, ...all: [string, object][]): WhyWaits | undefined =>
   return whyWaits(madeRow('one', { state }), boxValues(...all), noon, false);
 };
 
+// As once the operator took the "carry on" of the box out of the queue.
 test('with nothing in the queue nothing goes on by itself, so there is a button for it', () => {
   expect(empty('service')).toMatchObject({ goOn: 'Go on' });
   const up = empty('no_account', stateOf(plan, { outUntil: noon + 3_600_000 }));

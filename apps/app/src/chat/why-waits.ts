@@ -95,7 +95,8 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
   [
     'service',
     (_, hasQueue) =>
-      // It would not look sooner if it was asked to. With nothing to send it does not look at all.
+      // It would not look sooner if it was asked to. Its own "carry on" waits in the queue. Without
+      // that, as once the operator took it out, it has nothing to send and does not look at all.
       hasQueue
         ? { text: 'The service cannot be reached. It tries again by itself, every few minutes.' }
         : {

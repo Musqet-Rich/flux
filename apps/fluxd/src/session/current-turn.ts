@@ -40,6 +40,10 @@ interface Cutting {
   readonly goOn: boolean;
 }
 
+// So many turns in a row that may cost money are lost to the service before the person is asked.
+const mostPaid = 3;
+const stoppedTrying = `The service failed ${String(mostPaid)} turns in a row, and each may have cost money. So Flux does not try again by itself.`;
+
 // The turn of a session that runs, if one does, and the messages the agent was given and has not
 // answered. Every change is written to the log first, and counts only once it is.
 export class CurrentTurn {
@@ -59,6 +63,10 @@ export class CurrentTurn {
   #isHeld = false;
   // The last turn was cut before its message was read, and that message is tried once more.
   #isSecondTry = false;
+  // Turns in a row that may have cost money and that the service ended.
+  #paidTries = 0;
+  // The person was told that it does not try again, and has not said a word since.
+  #isTryingOver = false;
 
   constructor(parts: SessionParts, here: AgentHere, log: SessionLog) {
     this.#parts = parts;
@@ -121,6 +129,11 @@ export class CurrentTurn {
     }
     this.#given.set(item.id, given);
     this.#payer = payer;
+    // Once it is over, a "carry on" is there only because the person wants it.
+    if (item.from !== 'flux' || this.#isTryingOver) {
+      this.#paidTries = 0;
+      this.#isTryingOver = false;
+    }
     this.#isHeld = false;
     return given;
   }
@@ -160,14 +173,29 @@ export class CurrentTurn {
     if (!turn) return;
     const read = event.answered.filter((id) => this.#given.has(id));
     const { state, entries } = this.gate.ended(event, this.#payer);
-    const end = { read, account: this.#payer.account ?? null, ...(state && { state }) };
+    const isPaidTry =
+      event.how === 'out' && event.why === 'service' && this.gate.mayCost(this.#payer);
+    const tries = isPaidTry ? this.#paidTries + 1 : 0;
+    const isEnough = tries >= mostPaid && this.#log.queue().length === 0;
+    // A message that the agent still holds opens a turn by itself.
+    const mayCarryOn = !this.isStopping && !isEnough && read.length === this.#given.size;
+    const end = {
+      read,
+      account: this.#payer.account ?? null,
+      ...(state && { state }),
+      ...(isEnough && { state: { run: 'needs_you' } as const }),
+      ...(mayCarryOn && { carryOn: this.#parts.newId() }),
+    };
     this.write([
       ...entries,
       ...turnEntries.end(this.#log, turn, event, end),
+      ...(isEnough ? [turnEntries.note(this.#log, stoppedTrying)] : []),
       ...this.#stopResult(),
     ]);
     for (const id of read) this.#given.delete(id);
     this.#isSecondTry = false;
+    this.#paidTries = tries;
+    this.#isTryingOver ||= isEnough;
     this.#close(turn);
   }
 
@@ -178,7 +206,11 @@ export class CurrentTurn {
     if (!given || state !== 'dropped') return;
     // Whoever wrote after a Stop wants it to go on.
     const isFree = this.isStopping && this.#log.waiting().length > 0;
-    this.write([turnEntries.takeBack(this.#log, given, isFree ? 'waiting' : 'held')]);
+    this.write(
+      isFree
+        ? [turnEntries.takeBack(this.#log, given, 'waiting')]
+        : turnEntries.stopped(this.#log, given),
+    );
     this.#given.delete(id);
   }
 
@@ -214,6 +246,8 @@ export class CurrentTurn {
       ...this.#stopResult(),
     ]);
     this.#isSecondTry = mayTryAgain;
+    // This one is ours and not the person's, so it does not start the count again.
+    if (mayCarryOn) this.#isTryingOver = false;
     this.#given.clear();
     this.#close(turn);
   }

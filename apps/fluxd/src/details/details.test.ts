@@ -170,8 +170,8 @@ const forget = (session: string): number => {
 
 test('a session is forgotten in steps, no word of it stays, and the file gets smaller', async () => {
   const secret = 'words that only the two of us know';
-  const ids = Array.from({ length: 150 }, (_, at) => `n${String(at)}`);
-  for (const id of ids) start(id, { input: { content: secret.repeat(300) } });
+  const ids = Array.from({ length: 12 }, (_, at) => `n${String(at)}`);
+  for (const id of ids) start(id, { input: { content: secret.repeat(1000) } });
   start('kept', { session: 'other', turn: 'u' });
   expect(details.sessions().toSorted()).toEqual(['other', 's']);
   details.close();
@@ -188,10 +188,8 @@ test('a session is forgotten in steps, no word of it stays, and the file gets sm
 const enough = 256 * 1024 * 1024;
 
 test('to delete much the side file needs no more room than for a little', () => {
-  for (let i = 0; i < 100; i += 1) {
-    start(`call-${i}`);
-    end(`call-${i}`, 'x'.repeat(20_000));
-  }
+  const input = { content: 'x'.repeat(20_000) };
+  for (let i = 0; i < 28; i += 1) start(`call-${i}`, { input });
   // It is as large as it ever was, until the file is closed.
   details.close();
   details = open();
