@@ -56,6 +56,11 @@ test.each([
   ['```ts\nconst a = 1;\n```\nWhat is this?', 'const a = 1;'],
   ['Hey Claude\n~~~\nconst a = 1;', 'const a = 1;'],
   ['---\nMend the login page', 'Mend the login page'],
+  ['hi claude\nMend the login page', 'Mend the login page'],
+  ['Hi, Claude\nMend the login page', 'Mend the login page'],
+  ['Hi Claude \u{1F44B}\nMend the login page', 'Mend the login page'],
+  ['Hello\u2026\nHi both\nMend the login page', 'Mend the login page'],
+  ['````md\nMend the login page\n````', 'Mend the login page'],
 ])('a first line that says nothing is not the title: %j', (text, title) => {
   expect(titleOf(text)).toBe(title);
 });

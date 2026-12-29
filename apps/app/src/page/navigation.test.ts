@@ -156,3 +156,37 @@ test('settings opened by their address go to the menu and to the list, and do no
   expect(navigation(page('#/settings/<img>')).now().settings).toBeUndefined();
   expect(navigation(page('#/settings/')).now().settings).toEqual({ page: undefined });
 });
+
+test('a second Escape or click before the browser has gone back does not go further', () => {
+  const window = page();
+  const waiting: (() => void)[] = [];
+  const { go } = window.history;
+  window.history.go = (by) => {
+    waiting.push(() => {
+      go(by);
+    });
+  };
+  window.history.back = () => {
+    window.history.go(-1);
+  };
+  const goes = (): void => {
+    for (const step of waiting.splice(0)) step();
+  };
+  const to = navigation(window);
+  to.open(one);
+  to.openSettings();
+  to.openSettings('defaults');
+  to.backToMenu();
+  to.backToMenu();
+  goes();
+  expect(hashes(window)).toEqual(['', at(one), '#/settings']);
+  to.closeSettings();
+  to.closeSettings();
+  goes();
+  expect(hashes(window)).toEqual(['', at(one)]);
+  // The next time counts again.
+  to.openSettings();
+  to.closeSettings();
+  goes();
+  expect(hashes(window)).toEqual(['', at(one)]);
+});

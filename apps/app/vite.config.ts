@@ -1,10 +1,22 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 // Those that show the app on the pretend fluxd (ADR 0067). Named one by one, so that a mode nobody
 // thought of is a release.
 const pretending = new Set(['development', 'demo']);
 
+// Nothing is painted before the script has set the theme, or a page kept dark begins light. Vite
+// writes the tag anew, so it cannot be said in index.html. A browser that does not know it ignores it.
+const paintOnceStarted: Plugin = {
+  name: 'paint-once-started',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) =>
+      html.replace('<script type="module"', '<script type="module" blocking="render"'),
+  },
+};
+
 export default defineConfig(({ mode }) => ({
+  plugins: [paintOnceStarted],
   define: { FLUX_PRETENDS: JSON.stringify(pretending.has(mode)) },
   // In a folder of its own, or a demo could be packed as a release.
   build: { outDir: pretending.has(mode) ? 'dist-demo' : 'dist' },

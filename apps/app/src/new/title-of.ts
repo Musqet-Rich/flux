@@ -2,12 +2,12 @@
 // follows goes on with a small letter or a number, as in "No. 5".
 const sentencesOf = /^.{1,79}(?:[!?]|(?<!(?:^|[ (])(?:\d+|(?:\p{L}\.)*\p{L}))\.)(?= [^\p{Ll}\d])/u;
 
-// A line with nothing but a greeting: "Hello!", "Good morning", "Hi there", "Hi Claude,". Without a
-// comma, a small word behind it may be what is asked for.
+// A line with nothing but a greeting: "Hello!", "Good morning", "Hi there", "hi claude", "Hi, Sam".
+// Without a comma behind it, another small word may be what is asked for.
 const greeting =
-  /^(?:[Hh]i|[Hh]iya|[Hh]ello|[Hh]ey|[Dd]ear|[Gg]ood (?:morning|afternoon|evening))(?: (?:there|all|again|everyone|team|\p{Lu}[\p{L}\p{M}'-]*|[\p{L}\p{M}'-]+(?=,)))?[\s,.!:-]*$/u;
+  /^(?:[Hh][Ii]|[Hh]iya|[Hh]ello|[Hh]ey|[Dd]ear|[Gg]ood [Mm]orning|[Gg]ood [Aa]fternoon|[Gg]ood [Ee]vening)(?:,? (?:there|all|both|folks|again|everyone|team|claude|\p{Lu}[\p{L}\p{M}'-]*|[\p{L}\p{M}'-]+(?=,)))?[^\p{L}\p{N}]*$/u;
 
-const fence = /^(?:`{3}[^`]*|~{3}.*)$/u;
+const fence = /^(?:`{3,}[^`]*|~{3,}.*)$/u;
 
 // Neither does a line without a letter or a number.
 const saysSomething = (line: string): boolean =>

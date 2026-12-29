@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
@@ -69,6 +69,17 @@ test('Escape closes them, and after a reload the focus goes to the way in', () =
   });
   expect(one.page.querySelector('dialog')).toBeNull();
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Settings');
+});
+
+test('nothing behind them can be reached, and one that the browser closes is closed', () => {
+  const opened = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+  const one = openPage([], { settings: { page: 'appearance' } });
+  expect(opened).toHaveBeenCalledOnce();
+  act(() => {
+    has(one, 'dialog').dispatchEvent(new Event('close'));
+  });
+  expect(one.parts.navigation.now().settings).toBeUndefined();
+  opened.mockRestore();
 });
 
 test('an address of a later version is the menu on a phone, and the first page elsewhere', () => {

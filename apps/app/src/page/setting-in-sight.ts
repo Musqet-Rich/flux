@@ -31,7 +31,8 @@ export const settingInSight = <K extends SharedSort>(
       change === undefined || change.is === 'failed'
         ? valuesNow.setting(values, sort)
         : settings.resolve(sort, change.value, 'full'),
-    isKnown: state === 'ready' || state === 'catching_up' || values.length > 0,
+    // One that comes by before the first answer says nothing of the others.
+    isKnown: state !== 'loading' && (state !== 'failed' || values.length > 0),
     change,
   };
 };

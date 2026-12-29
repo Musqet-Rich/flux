@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 import { HandSeam } from '../../test/hand-seam.ts';
 import { madeValue } from '../../test/made-value.ts';
 import { Connection } from '../connection/connection.ts';
+import type { Value } from '../connection/value-list.ts';
 import type { SettingChanges } from './setting-changes.ts';
 import { settingChanges } from './setting-changes.ts';
 import type { SettingInSight } from './setting-in-sight.ts';
@@ -18,6 +19,7 @@ interface World extends SettingChanges {
   // What was asked for, the newest last.
   asked: () => unknown[];
   settled: () => Promise<void>;
+  values: () => readonly Value[];
 }
 
 const start = (...entries: string[]): World => {
@@ -30,6 +32,7 @@ const start = (...entries: string[]): World => {
   return {
     ...changes,
     seam,
+    values: () => connection.values.now().values,
     inSight: () => settingInSight(connection.values.now(), changes.standing.now(), 'settle-after'),
     asked: () =>
       seam.line.asked('value.set').map(({ params }) => {
@@ -89,6 +92,28 @@ test('what someone else changes later is shown, and is not called saved', async 
   await settled();
   seam.line.entries(days(9, 'off'));
   expect(inSight()).toEqual({ value: 'off', isKnown: true, change: undefined });
+});
+
+test('going back to a default writes null, and not the default itself', async () => {
+  const { seam, change, inSight, asked, settled } = start(days(4, 7));
+  change('settle-after', 3);
+  expect(asked()).toEqual([[4, null]]);
+  expect(inSight()).toMatchObject({ value: 3, change: { is: 'sent' } });
+  seam.line.answer(seam.line.last('value.set'), { stamp: 5 });
+  await settled();
+  expect(inSight()).toMatchObject({ value: 3, change: { is: 'saved' } });
+  // Each field of its own.
+  change('theme', { mode: 'system', colours: { light: {}, dark: {} } });
+  expect(asked().at(-1)).toEqual([null, { mode: null, colours: { light: {}, dark: {} } }]);
+});
+
+test('a value that comes by before the first answer does not make the others known', () => {
+  const values = start(days(4, 7)).values();
+  expect(values).toHaveLength(1);
+  const early = { state: 'loading', values } as const;
+  expect(settingInSight(early, new Map(), 'keep-details').isKnown).toBe(false);
+  const refused = { state: 'failed', values } as const;
+  expect(settingInSight(refused, new Map(), 'settle-after').isKnown).toBe(true);
 });
 
 test('a value of a later version is shown as the default, and the default is not known at first', () => {

@@ -25,6 +25,14 @@ export const settingsSteps = ({
   replace,
 }: Parts): Pick<Navigation, 'openSettings' | 'backToMenu' | 'closeSettings'> => {
   const state = (): unknown => history.state;
+  // The browser takes a moment to go back. Another Escape or click before it has would go one
+  // further, out of what is behind the settings.
+  let left: Place | undefined;
+  const goBack = (by: number): void => {
+    if (left === now()) return;
+    left = now();
+    history.go(-by);
+  };
   return {
     openSettings: (page) => {
       const { settings } = now();
@@ -36,13 +44,13 @@ export const settingsSteps = ({
     },
     backToMenu: () => {
       if (now().settings?.page === undefined) return;
-      if (state() === overMenu || state() === overLoneMenu) history.back();
+      if (state() === overMenu || state() === overLoneMenu) goBack(1);
       else replace(state(), { settings: { page: undefined } });
     },
     closeSettings: () => {
       if (now().settings === undefined) return;
-      if (state() === overPage) history.back();
-      else if (state() === overMenu) history.go(-2);
+      if (state() === overPage) goBack(1);
+      else if (state() === overMenu) goBack(2);
       else replace(null, { settings: undefined });
     },
   };

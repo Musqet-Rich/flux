@@ -25,6 +25,19 @@ export interface SettingChanges {
 const inForce = (values: readonly Value[], name: string): Value | undefined =>
   values.find((one) => one.kind === 'setting' && one.body.name === name);
 
+const isRecord = (value: unknown): value is object => typeof value === 'object' && value !== null;
+
+// What is written for this choice. A default is not written, but `null` (1-log, 2.3): or a later
+// version could not change it. Of a setting with fields that goes for each of them.
+const written = (sort: SharedSort, value: unknown): unknown => {
+  const usual: unknown = settings.resolve(sort, undefined, 'full');
+  if (!isRecord(value) || !isRecord(usual)) return value === usual ? null : value;
+  const all = new Map(Object.entries(usual));
+  return Object.fromEntries(
+    Object.entries(value).map(([name, field]) => [name, field === all.get(name) ? null : field]),
+  );
+};
+
 // The changes that this app makes to the settings of the whole network.
 export const settingChanges = ({
   set,
@@ -36,11 +49,13 @@ export const settingChanges = ({
   };
 
   // One at a time, as each has to name the stamp of the one before it.
-  const save = async (name: string, value: unknown, seen: number | null): Promise<void> => {
+  const save = async (sort: SharedSort, value: unknown, seen: number | null): Promise<void> => {
+    const name = settings.writeName({ sort });
     try {
-      const { stamp } = await set({ kind: 'setting', body: { name, value }, stamp: seen });
+      const body = { name, value: written(sort, value) };
+      const { stamp } = await set({ kind: 'setting', body, stamp: seen });
       const now = standing.now().get(name);
-      if (now?.is === 'sent' && now.value !== value) await save(name, now.value, stamp);
+      if (now?.is === 'sent' && now.value !== value) await save(sort, now.value, stamp);
       else stands(name, { is: 'saved', value, stamp });
     } catch (error) {
       stands(name, { is: 'failed', code: error instanceof AskError ? error.code : 'unknown' });
@@ -56,7 +71,7 @@ export const settingChanges = ({
       const mine = before?.is === 'saved' ? before.stamp : null;
       stands(name, { is: 'sent', value });
       if (before?.is === 'sent') return;
-      void save(name, value, mine === null ? stamp : Math.max(mine, stamp ?? mine));
+      void save(sort, value, mine === null ? stamp : Math.max(mine, stamp ?? mine));
     },
   };
 };
