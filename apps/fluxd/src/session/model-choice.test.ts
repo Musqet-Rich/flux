@@ -45,6 +45,13 @@ test('one that does not say what it has gets what was chosen', async () => {
   await box.turns(session, 1);
   expect(asked).toEqual(['start huge max', 'send']);
   expect(notes(box, session)).toEqual([]);
+  // While it runs it would send a request to find out whether there is such a model.
+  box.command('session.model', { model: 'other' }, { to: session });
+  box.send(session, 'more');
+  await box.turns(session, 2);
+  expect(asked).toEqual(['start huge max', 'send', 'send']);
+  expect(notes(box, session)).toEqual([expect.stringContaining('"other" holds from its next')]);
+  expect(box.state(session)?.model).toBe('other');
 });
 
 test('what was chosen for a session wins over the default, until it is let go of', async () => {

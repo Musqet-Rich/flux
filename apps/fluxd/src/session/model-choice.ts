@@ -167,6 +167,12 @@ export class ModelChoice {
     const { model } = this.#chosen();
     const id = model ?? ownModel;
     const { models } = session.offers;
+    // Asked for one that it does not list, a running agent sends a request to find out, and somebody
+    // pays for that. At its start it takes any.
+    if (models.length === 0 && id !== ownModel && id !== has) {
+      const why = `The agent on this box does not say which models it has, so "${id}" holds from its next start.`;
+      return { to: has, why };
+    }
     const isThere =
       id === ownModel ||
       ((models.length === 0 || models.some((one) => one.id === id)) && !refused.has(`model ${id}`));

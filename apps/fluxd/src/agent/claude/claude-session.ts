@@ -157,8 +157,8 @@ export class ClaudeSession implements AgentSession {
       return 'too-large';
     }
     await this.#control.ask(requests.setModel(model), nothing);
-    const { size, window } = await this.contextSize();
     const { compactAt = 0 } = this.#parts.start;
+    const { size, window } = await this.#sizeIfKnown();
     // The window that Flux set hides a larger one of the model.
     if (size <= window - belowWindow || window === compactAt + belowWindow) {
       this.#model = model;
@@ -167,6 +167,16 @@ export class ClaudeSession implements AgentSession {
     this.#windows.set(model, window);
     await this.#control.ask(requests.setModel(this.#model), nothing);
     return 'too-large';
+  }
+
+  // It has the model by now, so not to know how large it is does not make the change a failed one.
+  async #sizeIfKnown(): Promise<Pick<ContextSize, 'size' | 'window'>> {
+    try {
+      return await this.contextSize();
+    } catch (error) {
+      if (error instanceof AgentRefusedError) return { size: 0, window: Infinity };
+      throw error;
+    }
   }
 
   setEffort(effort: string | null): Promise<void> {

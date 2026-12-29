@@ -319,6 +319,12 @@ test('a model that is too small for what the session holds is given back', async
   await expect(claude.session.setModel('tiny')).resolves.toBe('set');
 });
 
+test('a model is set also if it does not say how much the session holds', async () => {
+  const claude = pretendClaude();
+  claude.answers['get_context_usage'] = () => ({});
+  await expect(claude.session.setModel('small')).resolves.toBe('set');
+});
+
 test('the window that Flux set itself says nothing of how large that of a model is', async () => {
   const claude = pretendClaude({ compactAt: 200_000 });
   claude.answers['get_context_usage'] = usageOf(210_000, 233_000);
