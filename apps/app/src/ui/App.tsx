@@ -6,15 +6,15 @@ import { useScreenFocus } from '../hooks/useScreenFocus.ts';
 import { useSwipe } from '../hooks/useSwipe.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
-import { Banner } from './Banner.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { InboxScreen } from './InboxScreen.tsx';
+import { PageTop } from './PageTop.tsx';
 import { Toast } from './Toast.tsx';
 
 // The whole page: the list on the left and the open session beside it, or on a phone one of the
 // two at a time.
 export const App = ({ parts }: { parts: AppParts }): ReactElement => {
-  const { connection, navigation, places } = parts;
+  const { navigation, places } = parts;
   const { session, isChat } = useWatched(navigation);
   const isPhone = useWatched(parts.isPhone);
   // A phone that shows the list has no chat on screen that must not jump.
@@ -34,7 +34,7 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   return (
     <div className="page" ref={page} style={visible ?? undefined} {...swipe}>
       <h1 className="unseen">Flux</h1>
-      <Banner banner={text.banner} tryNow={connection.tryNow} />
+      <PageTop {...{ parts }} banner={text.banner} />
       <div className={`screens${isChat ? ' chat' : ''}`}>
         <nav className="left" aria-label="Inbox" inert={isPhone && isChat}>
           <InboxScreen

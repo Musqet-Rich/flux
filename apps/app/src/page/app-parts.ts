@@ -20,6 +20,8 @@ export interface AppParts extends Omit<Screen, 'lastMode'> {
   connection: Connection;
   // Why no box can be reached, if that is known.
   trouble: Seam['trouble'];
+  // What the operator is asked about the members.
+  questions: Seam['questions'];
   clock: BoxClock;
   places: InboxPlaces;
   chat: Chat;
@@ -33,7 +35,7 @@ export interface AppParts extends Omit<Screen, 'lastMode'> {
 export const appParts = (
   connection: Connection,
   { lastMode, ...screen }: Screen,
-  trouble?: Seam['trouble'],
+  { trouble, questions }: Pick<Seam, 'trouble' | 'questions'> = {},
 ): AppParts => {
   const clock = boxClock(connection);
   const written = drafts();
@@ -43,6 +45,7 @@ export const appParts = (
     ...screen,
     connection,
     trouble,
+    questions,
     clock,
     places: inboxPlaces(connection, clock),
     chat,

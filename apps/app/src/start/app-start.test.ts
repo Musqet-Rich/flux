@@ -131,3 +131,12 @@ test('a new network reaches the pairing and the app', async () => {
   paired.start.returned(true);
   expect(line[1]?.isOver).toBe(true);
 });
+
+test('a tab that is looked at again reads what another one was answered', async () => {
+  const { shelf, visit } = await pairedStart();
+  const { start } = visit();
+  await startAt(start, 'ready');
+  const read = vi.spyOn(shelf, 'read');
+  start.returned(false);
+  expect(read).toHaveBeenCalledTimes(1);
+});

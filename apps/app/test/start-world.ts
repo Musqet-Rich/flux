@@ -58,7 +58,7 @@ export const startWorld = async (): Promise<StartWorld> => {
         open: (seam) => {
           const connection = new Connection(seam, { version: '3.0.0' });
           connections.push(connection);
-          return appParts(connection, screenOf(window), seam.trouble);
+          return appParts(connection, screenOf(window), seam);
         },
       });
       return { page, start };

@@ -20,9 +20,15 @@ export const troubleText = (
       const text = `Somebody says that this device was removed. To settle it, run fluxd members on ${box}.`;
       return { text, canTry: true };
     }
+    case 'said_removed': {
+      const by = trouble.by.map(({ id, name }) => name ?? nameOf(id) ?? id).join(', ');
+      const says = trouble.by.length === 1 ? 'says' : 'say';
+      const text = `${by} ${says} that this device was removed. That may be a lie, so answer below first.`;
+      return { text, canTry: true };
+    }
     case 'no_box': {
       const text =
-        'Your boxes say of each other that they were removed, so this app uses none of them. Run fluxd members on one that you trust.';
+        'This app has no box that it can use now. Answer what is asked below. If nothing is asked, run fluxd pair on your box and open the link here.';
       return { text, canTry: true };
     }
     case 'other_version': {

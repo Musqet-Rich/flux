@@ -24,3 +24,15 @@ test('the others can be tried again, and say what to do', () => {
   expect(troubleText({ state: 'no_box' }, nameless)).toMatchObject({ canTry: true });
   expect(troubleText({ state: 'other_version' }, nameless)?.text).toContain('Update Flux');
 });
+
+test('that this device was removed is no fact while only some say so', () => {
+  const [attic, barn] = [
+    { id: 'x'.repeat(22), type: undefined, name: 'Attic' },
+    { id: 'y'.repeat(22), type: undefined, name: undefined },
+  ] as const;
+  const one = troubleText({ state: 'said_removed', by: [attic] }, nameless);
+  expect(one?.text).toContain('Attic says that this device was removed. That may be a lie');
+  expect(one?.canTry).toBe(true);
+  const two = troubleText({ state: 'said_removed', by: [attic, barn] }, nameless);
+  expect(two?.text).toContain(`Attic, ${barn.id} say that`);
+});

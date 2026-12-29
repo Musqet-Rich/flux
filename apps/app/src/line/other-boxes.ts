@@ -38,6 +38,7 @@ export class OtherBoxes {
   // Those that have not answered yet, and those of them whose call goes on.
   readonly #waitedFor = new Set<string>();
   readonly #calling = new Set<string>();
+  readonly #up = new Set<string>();
   // The second box, while it is asked and once it has answered.
   #second: string | undefined;
   // A call did not get as far as the relay's answer. So nobody knows whether that box is awake, and
@@ -50,6 +51,11 @@ export class OtherBoxes {
 
   get isRefused(): boolean {
     return this.#isRefused;
+  }
+
+  // Those whose whole list has come on this line.
+  get answered(): ReadonlySet<string> {
+    return this.#up;
   }
 
   // One that has brought what it knows, and is not asked again.
@@ -102,6 +108,7 @@ export class OtherBoxes {
       heard: () => {},
       frame: () => {},
       up: () => {
+        this.#up.add(box.id);
         // It is to have our list as well.
         void line.leave();
         over(true);

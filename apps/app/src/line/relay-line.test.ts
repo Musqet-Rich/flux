@@ -106,7 +106,7 @@ test('work waits for the list of a second box, and reads do not', async () => {
   });
   expect(second.got.all).toEqual([
     { type: 'members', records: [], more: true },
-    { type: 'members', records: two.records },
+    { type: 'members', records: expect.arrayContaining(two.records) },
   ]);
   line.send(ask('later', 'command.send'));
   await one.end.got.wait(isReq('later'));

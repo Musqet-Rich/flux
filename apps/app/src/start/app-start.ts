@@ -77,6 +77,8 @@ export class AppStart implements Watched<StartState> {
   returned(hasNewNetwork: boolean): void {
     this.#pairing?.returned(hasNewNetwork);
     this.#parts?.connection.returned({ hasNewNetwork });
+    // Another tab may have been answered since.
+    void this.#home?.reread();
   }
 
   // Reads the key each time: another tab may have paired this browser since, or anew.

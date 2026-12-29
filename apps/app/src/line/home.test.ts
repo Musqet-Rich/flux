@@ -4,8 +4,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { MemoryShelf } from '../../test/memory-shelf.ts';
 import type { Person } from '../../test/scripted-box.ts';
 import { add, person, remove } from '../../test/scripted-box.ts';
-import type { Own } from './kept-home.ts';
 import { Home } from './home.ts';
+import type { Own } from './kept-home.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -156,6 +156,8 @@ test.each([
   ['no order of its boxes', { turns: undefined }],
   ['an order that is none', { turns: 'x' }],
   ['no word on who removed it', { removedBy: [7] }],
+  ['an answer that is none', { vouched: [{ id: 7 }] }],
+  ['an answer through nobody', { vouched: [{ id: 'x'.repeat(22), through: 7 }] }],
 ])('what is kept with %s is damaged, and says to pair again', async (_, wrong) => {
   const { shelf } = await paired();
   shelf.value = { ...(shelf.value as object), ...wrong };

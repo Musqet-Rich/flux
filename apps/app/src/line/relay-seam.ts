@@ -14,6 +14,13 @@ export const relaySeam = (home: Home): Seam => {
     open: (events, avoid = []) =>
       new RelayLine({ home, events, avoid, trouble: trouble.set, caution }),
     members: home.members,
+    questions: {
+      now: home.questions.now,
+      watch: home.questions.watch,
+      answer: (answer) => {
+        home.answer(answer);
+      },
+    },
     trouble,
   };
 };

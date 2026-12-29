@@ -2,7 +2,7 @@
 // not heard of it, and knows the first and the honest one. Not a test itself. For fake timers.
 import type { BoxEnd } from './box-end.ts';
 import type { World } from './line-world.ts';
-import { world } from './line-world.ts';
+import { keepAll, world } from './line-world.ts';
 import type { ScriptedBox } from './scripted-box.ts';
 import { add, remove } from './scripted-box.ts';
 import { slowBoxes } from './slow-boxes.ts';
@@ -68,6 +68,8 @@ export const machines = async (count: number): Promise<Machines> => {
   // Without its word nobody would know the honest one but by the removed one. It sleeps.
   await made.home.take(base, other.id);
   other.isAwake = false;
+  // The machines are not kept, so in a dispute they get no work.
+  keepAll(made.home, [honest, other]);
   honest.records = [...base, remove(gone)];
   const chain = [gone, ...more];
   const lists: Machines['lists'] = (box) => {

@@ -7,5 +7,5 @@ import { screenOf } from '../page/screen-of.ts';
 // How to open the app on this page, over any way to a box.
 export const openApp = (page: Window): ((seam: Seam) => AppParts) => {
   const screen = screenOf(page);
-  return (seam) => appParts(new Connection(seam, { version: '3.0.0' }), screen, seam.trouble);
+  return (seam) => appParts(new Connection(seam, { version: '3.0.0' }), screen, seam);
 };
