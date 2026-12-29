@@ -37,7 +37,9 @@ test('opens a session, follows its turn through breaks, and ends with all of it 
   for (let round = 0; round < 8; round += 1) {
     vi.advanceTimersByTime(70 + round * 13);
     cut();
-    vi.advanceTimersByTime(560);
+    vi.advanceTimersByTime(500);
+    connection.tryNow();
+    vi.advanceTimersByTime(60);
   }
   vi.advanceTimersByTime(20_000);
   expect(written.size).toBeGreaterThan(5);

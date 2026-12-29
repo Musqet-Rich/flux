@@ -191,6 +191,47 @@ test('tries now if it is asked to, once, and only without a line', () => {
   expect(seam.lines).toHaveLength(2);
 });
 
+test('a line that breaks as soon as it is up, again and again, is made less and less often', () => {
+  const { seam } = start();
+  const waits = [500, 500, 500, 1000, 2000, 4000];
+  for (const [at, wait] of waits.entries()) {
+    seam.line.hello();
+    seam.line.events.closed();
+    vi.advanceTimersByTime(wait - 1);
+    expect(seam.lines).toHaveLength(at + 1);
+    vi.advanceTimersByTime(1);
+    expect(seam.lines).toHaveLength(at + 2);
+  }
+  // One that lasts ends that.
+  seam.line.hello();
+  vi.advanceTimersByTime(10_000);
+  seam.line.events.closed();
+  vi.advanceTimersByTime(500);
+  expect(seam.lines).toHaveLength(waits.length + 2);
+});
+
+test('when the page is looked at again, a line that turns out dead is made anew at once', () => {
+  const { seam, connection } = start();
+  seam.line.hello();
+  connection.returned();
+  expect(seam.lines).toHaveLength(1);
+
+  const checks: boolean[] = [];
+  const { line } = seam;
+  Object.assign(line, {
+    check: (hasNewNetwork: boolean) => {
+      checks.push(hasNewNetwork);
+      line.events.closed();
+    },
+  });
+  connection.returned({ hasNewNetwork: true });
+  expect(checks).toEqual([true]);
+  expect(seam.lines).toHaveLength(2);
+  seam.line.events.closed();
+  connection.returned();
+  expect(seam.lines).toHaveLength(3);
+});
+
 test('passes on who is in the network and how to change that, if there is such a thing', async () => {
   const { connection } = start();
   expect(connection.members).toBeUndefined();

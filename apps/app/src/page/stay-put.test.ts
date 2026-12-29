@@ -96,6 +96,14 @@ test('what is unfolded at the end stays under the finger', () => {
   expect(pressed?.getBoundingClientRect().top).toBe(top);
 });
 
+test('a click beside the messages does not let go of what is read', () => {
+  const { things, box, scroll, press } = start();
+  scroll(-300);
+  press(new Thing(0, [], box));
+  grow(things.slice(-1), 90);
+  expect(box.scrollTop).toBe(-340);
+});
+
 test('at the very top it is the first message that stays, and not the button above it', () => {
   const { things, box, scroll, nearStart } = start();
   scroll(-900);
