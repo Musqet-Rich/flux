@@ -13,11 +13,11 @@ test('a removal that could not be stored with it is told to the others all the s
   const world = await pairingWorld(await tempFolder());
   const { members } = world.box;
   const tell = vi.fn<(news: News) => void>();
-  const desk = pairingDesk(world.box.id, { own: world.box.pair, members, tell, joined: () => {} });
+  const desk = pairingDesk(world.box.id, { own: world.box.pair, members, tell });
   const over = vi.fn<(outcome: Outcome) => void>();
   const questions = queue<Question>();
   const pairing = desk.open('app', { ask: questions.put, over });
-  const one = await phone({ ...world, desk });
+  const one = await phone({ ...world, desk, joined: () => {} });
   await one.prove({ secret: pairing.secret });
   const { id } = await questions.next();
   vi.spyOn(members, 'add').mockRejectedValueOnce(new NotStoredError(true, undefined, ['gone']));
