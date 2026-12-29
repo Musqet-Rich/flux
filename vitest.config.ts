@@ -17,6 +17,7 @@ export default defineConfig({
       { extends: true, test: { name: '@flux/pretend-fluxd', root: 'packages/pretend-fluxd' } },
       { extends: true, test: { name: '@flux/fluxd', root: 'apps/fluxd' } },
       { extends: true, test: { name: '@flux/relay', root: 'apps/relay' } },
+      { extends: true, test: { name: 'scripts', root: 'scripts', include: ['*.test.ts'] } },
       {
         extends: true,
         // Vitest empties every stylesheet, also one that a test reads as text.
