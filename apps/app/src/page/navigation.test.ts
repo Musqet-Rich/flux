@@ -9,6 +9,10 @@ const page = (hash = ''): Page & { steps: { state: unknown; hash: string }[] } =
   const steps = [{ state: null as unknown, hash }];
   const heard: (() => void)[] = [];
   const last = (): { state: unknown; hash: string } => steps.at(-1) ?? { state: null, hash: '' };
+  const goBack = (by: number): void => {
+    steps.splice(-by, by);
+    for (const tell of heard) tell();
+  };
   return {
     steps,
     history: {
@@ -22,8 +26,10 @@ const page = (hash = ''): Page & { steps: { state: unknown; hash: string }[] } =
         steps.splice(-1, 1, { state, hash: String(address) });
       },
       back: () => {
-        steps.pop();
-        for (const tell of heard) tell();
+        goBack(1);
+      },
+      go: (by = 0) => {
+        goBack(-by);
       },
     },
     location: {
@@ -92,4 +98,61 @@ test('the screen for a new session has an address of its own, one step from the 
   expect(isAt(to)).toEqual([undefined, true]);
   to.back();
   expect(isAt(to)).toEqual([undefined, false]);
+});
+
+const hashes = ({ steps }: ReturnType<typeof page>): string[] => steps.map(({ hash }) => hash);
+
+test('the settings lie over what is open, and leave it as it is', () => {
+  const window = page(at(one));
+  const to = navigation(window);
+  to.openSettings();
+  expect(to.now()).toEqual({ session: one, isChat: true, settings: { page: undefined } });
+  to.openSettings('defaults');
+  to.openSettings('appearance');
+  expect(to.now().settings).toEqual({ page: 'appearance' });
+  expect(hashes(window)).toEqual([at(one), '#/settings', '#/settings/appearance']);
+  to.closeSettings();
+  expect(to.now()).toMatchObject({ session: one, isChat: true, settings: undefined });
+  expect(hashes(window)).toEqual([at(one)]);
+  to.closeSettings();
+  expect(hashes(window)).toEqual([at(one)]);
+});
+
+test('back leads from a page of the settings to the menu, and from there to the page', () => {
+  const window = page();
+  const to = navigation(window);
+  to.openSettings();
+  to.openSettings('defaults');
+  to.backToMenu();
+  expect(to.now().settings).toEqual({ page: undefined });
+  to.backToMenu();
+  expect(hashes(window)).toEqual(['', '#/settings']);
+  window.history.back();
+  expect(to.now().settings).toBeUndefined();
+});
+
+test('a reload stays in the settings, and the ways out of them still work', () => {
+  const window = page(at(one));
+  navigation(window).openSettings();
+  navigation(window).openSettings('defaults');
+  const again = navigation(window);
+  expect(again.now().settings).toEqual({ page: 'defaults' });
+  again.closeSettings();
+  expect(again.now()).toMatchObject({ session: one, isChat: true, settings: undefined });
+  expect(hashes(window)).toEqual([at(one)]);
+});
+
+test('settings opened by their address go to the menu and to the list, and do not leave', () => {
+  const window = page('#/settings/appearance');
+  const to = navigation(window);
+  to.backToMenu();
+  expect(hashes(window)).toEqual(['#/settings']);
+  to.openSettings('defaults');
+  to.backToMenu();
+  expect(hashes(window)).toEqual(['#/settings']);
+  to.closeSettings();
+  expect(to.now()).toMatchObject({ isChat: false, settings: undefined });
+  expect(hashes(window)).toEqual(['#/']);
+  expect(navigation(page('#/settings/<img>')).now().settings).toBeUndefined();
+  expect(navigation(page('#/settings/')).now().settings).toEqual({ page: undefined });
 });

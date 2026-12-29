@@ -1,0 +1,21 @@
+import type { ComponentType } from 'react';
+
+import type { AppParts } from '../page/app-parts.ts';
+import { AppearancePage } from './AppearancePage.tsx';
+import { DefaultsPage } from './DefaultsPage.tsx';
+import type { IconName } from './Icon.tsx';
+
+export interface SettingsPage {
+  // In its address, `#/settings/<id>`: small letters and dashes.
+  id: string;
+  name: string;
+  icon: IconName;
+  Page: ComponentType<{ parts: AppParts }>;
+}
+
+// Every page of the settings, in the order of the menu. One that is added here is all there: in the
+// menu, at its address and on a phone.
+export const settingsPages: readonly SettingsPage[] = [
+  { id: 'defaults', name: 'Defaults', icon: 'gear', Page: DefaultsPage },
+  { id: 'appearance', name: 'Appearance', icon: 'sun', Page: AppearancePage },
+];

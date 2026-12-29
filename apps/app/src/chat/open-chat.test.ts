@@ -5,7 +5,7 @@ import { made } from '../../test/hand-line.ts';
 import { idOf } from '../../test/made-row.ts';
 import { Connection } from '../connection/connection.ts';
 import { watched } from '../connection/watched.ts';
-import type { Place } from '../page/navigation.ts';
+import type { Place } from '../page/place-address.ts';
 import { openChat } from './open-chat.ts';
 
 test('follows the session that is open, and leaves it for the next', () => {

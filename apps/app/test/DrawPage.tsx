@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Connection } from '../src/connection/connection.ts';
 import type { Watched } from '../src/connection/watched.ts';
 import { watched } from '../src/connection/watched.ts';
-import type { Place } from '../src/page/navigation.ts';
+import type { DeviceLook, LightOrDark } from '../src/page/device-look.ts';
+import type { Place } from '../src/page/place-address.ts';
 import type { AppParts } from '../src/page/app-parts.ts';
 import { appParts } from '../src/page/app-parts.ts';
 import { App } from '../src/ui/App.tsx';
@@ -18,11 +19,18 @@ interface Options {
   isVisible?: boolean;
   // What this device has kept of the setting for a send.
   lastMode?: string | null;
+  // Whether the settings are open.
+  settings?: Place['settings'];
   // The list that the box does not give by itself.
   leaves?: string;
 }
 
 const none = (): undefined => undefined;
+
+const plainLook = (): DeviceLook => {
+  const [mode, size] = [watched<LightOrDark>('system'), watched(15)];
+  return { mode, setMode: mode.set, size, setSize: size.set };
+};
 
 const fixed = <T,>(value: T): Watched<T> => ({ now: () => value, watch: () => none });
 
@@ -40,24 +48,34 @@ export const drawPage = (
     isTouch = isPhone,
     isVisible = true,
     lastMode = null,
+    settings,
     leaves = 'sessions.list',
   }: Options = {},
 ): DrawnPage => {
   const seam = new HandSeam();
   seam.leaves = leaves;
-  const place = watched<Place>({ session: open, isChat: open !== undefined });
+  const place = watched<Place>({ session: open, isChat: open !== undefined, settings });
   const parts = appParts(new Connection(seam, { version: '3.0.0' }), {
     navigation: {
       now: place.now,
       watch: place.watch,
       open: (session) => {
-        place.set({ session, isChat: true });
+        place.set({ ...place.now(), session, isChat: true });
       },
       openNew: () => {
-        place.set({ session: undefined, isChat: true });
+        place.set({ ...place.now(), session: undefined, isChat: true });
       },
       back: () => {
         place.set({ ...place.now(), isChat: false });
+      },
+      openSettings: (page) => {
+        place.set({ ...place.now(), settings: { page } });
+      },
+      backToMenu: () => {
+        place.set({ ...place.now(), settings: { page: undefined } });
+      },
+      closeSettings: () => {
+        place.set({ ...place.now(), settings: undefined });
       },
     },
     isPhone: fixed(isPhone),
@@ -65,6 +83,7 @@ export const drawPage = (
     isVisible: fixed(isVisible),
     visible: fixed(null),
     lastMode: { now: () => lastMode, set: none },
+    look: plainLook(),
   });
   seam.line.hello();
   seam.line.answer(seam.line.last('sessions.list'), { sessions });

@@ -4,8 +4,11 @@ import { settings } from '@flux/protocol';
 import type { Value, ValuesView } from '../connection/value-list.ts';
 import { shownName } from '../line/shown-name.ts';
 
+// Those that go for the whole network.
+export type SharedSort = 'send' | 'settle-after' | 'keep-details' | 'theme' | 'director';
+
 // A setting of the whole network as it is in force, or its default.
-const setting = <K extends 'send' | 'settle-after' | 'director'>(
+const setting = <K extends SharedSort>(
   values: readonly Value[],
   sort: K,
 ): SettingValues[K] | null => {

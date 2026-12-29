@@ -48,3 +48,24 @@ test('it is never longer than 80 letters, and ends with a whole one', () => {
   const face = '\u{1F600}';
   expect(titleOf(`x${face.repeat(90)}`)).toBe(`x${face.repeat(78)}…`);
 });
+
+test.each([
+  ['Hi Claude,\n\nMend the login page.', 'Mend the login page'],
+  ['hello claude,\nMend the login page', 'Mend the login page'],
+  ['Good morning!\nHi there\nMend the login page', 'Mend the login page'],
+  ['```ts\nconst a = 1;\n```\nWhat is this?', 'const a = 1;'],
+  ['Hey Claude\n~~~\nconst a = 1;', 'const a = 1;'],
+  ['---\nMend the login page', 'Mend the login page'],
+])('a first line that says nothing is not the title: %j', (text, title) => {
+  expect(titleOf(text)).toBe(title);
+});
+
+test.each([
+  ['Hi Claude,', 'Hi Claude,'],
+  ['Hello!\n```\n```', 'Hello!'],
+  ['Hi Claude, mend the login page\nThen the rest', 'Hi Claude, mend the login page'],
+  ['Hey stop\nThat was wrong', 'Hey stop'],
+  ['```npm test``` fails\nWhy?', '```npm test``` fails'],
+])('a first line stays if it says something, or if nothing does: %j', (text, title) => {
+  expect(titleOf(text)).toBe(title);
+});

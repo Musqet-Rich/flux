@@ -44,7 +44,8 @@
   border-radius: 10px;
 }
 /* Safari keeps its own height for a list to choose from, unless it is drawn here. */
-.opts select {
+.opts select,
+.set select {
   appearance: none;
   padding-right: 34px;
   text-overflow: ellipsis;

@@ -1,4 +1,6 @@
 import type { Watched } from '../connection/watched.ts';
+import type { DeviceLook } from './device-look.ts';
+import { deviceLook } from './device-look.ts';
 import type { KeptText } from './kept-text.ts';
 import { keptText } from './kept-text.ts';
 import { media } from './media.ts';
@@ -20,6 +22,7 @@ export interface Screen {
   visible: Watched<VisiblePart | null>;
   // What a send did when this device last knew the setting.
   lastMode: KeptText;
+  look: DeviceLook;
 }
 
 export const screenOf = (page: Window): Screen => ({
@@ -29,4 +32,5 @@ export const screenOf = (page: Window): Screen => ({
   isVisible: pageVisible(page.document),
   visible: visiblePart(page.visualViewport),
   lastMode: keptText(page, 'flux.send'),
+  look: deviceLook.start(page),
 });

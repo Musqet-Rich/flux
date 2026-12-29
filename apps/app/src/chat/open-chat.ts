@@ -2,7 +2,7 @@ import type { Connection } from '../connection/connection.ts';
 import type { SessionFeed, SessionView } from '../connection/live-session.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
-import type { Place } from '../page/navigation.ts';
+import type { Place } from '../page/place-address.ts';
 
 export interface OpenChat {
   session: string;

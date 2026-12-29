@@ -43,6 +43,19 @@ export const InboxScreen = ({ parts, view, current, shown }: Props): ReactElemen
         open={navigation.open}
         released={release}
       />
+      <footer className="foot">
+        <button
+          type="button"
+          className="ico"
+          aria-label="Settings"
+          data-focus="settings"
+          onClick={() => {
+            navigation.openSettings();
+          }}
+        >
+          <Icon name="gear" />
+        </button>
+      </footer>
     </>
   );
 };
