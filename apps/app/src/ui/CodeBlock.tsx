@@ -20,7 +20,13 @@ export const CodeBlock = ({ language, text }: { language: string; text: string }
     <div className="cb">
       <div className="small muted">
         <span className="ell">{language === '' ? 'text' : language}</span>
-        <button type="button" className="btn" aria-live="polite" onClick={() => void copy()}>
+        <button
+          type="button"
+          className="btn"
+          aria-label={now === 'ready' ? 'Copy code' : undefined}
+          aria-live="polite"
+          onClick={() => void copy()}
+        >
           {labels[now]}
         </button>
       </div>

@@ -35,6 +35,10 @@ test.each([
   'docs/a.md',
   '#top',
   'mailto:',
+  'https://bank.example@evil.example/',
+  'https://bank.example:443@evil.example/',
+  'https://:word@evil.example/',
+  'https://bank.example%2F@evil.example/',
   '',
 ])('leads nowhere else: %j', (address) => {
   expect(safeLink(address)).toBeUndefined();

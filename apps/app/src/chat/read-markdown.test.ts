@@ -106,6 +106,13 @@ test('a link that may not be followed says where it would have led', () => {
   expect(inside('![cat](data:image/png,x)')).toEqual([text('cat'), text(' (data:image/png,x)')]);
 });
 
+test('an address with a user name in it is text', () => {
+  const address = 'https://bank.example@evil.example/';
+  expect(inside(address)).toEqual([text(address)]);
+  expect(inside(`<${address}>`)).toEqual([text(address)]);
+  expect(inside(`[a](${address})`)).toEqual([text('a'), text(` (${address})`)]);
+});
+
 test('a label that says another site than the link leads to has the address behind it', () => {
   const other = 'https://other.invalid/';
   const says = (label: string): unknown => inside(`[${label}](${other})`);

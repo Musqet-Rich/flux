@@ -28,6 +28,7 @@ test('nothing else is ever a link', () => {
     '[a](javascript:alert(1))',
     'https://',
     'http://[bad',
+    'https://bank.example@evil.example/',
   ]) {
     expect(links(text)).toEqual([undefined]);
   }

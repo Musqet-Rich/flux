@@ -62,12 +62,14 @@ test('code is copied as it was written', async () => {
   const page = mount(<Markdown text={'```sh\nnpm  test &amp;\n```'} />);
   const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
   const button = page.querySelector('button');
+  expect(button?.getAttribute('aria-label')).toBe('Copy code');
   await act(async () => {
     button?.click();
     await Promise.resolve();
   });
   expect(writeText).toHaveBeenCalledWith('npm  test &amp;');
   expect(button?.textContent).toBe('Copied');
+  expect(button?.hasAttribute('aria-label')).toBe(false);
   writeText.mockRejectedValue(new DOMException('no', 'NotAllowedError'));
   await act(async () => {
     button?.click();
