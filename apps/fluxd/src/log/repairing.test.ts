@@ -5,6 +5,9 @@ import type { Boxes, TestBox } from './test/boxes.ts';
 import { testBoxes } from './test/boxes.ts';
 import { logs } from './test/logs.ts';
 import type { Net } from './test/net.ts';
+import { slowDrive } from './test/slow-drive.ts';
+
+slowDrive();
 
 // What becomes of an entry that the disk of a box has damaged, while others have a good copy or not.
 
