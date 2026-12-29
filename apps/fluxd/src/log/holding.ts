@@ -4,6 +4,8 @@ import type { Place } from './about.ts';
 import { damage } from './damage.ts';
 import { DamagedEntryError } from './damaged-entry-error.ts';
 import type { LogFile } from './log-file.ts';
+import type { Shown } from './shown.ts';
+import { shown } from './shown.ts';
 import { stored } from './stored.ts';
 
 // What this box has of each log, and reading it for another box.
@@ -18,9 +20,11 @@ export interface Holding {
   // What follows a number in a log, oldest first and holes too: up to 256 KB, and none that is
   // damaged. Nothing if there is no more to give.
   after: (log: string, seq: number) => string[];
+  // What follows a number in a log that an app may see.
+  shown: (log: string, seq: number) => Shown[];
   // The first damaged entry of each log. Those after it come when it is good again or given up.
-  // Any read may find one. Whoever reads then has to call `resume` of the copier, or nobody is asked
-  // for a good copy until the next message comes.
+  // Any read may find one. `watchDamage` then calls `resume` of the copier: without that, nobody is
+  // asked for a good copy until the next message comes.
   damaged: () => Place[];
   // For one of these that no other box has a good copy of. It becomes a hole, or no other box would
   // ever get what follows it, and `odd` counts it as lost.
@@ -80,6 +84,7 @@ export const holding = (file: LogFile): Holding => ({
   whole: (log) => wholeUpTo(file, log),
   held: () => heldIn(file),
   after: (log, seq) => logPage(file, log, seq),
+  shown: (log, seq) => shown(file, log, seq),
   // Of a log whose name is damaged, nobody can be asked.
   damaged: () =>
     damage(file)

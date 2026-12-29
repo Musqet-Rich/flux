@@ -4,7 +4,8 @@ import { ids } from '@flux/protocol';
 // What can be asked of the fluxd that runs, at the terminal of its machine.
 export type TerminalCommand =
   | { type: 'pair'; member: MemberType }
-  | { type: 'members' }
+  // All of them, or all about one.
+  | { type: 'members'; id?: string }
   | { type: 'remove'; id: string };
 
 const pairFor = new Map<string | undefined, MemberType>([
@@ -23,6 +24,7 @@ export const terminalCommand = (args: readonly string[]): TerminalCommand | unde
   }
   if (name !== 'members') return undefined;
   if (args.length === 1) return { type: 'members' };
+  if (args.length === 2 && ids.isMember(second)) return { type: 'members', id: second };
   const isRemove = second === 'remove' && args.length === 3 && ids.isMember(third);
   return isRemove ? { type: 'remove', id: third } : undefined;
 };
