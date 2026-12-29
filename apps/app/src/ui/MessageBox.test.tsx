@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
 import { idOf, madeRow } from '../../test/made-row.ts';
+import { newScreen } from '../../test/new-screen.ts';
+import chatStyles from '../styles/chat.css?raw';
 
 const rows = [madeRow('one'), madeRow('two')];
 
@@ -78,4 +80,23 @@ test('each session has the box as it was left', () => {
   expect(boxOf(one).value).toBe('');
   go('one');
   expect(boxOf(one).value).toBe('half a thought');
+});
+
+const direction = (one: OpenPage, button: string): string =>
+  getComputedStyle(one.button(button).parentElement as HTMLElement).flexDirection;
+
+test('Start is below the text, and Send beside it', () => {
+  const styles = document.createElement('style');
+  styles.textContent = chatStyles;
+  document.head.append(styles);
+  onTestFinished(() => {
+    styles.remove();
+  });
+  const one = newScreen();
+  expect(one.button('Start').previousElementSibling?.className).toBe('field');
+  expect(direction(one, 'Start')).toBe('column');
+  one.type('Message', 'Go');
+  one.click('Start');
+  one.begins(String(one.opens()[0]?.id), 'new');
+  expect(direction(one, 'Send')).not.toBe('column');
 });

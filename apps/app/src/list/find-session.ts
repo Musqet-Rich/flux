@@ -14,6 +14,8 @@ export interface FoundSession extends HeldPlace {
   row: SessionRow;
   // What its row says below the title.
   line: string;
+  // How it stands, as its own screen says it.
+  stands: string;
   // Where it is, if the box has a name.
   box: string | undefined;
   canPutAway: boolean;
@@ -28,12 +30,14 @@ export const findSession = (
 ): FoundSession | undefined => {
   const row = all.find((one) => one.session === session);
   if (row === undefined) return undefined;
-  const stands = standing(row, judge);
+  const now = standing(row, judge);
+  const { line, standing: stands } = describeSession(row, now, judge.now);
   return {
     row,
-    standing: stands,
+    standing: now,
     since: sinceOf(row),
-    line: describeSession(row, stands, judge.now).line,
+    line,
+    stands,
     box: valuesNow.boxName(values, row.owner),
     canPutAway: canPutAway(row, judge),
   };

@@ -55,7 +55,7 @@ export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): Reac
         </div>
       </section>
       <MessageBox
-        hint={`Message ${row.title}`}
+        hint="Message"
         draft={drafts.of(session)}
         isTouch={isTouch}
         field={field}

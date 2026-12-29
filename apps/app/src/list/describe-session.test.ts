@@ -36,6 +36,18 @@ test('says what it is doing, how it ended and when it comes back', () => {
   );
 });
 
+const both = (how: 'stopped' | 'cut' | 'finished'): string[] => {
+  const state = madeState({ turn: { id: 'turn-1', openedBy: 'message', how } });
+  const words = describeSession(madeRow('one', { state }), 'finished', noon);
+  return [words.line, words.standing];
+};
+
+test('one that is over is called the same in its row and on its own screen', () => {
+  expect(both('stopped')).toEqual(['Stopped', 'Stopped']);
+  expect(both('cut')).toEqual(['Cut off', 'Cut off']);
+  expect(both('finished')).toEqual(['Finished', 'Finished']);
+});
+
 test('counts the messages that wait', () => {
   expect(line('finished', { queued: 1 })).toBe('Finished. 1 message waits');
   expect(line('working', { queued: 2 })).toBe('Working. 2 messages wait');

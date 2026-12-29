@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 
+import { countOf } from '../chat/count-of.ts';
 import type { RunningTurn as Running } from '../chat/running-turn.ts';
 import type { SessionView } from '../connection/live-session.ts';
 import { Icon } from './Icon.tsx';
@@ -28,9 +29,7 @@ const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
         }}
       >
         <Icon name="chevron" />
-        <span className="ell">
-          Used {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
-        </span>
+        <span className="ell">This turn has used {countOf(tools.length, 'tool')} so far</span>
       </button>
       {isOpen ? (
         <ul className="steps">
@@ -58,7 +57,6 @@ const Turn = (props: Props): ReactElement => {
   const turn = running?.stops;
   return (
     <>
-      {tools.length === 0 ? null : <ToolLines tools={tools} />}
       {writing === undefined ? null : (
         <ItemGuard
           of={writing}
@@ -67,6 +65,8 @@ const Turn = (props: Props): ReactElement => {
           <Written writing={writing} />
         </ItemGuard>
       )}
+      {/* Always last, as in the log, where the count comes when the turn ends. */}
+      {tools.length === 0 ? null : <ToolLines tools={tools} />}
       {running === undefined ? null : (
         <div className="live">
           <i className="dot run" />
