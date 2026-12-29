@@ -16,6 +16,12 @@ export const saidIn = ({ entries }: SessionView): string[] =>
     entryKinds.understands(one) && one.kind === 'msg.user' ? [one.body.text] : [],
   );
 
+// What the agent has said there, in the same way.
+export const answersIn = ({ entries }: SessionView): string[] =>
+  entries.flatMap((one) =>
+    entryKinds.understands(one) && one.kind === 'msg.agent' ? [one.body.text] : [],
+  );
+
 // An app with a session open. It does not wait between two tries.
 export const inSession = async (
   made: AppAtRelay,

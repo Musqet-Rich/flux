@@ -105,7 +105,7 @@ test('the operator has time, as long as the box says that it is there', async ()
   // Nothing but signs of life: it is no member, so it brings no list.
   expect(new Set(end.got.all.map(({ type }) => type))).toEqual(new Set(['pair', 'unknown']));
   await vi.advanceTimersByTimeAsync(80_000);
-  expect(pairing.now()).toEqual({ is: 'ended', why: 'not_let_in' });
+  expect(await pairingAt(pairing, 'ended')).toEqual({ is: 'ended', why: 'not_let_in' });
 });
 
 test('a browser that cannot keep the key says so before anybody is asked', async () => {

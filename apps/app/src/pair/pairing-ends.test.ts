@@ -84,29 +84,33 @@ test('a relay of another version is said', async () => {
   expect(await pairingAt(pairing, 'ended')).toEqual({ is: 'ended', why: 'other_version' });
 });
 
-const refusals: [string, (made: PairingWorld) => Promise<void> | void][] = [
+// And how often the box is asked after it whether it had said yes.
+const refusals: [string, number, (made: PairingWorld) => Promise<void> | void][] = [
   [
     'the box closes the line',
+    1,
     ({ box }) => {
       box.end.end();
     },
   ],
-  ['the box says no', ({ box }) => box.end.say({ type: 'not_paired', error: 'secret words' })],
+  ['the box says no', 0, ({ box }) => box.end.say({ type: 'not_paired', error: 'secret words' })],
   [
     'the box goes away',
+    1,
     ({ relay }) => {
       relay.socket.say({ type: 'host_left' });
     },
   ],
-  ['something else than the list comes', ({ box }) => box.end.say(hello)],
+  ['something else than the list comes', 1, ({ box }) => box.end.say(hello)],
 ];
-test.each(refusals)('when %s the digits go, for good', async (_, happen) => {
+test.each(refusals)('when %s the digits go, for good', async (_, more, happen) => {
   const made = await paired();
   const pairing = beginPairing(made, { before: made.key });
   await pairingAt(pairing, 'digits');
   await made.box.end.got.count(1);
-  const calls = made.relay.sockets.all.length;
+  const calls = made.relay.sockets.all.length + more;
   await happen(made);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(await pairingAt(pairing, 'ended')).toEqual({ is: 'ended', why: 'not_let_in' });
   await vi.advanceTimersByTimeAsync(600_000);
   pairing.start();
@@ -128,7 +132,8 @@ test('on a new network it is over, as the line is', async () => {
   pairing.returned(false);
   expect(pairing.now().is).toBe('digits');
   pairing.returned(true);
-  expect(pairing.now()).toEqual({ is: 'ended', why: 'not_let_in' });
+  expect(pairing.now().is).toBe('connecting');
+  expect(await pairingAt(pairing, 'ended')).toEqual({ is: 'ended', why: 'not_let_in' });
 });
 
 test('a link that is not whole is never tried', async () => {
