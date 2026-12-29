@@ -83,6 +83,12 @@ export class SignInGate {
     return isStillAgreed({ log, box, accounts: this.#accounts }, agreed, payer, hasWork);
   }
 
+  // Only of a subscription is it known that a further turn costs nothing.
+  mayCost({ account, found }: Payer): boolean {
+    if (found !== undefined || account === undefined) return true;
+    return !keptAccount.isSubscription(this.#parts.log, account);
+  }
+
   // It let no turn start, and why is written down.
   shut(): void {
     this.#shut = { answers: this.#answers(), until: this.#parts.now() + pause };

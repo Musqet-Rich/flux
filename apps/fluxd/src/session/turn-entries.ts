@@ -49,6 +49,9 @@ export interface Cut {
 
 const longestNote = 2000;
 
+const notPickedUp =
+  'The last turn stopped before its end. What waits here goes next, so the agent is not told to look how far it came, or to finish that work.';
+
 const noteText = (log: SessionLog, text: string): Draft =>
   log.entry('note', { text: text.slice(0, longestNote) });
 
@@ -96,6 +99,12 @@ const end = (
 ): readonly Draft[] => {
   const { how, reason, text, run, why, stopped: by } = turnResult(event, turn.said);
   const isDue = next !== undefined && by !== undefined && log.queue().length === 0;
+  // What waits goes on, and that work does not. One of our own that waits picks it up.
+  const isLeft =
+    next !== undefined &&
+    by !== undefined &&
+    !isDue &&
+    log.queue().every(({ from }) => from !== 'flux');
   const { files, fast } = event;
   return [
     log.entry('turn.ended', {
@@ -111,6 +120,7 @@ const end = (
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
     ...(isDue ? [carryOn(log, next, { why: by, isGone: false })] : []),
+    ...(isLeft ? [noteText(log, notPickedUp)] : []),
     over(log, turn, how, { run, why, ...state }),
   ];
 };
@@ -127,9 +137,20 @@ const takeBack = (
 const drop = (log: SessionLog, item: QueueItem): Draft =>
   log.entry('queue', { ...item, status: 'removed', turn: null, message: null });
 
+// The person hears what the agent does not.
+const takeOut = (log: SessionLog, item: QueueItem): Draft[] => [
+  drop(log, item),
+  noteText(
+    log,
+    `After your Stop the agent is not told this any more: "${item.message?.text ?? ''}"`,
+  ),
+];
+
 // After a Stop. That the agent is to carry on is not true any more.
-const stopped = (log: SessionLog, given: GivenMessage): Draft =>
-  given.item.from === 'flux' ? drop(log, given.item) : takeBack(log, given, 'held');
+const stopped = (log: SessionLog, given: GivenMessage): Draft[] =>
+  given.item.from === 'flux'
+    ? takeOut(log, { ...given.item, message: given.message })
+    : [takeBack(log, given, 'held')];
 
 // What waits, until somebody writes.
 const holdAll = (log: SessionLog): Draft[] =>
@@ -190,7 +211,7 @@ const stopping = (log: SessionLog): Draft[] => [
   ...log
     .waiting()
     .filter(({ from }) => from === 'flux')
-    .map((item) => drop(log, item)),
+    .flatMap((item) => takeOut(log, item)),
 ];
 
 // Why no turn may start, unless that is known already. `trouble`: more about it, for the person.
@@ -244,6 +265,7 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
   const { how, account, text, given, history, hold } = ending;
   const next = ending.carryOn;
   const { read, unsure, unread } = sortOut(turn, given, history);
+  const ours = log.queue().filter(({ from }) => from === 'flux');
   return [
     log.entry('turn.ended', {
       turn: turn.id,
@@ -254,11 +276,14 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
       ...(turn.tools !== undefined && { tools: turn.tools }),
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
-    ...unread.map((one) =>
-      how === 'stopped' ? stopped(log, one) : takeBack(log, one, hold ? 'held' : 'waiting'),
+    ...unread.flatMap((one) =>
+      how === 'stopped' ? stopped(log, one) : [takeBack(log, one, hold ? 'held' : 'waiting')],
     ),
     ...(hold ? holdAll(log) : []),
-    ...(next === undefined ? [] : [carryOn(log, next, { why: text, isGone: true })]),
+    // In place of one that waited already, or it would be told twice.
+    ...(next === undefined
+      ? []
+      : [...ours.map((one) => drop(log, one)), carryOn(log, next, { why: text, isGone: true })]),
     over(log, turn, how, {
       ...(hold && how !== 'stopped'
         ? { run: 'needs_you', why: how }

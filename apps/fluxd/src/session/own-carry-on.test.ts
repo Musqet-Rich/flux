@@ -169,6 +169,8 @@ test('with something else in the queue there is none', async () => {
   const second = box.send(session, 'second');
   hand.tell(opened, out([id]));
   expect(box.queue(session)).toMatchObject([{ id: second }]);
+  const notes = box.bodies('note', session).map(({ text }) => text);
+  expect(notes).toContainEqual(expect.stringContaining('What waits here goes next'));
 });
 
 test('with a message that the agent still holds there is none', async () => {
@@ -184,7 +186,7 @@ test('with a message that the agent still holds there is none', async () => {
 test.each([
   ['while the turn runs', []],
   ['while a turn of the agent runs, with one waiting', [{ kind: 'turn-opened', by: 'agent' }]],
-] as [string, AgentEvent[]][])('a stop leaves none: %s', async (_, more) => {
+] as [string, AgentEvent[]][])('a stop leaves none, and says so: %s', async (_, more) => {
   const stopped = Promise.withResolvers<void>();
   const hand = handAgent({ stop: () => stopped.promise });
   const box = await runningBox(hand.agent);
@@ -194,6 +196,8 @@ test.each([
   const turn = await box.running(session);
   box.command('session.stop', { turn }, { to: session });
   expect(box.queue(session)).toEqual([]);
+  const said = box.bodies('note', session).filter(({ text }) => text.startsWith('After your Stop'));
+  expect(said).toHaveLength(more.length);
   hand.tell(out([id]));
   stopped.resolve();
   expect(box.state(session)?.doing).toBe('none');
@@ -225,6 +229,10 @@ test.each([
   expect(box.bodies('turn.ended', session)[1]).toMatchObject({ how: 'stopped', read: [] });
   expect(box.queue(session)).toEqual([]);
   expect(hand.given[1]?.text).toContain('This is from Flux.');
+  const notes = box.bodies('note', session).map(({ text }) => text);
+  expect(notes).toContainEqual(
+    expect.stringMatching(/not told this any more.*could not be reached/u),
+  );
 });
 
 test('what still runs in the background is not said to have ended', async () => {
@@ -256,4 +264,16 @@ test('one from after a crash stays when the person writes', async () => {
   await waits(box, session, 'other_account');
   const second = box.send(session, 'second');
   expect(box.queue(session)).toMatchObject([{ from: 'flux' }, { id: second }]);
+});
+
+test('an agent that dies while one waits is told once, and what happened last', async () => {
+  const hand = handAgent();
+  const box = await runningBox(hand.agent);
+  const { session, id } = box.open('hello');
+  await hand.gave(1);
+  const own: AgentEvent = { kind: 'turn-opened', by: 'agent' };
+  hand.tell(opened, out([id]), own, { kind: 'exited', how: 'died', reason: 'It broke.' });
+  await hand.gave(2);
+  expect(hand.given[1]?.text).toContain('It broke.');
+  expect(box.queue(session)).toEqual([]);
 });
