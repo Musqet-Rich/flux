@@ -110,6 +110,7 @@ export const logStore = (options: LogOptions): LogStore => {
     ...clock,
     ...holds,
     after: (of, seq) => run(() => holds.after(of, seq)),
+    shown: (of, seq) => run(() => holds.shown(of, seq)),
     ...reads(file, known, clock.toOurs, run),
     log,
     met: (other, theirs) => {

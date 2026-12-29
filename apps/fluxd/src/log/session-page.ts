@@ -16,6 +16,9 @@ type Page = Requests['session.page']['result'];
 // `unknown_place`: there is nothing at `before`, so nothing can be before it.
 
 const pageLength = 50;
+// In bytes, of all that a page holds. The newest that fit come, and that is always at least one, as
+// an entry is much smaller.
+const mostText = 2 * 1_048_576;
 
 const isInForce = `EXISTS (SELECT 1 FROM d_in_force AS v
   WHERE v.key = f.key AND v.log = f.log AND v.seq = f.seq)`;
@@ -76,14 +79,18 @@ const sinceSeen = (desk: Desk, seen: Page['seen']): Page => {
   if (messages.reduce((sum, one) => sum + one, 0) > pageLength) {
     return { entries: [], seen, older: true };
   }
+  const isNew = `FROM d_facts AS f JOIN entries USING (log, seq)
+    WHERE session = ? AND log = ? AND seq > ? AND (chat = 1 OR ${isInForce})`;
+  const sizes = places.map(([log, last]) =>
+    Number(
+      file.sql(`SELECT total(octet_length(text)) AS n ${isNew}`).get(session, log, last)?.['n'],
+    ),
+  );
+  if (sizes.reduce((sum, one) => sum + one, 0) > mostText)
+    return { entries: [], seen, older: true };
   const entries = places
     .flatMap(([log, last]) =>
-      file
-        .sql(
-          `SELECT term, stamp, log, seq, text FROM d_facts AS f JOIN entries USING (log, seq)
-           WHERE session = ? AND log = ? AND seq > ? AND (chat = 1 OR ${isInForce})`,
-        )
-        .all(session, log, last),
+      file.sql(`SELECT term, stamp, log, seq, text ${isNew}`).all(session, log, last),
     )
     .map((row) => ({ at: toStamped(row), text: stored.sound(row).text }))
     .toSorted((a, b) => stamps.inSession(a.at, b.at))
@@ -94,6 +101,29 @@ const sinceSeen = (desk: Desk, seen: Page['seen']): Page => {
 const range = `f.session = ? AND (f.term, f.stamp, f.log, f.seq) >= (?, ?, ?, ?)
   AND (f.term, f.stamp, f.log, f.seq) < (?, ?, ?, ?)`;
 
+// In two halves, so that each goes by the index.
+const placesIn = `SELECT term, stamp, log, seq FROM d_facts AS f WHERE chat = 1 AND ${range}
+  UNION ALL
+  SELECT term, stamp, log, seq FROM d_facts AS f WHERE chat = 0 AND ${range} AND ${isInForce}`;
+
+// Where the newest entries between two places begin that fit into a page. The size of a text is
+// known without reading it.
+const fitting = (file: LogFile, session: string, from: Bound, to: Bound): Bound | undefined => {
+  const within = [session, ...from, ...to] as const;
+  const rows = file.sql(
+    `SELECT term, stamp, log, seq, octet_length(text) AS size FROM (${placesIn})
+     JOIN entries USING (log, seq) ORDER BY term DESC, stamp DESC, log DESC, seq DESC`,
+  );
+  let size = 0;
+  let first: Bound | undefined;
+  for (const row of rows.iterate(...within, ...within)) {
+    size += Number(row['size']);
+    if (size > mostText) return first;
+    first = toBound(row);
+  }
+  return undefined;
+};
+
 const pageBefore = ({ file, session }: Desk, bound: Bound): Omit<Page, 'seen'> => {
   const rows = file
     .sql(
@@ -102,21 +132,20 @@ const pageBefore = ({ file, session }: Desk, bound: Bound): Omit<Page, 'seen'> =
        ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT ?`,
     )
     .all(session, ...bound, pageLength + 1);
-  const older = rows.length > pageLength;
-  const oldest = older ? rows.at(-2) : undefined;
-  const within = [session, ...(oldest === undefined ? start : toBound(oldest)), ...bound] as const;
-  // In two halves, so that each goes by the index.
+  const oldest = rows.length > pageLength ? rows.at(-2) : undefined;
+  const from = oldest === undefined ? start : toBound(oldest);
+  const cut = fitting(file, session, from, bound);
+  const within = [session, ...(cut ?? from), ...bound] as const;
   const entries = file
     .sql(
-      `SELECT log, seq, text FROM (
-         SELECT term, stamp, log, seq FROM d_facts AS f WHERE chat = 1 AND ${range}
-         UNION ALL
-         SELECT term, stamp, log, seq FROM d_facts AS f WHERE chat = 0 AND ${range}
-           AND ${isInForce}
-       ) JOIN entries USING (log, seq) ORDER BY term, stamp, log, seq`,
+      `SELECT log, seq, text FROM (${placesIn}) JOIN entries USING (log, seq)
+       ORDER BY term, stamp, log, seq`,
     )
     .all(...within, ...within);
-  return { entries: entries.map((row) => stored.sound(row).text), older };
+  return {
+    entries: entries.map((row) => stored.sound(row).text),
+    older: oldest !== undefined || cut !== undefined,
+  };
 };
 
 export const sessionPage = (
