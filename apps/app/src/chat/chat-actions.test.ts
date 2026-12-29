@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { result } from '../../test/hand-line.ts';
 import { HandSeam } from '../../test/hand-seam.ts';
 import { idOf, noon } from '../../test/made-row.ts';
 import { Connection } from '../connection/connection.ts';
@@ -81,4 +82,20 @@ test('a draft is kept for each session, and through a break of the line', () => 
   seam.line.events.closed();
   expect(written.of(session).now()).toBe('half a thou');
   expect(written.of(idOf('three')).now()).toBe('');
+});
+
+test('a new choice takes away what became of the last one of that session, and nothing else', () => {
+  const { seam, connection, actions } = start();
+  seam.line.hello();
+  actions.choose(session, { model: 'middle' });
+  actions.choose(idOf('two'), { model: 'middle' });
+  actions.send(session, 'Hello', 'steer');
+  const [first, ...others] = connection.commands.now().map(({ id }) => id);
+  for (const [at, id] of [first, ...others].entries()) {
+    seam.line.entries(result(50 + at, { id, state: 'refused', code: 'unsupported' }));
+  }
+  actions.choose(session, { model: 'small' });
+  const left = connection.commands.now().map(({ id }) => id);
+  expect(left).toHaveLength(3);
+  expect(left.slice(0, 2)).toEqual(others);
 });

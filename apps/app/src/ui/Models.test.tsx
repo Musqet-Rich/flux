@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { expect, test } from 'vitest';
 
 import { choosers } from '../../test/choosers.ts';
@@ -6,7 +7,7 @@ import { box as home, result } from '../../test/hand-line.ts';
 import { madeInfo, madeOffers } from '../../test/made-offers.ts';
 import { idOf, madeRow, madeState } from '../../test/made-row.ts';
 import { madeValue } from '../../test/made-value.ts';
-import { newScreen } from '../../test/new-screen.ts';
+import { newScreen, second } from '../../test/new-screen.ts';
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
 
@@ -76,6 +77,39 @@ test('an effort that the next model lacks is not sent, and one without any offer
   expect(one.opens()[0]?.args).not.toHaveProperty('effort');
 });
 
+test('what one box has is not offered on another, nor sent to it', () => {
+  const one = newScreen();
+  const small = madeOffers({ own: 'small', models: madeOffers().models.slice(-1) });
+  const info = JSON.parse(madeValue(80, 'box.info', madeInfo('Attic', [small]))) as object;
+  one.box(() => {
+    one.seam.line.live('boxes', { box: second, awake: true });
+    one.seam.line.entries(JSON.stringify({ ...info, log: `${second}.run1` }));
+  });
+  one.says(['box.info', madeInfo('Harbour', [madeOffers()])]);
+  one.type('Message', 'Go');
+  choose(one.page, 'Model', 'Middle');
+  act(() => {
+    one.parts.fresh.box.set(second);
+  });
+  expect(names(one.page, 'Model')).toEqual(['Default: Small', 'Small']);
+  one.click('Start');
+  expect(one.opens()[0]?.to).toBe(second);
+  expect(one.opens()[0]?.args).not.toHaveProperty('model');
+});
+
+test('a choice was for one session, and the next begins with the default', () => {
+  const one = newScreen();
+  one.says(['box.info', madeInfo('Harbour', [madeOffers()])]);
+  one.type('Message', 'Go');
+  choose(one.page, 'Model', 'Middle');
+  one.click('Start');
+  one.begins(String(one.opens()[0]?.id), 'one');
+  act(() => {
+    one.parts.navigation.openNew();
+  });
+  expect(now(one.page, 'Model')).toBe('Default: Large');
+});
+
 test('a box that does not say what it has starts with the default', () => {
   const one = newScreen();
   one.says(['box.info', madeInfo('Harbour')]);
@@ -126,6 +160,63 @@ test('a box that sleeps changes it when it wakes, and one that refuses says so',
   });
   expect(text(one)).toContain('The model or effort was not changed: its box is too old for this.');
   expect(now(one.page, 'Effort')).toBe("Default: the agent's own");
+});
+
+test('what became of a change goes with the next one', () => {
+  const one = details();
+  choose(one.page, 'Model', 'Middle');
+  const first = lastSent(one) as { id: string };
+  one.box(() => {
+    one.seam.line.entries(result(50, { id: first.id, state: 'refused', code: 'unsupported' }));
+  });
+  choose(one.page, 'Model', 'Small');
+  const next = lastSent(one) as { id: string };
+  one.box(() => {
+    one.seam.line.live('session', madeRow('one', { state: madeState({ model: 'small' }) }));
+    one.seam.line.entries(result(51, { id: next.id, state: 'done', code: null }));
+  });
+  expect(now(one.page, 'Model')).toBe('Small');
+  expect(text(one)).not.toContain('was not changed');
+});
+
+test('of two changes in a row the first is still on its way', () => {
+  const one = details();
+  choose(one.page, 'Model', 'Middle');
+  choose(one.page, 'Effort', 'Low');
+  expect([now(one.page, 'Model'), now(one.page, 'Effort')]).toEqual(['Middle', 'Low']);
+});
+
+test('of two changes of one thing the later one is in sight', () => {
+  const one = details();
+  choose(one.page, 'Model', 'Middle');
+  choose(one.page, 'Model', 'Small');
+  expect(now(one.page, 'Model')).toBe('Small');
+});
+
+test('a change of one session is not shown in another', () => {
+  const rows = ['one', 'two'].map((name) => madeRow(name, { state: madeState() }));
+  const one = openPage(rows, { open: idOf('one'), isDetails: true });
+  one.box(() => {
+    one.seam.line.entries(madeValue(3, 'box.info', madeInfo('Harbour', [madeOffers()])));
+  });
+  choose(one.page, 'Model', 'Middle');
+  act(() => {
+    one.parts.navigation.open(idOf('two'));
+    one.parts.navigation.openDetails();
+  });
+  expect(now(one.page, 'Model')).toBe('Default: Large');
+  expect(text(one)).not.toContain('Being changed');
+});
+
+test('a default that no box has is still there to see', () => {
+  const one = openPage([], { settings: { page: 'defaults' } });
+  one.box(() => {
+    one.seam.line.live('boxes', { box: home, awake: true });
+    one.seam.line.entries(madeValue(3, 'box.info', madeInfo('Harbour', [madeOffers()])));
+    one.seam.line.entries(setting(9, 'model/claude', 'huge'));
+  });
+  expect(now(dialog(one.page), 'Model')).toBe('huge');
+  expect(text(one)).toContain('Not on Harbour');
 });
 
 test('without a connection a change waits with the page, and says so', () => {

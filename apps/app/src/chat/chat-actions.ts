@@ -27,7 +27,7 @@ export interface ChatActions {
 // What the operator can do in a chat. What comes of it is in `connection.commands`, so nothing
 // here waits for an answer.
 export const chatActions = (
-  { command, dismiss }: Pick<Connection, 'command' | 'dismiss'>,
+  { command, commands, dismiss }: Pick<Connection, 'command' | 'commands' | 'dismiss'>,
   drafts: Drafts,
   { sending, withdrawing }: Pick<Deliveries, 'sending' | 'withdrawing'>,
 ): ChatActions => ({
@@ -41,6 +41,10 @@ export const chatActions = (
     command('session.stop', session, { turn });
   },
   choose: (session, choice) => {
+    // What became of an earlier one says nothing of this one, and would stay after it.
+    for (const { id, name, to } of commands.now()) {
+      if (name === 'session.model' && to === session) dismiss(id);
+    }
     command('session.model', session, choice);
   },
   goOn: (session) => {
