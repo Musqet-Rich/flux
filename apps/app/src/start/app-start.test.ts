@@ -123,7 +123,7 @@ test('a new network reaches the pairing and the app', async () => {
   const { pairing } = await startAt(start, 'pairing');
   await pairingAt(pairing, 'digits');
   start.returned(true);
-  expect(pairing.now().is).toBe('ended');
+  await pairingAt(pairing, 'ended');
 
   const paired = await pairedStart();
   const line = await paired.box.calls.count(2);

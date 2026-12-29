@@ -15,6 +15,13 @@ const addsIn = (all: readonly Said[]): Map<string, Added[]> =>
     ({ id }) => id,
   );
 
+// Also of whom only its own word tells: it may be the only box that is left, and it is used for
+// nothing before the answer.
+const ofUnnamed = (all: readonly Said[], vouched: Vouched): Said[] => {
+  const out = removed(all, vouched);
+  return all.filter(({ by }) => by.some((box) => box === vouched.self || !out.has(box)));
+};
+
 // The name is the newest of the first of these lists that has the member. One that is named itself
 // could swap the names, so that the wrong one is removed: what it says is only used for whom nobody
 // tells of that is not named, not even the member itself.
@@ -62,11 +69,7 @@ const open = (
   const [sure, known] = [addsIn(believed(all, vouched)), addsIn(all)];
   const here = removedHere(all, vouched);
   const [out, holds] = [removed(all, vouched), settled(all, vouched)];
-  // Also of whom only its own word tells: it may be the only box that is left, and it is used for
-  // nothing before the answer.
-  const told = addsIn(
-    all.filter(({ by }) => by.some((box) => box === vouched.self || !out.has(box))),
-  );
+  const told = addsIn(ofUnnamed(all, vouched));
   const who = whoOf(sure, told, known);
   const disputes = mostNamingFirst(all, named(all, vouched)).map((id): Question => {
     const by = all.flatMap((one) =>
@@ -99,7 +102,8 @@ const open = (
 // What it calls itself, for a sentence.
 const whoIs = (held: readonly HeldRecord[], vouched: Vouched, id: string): Who => {
   const all = read(held);
-  return whoOf(addsIn(believed(all, vouched)), addsIn(all))(id);
+  const lists = [believed(all, vouched), ofUnnamed(all, vouched), all];
+  return whoOf(...lists.map((one) => addsIn(one)))(id);
 };
 
 export const memberQuestions: { isOpen: typeof isOpen; open: typeof open; whoIs: typeof whoIs } = {

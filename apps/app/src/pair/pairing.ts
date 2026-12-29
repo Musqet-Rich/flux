@@ -3,6 +3,7 @@ import { memberId } from '@flux/protocol';
 
 import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
+import type { AsNewcomer } from '../line/box-line.ts';
 import { BoxLine } from '../line/box-line.ts';
 import { Home } from '../line/home.ts';
 import { keptHome } from '../line/kept-home.ts';
@@ -26,7 +27,7 @@ export interface PairingOptions {
 }
 
 const ends: Record<WhyOver['why'], { before: PairingEnd; after: PairingEnd }> = {
-  unreachable: { before: 'no_relay', after: 'no_relay' },
+  unreachable: { before: 'no_relay', after: 'not_let_in' },
   away: { before: 'no_box', after: 'not_let_in' },
   left: { before: 'no_box', after: 'not_let_in' },
   lost: { before: 'no_answer', after: 'not_let_in' },
@@ -36,9 +37,27 @@ const ends: Record<WhyOver['why'], { before: PairingEnd; after: PairingEnd }> = 
   not_paired: { before: 'no_answer', after: 'not_let_in' },
 };
 
-// One pairing with one link, from the app's side (3-security, 3.1): one new key, one connection, one
-// time six digits. Whatever ends it, a new try is another of these, with a new link. Until the box
-// has let this browser in, what it was before stays as it is.
+// How long to wait before the next call that asks whether the box has let this browser in, while it
+// cannot be reached. A phone that was put away has no network at first.
+const waits = [1000, 2000, 4000, 8000, 15_000];
+
+interface Newcomer {
+  link: PairingLink;
+  made: MadeKey;
+  // The id of the box.
+  id: string;
+}
+
+// The box or the relay may be there again in a moment.
+const canComeBack: ReadonlySet<WhyOver['why']> = new Set(['away', 'left', 'unreachable']);
+
+// One pairing with one link, from the app's side (3-security, 3.1): one new key, one time six digits.
+// Whatever ends it, a new try is another of these, with a new link. Until the box has let this browser
+// in, what it was before stays as it is.
+//
+// The box may say yes just as the line is lost. So after a loss it is called again with the same key,
+// as a member calls: without the link, and without digits. A box that has not let it in closes the
+// line, and that is the end.
 export class Pairing implements Watched<PairingState> {
   readonly #options: PairingOptions;
   readonly #state: Watchable<PairingState>;
@@ -49,6 +68,8 @@ export class Pairing implements Watched<PairingState> {
   #line: BoxLine | undefined;
   // The public key of what is kept and did not work when this began.
   #dead: string | undefined;
+  #next: ReturnType<typeof setTimeout> | undefined;
+  #waited = 0;
 
   constructor(options: PairingOptions) {
     this.#options = options;
@@ -85,6 +106,7 @@ export class Pairing implements Watched<PairingState> {
   // Nobody waits for it any more.
   close(): void {
     this.#isClosed = true;
+    clearTimeout(this.#next);
     this.#line?.close();
   }
 
@@ -98,13 +120,24 @@ export class Pairing implements Watched<PairingState> {
       this.#dead = await keptHome.deadKey(await this.#options.shelf.read());
       const made = await makeKey(trial);
       const id = await memberId.of(link.key);
-      if (!this.#isClosed) this.#dial(link, made, id);
+      const { name } = this.#options;
+      const newcomer: AsNewcomer = {
+        secret: link.secret,
+        name,
+        digits: (digits) => {
+          this.#set({ is: 'digits', digits });
+        },
+      };
+      if (!this.#isClosed) this.#dial({ link, made, id }, newcomer);
     } catch (error) {
       this.#fail(error);
     }
   }
 
-  #dial({ relay, key, secret }: PairingLink, { pair, stored }: MadeKey, id: string): void {
+  #dial(who: Newcomer, newcomer?: AsNewcomer): void {
+    const { link, made, id } = who;
+    const { relay, key } = link;
+    const { pair, stored } = made;
     const records: string[] = [];
     this.#line = new BoxLine({
       relay,
@@ -122,16 +155,34 @@ export class Pairing implements Watched<PairingState> {
       frame: () => {},
       over: ({ why }) => {
         const { before: early, after } = ends[why];
-        this.#set({ is: 'ended', why: this.now().is === 'digits' ? after : early });
+        const isAsking = newcomer === undefined;
+        // Only then can the box have said yes.
+        const mayBeIn = isAsking || this.now().is === 'digits';
+        if (why === 'lost' && mayBeIn && !isAsking) this.#ask(who);
+        else if (canComeBack.has(why) && mayBeIn) this.#askLater(who);
+        else this.#set({ is: 'ended', why: mayBeIn ? after : early });
       },
-      newcomer: {
-        secret,
-        name: this.#options.name,
-        digits: (digits) => {
-          this.#set({ is: 'digits', digits });
-        },
-      },
+      newcomer,
     });
+  }
+
+  // The digits are of the line that is gone.
+  #ask(who: Newcomer): void {
+    this.#set({ is: 'connecting' });
+    this.#dial(who);
+  }
+
+  #askLater(who: Newcomer): void {
+    const wait = waits[this.#waited];
+    this.#waited += 1;
+    if (wait === undefined) {
+      this.#set({ is: 'ended', why: 'not_let_in' });
+      return;
+    }
+    this.#set({ is: 'connecting' });
+    this.#next = setTimeout(() => {
+      this.#dial(who);
+    }, wait);
   }
 
   async #keep(
