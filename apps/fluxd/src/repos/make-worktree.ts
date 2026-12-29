@@ -42,7 +42,13 @@ const add = async (git: Git, ask: WorktreeAsk, { branch, commit }: StartPoint): 
   const { path, repo, tag, mark = {} } = ask;
   const { folder } = repo;
   const wanted = ask.branch === undefined ? undefined : branch;
-  const own = await worktreeBranch(git, { folder, commit, wanted, tag });
+  const own = await worktreeBranch(git, {
+    folder,
+    commit,
+    wanted,
+    tag,
+    remote: repo.remote?.as,
+  });
   const made = await git.run(
     folder,
     ['worktree', 'add', '--no-track', '-B', own, '--', path, commit],
@@ -64,7 +70,7 @@ const textOf = ({ repo, branch: wanted }: WorktreeAsk, own: string, from: string
   const other =
     wanted === undefined || own === wanted
       ? ''
-      : ` "${wanted}" itself is in use on this box, or has commits there that the remote lacks, so it is left alone.`;
+      : ` "${wanted}" itself is in use on this box, or is not there as the remote has it, so it is left alone.`;
   return `This session has a folder of its own, on the branch "${own}". ${begins}${other}`;
 };
 

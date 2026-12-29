@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -79,6 +86,41 @@ test('a clone that fails leaves nothing and says why in words of its own', async
   );
   await expect(asking).rejects.not.toThrow(/fatal|example\.invalid|remotes/u);
   expect(readdirSync(world.top)).toEqual([]);
+});
+
+test('a clone that failed is tried anew the next time', async () => {
+  const world = await gitWorld();
+  const repos = world.open();
+  await expect(repos.worktree(wanted('example.invalid/team/web'))).rejects.toThrow('no such repo');
+  world.filled('team/web');
+  await repos.worktree(wanted('example.invalid/team/web'));
+  expect(readdirSync(world.top)).toEqual(['web']);
+});
+
+test('what a git that was killed leaves of a clone goes at once', async () => {
+  const world = await gitWorld();
+  const web = world.filled('team/web');
+  world.before(
+    `case "$*" in *" clone "*) for last; do :; done; mkdir -p "$last/.git"; exit 137;; esac`,
+  );
+  await expect(world.open().worktree(wanted(web.name))).rejects.toThrow('git failed');
+  expect(readdirSync(world.top)).toEqual([]);
+});
+
+test('a link that leads nowhere has its name as well, and is left alone', async () => {
+  const world = await gitWorld();
+  const web = world.filled('team/web');
+  symlinkSync(join(world.home, 'gone'), join(world.top, 'web'));
+  await world.open().worktree(wanted(web.name));
+  expect(readdirSync(world.top).toSorted()).toEqual(['example.invalid-team-web', 'web']);
+  expect(existsSync(join(world.home, 'gone'))).toBe(false);
+});
+
+test('a name in other capitals is the same repo', async () => {
+  const world = await gitWorld();
+  personsClone(world, world.filled('team/web'));
+  await world.open().worktree(wanted('example.invalid/Team/WEB'));
+  expect(readdirSync(world.top)).toEqual(['web']);
 });
 
 test('a half clone is no repo', async () => {

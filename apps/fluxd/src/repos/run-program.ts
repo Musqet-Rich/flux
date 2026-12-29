@@ -89,6 +89,8 @@ class Running {
 
   over(how: Ran['how'], code: number | null): Ran {
     for (const timer of this.#timers.values()) clearTimeout(timer);
+    // What it had started may not have listened, and nothing would end that any more.
+    if (this.#stopped !== undefined) this.#kill('SIGKILL');
     this.#child.stdout.destroy();
     this.#child.stderr.destroy();
     return { how: this.#stopped ?? how, code, output: this.#output, said: this.#said };

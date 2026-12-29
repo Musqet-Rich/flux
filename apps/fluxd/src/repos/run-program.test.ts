@@ -60,3 +60,12 @@ test('what it left running does not hold it up', async () => {
   expect(ran.how).toBe('done');
   process.kill(-Number(ran.output), 'SIGKILL');
 });
+
+test('what it had started is ended too if only that does not listen', async () => {
+  const script = "(trap '' TERM; exec sleep 20) & echo $!; wait";
+  const ran = await runProgram('/bin/sh', ['-c', script], { ...how, within: 300 });
+  expect(ran.how).toBe('late');
+  await vi.waitFor(() => {
+    expect(() => process.kill(Number(ran.output), 0)).toThrow('ESRCH');
+  });
+});

@@ -11,6 +11,14 @@ test.each([
     "fatal: could not read Username for 'https://x:hunter2@example.invalid': terminal prompts disabled",
     /^The server did not let this box in/u,
   ],
+  [
+    "fatal: could not create work tree dir '/x/hunter2': Permission denied",
+    /^Flux may not write there on this box/u,
+  ],
+  [
+    "error: cannot open '.git/FETCH_HEAD': Permission denied\nfatal: the end",
+    /^Flux may not write there on this box/u,
+  ],
   ['remote: Repository not found.', /^The server says that there is no such repo/u],
   ["fatal: unable to access 'https://hunter2@x/': Could not resolve host: x", /cannot be reached/u],
   ['fatal: detected dubious ownership in repository', /another user/u],

@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -34,4 +34,19 @@ test('it says so if it took too long to look at all', async () => {
 test('it does not go down for ever', async () => {
   const top = await withRepos('a/b/c/near', 'a/b/c/d/far');
   expect(names((await findRepos({ top, home: '/home' })).folders)).toEqual(['near']);
+});
+
+test('in a home folder it follows nothing that leads elsewhere, and looks below it also if it is in git', async () => {
+  const home = await withRepos('.', 'code/web');
+  const elsewhere = await withRepos('private');
+  symlinkSync(join(elsewhere, 'private'), join(home, 'link'));
+  const { folders } = await findRepos({ home, platform: 'linux', top: home });
+  expect(names(folders)).toEqual(['web']);
+});
+
+test('a submodule is no repo of its own', async () => {
+  const top = await withRepos('.', 'web');
+  mkdirSync(join(top, 'sub'));
+  writeFileSync(join(top, 'sub', '.git'), 'gitdir: ../.git/modules/sub\n');
+  expect(names((await findRepos({ top, home: '/home' })).folders)).toEqual(['web']);
 });

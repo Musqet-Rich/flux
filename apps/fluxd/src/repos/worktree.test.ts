@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -58,6 +58,16 @@ test('neither the main checkout nor another worktree changes', async () => {
   expect([file(main), file(other)]).toEqual(['changed', 'changed']);
 });
 
+test('what the person fetched last stays, and nobody else on the box can look into a worktree', async () => {
+  const { web, main, data, git, open } = await withClone();
+  git(main, 'fetch', '--quiet', 'origin', 'main');
+  const fetched = readFileSync(join(main, '.git', 'FETCH_HEAD'), 'utf8');
+  web.commit('two');
+  await open().worktree(wanted(web.name));
+  expect(readFileSync(join(main, '.git', 'FETCH_HEAD'), 'utf8')).toBe(fetched);
+  expect(statSync(join(data, 'worktrees')).mode & 0o777).toBe(0o700);
+});
+
 test('the default branch is the one that the remote has by now', async () => {
   const { web, git, open } = await withClone();
   web.commit('new', 'trunk');
@@ -78,6 +88,13 @@ test('a branch that is named is the one of the remote, and a push goes back ther
   expect(git(folder, 'rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('origin/topic');
 });
 
+test('a push of a named branch that this box never had goes to the remote too', async () => {
+  const { web, git, open } = await withClone();
+  web.commit('new', 'topic');
+  const { folder } = await open().worktree(wanted(web.name, { branch: 'topic' }));
+  expect(git(folder, 'rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('origin/topic');
+});
+
 test('a named branch that is checked out, or has commits of its own, is left as it is', async () => {
   const { web, main, git, open } = await withClone();
   const inUse = await open().worktree(wanted(web.name, { branch: 'main' }));
@@ -93,6 +110,64 @@ test('a named branch that is checked out, or has commits of its own, is left as 
   const ahead = await open().worktree(wanted(web.name, { branch: 'topic', term: 2 }));
   expect([ahead.branch, file(ahead.folder)]).toEqual(['topic-01234567', 'theirs']);
   expect(git(main, 'log', '-1', '--format=%s', 'topic')).toBe('mine');
+});
+
+test('a branch of the person that has another name only in capitals does not move', async () => {
+  const { web, main, git, open } = await withClone();
+  git(main, 'checkout', '--quiet', '-b', 'fix');
+  web.commit('two', 'Fix');
+  const made = await open().worktree(wanted(web.name, { branch: 'Fix' }));
+  expect([made.branch, file(made.folder)]).toEqual(['Fix-01234567', 'two']);
+  expect(git(main, 'log', '-1', '--format=%s')).toBe('one');
+  expect(git(main, 'status', '--porcelain')).toBe('');
+});
+
+test('a checkout without a commit gets none, though its branch is the one that is named', async () => {
+  const world = await gitWorld();
+  const { git, top } = world;
+  const web = world.filled('team/web');
+  const main = join(top, 'web');
+  git(top, 'init', '--quiet', main);
+  git(main, 'remote', 'add', 'origin', `https://${web.name}`);
+  const made = await world.open().worktree(wanted(web.name, { branch: 'main' }));
+  expect(made.branch).toBe('main-01234567');
+  expect(git(main, 'branch', '--list', 'main')).toBe('');
+});
+
+test('a named branch that follows another remote keeps that, and stays where it is', async () => {
+  const world = await withClone();
+  const { web, main, git, open } = world;
+  git(main, 'remote', 'add', 'fork', `https://${world.filled('me/web').name}`);
+  git(main, 'fetch', '--quiet', 'fork');
+  git(main, 'branch', '--quiet', '--track', 'topic', 'fork/main');
+  web.commit('two', 'topic');
+  const { branch } = await open().worktree(wanted(web.name, { branch: 'topic' }));
+  expect(branch).toBe('topic-01234567');
+  expect(git(main, 'rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('fork/main');
+  expect(git(main, 'log', '-1', '--format=%s', 'topic')).toBe('one');
+});
+
+test.each([
+  ['topic', 'topic/mine', 'topic-01234567'],
+  ['topic/theirs', 'topic', 'flux-01234567'],
+])('%s where the box has %s gets another name', async (branch, here, own) => {
+  const { web, main, git, open } = await withClone();
+  web.commit('two', branch);
+  git(main, 'branch', '--quiet', here);
+  const made = await open().worktree(wanted(web.name, { branch }));
+  expect([made.branch, file(made.folder)]).toEqual([own, 'two']);
+});
+
+test('a named branch in the middle of a rebase is left alone', async () => {
+  const { web, main, git, open } = await withClone();
+  web.commit('two', 'topic');
+  git(main, 'fetch', '--quiet');
+  git(main, 'checkout', '--quiet', 'topic');
+  // It stops there, and the branch is checked out nowhere by its name.
+  const todo = 'sequence.editor=echo break >';
+  git(main, '-c', todo, 'rebase', '--quiet', '--interactive', 'HEAD~1');
+  const made = await open().worktree(wanted(web.name, { branch: 'topic' }));
+  expect(made.branch).toBe('topic-01234567');
 });
 
 test('a branch that only this box has is not taken in its place', async () => {
@@ -206,4 +281,17 @@ test('many sessions of one repo get theirs at once', async () => {
   const ids = ['a', 'b', 'c', 'd', 'e'].map((one) => one.repeat(8));
   const all = await Promise.all(ids.map((id) => repos.worktree(wanted(web.name, { session: id }))));
   expect(all.map(({ branch }) => branch)).toEqual(ids.map((id) => `flux-${id}`));
+});
+
+test('many that want one branch of one repo at once all get a worktree, and one of them the branch', async () => {
+  const { web, open } = await withClone();
+  web.commit('new', 'topic');
+  const repos = open();
+  const made = await Promise.all(
+    ['a', 'b', 'c', 'd', 'e'].map((one) =>
+      repos.worktree(wanted(web.name, { branch: 'topic', session: `${one}1234567` })),
+    ),
+  );
+  expect(new Set(made.map(({ branch }) => branch)).size).toBe(5);
+  expect(made.filter(({ branch }) => branch === 'topic')).toHaveLength(1);
 });

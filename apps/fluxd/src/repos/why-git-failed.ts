@@ -8,6 +8,10 @@ const access =
 const meanings: readonly (readonly [RegExp, string])[] = [
   [/no space left|disk quota/iu, 'The disk of this box is full.'],
   [
+    /(?:cannot|could not|unable to|failed to) .*: permission denied$|insufficient permission/imu,
+    'Flux may not write there on this box: the folder of the repos or the repo itself is shut for it.',
+  ],
+  [
     /host key verification failed/iu,
     'ssh does not know that server yet. Connect to it once in a terminal on this box and say yes to its key.',
   ],

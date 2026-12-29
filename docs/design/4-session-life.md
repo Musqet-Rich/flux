@@ -89,7 +89,7 @@ The box writes `session.created`, `session.state` and the command's result in on
 - **The folder that holds the repos** is the home folder, or what `FLUXD_REPOS` says. The repos in it are those up to four levels down. Hidden folders are passed over, and in the home of a Mac also those that it asks the person about, such as Documents.
 - **A repo the box lacks** is cloned into that folder: under a hidden name first, so that half a clone is never taken for a repo, and under its own once it is whole. Two sessions that want it at once share one clone.
 - **Until the worktree is there** the state has `doing: worktree` and no folder, and no agent starts. If it fails, `why` is `worktree_failed` and a note has the reason, in Flux's own words: what git says can hold a password. "Try again", a new message or a restart begins again.
-- **A named branch** that is checked out somewhere on the box, or has commits there that the remote lacks, is left alone. The worktree then gets a branch with a few letters more in its name, from what the remote has, and the note says so.
+- **A named branch** that is checked out somewhere on the box, has commits there that the remote lacks, or follows another one, is left alone. So is one whose name differs from another only in capitals, as many disks take the two for one. The worktree then gets a branch with a few letters more in its name, from what the remote has, and the note says so.
 - **Hooks of the repo do not run** while it is cloned and its worktree is made.
 
 ### 3.2 A turn
