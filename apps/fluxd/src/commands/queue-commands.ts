@@ -9,8 +9,14 @@ import type { Outcome } from './outcome.ts';
 
 const names = ['queue.edit', 'queue.remove', 'queue.now'] as const;
 
-// Why no turn may start, as somebody has to do something about who pays.
-const reasons = new Set<unknown>(['no_account', 'sign_in', 'other_account', 'no_answer']);
+// Why no turn may start, as somebody has to do something about who pays or about the agent.
+const reasons = new Set<unknown>([
+  'no_account',
+  'sign_in',
+  'other_account',
+  'no_answer',
+  'unusable_agent',
+]);
 
 // It waited only because of a message that is gone, and no later look would say otherwise. After a
 // turn that ran out it is the turn that waits.

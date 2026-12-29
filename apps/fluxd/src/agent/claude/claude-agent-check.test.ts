@@ -23,6 +23,7 @@ test('the installed program is really tried', async () => {
     usable: false,
     reason:
       'Claude Code 2.1.358 does not do all that Flux needs: the agent refused: no usage given.',
+    where: fakeProgram,
   });
 });
 
@@ -35,5 +36,6 @@ test('a program that stops answering is waited for no longer than it may take', 
   await expect(agent.check({ PATH: String(process.env['PATH']) })).resolves.toEqual({
     usable: false,
     reason: 'Claude Code 2.1.358 does not do all that Flux needs.',
+    where: program,
   });
 });

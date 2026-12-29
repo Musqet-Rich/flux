@@ -16,6 +16,8 @@ export interface ClaudeOptions {
   readonly log: (text: string) => void;
   readonly readyWithinMs?: number;
   readonly stopWithinMs?: number;
+  // Fluxd ends: one that is not ready yet is ended at once, and none is started.
+  readonly signal?: AbortSignal;
 }
 
 interface HeldEvents {
@@ -53,9 +55,10 @@ export const runClaude = async (
   options: ClaudeOptions,
   asNobody = false,
 ): Promise<ClaudeSession> => {
-  const { log, readyWithinMs = 30_000, stopWithinMs = 10_000 } = options;
+  const { log, readyWithinMs = 30_000, stopWithinMs = 10_000, signal } = options;
   const { session: id } = start;
   const read = await readBefore(start);
+  if (signal?.aborted === true) throw new AgentGoneError();
   const { emit, release } = holdEvents(start.onEvent);
   const { process, settingsRead } = await startClaude({
     ...options,
@@ -75,17 +78,24 @@ export const runClaude = async (
     log,
     stopWithinMs,
   });
+  const giveUp = (): void => {
+    void process.end();
+  };
   const late = setTimeout(() => {
     log('it was not ready in time');
-    void process.end();
+    giveUp();
   }, readyWithinMs);
+  signal?.addEventListener('abort', giveUp);
   try {
+    // It may have come while the process was started.
+    signal?.throwIfAborted();
     await session.ready(settingsRead);
   } catch {
     await process.end();
     throw new AgentGoneError();
   } finally {
     clearTimeout(late);
+    signal?.removeEventListener('abort', giveUp);
   }
   setImmediate(release);
   return session;

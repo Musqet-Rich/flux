@@ -1,0 +1,33 @@
+import type { Agent, AgentCheck } from './agent.ts';
+import { AgentUnusableError } from './agent-unusable-error.ts';
+
+// The same agent, but no turn starts with one that does not do what Flux needs, as who pays rests
+// on that too (2-messages-versions, 3.4). One that was found bad is checked again at each look, so
+// it goes on by itself once it is put right.
+export const onlyUsable = (agent: Agent): Agent => {
+  let running: Promise<AgentCheck> | undefined;
+  let isUsable = false;
+  // One at a time, whoever asks: it can take half a minute, and many sessions may wait for it.
+  const check: Agent['check'] = async (env) => {
+    running ??= agent.check(env);
+    const mine = running;
+    try {
+      const found = await mine;
+      isUsable = found.usable;
+      return found;
+    } finally {
+      if (running === mine) running = undefined;
+    }
+  };
+  return {
+    ...agent,
+    check,
+    signIn: async (place) => {
+      if (running || !isUsable) {
+        const found = await check(place.env);
+        if (!found.usable) throw new AgentUnusableError(found.reason);
+      }
+      return agent.signIn(place);
+    },
+  };
+};

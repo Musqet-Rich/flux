@@ -196,6 +196,28 @@ test.each(moments)('a new message holds all, as nobody was asked yet: %s', async
   expect(hand.given).toHaveLength(before);
 });
 
+test('a message that was surely not read is one that waits, so "go on" counts for it', async () => {
+  const hand = handAgent();
+  const unread: AgentHistory = { read: new Set(), doubtful: false };
+  const slow = Promise.withResolvers<AgentHistory>();
+  let answer = Promise.resolve(unread);
+  const box = await runningBox({ ...hand.agent, history: () => answer });
+  const { session, id } = box.open('first');
+  await hand.gave(1);
+  // It is tried once more by itself, and then no more.
+  hand.tell(died);
+  await hand.gave(2);
+  answer = slow.promise;
+  hand.tell(died);
+  const second = box.send(session, 'second');
+  const command = box.command('session.continue', {}, { to: session });
+  box.command('queue.remove', { message: second }, { to: session });
+  slow.resolve(unread);
+  await hand.gave(3);
+  expect(box.result(command)?.state).toBe('done');
+  expect(hand.given.map((one) => one.id)).toEqual([id, id, id]);
+});
+
 test('it is tried again if the session cannot be read once the command is done', async () => {
   const reading = unreadableOnceWritten();
   const closing = await whileHistoryIsRead({ around: reading.around });

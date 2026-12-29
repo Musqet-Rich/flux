@@ -14,7 +14,8 @@ const pause = 6 * 60 * 60_000;
 
 const sentenceOf = (name: string, check: AgentCheck): string | undefined => {
   if (!check.usable) {
-    return `${check.reason} Until that is put right, sessions with ${name} may fail.`;
+    const where = check.where === undefined ? '' : ` It is ${check.where}.`;
+    return `${check.reason}${where} Until that is put right, no turn starts with ${name}.`;
   }
   return check.tested
     ? undefined
@@ -25,8 +26,11 @@ const sentenceOf = (name: string, check: AgentCheck): string | undefined => {
 // it, once. Nothing waits for that. Gives what ends it, and resolves when no try runs any more.
 export const checkAgents = ({ agents, env, warn }: CheckAgentsOptions): (() => Promise<void>) => {
   const said = new Map<string, string | undefined>();
+  let isOver = false;
   const checkOne = async (name: string, here: AgentHere): Promise<void> => {
     const check = await here.agent.check(env);
+    // One that was given up says nothing of the agent.
+    if (isOver) return;
     const sentence = sentenceOf(name, check);
     if (sentence !== undefined && sentence !== said.get(name)) warn(sentence);
     said.set(name, sentence);
@@ -43,6 +47,7 @@ export const checkAgents = ({ agents, env, warn }: CheckAgentsOptions): (() => P
   void checkAll();
   const clock = setInterval(() => void checkAll(), pause);
   return async () => {
+    isOver = true;
     clearInterval(clock);
     await checking;
   };

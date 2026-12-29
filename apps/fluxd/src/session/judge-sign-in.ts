@@ -103,12 +103,14 @@ const ask = ({ ask: all }: Agreement): SignInVerdict => ({
 });
 
 // Whether a turn may start with what the agent would sign in with now, and who pays for it
-// (5-accounts, 3.6). `found`: nothing if the agent did not say.
+// (5-accounts, 3.6). `found`: nothing if the agent did not say, and `unusable` if it does not do what
+// Flux needs.
 export const judgeSignIn = (
   { log, box, accounts }: { log: LogStore; box: string; accounts: BoxAccounts },
-  found: SignInFound | undefined,
+  found: SignInFound | 'unusable' | undefined,
   kept?: Kept,
 ): SignInVerdict => {
+  if (found === 'unusable') return wait('needs_you', 'unusable_agent');
   if (found === undefined) return wait('needs_you', 'no_answer');
   const agreement = signInAnswers(log, box, found.others);
   if (agreement.ask.length > 0) return ask(agreement);

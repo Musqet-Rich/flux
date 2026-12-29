@@ -182,6 +182,14 @@ export class CurrentTurn {
     this.#given.delete(id);
   }
 
+  // Whether the agent surely read nothing of what it was given, so that all of it waits again once
+  // the turn is closed.
+  isUnread(history: AgentHistory | undefined): boolean {
+    const given = [...this.#given.values()];
+    const turn = this.#turn;
+    return turn !== undefined && turnEntries.cameOf(turn, { given, history }) === 'nothing';
+  }
+
   // Closes a turn that the agent does not close itself, once its process is gone.
   cut(how: Cut['how'], { text, history, waited, goOn }: Cutting): void {
     const turn = this.#turn ?? this.#open('message');

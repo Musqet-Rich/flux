@@ -19,6 +19,8 @@ export interface AskSignInStatus {
   // See `privateFolder`.
   readonly privateFolder: string;
   readonly withinMs: number;
+  // Gives the question up.
+  readonly signal?: AbortSignal;
 }
 
 // With these Claude does not try out a key it finds, and does not update itself.
@@ -52,7 +54,7 @@ const accountIn = (status: Readonly<Record<string, unknown>>): SignInFound['acco
 // What it says is in no error and no log.
 export const signInStatus = async (
   place: SignInPlace,
-  { program, box, privateFolder, withinMs }: AskSignInStatus,
+  { program, box, privateFolder, withinMs, signal }: AskSignInStatus,
 ): Promise<SignInStatus> => {
   const { env, settings } = await holdSignIn({ ...place, agreed: { beside: [] } }, box);
   const file = await settingsFile(
@@ -61,7 +63,7 @@ export const signInStatus = async (
   );
   // The option has to come first. When nobody is signed in it answers as well, with exit code 1.
   const args = [`--settings=${file.path}`, 'auth', 'status', '--json'];
-  const options = { folder: place.folder, env: { ...env, ...quiet }, withinMs };
+  const options = { folder: place.folder, env: { ...env, ...quiet }, withinMs, signal };
   try {
     const { output, ended } = await askProgram(program, args, options);
     const status = record(parseJson(output));

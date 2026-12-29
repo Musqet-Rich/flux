@@ -1,41 +1,45 @@
+import { delimiter, isAbsolute } from 'node:path';
+
 import { addressKey } from './address-key.ts';
 import { claudeAgent } from './agent/claude/claude-agent.ts';
-import { managedPlaces } from './agent/claude/managed-places.ts';
-import { privateFolder } from './agent/claude/private-folder.ts';
+import { type ManagedPlaces, managedPlaces } from './agent/claude/managed-places.ts';
+import { onlyUsable } from './agent/only-usable.ts';
 import type { BoxSessionsOptions } from './box-sessions.ts';
-import { errorCode } from './error-code.ts';
+import { clearStarting } from './clear-starting.ts';
 import { findProgram } from './find-program.ts';
 import { leftovers } from './session/leftovers.ts';
-import { StartError } from './start-error.ts';
 
 export interface ClaudeHereOptions {
   // The data folder. No other fluxd may have it.
   folder: string;
   env: NodeJS.ProcessEnv;
   warn: (sentence: string) => void;
+  // Where an organisation's settings are looked for. Only tests say something else.
+  managed?: ManagedPlaces;
 }
 
-const emptied = async (folder: string): Promise<string> => {
-  try {
-    return await privateFolder(folder);
-  } catch (error) {
-    throw new StartError(
-      `the folder ${folder}/starting cannot be emptied: ${errorCode(error) ?? 'unknown error'}`,
-    );
-  }
-};
+// A part of the PATH that depends on the folder one is in would have a program of a repo run in place
+// of the person's, before anybody was asked.
+const withoutRelative = (path: string): string =>
+  path
+    .split(delimiter)
+    .filter((folder) => isAbsolute(folder))
+    .join(delimiter);
 
 // The Claude Code that the person installed on this box, with the person's own sign-in.
 export const claudeHere = async ({
   folder,
   env: given,
   warn,
+  managed = managedPlaces(),
 }: ClaudeHereOptions): Promise<Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'>> => {
   const env = Object.fromEntries(
-    Object.entries(given).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]])),
+    Object.entries(given).flatMap(([name, value]) =>
+      value === undefined ? [] : [[name, name === 'PATH' ? withoutRelative(value) : value]],
+    ),
   );
   // Also without Claude, as what is in it can hold a password.
-  const starting = await emptied(folder);
+  const starting = await clearStarting(folder);
   const program = findProgram('claude', env['PATH']);
   if (program === undefined) {
     warn(
@@ -45,14 +49,16 @@ export const claudeHere = async ({
   const agent =
     program === undefined
       ? undefined
-      : claudeAgent({
-          program,
-          box: { key: addressKey(folder), managed: managedPlaces() },
-          privateFolder: starting,
-          log: (text) => {
-            warn(`Claude Code: ${text}`);
-          },
-        });
+      : onlyUsable(
+          claudeAgent({
+            program,
+            box: { key: addressKey(folder), managed },
+            privateFolder: starting,
+            log: (text) => {
+              warn(`Claude Code: ${text}`);
+            },
+          }),
+        );
   return {
     // `default` is Claude's own word for the model it takes if nobody chose one.
     agents: new Map([['claude', agent && { agent, ownModel: 'default' }]]),

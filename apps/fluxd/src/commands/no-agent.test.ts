@@ -1,3 +1,4 @@
+import { setImmediate as round } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 
 import { drafts } from '../../test/drafts.ts';
@@ -55,7 +56,7 @@ test('what waited runs exactly once when fluxd next starts with an agent', async
 // Starts without an agent, with this in the log about a session with one message that waits.
 const againWith = async (
   about: (session: string, id: string) => Draft,
-): Promise<{ box: RunningBox; session: string; count: number }> => {
+): Promise<{ box: RunningBox; session: string; count: number; ended: string[] }> => {
   const before = await without();
   const { session } = before.open('one');
   const [first] = before.store.queue(session);
@@ -66,15 +67,22 @@ const againWith = async (
   ]);
   const count = before.written(session).length;
   await before.sessions.close();
-  return { box: await without({ in: before.folder }), session, count };
+  const ended: string[] = [];
+  const endLeftovers = (of: string): Promise<void> => {
+    ended.push(of);
+    return Promise.resolve();
+  };
+  return { box: await without({ in: before.folder, endLeftovers }), session, count, ended };
 };
 
 const another = 'A'.repeat(22);
 
-test.each<[string, Parameters<typeof againWith>[0]]>([
-  ['deleted', (session) => ({ kind: 'session.deleted', session, body: { deleted: true } })],
+// With how often what is left of it is ended: that of another box's is not this one's to end.
+test.each<[string, number, Parameters<typeof againWith>[0]]>([
+  ['deleted', 1, (session) => ({ kind: 'session.deleted', session, body: { deleted: true } })],
   [
     'of another box',
+    0,
     (session) => ({
       kind: 'session.owner',
       session,
@@ -82,10 +90,11 @@ test.each<[string, Parameters<typeof againWith>[0]]>([
       body: { box: another, how: 'handed', position: { log: `${another}.one`, seq: 1 } },
     }),
   ],
-  ['held', (session, id) => drafts.queued(session, id, { status: 'held' })],
-])('a session that is %s is left as it is', async (_, about) => {
-  const { box, session, count } = await againWith(about);
+  ['held', 1, (session, id) => drafts.queued(session, id, { status: 'held' })],
+])('a session that is %s is left as it is', async (_, ends, about) => {
+  const { box, session, count, ended } = await againWith(about);
   box.sessions.look();
+  expect(ended).toHaveLength(ends);
   expect(box.written(session)).toHaveLength(count);
   expect(box.state(session)).toMatchObject({ run: 'finished', why: null });
 });
@@ -118,6 +127,44 @@ test('a turn that was open when fluxd was killed does not look as if it went on'
   const box = await runningBox(agent, { in: before.folder });
   await box.until(() => box.bodies('turn.ended', session).some(({ how }) => how === 'finished'));
   expect(box.bodies('turn.ended', session).filter(({ read }) => read.includes(id))).toHaveLength(1);
+});
+
+test('what an earlier fluxd left running of it is ended all the same, once', async () => {
+  const slow = scriptedAgent(() => [{ do: 'wait', until: new Promise(() => {}) }]);
+  const before = await runningBox(slow);
+  const { session } = before.open('one');
+  await before.running(session);
+  await before.sessions.close();
+  const ended: string[] = [];
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const endLeftovers = (of: string): Promise<void> => {
+    ended.push(of);
+    return promise;
+  };
+  const box = await without({ in: before.folder, endLeftovers });
+  box.send(session, 'two');
+  box.sessions.look();
+  expect(ended).toEqual([session]);
+  // Fluxd does not end in the middle of it.
+  let isOver = false;
+  const closing = (async (): Promise<void> => {
+    await box.sessions.close();
+    isOver = true;
+  })();
+  await round();
+  expect(isOver).toBe(false);
+  resolve();
+  await closing;
+  expect(box.troubles).toEqual([]);
+});
+
+test('if that does not work it is said, and the session still says why it waits', async () => {
+  const error = new Error('made up');
+  const box = await without({ endLeftovers: () => Promise.reject(error) });
+  const { session } = box.open('one');
+  await box.until(() => box.troubles.length > 0);
+  expect(box.troubles).toEqual([error]);
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'no_agent' });
 });
 
 const state = (session: string, body: object): Draft => ({

@@ -9,23 +9,27 @@ export interface AgentFeatures {
 }
 
 // `tested`: this release of Flux was tested with that version. One that was not can still work.
-// `reason` is for the person.
+// `reason` is for the person, and `where` is the program that was tried. That is for this box only.
 export type AgentCheck =
   | { readonly usable: true; readonly version: string; readonly tested: boolean }
-  | { readonly usable: false; readonly reason: string };
+  | { readonly usable: false; readonly reason: string; readonly where?: string };
 
 export interface Agent {
   readonly features: AgentFeatures;
   // Whether the agent that is installed here does what Flux needs. It is really started for this,
   // but in an empty folder and as nobody: no sign-in is looked at and nothing is sent. To be
   // asked at fluxd's start and now and then after it, as an agent may update itself. Of `env`
-  // only the PATH is used.
+  // only the PATH is used, and what says whether root may run it.
   readonly check: (env: Readonly<Record<string, string>>) => Promise<AgentCheck>;
+  // For fluxd's own end: whatever it is being asked outside of a session, or is just starting, is
+  // given up at once, and nothing new begins. Sessions are ended by themselves.
+  readonly close: () => void;
   // What the agent would sign in with there, found without starting it, sending anything as the
   // person, or running anything a repo brings. Of a repo it reads the settings where the agent
   // starts, and the local ones also at its root and in the main checkout. To be asked before every
   // turn, as all this can change at any time. Rejects with NoSignInAnswerError when the agent does
-  // not answer, and with SettingsUnreadableError as `start` does; then nothing may be sent.
+  // not answer, with AgentUnusableError when it does not do what Flux needs, and with
+  // SettingsUnreadableError as `start` does; then nothing may be sent.
   readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
   // Resolves when the agent is ready for a message. Until then it holds back its events. Rejects
   // with NoHistoryError when it has no history to resume, with SessionRunningError when an earlier

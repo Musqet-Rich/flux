@@ -1,13 +1,13 @@
-import { chmod, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
 
+import { fakeProgram } from '../test/fake-program.ts';
+import { goodClaude, scriptAsClaude } from '../test/stand-in.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
+import { AgentUnusableError } from './agent/agent-unusable-error.ts';
 import { claudeHere } from './claude-here.ts';
 import { StartError } from './start-error.ts';
-
-const fake = fileURLToPath(new URL('../test/fake-claude.ts', import.meta.url));
 
 const here = async (
   folder: string,
@@ -25,15 +25,15 @@ const here = async (
 };
 
 test('the Claude on the PATH is the agent, and it signs in as the person does', async () => {
-  const [folder, bin] = [await tempFolder(), await tempFolder()];
-  await symlink(fake, join(bin, 'claude'));
+  const [folder, home] = [await tempFolder(), await tempFolder()];
+  const { bin } = await goodClaude();
   await mkdir(join(folder, 'starting'));
   await writeFile(join(folder, 'starting', 'left'), 'a password');
-  const PATH = [bin, process.env['PATH']].join(':');
-  const asked = join(bin, 'asked');
+  const PATH = [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(':');
+  const asked = join(home, 'asked');
   const { given, said } = await here(folder, {
     PATH,
-    HOME: bin,
+    HOME: home,
     FAKE_ASKED: asked,
     NONE: undefined,
   });
@@ -41,11 +41,27 @@ test('the Claude on the PATH is the agent, and it signs in as the person does', 
   expect(await filesIn(join(folder, 'starting'))).toEqual([]);
   const claude = given.agents.get('claude');
   expect(claude?.ownModel).toBe('default');
-  expect(given.signIn()).toStrictEqual({ env: { PATH, HOME: bin, FAKE_ASKED: asked } });
-  expect(await claude?.agent.signIn({ ...given.signIn(), folder: bin })).toMatchObject({
+  expect(given.signIn()).toStrictEqual({ env: { PATH, HOME: home, FAKE_ASKED: asked } });
+  expect(await claude?.agent.signIn({ ...given.signIn(), folder: home })).toMatchObject({
     pays: 'nobody',
   });
-  expect(JSON.parse(await readFile(asked, 'utf8'))).toMatchObject({ env: { HOME: bin } });
+  expect(JSON.parse(await readFile(asked, 'utf8'))).toMatchObject({ env: { HOME: home } });
+});
+
+test('one that does not do what Flux needs is not even asked who pays', async () => {
+  const home = await tempFolder();
+  const asked = join(home, 'asked');
+  const { bin } = await scriptAsClaude(`exec '${fakeProgram}' "$@"`);
+  const PATH = [bin, process.env['PATH']].join(':');
+  const { given } = await here(await tempFolder(), { PATH, HOME: home, FAKE_ASKED: asked });
+  const looked = given.agents.get('claude')?.agent.signIn({ ...given.signIn(), folder: home });
+  await expect(looked).rejects.toThrow(AgentUnusableError);
+  expect(await filesIn(home)).not.toContain('asked');
+});
+
+test('parts of the PATH that depend on the folder are left out, as it can be that of a repo', async () => {
+  const { given } = await here(await tempFolder(), { PATH: '.:/a::bin:/b c:./x', HOME: '.' });
+  expect(given.signIn()).toEqual({ env: { PATH: '/a:/b c', HOME: '.' } });
 });
 
 test('without one it says so, and the agent is known all the same', async () => {

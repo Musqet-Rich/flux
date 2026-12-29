@@ -6,7 +6,10 @@ import { claudeSignIn } from './claude-sign-in.ts';
 import { type ClaudeOptions, runClaude } from './run-claude.ts';
 
 // The installed Claude Code, run directly.
-export const claudeAgent = (options: ClaudeOptions): Agent => {
+export const claudeAgent = (given: Omit<ClaudeOptions, 'signal'>): Agent => {
+  const ending = new AbortController();
+  const { signal } = ending;
+  const options = { ...given, signal };
   // The sessions whose process is not gone yet.
   const running = new Set<string>();
 
@@ -20,7 +23,11 @@ export const claudeAgent = (options: ClaudeOptions): Agent => {
         start: (start) => runClaude(start, options, true),
         withinMs: options.readyWithinMs ?? 30_000,
         log: options.log,
+        signal,
       }),
+    close: () => {
+      ending.abort();
+    },
     signIn: (place) =>
       claudeSignIn(place, { ...options, withinMs: options.readyWithinMs ?? 30_000 }),
     start: async (start) => {

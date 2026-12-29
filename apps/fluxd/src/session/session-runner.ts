@@ -264,7 +264,8 @@ export class SessionRunner {
       const history = await this.#process.history();
       // Another one may have closed it meanwhile, after a failed write.
       if (this.#isOver || this.#current.turn !== turn || !this.#current.isBusy) return;
-      const isFree = goOn || (this.#isWanted && this.#log.waiting().length > 0);
+      const hasWaiting = this.#log.waiting().length > 0 || this.#current.isUnread(history);
+      const isFree = goOn || (this.#isWanted && hasWaiting);
       this.#current.cut(how, {
         history,
         waited,

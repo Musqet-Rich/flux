@@ -124,6 +124,8 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
   return async () => {
     unwatch();
     for (const clock of clocks) clearInterval(clock);
+    // Or one that hangs would be waited for, and whoever ends fluxd may not wait that long.
+    for (const here of parts.agents.values()) here?.agent.close();
     // The sessions first, so that none goes on while a check is waited for.
     await running.close();
     await endChecks();

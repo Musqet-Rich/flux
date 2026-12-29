@@ -20,6 +20,9 @@ export const undocumented = {
   // Makes Claude ask its permission questions on the same stream, as `control_request`.
   askOnStream: ['--permission-prompt-tool', 'stdio'],
 
+  // As root Claude does not start with everything allowed, unless this is set to 1.
+  rootMay: 'IS_SANDBOX',
+
   // Which messages a row of a history shows as read. Messages that waited together open one turn
   // and leave one row: the last one's id is the row's, the others are in `mergedSendUuids`. A
   // message read in the middle of a turn is an attachment. A `queue-operation` row also names

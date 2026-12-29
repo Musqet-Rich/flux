@@ -87,23 +87,36 @@ interface Line {
   readonly request?: { readonly subtype?: string };
 }
 
+// With FAKE_GOOD it answers all that Flux needs of the real one.
+const good: Record<string, object> = {
+  get_usage: { session: { model_usage: {} } },
+  get_context_usage: { totalTokens: 1, maxTokens: 200_000 },
+  cancel_async_message: { cancelled: false },
+};
+
 // The least of what the real one does, for the tests that run it as a session.
 const session = args.find((arg) => /^--(?:session-id|resume)=/u.test(arg))?.replace(/^.*?=/u, '');
 let answersLeft = Number(process.env['FAKE_ANSWERS'] ?? Infinity);
 const asSession = ({ type, uuid, request_id, request }: Line): void => {
   if (process.env['FAKE_SILENT'] !== undefined) return;
   if (type === 'control_request' && answersLeft > 0) {
+    const asked = request?.subtype ?? '';
     answersLeft -= 1;
     if (process.env['FAKE_EARLY'] !== undefined && request?.subtype === 'initialize')
       say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
     const subtype = process.env['FAKE_ANSWER'] ?? 'success';
-    say({ type: 'control_response', response: { subtype, request_id, response: {} } });
+    const response = process.env['FAKE_GOOD'] === undefined ? {} : (good[asked] ?? {});
+    say({ type: 'control_response', response: { subtype, request_id, response } });
   }
+  if (type === 'control_request' && request?.subtype !== 'initialize' && answersLeft === 0)
+    writeFileSync(process.env['FAKE_UNANSWERED'] ?? '/dev/null', `${String(process.pid)}\n`);
   if (type === 'user') {
     say({ type: 'command_lifecycle', command_uuid: uuid, state: 'started' });
     const apiKeySource = process.env['FAKE_SOURCE'] ?? 'none';
     say({ type: 'system', subtype: 'init', session_id: session, model: 'large', apiKeySource });
-    say({ type: 'result', is_error: false });
+    const uuids = [uuid];
+    say({ type: 'result', is_error: false, modelUsage: {}, user_message_uuids: uuids });
+    say({ type: 'command_lifecycle', command_uuid: uuid, state: 'completed' });
   }
 };
 

@@ -21,10 +21,18 @@ interface Checked {
   readonly env: string;
 }
 
+interface More {
+  readonly env?: Record<string, string>;
+  readonly isRoot?: boolean;
+  // It cannot be started.
+  readonly isRefused?: boolean;
+}
+
 const checked = async (
   says: string,
   change: (session: AgentSession, folder: string) => Partial<AgentSession> = () => ({}),
   privateName = 'private',
+  { env: more = {}, isRoot = false, isRefused = false }: More = {},
 ): Promise<Checked> => {
   const folder = await tempFolder();
   const program = join(folder, 'claude');
@@ -36,9 +44,11 @@ const checked = async (
   const check = await checkClaude({
     program,
     privateFolder: join(folder, privateName),
-    env: { PATH: process.env['PATH'] ?? '', ANTHROPIC_API_KEY: 'hidden' }, // secrets-allow: made up
+    env: { PATH: process.env['PATH'] ?? '', ANTHROPIC_API_KEY: 'hidden', ...more }, // secrets-allow: made up
+    isRoot,
     start: async (start) => {
       started.push(start);
+      if (isRefused) throw new AgentGoneError();
       const session = await agent.start({
         ...start,
         onEvent: ({ kind }) => {
@@ -58,6 +68,7 @@ const checked = async (
       return { ...usual, ...change(session, start.folder) } as AgentSession;
     },
     withinMs: 50,
+    signal: new AbortController().signal,
     log: (text) => {
       logged.push(text);
     },
@@ -88,6 +99,8 @@ test('it is tried as nobody: no sign-in, no folder of the person, and nothing is
   const folder = String(start?.folder);
   expect(folder).toContain('private/check-');
   expect(start).toMatchObject({ accountFolder: join(folder, 'account'), agreed: { beside: [] } });
+  // As every session is started, or what comes of that would not show here.
+  expect(start?.permission).toBe('allow-all');
   expect(start?.env).toEqual({
     PATH: process.env['PATH'],
     HOME: folder,
@@ -101,7 +114,8 @@ test.each(['', 'claude 7', '2.1.358 (Something Else)', 'not 2.1.358 (Claude Code
   'a program that says %j is not Claude Code, and is not started',
   async (says) => {
     const { check, started } = await checked(says);
-    expect(check).toEqual({ usable: false, reason: 'Claude Code was not found on this box.' });
+    const reason = 'The `claude` that was found on this box is another program, not Claude Code.';
+    expect(check).toEqual({ usable: false, reason, where: expect.any(String) });
     expect(started).toEqual([]);
   },
 );
@@ -119,7 +133,7 @@ test.each([
     [name]: () => Promise.reject(new AgentRefusedError('a part')),
   }));
   const reason = 'Claude Code 2.1.358 does not do all that Flux needs: the agent refused: a part.';
-  expect(check).toEqual({ usable: false, reason });
+  expect(check).toEqual({ usable: false, reason, where: expect.any(String) });
   expect(left).toEqual([]);
 });
 
@@ -136,7 +150,7 @@ test('one that never answers cannot be used, and is ended', async () => {
     },
   }));
   const reason = 'Claude Code 2.1.358 does not do all that Flux needs.';
-  expect(check).toEqual({ usable: false, reason });
+  expect(check).toEqual({ usable: false, reason, where: expect.any(String) });
 });
 
 test('it answers without its private folder, and when it cannot tidy up', async () => {
@@ -154,4 +168,53 @@ test('it answers without its private folder, and when it cannot tidy up', async 
   await chmod(locked, 0o700);
   expect(kept.check).toMatchObject({ usable: true });
   expect(kept.logged).toEqual(['the folder of a check could not be removed']);
+});
+
+const good = '2.1.358 (Claude Code)';
+const asRoot = /^fluxd runs as root on this box, .* Run fluxd as another user\.$/u;
+
+test('one that does not start as root says that this is why', async () => {
+  const usual = [undefined, undefined] as const;
+  const root = await checked(good, ...usual, { isRoot: true, isRefused: true });
+  expect(root.check).toMatchObject({ usable: false, reason: expect.stringMatching(asRoot) });
+  const other = await checked(good, ...usual, { isRefused: true });
+  expect(other.check).toMatchObject({ reason: expect.not.stringMatching(asRoot) });
+  // It did start, so that is not it.
+  const part = await checked(
+    good,
+    () => ({ compact: () => Promise.reject(new AgentRefusedError('a part')) }),
+    undefined,
+    { isRoot: true },
+  );
+  expect(part.check).toMatchObject({ reason: expect.stringContaining('a part') });
+  const fine = await checked(good, ...usual, { isRoot: true });
+  expect(fine.check).toMatchObject({ usable: true });
+});
+
+test('where root may run it, as in a container, it is tried in the same way', async () => {
+  const { started, env } = await checked(good, undefined, undefined, { env: { IS_SANDBOX: '1' } });
+  expect(started[0]?.env).toMatchObject({ IS_SANDBOX: '1' });
+  expect(env).toContain('IS_SANDBOX=1');
+});
+
+test('one that is there and does not start is told from one that is gone', async () => {
+  const folder = await tempFolder();
+  const program = join(folder, 'claude');
+  const ask = (): Promise<AgentCheck> =>
+    checkClaude({
+      program,
+      privateFolder: folder,
+      env: { PATH: '/usr/bin:/bin' },
+      start: () => Promise.reject(new AgentGoneError()),
+      withinMs: 50,
+      log: () => {},
+      signal: new AbortController().signal,
+    });
+  const gone = 'Claude Code is not where it was when fluxd started.';
+  expect(await ask()).toEqual({ usable: false, reason: gone, where: program });
+  const reason = 'Claude Code was found on this box, but it does not start.';
+  await writeFile(program, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  expect(await ask()).toEqual({ usable: false, reason, where: program });
+  await writeFile(program, '#!/nowhere/node\n');
+  expect(await ask()).toEqual({ usable: false, reason, where: program });
 });

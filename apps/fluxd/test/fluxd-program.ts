@@ -14,8 +14,10 @@ export interface Running {
   until: (text: string) => Promise<string>;
   ended: Promise<{ code: number | null; signal: string | null; out: string; error: string }>;
   // All that it has said so far of what is wrong. That there is no Claude is left out, as there
-  // never is one. `ended` also leaves out that the relay is away, as it nearly always is here.
+  // never is one that starts. `ended` also leaves out that the relay is away, as it nearly always is here.
   errors: () => string;
+  // The same with nothing left out.
+  allErrors: () => string;
 }
 
 // Gives a line of a shell a real terminal, for its output and for the keyboard: what comes here is
@@ -27,21 +29,22 @@ const atTerminal = (line: string): [string, string[]] =>
     : ['script', ['-qec', line, '/dev/null']];
 
 // So that no test ever starts the Claude Code of whoever runs it.
-const path = [fileURLToPath(new URL('no-claude', import.meta.url)), process.env['PATH'] ?? ''].join(
-  delimiter,
-);
+const noClaude = fileURLToPath(new URL('no-claude', import.meta.url));
 
 const watched = (
   home: string,
   folder: string,
   command: string,
   args: readonly string[],
-  relay = 'http://127.0.0.1:9',
+  {
+    relay = 'http://127.0.0.1:9',
+    first = noClaude,
+  }: Partial<Record<'relay' | 'first', string>> = {},
 ): Running => {
   const child = spawn(command, args, {
     env: {
       ...process.env,
-      PATH: path,
+      PATH: [first, process.env['PATH'] ?? ''].join(delimiter),
       HOME: home,
       FLUXD_DATA: folder,
       FLUXD_RELAY: relay,
@@ -65,7 +68,7 @@ const watched = (
     return until(text);
   };
   const errors = (): string =>
-    error.replace(/^fluxd: Claude Code was not found on this box\..*\n/mu, '');
+    error.replace(/^fluxd: Claude Code was found on this box, but it does not start\..*\n/mu, '');
   const ended = (async () => {
     await once(child, 'close');
     return {
@@ -75,7 +78,7 @@ const watched = (
       error: errors().replace(/^fluxd: the relay cannot be reached\..*\n/mu, ''),
     };
   })();
-  return { child, until, ended, errors };
+  return { child, until, ended, errors, allErrors: () => error };
 };
 
 // fluxd as a program, on this data folder and with a relay on this machine that is not there.
@@ -83,9 +86,13 @@ const watched = (
 export const fluxdProgram = (home: string, folder: string, ...args: readonly string[]): Running =>
   watched(home, folder, process.execPath, [program, ...args]);
 
+// The same, with this folder first on its PATH.
+export const fluxdWith = (home: string, folder: string, first: string): Running =>
+  watched(home, folder, process.execPath, [program], { first });
+
 // The same, at a relay that is there.
 export const fluxdAtRelay = (home: string, folder: string, relay: string): Running =>
-  watched(home, folder, process.execPath, [program], relay);
+  watched(home, folder, process.execPath, [program], { relay });
 
 // The same, typed as a line of a shell at a real terminal, in which `fluxd` stands for the program.
 // What is written to it comes from the keyboard.

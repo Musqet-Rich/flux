@@ -14,7 +14,7 @@ afterEach(() => {
 const hours = 60 * 60_000;
 const good: AgentCheck = { usable: true, version: '1.2.3', tested: true };
 const untested: AgentCheck = { ...good, tested: false };
-const bad: AgentCheck = { usable: false, reason: 'It is too old.' };
+const bad: AgentCheck = { usable: false, reason: 'It is too old.', where: '/bin/claude' };
 
 interface Checking {
   readonly said: string[];
@@ -47,7 +47,9 @@ test('says what is wrong with an agent, once, and again when it is something els
   expect(said).toEqual([expect.stringContaining('not tested with claude 1.2.3')]);
   check.mockResolvedValue(bad);
   await vi.advanceTimersByTimeAsync(6 * hours);
-  expect(said[1]).toMatch(/^It is too old\. .* claude may fail\.$/u);
+  expect(said[1]).toMatch(
+    /^It is too old\. It is \/bin\/claude\. .* no turn starts with claude\.$/u,
+  );
   check.mockResolvedValue(good);
   await vi.advanceTimersByTimeAsync(6 * hours);
   check.mockResolvedValue(bad);
@@ -60,7 +62,7 @@ test('says what is wrong with an agent, once, and again when it is something els
 
 test('a slow check is not started twice, and the end waits for it', async () => {
   const slow = Promise.withResolvers<AgentCheck>();
-  const { check, end } = checking(() => slow.promise);
+  const { check, end, said } = checking(() => slow.promise);
   await vi.advanceTimersByTimeAsync(12 * hours);
   expect(check).toHaveBeenCalledTimes(1);
   let isOver = false;
@@ -70,9 +72,11 @@ test('a slow check is not started twice, and the end waits for it', async () => 
   })();
   await vi.advanceTimersByTimeAsync(0);
   expect(isOver).toBe(false);
-  slow.resolve(good);
+  // Given up, which says nothing of the agent.
+  slow.resolve(bad);
   await ending;
   expect(isOver).toBe(true);
+  expect(said).toEqual([]);
 });
 
 test('one that goes wrong is tried again', async () => {
