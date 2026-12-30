@@ -2,6 +2,7 @@ import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
 
+import { deletedSession } from '../test/deleted-session.ts';
 import { fakeProgram } from '../test/fake-program.ts';
 import { goodClaude, scriptAsClaude } from '../test/stand-in.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
@@ -75,4 +76,14 @@ test('if what an earlier one left cannot be cleared away, it does not start', as
   await chmod(folder, 0o500);
   await expect(here(folder, {})).rejects.toThrow(StartError);
   await chmod(folder, 0o700);
+});
+
+test('what Claude has kept of a session can be erased also when it is not installed', async () => {
+  const home = await tempFolder();
+  const id = deletedSession.uuid(1);
+  await deletedSession.putHistory(home, id);
+  const { given } = await here(await tempFolder(), { PATH: '/nowhere', HOME: home });
+  expect(given.agents.get('claude')).toBeUndefined();
+  await given.eraseHistory(id, () => true);
+  expect(await filesIn(join(home, '.claude', 'projects', 'a'))).toEqual([]);
 });

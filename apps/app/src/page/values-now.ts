@@ -9,6 +9,7 @@ export type SharedSort =
   | 'send'
   | 'settle-after'
   | 'keep-details'
+  | 'compact-at'
   | 'theme'
   | 'director'
   | 'model'

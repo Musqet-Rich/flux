@@ -1,7 +1,11 @@
 import type { TurnHow } from '@flux/protocol';
 
 // What the pretend agent does with a message, step by step.
-export type Step = { do: 'tool'; name: string; title: string } | { do: 'say'; text: string };
+export type Step =
+  | { do: 'tool'; name: string; title: string }
+  | { do: 'say'; text: string }
+  // It gives the person a file.
+  | { do: 'give'; name: string; note: string; text: string };
 
 export interface Reply {
   steps: readonly Step[];
@@ -57,6 +61,13 @@ lantern restore --to ./restored
 
 > It is the *first* time that takes long.`;
 
+const report: Step = {
+  do: 'give',
+  name: 'totals.md',
+  note: 'The totals, step by step',
+  text: `# Totals\n\n${'Each step takes less time than before. '.repeat(4000)}\n`,
+};
+
 const has = (text: string, word: string): boolean =>
   text.toLowerCase().split(/\W+/u).includes(word);
 
@@ -74,6 +85,10 @@ export const pretendReply = (text: string): Reply => {
   if (has(text, 'fail')) return { steps, how: 'failed', why: 'failed' };
   if (has(text, 'format')) {
     return { steps: [{ do: 'say', text: formatted }], how: 'finished', why: null };
+  }
+  if (has(text, 'give')) {
+    const said = 'It is made up, but you can open it.';
+    return { steps: [report, { do: 'say', text: said }], how: 'finished', why: null };
   }
   if (has(text, 'long')) return { steps: longSteps, how: 'finished', why: null };
   const last = `This is a pretend agent, so nothing was changed. You wrote: “${firstLine(text)}”`;

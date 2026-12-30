@@ -1,8 +1,8 @@
+import { agentHistory } from '../session/agent-history.ts';
 import { backgroundGone } from '../session/background-gone.ts';
 import { worktreeDue } from '../session/worktree-due.ts';
 import { leftOpen } from '../session/left-open.ts';
 import { type SessionLog, sessionLog } from '../session/session-log.ts';
-import { sessionNames } from '../session/session-names.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { sayNoAgent } from '../session/say-no-agent.ts';
@@ -12,8 +12,10 @@ import { keepTrying } from './keep-trying.ts';
 // Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
 // leaves it alone.
 const hasMore = (log: SessionLog): boolean => {
-  if (log.queue().length > 0 || log.state()?.background || worktreeDue.isDue(log, false))
+  const { background, doing, afterTurn } = log.state() ?? {};
+  if (log.queue().length > 0 || background || doing === 'compact' || afterTurn?.compact)
     return true;
+  if (worktreeDue.isDue(log, false)) return true;
   const { turn, given } = leftOpen(log);
   return turn !== undefined || given.length > 0;
 };
@@ -65,6 +67,14 @@ export class SessionRunners {
     const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
     this.#runners.set(session, runner);
     return runner;
+  }
+
+  // Lets go of one that is at rest, and resolves once its agent is gone. It is made again if it is
+  // wanted after all.
+  async drop(session: string): Promise<void> {
+    const runner = this.of(session);
+    this.#runners.delete(session);
+    await runner?.close();
   }
 
   // Somebody wants this one to go on.
@@ -132,7 +142,8 @@ export class SessionRunners {
   async #renewHistory(session: string): Promise<void> {
     try {
       const agent = this.#agentOf(session)?.agent;
-      const place = { ...this.#parts.signIn(), session: sessionNames.forAgent(session) };
+      const history = agentHistory.idOf(sessionLog(this.#parts, session));
+      const place = { ...this.#parts.signIn(), session: history };
       await agent?.renewHistory(place);
     } catch {
       // Another time, and the others now.

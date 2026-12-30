@@ -13,6 +13,7 @@ import {
 import { kinds } from '../../../test/running-agent.ts';
 import { AgentGoneError } from '../agent-gone-error.ts';
 import { AgentRefusedError } from '../agent-refused-error.ts';
+import { compactMargin } from './compact-margin.ts';
 
 const request = (subtype: string, more: object = {}): object => ({
   type: 'control_request',
@@ -197,7 +198,8 @@ test('a compaction can be stopped before it began, and has to wait for a turn', 
   await claude.session.stop();
   await expect(compacted).resolves.toEqual({ ok: false, reason: 'it was stopped' });
   openTurn(claude);
-  await expect(claude.session.compact('')).resolves.toMatchObject({ ok: false });
+  const busy = { ok: false, isBusy: true };
+  await expect(claude.session.compact('')).resolves.toMatchObject(busy);
 });
 
 test('a question is answered by the id of its tool call, once', () => {
@@ -261,7 +263,11 @@ test('the size, the window of the model, and where it compacts', async () => {
   const claude = pretendClaude();
   const size = { totalTokens: 500, maxTokens: 233_000, autoCompactThreshold: 200_000 };
   claude.answers['get_context_usage'] = () => ({ ...size, isAutoCompactEnabled: false });
-  await expect(claude.session.contextSize()).resolves.toEqual({ size: 500, window: 233_000 });
+  await expect(claude.session.contextSize()).resolves.toEqual({
+    size: 500,
+    window: 233_000,
+    compactsAtMost: 200_000,
+  });
   openTurn(claude);
   claude.say(result({ modelUsage: totals(1) }));
   claude.answers['get_context_usage'] = () => ({ ...size, isAutoCompactEnabled: true });
@@ -269,9 +275,14 @@ test('the size, the window of the model, and where it compacts', async () => {
     size: 500,
     window: 1_000_000,
     compactsAt: 200_000,
+    compactsAtMost: 967_000,
   });
   claude.answers['get_context_usage'] = () => ({ totalTokens: 5, isAutoCompactEnabled: true });
-  await expect(claude.session.contextSize()).resolves.toStrictEqual({ size: 5, window: 1_000_000 });
+  await expect(claude.session.contextSize()).resolves.toStrictEqual({
+    size: 5,
+    window: 1_000_000,
+    compactsAtMost: 967_000,
+  });
   claude.answers['get_context_usage'] = () => ({});
   await expect(claude.session.contextSize()).rejects.toThrow(AgentRefusedError);
 });
@@ -326,7 +337,7 @@ test('a model is set also if it does not say how much the session holds', async 
 });
 
 test('the window that Flux set itself says nothing of how large that of a model is', async () => {
-  const claude = pretendClaude({ compactAt: 200_000 });
+  const claude = pretendClaude({ compacts: { givenWindow: 233_000, margin: compactMargin() } });
   claude.answers['get_context_usage'] = usageOf(210_000, 233_000);
   await expect(claude.session.setModel('small')).resolves.toBe('set');
 });

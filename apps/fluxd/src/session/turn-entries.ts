@@ -206,21 +206,29 @@ const cameOf = (
   return turn.openedBy !== 'agent' && isUntouched ? 'nothing' : 'some';
 };
 
+// Whoever asks for more may not know that the context is full, or has made room for it.
+const tryFull = (log: SessionLog): Draft[] =>
+  log.state()?.why === 'context_full' ? [log.change({ run: 'finished', why: null })] : [];
+
 // What was held may go.
-const letGo = (log: SessionLog): Draft[] =>
-  log
+const letGo = (log: SessionLog): Draft[] => [
+  ...tryFull(log),
+  ...log
     .queue()
     .filter(({ status }) => status === 'held')
-    .map((item) => log.entry('queue', { ...item, status: 'waiting' }));
+    .map((item) => log.entry('queue', { ...item, status: 'waiting' })),
+];
 
-const stopping = (log: SessionLog): Draft[] => [
-  log.change({ doing: 'stop' }),
+// At a Stop.
+const holdBack = (log: SessionLog): Draft[] => [
   ...holdAll(log),
   ...log
     .waiting()
     .filter(({ from }) => from === 'flux')
     .flatMap((item) => takeOut(log, item)),
 ];
+
+const stopping = (log: SessionLog): Draft[] => [log.change({ doing: 'stop' }), ...holdBack(log)];
 
 // Why no turn may start, unless that is known already. `trouble`: more about it, for the person.
 const waits = (log: SessionLog, change: Partial<SessionState>, trouble?: string): Draft[] => {
@@ -325,6 +333,8 @@ export const turnEntries = {
   stopped,
   hold: holdAll,
   letGo,
+  tryFull,
+  holdBack,
   stopping,
   waits,
   lost,

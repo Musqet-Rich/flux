@@ -693,6 +693,30 @@
         "ignored": [],
         "count": 0
       }
+    },
+    {
+      "name": "what the agent gave the person",
+      "method": "files.sent",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "result": {
+        "files": [
+          {
+            "id": "f2",
+            "name": "chart.png",
+            "size": 0,
+            "time": 1798000000096
+          },
+          {
+            "id": "f1",
+            "name": "report.md",
+            "size": 7,
+            "note": "What I found",
+            "time": 1798000000095
+          }
+        ]
+      }
     }
   ]
 }

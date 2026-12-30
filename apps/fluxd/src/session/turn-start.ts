@@ -1,20 +1,14 @@
 import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
-import type { AgentProcess, StartedProcess } from './agent-process.ts';
-import type { CurrentTurn } from './current-turn.ts';
-import { wordsForAgent } from './words-for-agent.ts';
+import type { StartedProcess } from './agent-process.ts';
+import type { CompactStep } from './compact-step.ts';
 import { lacksFeature } from './lacks-feature.ts';
-import type { SessionLog } from './session-log.ts';
-import type { SessionParts } from './session-parts.ts';
 import { type Judged, type Looked, type MayGo, type MustWait, SignInGate } from './sign-in-gate.ts';
 import { Steering, type SteeringParts } from './steering.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
+import { wordsForAgent } from './words-for-agent.ts';
 
-export interface TurnStartParts {
-  readonly parts: SessionParts;
-  readonly log: SessionLog;
-  readonly current: CurrentTurn;
-  readonly process: AgentProcess;
-  readonly features: SteeringParts['features'];
+export interface TurnStartParts extends SteeringParts {
+  readonly compacting: CompactStep;
   // Whether nothing may be written any more.
   readonly isOver: () => boolean;
   // Whether something could not be written, and has to be put right first.
@@ -31,6 +25,8 @@ export interface TurnStartParts {
   readonly fail: (text: string, goOn?: boolean) => Promise<void>;
   readonly stopped: () => Promise<void>;
 }
+
+type Session = StartedProcess['session'];
 
 const textOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -68,37 +64,46 @@ export class TurnStart {
       this.#isAsked = isAsked;
       return undefined;
     }
-    if (this.#isLooking || !this.#due() || !this.#parts.current.gate.isDue(isAsked)) {
+    if (this.#isLooking || !this.#isDue() || !this.#parts.current.gate.isDue(isAsked)) {
       return undefined;
     }
     this.#isAsked = false;
     return this.#look(isAsked);
   }
 
-  // The message that is to get a turn now.
-  #due(): GivenMessage['item'] | undefined {
+  // Also if the context is only to be compacted.
+  #isDue(): boolean {
+    return this.#due() !== undefined || (this.#isReady() && this.#parts.compacting.isAsked);
+  }
+
+  #isReady(): boolean {
     const { parts, log, current } = this.#parts;
-    const isReady =
+    return (
       !current.isBusy &&
       // Anything else was left by a fluxd that is gone, and has to be put right first.
       log.state()?.doing === 'none' &&
       log.isOurs() &&
       !log.isDeleted() &&
       !log.needsWorktree() &&
-      !lacksFeature(parts);
-    if (!isReady) return undefined;
+      !lacksFeature(parts)
+    );
+  }
+
+  // The message that is to get a turn now.
+  #due(): GivenMessage['item'] | undefined {
+    if (!this.#isReady() || this.#parts.log.state()?.why === 'context_full') return undefined;
     const due = this.#steering.waiting.due();
     // The turn that was cut is over only once the agent has carried on.
     return due.find(({ from }) => from === 'flux') ?? due[0];
   }
 
   async #look(isAsked: boolean): Promise<void> {
-    const { parts, current, process, isOver, isBroken, dropUnagreed } = this.#parts;
+    const { current, process, compacting, isOver, isBroken, dropUnagreed } = this.#parts;
     const { gate } = current;
     this.#isLooking = true;
     // An agent that is being ended may take a while, and no other can start until it is gone.
     if (process.ending) await process.ending;
-    const looked = await gate.look();
+    const [looked] = await Promise.all([gate.look(), compacting.measured()]);
     if (process.ending) await process.ending;
     this.#isLooking = false;
     if (isBroken() || (!isOver() && dropUnagreed())) {
@@ -106,15 +111,37 @@ export class TurnStart {
       return;
     }
     // Much can have happened meanwhile.
-    const item = isOver() ? undefined : this.#due();
-    if (!item) return;
+    if (isOver() || !this.#isDue()) return;
     try {
       const verdict = current.judge(looked, process.agreed);
-      if (verdict.go) await this.#begin(item, verdict, looked);
+      if (verdict.go) await this.#goOn(verdict, looked);
       else this.#wait(verdict, looked);
     } catch (error) {
-      parts.trouble(error);
+      this.#parts.parts.trouble(error);
     }
+  }
+
+  // Compacts first if that is due. The session looks again once it is over.
+  async #goOn(verdict: MayGo, looked: Looked): Promise<void> {
+    const { compacting, current, process, settle } = this.#parts;
+    const item = this.#due();
+    if (!compacting.isDue(item?.id)) {
+      if (item) await this.#begin(item, verdict, looked);
+      return;
+    }
+    const { agreed, payer } = verdict;
+    const start = async (): Promise<Session | undefined> => {
+      process.expectHistory();
+      current.noBackground();
+      const session = await this.#start({ agreed, payer, looked });
+      if (session === 'taken back') return undefined;
+      // It was started with the model that is chosen by now. What it holds may be too large for that
+      // one, and then the one before is to compact it.
+      const due = settle();
+      if (due) await due;
+      return process.session === session ? session : undefined;
+    };
+    await compacting.run({ agreed, message: item?.id, start });
   }
 
   // Nothing was sent, and the message still waits.
@@ -133,19 +160,23 @@ export class TurnStart {
     const { agreed, payer } = verdict;
     const files = item.message && this.#steering.waiting.take(item.message);
     if (!files) return;
-    const isStart = !process.isFor(agreed);
+    const isStart = !process.isFor(agreed) || process.isOutdated;
     const lost = process.agreed && isStart ? turnEntries.lost(log) : [];
     process.expectHistory();
     const entries = [...verdict.entries, ...lost];
     const given = current.begin({ ...verdict, item, entries, isStart, note: files.note });
-    if (given) await this.#give(given, { agreed, payer, looked });
+    if (given) await this.#give(given, { agreed, payer, looked }, isStart);
   }
 
-  async #give(given: GivenMessage, how: Judged, isFresh = false): Promise<void> {
+  async #give(given: GivenMessage, how: Judged, isStart: boolean, isFresh = false): Promise<void> {
     const { log, current, process, settle, fail, stopped } = this.#parts;
     const { turn } = current;
     try {
-      const session = process.isFor(how.agreed) ? process.session : await this.#start(how);
+      const session = isStart ? await this.#start(how) : process.session;
+      if (session === 'taken back') {
+        await this.#takenBack();
+        return;
+      }
       // The turn is to run on what is chosen by now, its first request too.
       const due = settle();
       if (due) await due;
@@ -171,7 +202,7 @@ export class TurnStart {
         // It dropped this message before, as at a Stop, and only another process takes it again.
         current.noBackground();
         await process.end();
-        await this.#give(given, how, true);
+        await this.#give(given, how, true, true);
         return;
       }
       given.sent = true;
@@ -184,7 +215,7 @@ export class TurnStart {
   }
 
   // Nothing if it was let go of meanwhile.
-  async #start(how: Judged): Promise<AgentProcess['session']> {
+  async #start(how: Judged): Promise<Session | 'taken back' | undefined> {
     const { agreed } = how;
     const { log, current, process, isOver } = this.#parts;
     await process.end();
@@ -193,10 +224,7 @@ export class TurnStart {
     current.processGone();
     const isSame = await current.gate.isSame(how);
     if (isOver()) return undefined;
-    if (!isSame || !current.mayGoOn(agreed)) {
-      await this.#takenBack();
-      return undefined;
-    }
+    if (!isSame || !current.mayGoOn(agreed)) return 'taken back';
     const started = await process.start(agreed);
     if (!started) return undefined;
     this.#hasChanged = false;

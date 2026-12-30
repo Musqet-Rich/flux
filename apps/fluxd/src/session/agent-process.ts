@@ -6,25 +6,31 @@ import type {
   AgentSession,
   AgentStart,
   AgreedSignIn,
+  ContextSize,
 } from '../agent/agent.ts';
+import { agentHistory } from './agent-history.ts';
 import type { ChosenModel } from './chosen-model.ts';
 import { hasEnded } from './has-ended.ts';
 import { type LeftOpen, leftOpen } from './left-open.ts';
 import type { SessionLog } from './session-log.ts';
-import { sessionNames } from './session-names.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { startAgent } from './start-agent.ts';
 import { toolCalls } from './tool-calls.ts';
 
 // What an earlier process still says is known by this and left alone.
 interface Run {
+  // The id of the one it goes by.
+  readonly history: string;
   readonly agreed: AgreedSignIn;
   session?: AgentSession;
   // It has read nothing yet, in no process of this session.
   hasReadNothing: boolean;
   // The messages it dropped unread. It takes none of them again.
   readonly dropped: Set<string>;
+  isOutdated?: () => boolean;
 }
+
+export type KnownSize = ContextSize & Required<Pick<ContextSize, 'compactsAtMost'>>;
 
 export interface StartedProcess {
   readonly session: AgentSession;
@@ -58,14 +64,27 @@ export class AgentProcess {
   #isClear = false;
   // Why not, if it was tried.
   #notClear: unknown;
-  // Whether a turn has ended in the history that it has, so that it cannot lack one.
-  #hasHistory = false;
+  // The history that a turn has ended in, so that an agent that goes by it cannot lack one.
+  #written: string | undefined;
 
   constructor(parts: SessionParts, here: AgentHere, log: SessionLog, hooks: ProcessHooks) {
     this.#parts = parts;
     this.#here = here;
     this.#log = log;
     this.#hooks = hooks;
+  }
+
+  get #hasHistory(): boolean {
+    return this.#written === agentHistory.idOf(this.#log);
+  }
+
+  set #hasHistory(has: boolean) {
+    this.#written = has ? agentHistory.idOf(this.#log) : undefined;
+  }
+
+  // Whether the context was cleared since it was started, so that it is not to get another turn.
+  get isCleared(): boolean {
+    return this.#run !== undefined && this.#run.history !== agentHistory.idOf(this.#log);
   }
 
   get session(): AgentSession | undefined {
@@ -87,6 +106,13 @@ export class AgentProcess {
     return isDeepStrictEqual(this.#run?.agreed, agreed);
   }
 
+  // Whether another one is to be started in its place, as it compacts at another size than it should by
+  // now. Not while something runs that would be ended with it.
+  get isOutdated(): boolean {
+    const hasWork = (this.#log.state()?.background ?? []).length > 0;
+    return !hasWork && this.#run?.isOutdated?.() === true;
+  }
+
   // Whether the next message is the first that the agent gets to know of this session.
   get hasReadNothing(): boolean {
     return this.#run?.hasReadNothing === true;
@@ -99,9 +125,10 @@ export class AgentProcess {
   // To be called before a turn is written. An earlier fluxd may have left word of one that ended in
   // the history: that turn, or the size of the context, which is noted only after one.
   expectHistory(): void {
-    const { turn, context } = this.#log.state() ?? {};
-    const hadTurn = ['finished', 'stopped', 'out'].includes(turn?.how ?? '');
-    this.#hasHistory ||= hadTurn || typeof context === 'number';
+    const state = this.#log.state();
+    const how = agentHistory.lastTurn(state)?.how ?? '';
+    const hadTurn = ['finished', 'stopped', 'out'].includes(how);
+    this.#hasHistory ||= hadTurn || typeof state?.context === 'number';
   }
 
   // What a fluxd that is gone did not close. If an agent has read anything, its history is there.
@@ -121,10 +148,15 @@ export class AgentProcess {
   async start(agreed: AgreedSignIn): Promise<StartedProcess | undefined> {
     // Not tried once more here, as who pays was looked at just now and that can take a while.
     if (!this.#isClear) throw this.#notClear;
-    const run: Run = { agreed, hasReadNothing: false, dropped: new Set() };
+    const run: Run = {
+      history: agentHistory.idOf(this.#log),
+      agreed,
+      hasReadNothing: false,
+      dropped: new Set(),
+    };
     this.#run = run;
     this.#isClear = false;
-    const { process, isNew, hasReadNothing, chosen } = await startAgent(
+    const { process, isNew, hasReadNothing, chosen, isOutdated } = await startAgent(
       this.#parts,
       this.#here,
       this.#log,
@@ -138,6 +170,7 @@ export class AgentProcess {
     // The agent refuses a second one, so an earlier one is gone.
     this.#isGone = true;
     run.session = process;
+    run.isOutdated = isOutdated;
     run.hasReadNothing = hasReadNothing;
     const isLost = isNew && this.#hasHistory;
     this.#hasHistory = !isNew;
@@ -162,14 +195,18 @@ export class AgentProcess {
     };
   }
 
-  // Nothing if it does not say, or is gone by then.
-  async contextSize(): Promise<number | undefined> {
+  // Nothing if it does not say, or is gone by then. One that does not know how large its model is runs
+  // on one that has room for the size it was started with. So no limit is known, and one that was
+  // found before, on another model, holds no more.
+  async contextSize(): Promise<KnownSize | undefined> {
     const { session } = this;
     const [answer] = await Promise.allSettled([session?.contextSize()]);
     if (session !== this.session || answer.status === 'rejected') return undefined;
-    const size = answer.value?.size;
+    const { compactsAtMost, ...size } = answer.value ?? { size: NaN, window: 0 };
     // One that is no count is no size, and the log would refuse it.
-    return Number.isSafeInteger(size) ? size : undefined;
+    if (!Number.isSafeInteger(size.size)) return undefined;
+    const isKnown = compactsAtMost !== undefined && Number.isSafeInteger(compactsAtMost);
+    return { ...size, compactsAtMost: isKnown ? compactsAtMost : Infinity };
   }
 
   // From here on, nothing it says counts. Resolves when it is gone, or when it cannot be waited for
@@ -214,7 +251,7 @@ export class AgentProcess {
   // that cannot be looked at, or that should be there and is not, says nothing about any message
   // (4-session-life, 3.2). One of a process that may still run does not say what is unread.
   async history(): Promise<AgentHistory | undefined> {
-    const place = { ...this.#parts.signIn(), session: sessionNames.forAgent(this.#log.session) };
+    const place = { ...this.#parts.signIn(), session: agentHistory.idOf(this.#log) };
     try {
       await this.#clear();
       const history = await this.#here.agent.history(place);

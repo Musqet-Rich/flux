@@ -1,5 +1,7 @@
 import type { Draft } from '../log/log-store.ts';
 import type { WorktreeMade } from '../repos/open-repos.ts';
+import { afterTurn } from './after-turn.ts';
+import { agentHistory } from './agent-history.ts';
 import { backgroundEntry } from './background-entry.ts';
 import { folderMessage } from './folder-message.ts';
 import type { SessionLog } from './session-log.ts';
@@ -30,10 +32,11 @@ const leaves = (log: SessionLog, newId: () => string): Draft[] => {
 // Once an agent has another folder than before: one message says where it is now and how it goes on, in
 // place of all that Flux had to tell it. If it asked for that worktree itself it may go on by itself. If
 // its old one was removed it goes by the message that brought it the new one. Nothing for a session that
-// had no turn yet.
+// had no turn yet, or none since its context was cleared: that agent knows of no other folder.
 const moved = (log: SessionLog, { folder, branch, text }: WorktreeMade, id: string): Draft[] => {
-  const { afterTurn, turn } = log.state() ?? {};
-  const hasAsked = (afterTurn?.worktree ?? null) !== null;
+  const { afterTurn: waits } = log.state() ?? {};
+  const turn = agentHistory.lastTurn(log.state());
+  const hasAsked = (waits?.worktree ?? null) !== null;
   if (!hasAsked && !turn) return [];
   const queue = log.queue();
   const before = queue.filter(({ from }) => from === 'flux');
@@ -53,12 +56,19 @@ const moved = (log: SessionLog, { folder, branch, text }: WorktreeMade, id: stri
 // All that came of it.
 const made = (log: SessionLog, worktree: WorktreeMade, id: string): Draft[] => {
   const { folder, repo, branch, text } = worktree;
-  const move = log.state()?.afterTurn?.move;
-  const afterTurn = move ? { move, worktree: null } : null;
+  const waits = afterTurn(log.state(), { worktree: null });
   return [
     turnEntries.note(log, text),
     ...moved(log, worktree, id),
-    log.change({ run: 'finished', why: null, doing: 'none', folder, repo, branch, afterTurn }),
+    log.change({
+      run: 'finished',
+      why: null,
+      doing: 'none',
+      folder,
+      repo,
+      branch,
+      afterTurn: waits,
+    }),
   ];
 };
 
@@ -78,9 +88,8 @@ const goesOnThere =
 // with a repo: it never starts without its worktree. Without its files that message comes later, so
 // "carry on" stays, and with nothing else to do the agent is told to wait for the person.
 const givenUp = (log: SessionLog, newId: () => string, hasFiles: boolean): Draft[] => {
-  const { why, afterTurn, turn } = log.state() ?? {};
-  if (!afterTurn?.worktree || why !== 'worktree_failed') return [];
-  const { move } = afterTurn;
+  const { why, afterTurn: waits, turn } = log.state() ?? {};
+  if (!waits?.worktree || why !== 'worktree_failed') return [];
   // After an account that ran out, the message goes in place of "carry on".
   const isInPlace = turn?.how === 'out' && hasFiles;
   const before = isInPlace ? [] : log.queue().filter(({ from }) => from === 'flux');
@@ -90,7 +99,11 @@ const givenUp = (log: SessionLog, newId: () => string, hasFiles: boolean): Draft
     turnEntries.note(log, goesOnThere),
     ...before.map((item) => turnEntries.drop(log, item)),
     ours(log, newId(), 'waiting', [notMade, ...told, ...last].join(' ')),
-    log.change({ run: 'finished', why: null, afterTurn: move ? { move, worktree: null } : null }),
+    log.change({
+      run: 'finished',
+      why: null,
+      afterTurn: afterTurn(log.state(), { worktree: null }),
+    }),
   ];
 };
 

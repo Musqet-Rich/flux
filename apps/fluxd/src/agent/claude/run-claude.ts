@@ -5,7 +5,8 @@ import { agreedSource } from './agreed-source.ts';
 import type { Box } from './box.ts';
 import { claudeHistory } from './claude-history.ts';
 import { ClaudeSession } from './claude-session.ts';
-import { startClaude } from './start-claude.ts';
+import { type CompactMargin, compactMargin } from './compact-margin.ts';
+import { type StartedClaude, startClaude } from './start-claude.ts';
 
 export interface ClaudeOptions {
   // The installed program.
@@ -16,6 +17,8 @@ export interface ClaudeOptions {
   readonly log: (text: string) => void;
   readonly readyWithinMs?: number;
   readonly stopWithinMs?: number;
+  // Left out, it goes by what is known of the versions that Flux was tried with.
+  readonly margin?: CompactMargin;
   // Fluxd ends: one that is not ready yet is ended at once, and none is started.
   readonly signal?: AbortSignal;
 }
@@ -49,35 +52,12 @@ const readBefore = async (start: AgentStart): Promise<ReadonlySet<string> | unde
   return history.read;
 };
 
-// Starts Claude and resolves once it is ready for a message.
-export const runClaude = async (
-  start: AgentStart,
-  options: ClaudeOptions,
-  asNobody = false,
-): Promise<ClaudeSession> => {
-  const { log, readyWithinMs = 30_000, stopWithinMs = 10_000, signal } = options;
-  const read = await readBefore(start);
-  if (signal?.aborted === true) throw new AgentGoneError();
-  const { emit, release } = holdEvents(start.onEvent);
-  const { process, settingsRead } = await startClaude({
-    ...options,
-    start,
-    asNobody,
-    // Nothing is read from the process before the next line has run.
-    onMessage: (message) => {
-      session.hear(message);
-    },
-  });
-  const session: ClaudeSession = new ClaudeSession({
-    id: start.session,
-    process,
-    read,
-    agreed: agreedSource(start.agreed),
-    emit,
-    log,
-    stopWithinMs,
-    start,
-  });
+// Resolves once it is ready for a message, and ends it if that takes too long or fluxd ends.
+const readyInTime = async (
+  session: ClaudeSession,
+  { process, settingsRead }: StartedClaude,
+  { log, readyWithinMs = 30_000, signal }: ClaudeOptions,
+): Promise<void> => {
   const giveUp = (): void => {
     void process.end();
   };
@@ -97,6 +77,43 @@ export const runClaude = async (
     clearTimeout(late);
     signal?.removeEventListener('abort', giveUp);
   }
+};
+
+// Starts Claude and resolves once it is ready for a message.
+export const runClaude = async (
+  start: AgentStart,
+  options: ClaudeOptions,
+  asNobody = false,
+): Promise<ClaudeSession> => {
+  const { log, stopWithinMs = 10_000, signal, margin = compactMargin() } = options;
+  const read = await readBefore(start);
+  if (signal?.aborted === true) throw new AgentGoneError();
+  const { compactAt } = start;
+  const window = compactAt === undefined ? undefined : compactAt + margin.below();
+  const { emit, release } = holdEvents(start.onEvent);
+  const started = await startClaude({
+    ...options,
+    start,
+    asNobody,
+    window,
+    // Nothing is read from the process before the next line has run.
+    onMessage: (message) => {
+      session.hear(message);
+    },
+  });
+  const session: ClaudeSession = new ClaudeSession({
+    id: start.session,
+    process: started.process,
+    read,
+    agreed: agreedSource(start.agreed),
+    emit,
+    log,
+    stopWithinMs,
+    start,
+    givenWindow: window,
+    margin,
+  });
+  await readyInTime(session, started, options);
   setImmediate(release);
   return session;
 };

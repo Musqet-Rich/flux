@@ -4,6 +4,7 @@ import { useCallback, useRef } from 'react';
 import type { SessionView } from '../connection/live-session.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { useStayPut } from './useStayPut.ts';
+import { useWatched } from './useWatched.ts';
 
 export interface ChatPlace {
   // What scrolls, all that is in it, and the field to write in.
@@ -19,10 +20,10 @@ export interface ChatPlace {
 
 // Where the operator is in a chat: what is read stays in its place, and the focus is never lost.
 export const useChatPlace = (
-  { loadOlder }: AppParts['chat'],
+  { chat: { loadOlder }, isTouch: touch }: Pick<AppParts, 'chat' | 'isTouch'>,
   { olderPage }: Pick<SessionView, 'olderPage'>,
-  isTouch: boolean,
 ): ChatPlace => {
+  const isTouch = useWatched(touch);
   const box = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);

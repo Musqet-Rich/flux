@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 
 import type { AgentEvent, AgreedSignIn } from '../src/agent/agent.ts';
 import { agreedSource } from '../src/agent/claude/agreed-source.ts';
-import { ClaudeSession } from '../src/agent/claude/claude-session.ts';
+import { compactMargin } from '../src/agent/claude/compact-margin.ts';
+import { ClaudeSession, type ClaudeSessionParts } from '../src/agent/claude/claude-session.ts';
 import { record } from '../src/agent/claude/record.ts';
 
 type Message = Readonly<Record<string, unknown>>;
@@ -84,14 +85,14 @@ interface PretendOptions {
   readonly read?: readonly string[];
   readonly stopWithinMs?: number;
   readonly agreed?: AgreedSignIn;
-  readonly compactAt?: number;
+  readonly compacts?: Pick<ClaudeSessionParts, 'givenWindow' | 'margin'>;
 }
 
 export const pretendClaude = ({
   read,
   stopWithinMs = 60_000,
   agreed = { beside: [] },
-  compactAt,
+  compacts = { givenWindow: undefined, margin: compactMargin() },
 }: PretendOptions = {}): PretendClaude => {
   const [events, logged, got]: [AgentEvent[], string[], Message[]] = [[], [], []];
   const gone = Promise.withResolvers<string>();
@@ -121,7 +122,8 @@ export const pretendClaude = ({
     emit: (event) => void events.push(event),
     log: (text) => void logged.push(text),
     stopWithinMs,
-    start: { model: 'large', ...(compactAt !== undefined && { compactAt }) },
+    start: { model: 'large' },
+    ...compacts,
   });
   return {
     session,

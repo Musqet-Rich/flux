@@ -12,7 +12,7 @@ import { type RunBoxOptions, runBox } from './run-box.ts';
 import { sayBoxInfo } from './say-box-info.ts';
 import { serveTerminal } from './serve-terminal.ts';
 
-type Runs = Pick<RunBoxOptions, 'agents' | 'signIn' | 'endLeftovers'>;
+type Runs = Pick<RunBoxOptions, 'agents' | 'signIn' | 'endLeftovers' | 'eraseHistory'>;
 
 export interface BoxOptions {
   env: NodeJS.ProcessEnv;
@@ -45,6 +45,7 @@ const nothingRuns: Runs = {
   agents: new Map([['claude', undefined]]),
   signIn: () => ({ env: {} }),
   endLeftovers: () => Promise.resolve(),
+  eraseHistory: () => Promise.resolve(),
 };
 
 // What was started last ends first, and what goes wrong with one keeps none of the others.

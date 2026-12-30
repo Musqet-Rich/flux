@@ -208,11 +208,14 @@
           "worktree": {
             "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
             "branch": "x"
-          }
+          },
+          "compact": { "keep": "the ids" }
         },
         "turn": { "id": "t1", "openedBy": "message", "ended": 5, "how": "finished" },
         "background": [{ "id": "b1", "title": "pnpm dev", "since": 5, "sort": "command" }],
         "context": 5,
+        "compactAt": { "at": 70, "setting": 50, "why": "room" },
+        "history": { "id": "h2", "after": "t1" },
         "contextCompacted": 5,
         "folder": "/work",
         "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
@@ -253,6 +256,15 @@
         "afterTurn": ["move"],
         "afterTurn.move": ["x"],
         "afterTurn.move.box": ["boxA", null],
+        "afterTurn.compact": ["x"],
+        "afterTurn.compact.keep": [5],
+        "compactAt": [5],
+        "compactAt.at": [-1, "5", null],
+        "compactAt.setting": [-1, "5", null],
+        "compactAt.why": [5, null],
+        "history": ["h2"],
+        "history.id": ["a b", null],
+        "history.after": ["a b", null],
         "afterTurn.worktree": ["x"],
         "afterTurn.worktree.repo": ["x", null],
         "afterTurn.worktree.repo.remote": ["", 5, null],
@@ -387,6 +399,18 @@
     },
     {
       "reader": "entry",
+      "of": "msg.file",
+      "good": { "id": "f1", "turn": "t1", "name": "a", "size": 3, "note": "b" },
+      "bad": {
+        "id": ["a b", null],
+        "turn": ["a b", null],
+        "name": ["", null],
+        "size": [-1, null],
+        "note": [""]
+      }
+    },
+    {
+      "reader": "entry",
       "of": "turn.ended",
       "good": {
         "turn": "t1",
@@ -474,9 +498,10 @@
     {
       "reader": "entry",
       "of": "note",
-      "good": { "text": "Moved" },
+      "good": { "text": "Cleared", "history": "h2" },
       "bad": {
-        "text": [5, null]
+        "text": [5, null],
+        "history": ["a b", 5]
       }
     },
     {
@@ -858,6 +883,15 @@
       "good": { "message": "m1" },
       "bad": {
         "message": ["a b", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.compact",
+      "good": { "wanted": true, "keep": "the ids" },
+      "bad": {
+        "wanted": ["yes", null],
+        "keep": [5]
       }
     },
     {
@@ -1357,6 +1391,27 @@
         "data": ["a+b/=", null],
         "size": [-1, null],
         "version": ["", null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "files.sent",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "files.sent",
+      "good": { "files": [{ "id": "f1", "name": "a", "size": 3, "note": "b", "time": 1 }] },
+      "bad": {
+        "files": ["x", ["x"], null],
+        "files.0.id": ["a b", null],
+        "files.0.name": ["", null],
+        "files.0.size": [-1, null],
+        "files.0.note": ["", null],
+        "files.0.time": [-1, null]
       }
     },
     {

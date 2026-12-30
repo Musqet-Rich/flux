@@ -83,6 +83,18 @@
       "good": true
     },
     {
+      "name": "compact now",
+      "of": "session.compact",
+      "value": { "wanted": true, "keep": "the names of the servers" },
+      "good": true
+    },
+    {
+      "name": "do not compact after all",
+      "of": "session.compact",
+      "value": { "wanted": false },
+      "good": true
+    },
+    {
       "name": "move",
       "of": "session.move",
       "value": {

@@ -1,23 +1,17 @@
 import type { QueueItem, SessionState, TopicData } from '@flux/protocol';
 
-import type { Clock } from './clocks.ts';
 import { network } from './network.ts';
+import { pretendClear } from './pretend-clear.ts';
+import { PretendCompacting, type RunningParts } from './pretend-compacting.ts';
 import { PretendDetails } from './pretend-details.ts';
 import { PretendFiles } from './pretend-files.ts';
 import type { Draft } from './pretend-log.ts';
-import type { Reply } from './pretend-reply.ts';
+import type { Reply, Step } from './pretend-reply.ts';
 import { pretendReply } from './pretend-reply.ts';
-import type { PretendSessions } from './pretend-sessions.ts';
 import { PretendTurn } from './pretend-turn.ts';
 import { PretendWorktrees } from './pretend-worktrees.ts';
 
-export interface RunnerParts {
-  sessions: PretendSessions;
-  clock: Clock;
-  // Milliseconds between two things a turn does.
-  pace: number;
-  // In one go, and tells every app.
-  write: (drafts: readonly Draft[]) => void;
+export interface RunnerParts extends RunningParts {
   stream: (data: TopicData['stream']) => void;
   tool: (data: TopicData['tool']) => void;
 }
@@ -33,6 +27,7 @@ export class PretendRunner {
     for (const { session } of this.#parts.sessions.rows()) this.look(session);
   });
   readonly worktrees: PretendWorktrees;
+  readonly compacting: PretendCompacting;
   readonly #parts: RunnerParts;
   readonly #turns = new Map<string, PretendTurn>();
 
@@ -48,6 +43,13 @@ export class PretendRunner {
         this.next(session);
       },
     });
+    this.compacting = new PretendCompacting({
+      ...parts,
+      state: (session, change) => this.state(session, change),
+      over: (session) => {
+        this.next(session);
+      },
+    });
   }
 
   turn(session: string): PretendTurn | undefined {
@@ -59,6 +61,13 @@ export class PretendRunner {
     const { sessions, clock } = this.#parts;
     const body = sessions.changed(session, change, clock.now());
     return { ...this.#owned(session), kind: 'session.state', body };
+  }
+
+  // Nothing if that is not possible.
+  clear(session: string, id: string): Draft[] | undefined {
+    const state = (change: Partial<SessionState>): Draft => this.state(session, change);
+    const item = (body: QueueItem): Draft => this.item(session, body);
+    return pretendClear(this.#parts.sessions, session, { id, state, item });
   }
 
   // The turns of a box that falls asleep stand still.
@@ -134,9 +143,11 @@ export class PretendRunner {
   // Starts a turn with the first message that waits, if none runs. All other steers that wait go
   // into it at once, in order, so that no later one can get before them (4-session-life, 3.3).
   next(session: string): void {
+    if (this.#turns.has(session) || this.worktrees.lacks(session)) return;
+    if (this.compacting.next(session)) return;
     const { clock, pace, stream, tool, write } = this.#parts;
     const [first, ...rest] = this.#due(session);
-    if (first === undefined || this.#turns.has(session) || this.worktrees.lacks(session)) return;
+    if (first === undefined) return;
     const steers = rest.filter(({ mode }) => mode === 'steer');
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
@@ -167,6 +178,9 @@ export class PretendRunner {
         said: (text) => {
           write([{ ...this.#owned(session), kind: 'msg.agent', body: { turn: id, text } }]);
         },
+        gave: (given) => {
+          write([this.#gave(session, id, given)]);
+        },
         over: () => {
           write(this.#ended(session, turn, reply));
           this.next(session);
@@ -176,6 +190,14 @@ export class PretendRunner {
     turn.read.push(first.id);
     for (const item of steers) turn.steer(item);
     this.#turns.set(session, turn);
+  }
+
+  // Keeps a file that the agent gives the person.
+  #gave(session: string, turn: string, { name, note, text }: Extract<Step, { do: 'give' }>): Draft {
+    const bytes = new TextEncoder().encode(text);
+    const file = { id: crypto.randomUUID(), turn, name, size: bytes.length, note };
+    this.files.keep(file.id, bytes);
+    return { ...this.#owned(session), kind: 'msg.file', body: file };
   }
 
   // Holds the queue at once and ends the turn, if one runs, as soon as the agent has let go of it.

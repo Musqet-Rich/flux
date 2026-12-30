@@ -12,6 +12,7 @@ import type { BoxOptions, RunningBox } from '../../test/start-box.ts';
 import { sessionLog } from './session-log.ts';
 
 const folder = '/a/worktree';
+const day = 24 * 60 * 60 * 1000;
 const repo = { remote: 'example.invalid/team/web' };
 const stays = (why: string) => ({ text: `The worktree was not removed. ${why}` });
 
@@ -234,8 +235,10 @@ test('a folder that somebody deleted counts as removed, once a message needs it'
   await hand.gave(2);
 });
 
-test('another session that was opened in it keeps it, until that one is deleted', async () => {
-  const { box, session, looked, found, did, remove, notes } = await world();
+test('another session that was opened in it keeps it, until that one is erased', async () => {
+  let time = 1000;
+  const its = await world({ now: () => time });
+  const { box, session, looked, found, did, remove, notes } = its;
   const { session: other } = box.open('two');
   const log = sessionLog({ box: BOX, log: box.store, now: () => 1000 }, other);
   const open = (at: string) => box.store.append([log.change({ folder: at })]);
@@ -248,10 +251,36 @@ test('another session that was opened in it keeps it, until that one is deleted'
   open(folder);
   found([]);
   await rounds();
-  expect([did, notes()]).toEqual([[], [stays('Another session works in it.')]]);
+  expect([did, notes()]).toEqual([
+    [],
+    [stays('Another session works in it, or did and can still be brought back.')],
+  ]);
   box.store.append([{ kind: 'session.deleted', session: other, body: { deleted: true } }]);
+  time += 6 * day;
+  expect(box.result(remove())).toMatchObject({ state: 'refused', code: 'not_possible' });
+  time += day;
   expect(box.result(remove())).toMatchObject({ state: 'started' });
   expect(box.state(session)).toMatchObject({ folder });
   found('It has changes.');
   await rounds();
+});
+
+test('the context is not cleared while the worktree is removed or made', async () => {
+  const { box, hand, session, found, looked, made, asked, remove } = await world();
+  const clear = (): unknown => box.result(box.command('session.clear', {}, { to: session }));
+  const refused = { state: 'refused', code: 'not_possible' };
+  remove();
+  expect(clear()).toMatchObject(refused);
+  found([]);
+  await box.until(() => looked.length === 2);
+  expect(clear()).toMatchObject(refused);
+  found([]);
+  await box.until(() => box.state(session)?.folder === null);
+  await rounds();
+  box.send(session, 'two');
+  await box.until(() => asked.length === 2);
+  expect(box.state(session)).toMatchObject({ doing: 'worktree' });
+  expect(clear()).toMatchObject(refused);
+  made(folder);
+  await hand.gave(2);
 });

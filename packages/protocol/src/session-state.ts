@@ -73,6 +73,22 @@ export type WhyCode =
   // Nothing on its box can run its agent. The messages wait until something can.
   | 'no_agent';
 
+export interface CompactPoint {
+  at: number;
+  setting: number;
+  // `window`: the model has no room for more. `room`: compacting left too little room below the
+  // setting. A reader that meets another one from a later 3.x shows the size without the reason.
+  why: string;
+}
+
+// The history that the agent of a session has since its context was cleared. Until then it is called by
+// the random part of the session's own id.
+export interface HistoryBegun {
+  id: string;
+  // The last turn that is not in it.
+  after: string;
+}
+
 // Which instructions for all agents its agent was given last (4-session-life, 3.8). `now` and `before`
 // tell one text from another and are not the text. `null` is none, and `old` is one that the agent may
 // know only in part, as its context was compacted.
@@ -104,6 +120,8 @@ export interface SessionState {
     | {
         move?: { box: string } | null | undefined;
         worktree?: { repo: Repo; branch?: string | null | undefined } | null | undefined;
+        // Somebody asked for the context to be compacted.
+        compact?: { keep?: string | null | undefined } | null | undefined;
       }
     | null
     | undefined;
@@ -113,6 +131,11 @@ export interface SessionState {
   // Tokens: now, and after the last compaction.
   context?: number | null | undefined;
   contextCompacted?: number | null | undefined;
+  // At which size this session compacts, if that is not what the setting says. It holds only for the
+  // value of the setting that it names.
+  compactAt?: CompactPoint | null | undefined;
+  // `null`: its context was never cleared. The ones before stand in the notes of the chat.
+  history?: HistoryBegun | null | undefined;
   folder?: string | null | undefined;
   repo?: Repo | null | undefined;
   branch?: string | null | undefined;
@@ -159,7 +182,12 @@ const isAfterTurn = isShape<NonNullable<SessionState['afterTurn']>>({
       branch: isMaybe(isName),
     }),
   ),
+  compact: isMaybe(isShape<{ keep?: string | null | undefined }>({ keep: isMaybe(isText(2000)) })),
 });
+
+const isCompactPoint = isShape<CompactPoint>({ at: isCount, setting: isCount, why: isText(64) });
+
+const isHistoryBegun = isShape<HistoryBegun>({ id: ids.isRandom, after: ids.isRandom });
 
 const isBackgroundWork = isShape<BackgroundWork>({
   id: ids.isRandom,
@@ -178,6 +206,8 @@ export const sessionState: Guard<SessionState> = isShape<SessionState>({
   background: isMaybe(isList(isBackgroundWork)),
   context: isMaybe(isCount),
   contextCompacted: isMaybe(isCount),
+  compactAt: isMaybe(isCompactPoint),
+  history: isMaybe(isHistoryBegun),
   folder: isMaybe(isFolder),
   repo: isMaybe(isRepo),
   branch: isMaybe(isName),

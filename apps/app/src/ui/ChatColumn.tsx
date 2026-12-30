@@ -18,6 +18,9 @@ interface Props {
   read: ReadWhole;
   answer: (text: string) => void;
   toBox: () => void;
+  // As in `ChatEnd`.
+  isClearing: boolean;
+  cleared: () => void;
 }
 
 const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement | null => {
@@ -41,8 +44,8 @@ const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement |
 
 // All that scrolls in a chat, from the oldest to what has not been read yet.
 export const ChatColumn = (props: Props): ReactElement => {
-  const { parts, shown, found, released, read, answer, toBox } = props;
-  const { actions, readFile } = parts;
+  const { parts, shown, found, released, read, answer, toBox, isClearing, cleared } = props;
+  const { actions } = parts;
   const { view, text, items, running, out, late, choices } = shown;
   const { row, line } = found;
   const { session, owner: box } = row;
@@ -53,7 +56,7 @@ export const ChatColumn = (props: Props): ReactElement => {
   return (
     <>
       <Older shown={shown} parts={parts} />
-      <ChatHistory {...{ items, late, session, read, readFile }} />
+      <ChatHistory {...{ items, late, session, read, parts }} />
       <output className={text === undefined ? undefined : 'fact muted'}>{text}</output>
       <RunningTurn
         {...{ view, running, line }}
@@ -81,7 +84,7 @@ export const ChatColumn = (props: Props): ReactElement => {
       )}
       <QueueList {...{ parts, session, box, shown, toBox }} />
       <SendList {...{ session, out, actions, toBox, parts, box }} />
-      <ChatEnd {...{ parts, found, released, hasQueue }} />
+      <ChatEnd {...{ parts, found, released, hasQueue, isClearing, cleared }} />
     </>
   );
 };

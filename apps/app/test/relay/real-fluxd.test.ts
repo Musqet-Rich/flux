@@ -2,7 +2,7 @@ import type { OpenLine } from '@flux/pretend-fluxd';
 import { sharedChecks } from '@flux/pretend-fluxd';
 import { expect, test } from 'vitest';
 
-import { benchAgent, long } from '../../../fluxd/test/bench-agent.ts';
+import { benchAgent, give, long } from '../../../fluxd/test/bench-agent.ts';
 import { changedRepo } from '../../../fluxd/test/changed-repo.ts';
 import { runs } from '../../../fluxd/test/runs.ts';
 import { appAtFluxd } from './box-of-fluxd.ts';
@@ -31,6 +31,7 @@ test.each(oneBox.filter(({ name }) => !notYet.includes(name)))(
       box: box.id,
       agent: 'claude',
       long,
+      give,
       changed: () => changedRepo(home),
       patience: 60_000,
     };

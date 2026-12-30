@@ -165,3 +165,11 @@ test('only what the operator sent is said to be given or read', () => {
   expect(standings(...both)).toEqual(['given', undefined]);
   expect(standings(...both, ended({ read: ['m1', 'm2'] }))).toEqual(['read', undefined]);
 });
+
+test('a file that the agent gave stands where it was given', () => {
+  const body = { id: 'f1', turn: 't1', name: 'report.md', size: 9, note: null };
+  expect(chatItems(madeEntries(said('m1', {}), ['msg.file', body]))).toMatchObject([
+    { kind: 'said' },
+    { kind: 'sent', file: { id: 'f1', name: 'report.md' } },
+  ]);
+});

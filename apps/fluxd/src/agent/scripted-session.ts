@@ -28,6 +28,8 @@ export class ScriptedSession implements AgentSession {
   readonly #own: (readonly Step[])[] = [];
   readonly #meter: ScriptedMeter;
   #turn: ScriptedTurn | undefined;
+  // A compaction that was asked for, until it is stopped or the process is gone.
+  #compacting: PromiseWithResolvers<string> | undefined;
   #gone = false;
   #calls = 0;
 
@@ -35,7 +37,8 @@ export class ScriptedSession implements AgentSession {
     this.id = parts.id;
     this.offers = parts.offers;
     this.#parts = parts;
-    this.#meter = scriptedMeter(parts.features.compact ? parts.start.compactAt : undefined);
+    const compactsAt = parts.features.compact ? parts.start.compactAt : undefined;
+    this.#meter = scriptedMeter(parts.held, compactsAt, parts.options.compactsAtMost);
   }
 
   send(message: AgentMessage): 'given' | 'repeat' | 'resume-first' {
@@ -56,13 +59,14 @@ export class ScriptedSession implements AgentSession {
   async stop(): Promise<void> {
     const turn = await this.#call(() => {
       for (const id of this.#held.map((held) => held.id)) this.#drop(id);
+      this.#compacting?.resolve('it was stopped');
       const open = this.#turn;
-      if (open && !this.#parts.stop) this.#close(open, { how: 'stopped' });
+      if (open && !this.#parts.options.stop) this.#close(open, { how: 'stopped' });
       return open;
     });
-    if (turn?.open !== true || !this.#parts.stop) return;
+    if (turn?.open !== true || !this.#parts.options.stop) return;
     // The turn goes on meanwhile, and may end by itself or with the process.
-    const end = await Promise.race([this.#parts.stop(), turn.over.promise]);
+    const end = await Promise.race([this.#parts.options.stop(), turn.over.promise]);
     if (!turn.open) return;
     if (end === 'killed') this.#exit('died', 'it did not stop');
     else this.#close(turn, { how: 'stopped' });
@@ -84,16 +88,20 @@ export class ScriptedSession implements AgentSession {
     return this.#call(() => {});
   }
 
-  compact(): Promise<CompactResult> {
-    return this.#call(() => {
-      if (!this.#parts.features.compact) return { ok: false, reason: 'it cannot compact' };
-      if (this.#turn) return { ok: false, reason: 'a turn is running' };
-      const before = this.#meter.size().size;
-      if (before === 0) return { ok: false, reason: 'nothing to compact' };
-      const after = Math.floor(before / 10);
-      this.#compacted(before, after);
-      return { ok: true, before, after };
-    });
+  async compact(keep: string): Promise<CompactResult> {
+    const { features, options } = this.#parts;
+    const before = await this.#call(() => this.#meter.size().size);
+    if (!features.compact) return { ok: false, reason: 'it cannot compact' };
+    if (this.#turn) return { ok: false, reason: 'a turn is running', isBusy: true };
+    if (before === 0) return { ok: false, reason: 'nothing to compact' };
+    const compacting = Promise.withResolvers<string>();
+    this.#compacting = compacting;
+    const doing = options.compact?.(before, keep) ?? Math.floor(before / 10);
+    const after = await Promise.race([doing, compacting.promise]);
+    this.#compacting = undefined;
+    if (typeof after === 'string') return { ok: false, reason: after };
+    this.#compacted(before, after);
+    return { ok: true, before, after };
   }
 
   contextSize(): Promise<ContextSize> {
@@ -322,5 +330,6 @@ export class ScriptedSession implements AgentSession {
     if (this.#turn) this.#over(this.#turn);
     this.#parts.gone();
     this.#emit({ kind: 'exited', how, reason });
+    this.#compacting?.reject(new AgentGoneError());
   }
 }

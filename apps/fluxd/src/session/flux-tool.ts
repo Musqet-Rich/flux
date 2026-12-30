@@ -1,4 +1,5 @@
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
+import type { TakenFile } from '../files/take-file.ts';
 import type { Draft } from '../log/log-store.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -12,6 +13,11 @@ export interface ToolPlace {
   readonly isSubagent: boolean;
   // Whether a worktree could be had of this now. Rejects with RepoError if not.
   readonly check: SessionParts['repos']['check'];
+  // The file at this path, read from the folder that the agent works in. Rejects with RepoError.
+  readonly take: (path: string) => Promise<TakenFile>;
+  // Keeps it for the person under a new id, which comes back, and gives up one that was kept.
+  readonly keep: (bytes: Buffer) => Promise<string>;
+  readonly drop: SessionParts['attachments']['drop'];
   // Throws if it cannot be written, or if the turn is being ended by now, and then the agent hears
   // that nothing was done.
   readonly write: (drafts: readonly Draft[]) => void;

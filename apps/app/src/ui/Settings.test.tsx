@@ -87,6 +87,14 @@ test('a default says which it is, is saved at once, and says so', async () => {
   expect(text(one)).toContain('Saved.');
 });
 
+test('"Compact at" says when it applies, and is saved as a number of tokens', () => {
+  const one = openPage([], { settings: { page: 'defaults' } });
+  expect(choosers.now(one.page, 'Compact at')).toBe('200,000 tokens (default)');
+  expect(text(one)).toContain('Applies from the next turn.');
+  choosers.choose(one.page, 'Compact at', '150,000 tokens');
+  expect(lastSet(one)).toMatchObject({ body: { name: 'compact-at', value: 150_000 } });
+});
+
 test('what another device changes is shown, also a number that is not offered', () => {
   const one = openPage([], { settings: { page: 'defaults' } });
   one.box(() => {

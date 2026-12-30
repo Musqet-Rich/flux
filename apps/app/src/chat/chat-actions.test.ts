@@ -31,6 +31,19 @@ test('each button asks its session for one thing', () => {
   ]);
 });
 
+test('removing a worktree again drops what became of the last try, of this session only', () => {
+  const { seam, connection, actions } = chatBench();
+  seam.line.hello();
+  for (const one of [session, idOf('two'), session]) {
+    actions.removeWorktree(one);
+    seam.line.refuse(seam.line.last('command.send'), 'not_allowed');
+  }
+  expect(connection.commands.now().map(({ to, name }) => [to, name])).toEqual([
+    [idOf('two'), 'worktree.remove'],
+    [session, 'worktree.remove'],
+  ]);
+});
+
 test('nothing but spaces is not a message', () => {
   const { connection, actions } = chatBench();
   expect(actions.send(session, ' \n ', 'steer')).toBe(false);
@@ -112,4 +125,24 @@ test('a new choice takes away what became of the last one of that session, and n
   const left = connection.commands.now().map(({ id }) => id);
   expect(left).toHaveLength(3);
   expect(left.slice(0, 2)).toEqual(others);
+});
+
+test('asked again, what became of the earlier one is not shown any more', () => {
+  const { seam, connection, actions } = chatBench();
+  seam.line.hello();
+  const refuse = (): void => {
+    seam.line.refuse(seam.line.last('command.send'), 'not_possible');
+  };
+  actions.clear(session);
+  refuse();
+  actions.compact(idOf('two'), { wanted: true });
+  refuse();
+  actions.compact(session, { wanted: true, keep: 'the plan' });
+  refuse();
+  actions.compact(session, { wanted: false });
+  expect(connection.commands.now().map(({ name, to, args }) => [name, to, args])).toEqual([
+    ['session.clear', session, {}],
+    ['session.compact', idOf('two'), { wanted: true }],
+    ['session.compact', session, { wanted: false }],
+  ]);
 });

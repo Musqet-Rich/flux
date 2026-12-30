@@ -76,6 +76,17 @@ export interface Usage {
   guess?: boolean | null | undefined;
 }
 
+// A file that the agent gave the person, as it was then. The file itself is kept as one that comes with
+// a message is, and is had by `detail.get` with the sort `attachment`.
+export interface SentFile {
+  id: string;
+  turn: string;
+  name: string;
+  size: number;
+  // What the agent says of it, in one line.
+  note?: string | null | undefined;
+}
+
 export interface TurnEnded {
   turn: string;
   how: TurnHow;
@@ -117,6 +128,12 @@ export interface Visual {
   text: string;
 }
 
+export interface SessionNote {
+  text: string;
+  // The context was cleared here, and from here on the agent has another history, with this id.
+  history?: string | null | undefined;
+}
+
 export interface SessionBodies {
   'session.created': SessionCreated;
   'session.owner': SessionOwner;
@@ -124,8 +141,9 @@ export interface SessionBodies {
   queue: QueueItem;
   'msg.user': UserMessage;
   'msg.agent': AgentMessage;
+  'msg.file': SentFile;
   'turn.ended': TurnEnded;
-  note: { text: string };
+  note: SessionNote;
   visual: Visual;
   'session.deleted': { deleted: boolean };
   choices: Choices;
@@ -198,6 +216,13 @@ export const sessionBodies: Bodies = {
     text: isWords,
     whole: isMaybe(ids.isRandom),
   }),
+  'msg.file': isShape<SentFile>({
+    id: ids.isRandom,
+    turn: ids.isRandom,
+    name: isName,
+    size: isCount,
+    note: isMaybe(isName),
+  }),
   'turn.ended': isShape<TurnEnded>({
     turn: ids.isRandom,
     how: turnHow,
@@ -210,7 +235,7 @@ export const sessionBodies: Bodies = {
     fast: isMaybe(isBoolean),
     usage: isMaybe(isList(isUsage)),
   }),
-  note: isWordsOnly,
+  note: isShape<SessionNote>({ text: isWords, history: isMaybe(ids.isRandom) }),
   visual: isShape<Visual>({ page: isText(200 * 1024), text: isWords }),
   'session.deleted': isShape<{ deleted: boolean }>({ deleted: isBoolean }),
   choices: isShape<Choices>({

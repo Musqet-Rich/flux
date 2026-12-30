@@ -61,7 +61,7 @@ const contentOf = (text: string, pictures: NonNullable<AgentMessage['pictures']>
 // change in any release: the contract tests are what notices.
 
 export const undocumented = {
-  // Claude compacts this far below the window it is given.
+  // Claude compacts this far below the window it is given. What it says itself goes before this.
   belowWindow: 33_000,
 
   // Makes Claude ask its permission questions on the same stream, as `control_request`.

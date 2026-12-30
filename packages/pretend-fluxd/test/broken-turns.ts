@@ -85,6 +85,30 @@ const steers: Broken[] = [
   },
 ];
 
+const compacting: Broken[] = [
+  {
+    check: '"Compact now" waits for the turn, and can be taken back until then',
+    toBox: command('session.compact', (order) =>
+      order.args?.['wanted'] === false ? { ...order, name: 'session.model', args: {} } : order,
+    ),
+  },
+  {
+    check: '"Compact now" waits for the turn, and can be taken back until then',
+    toBox: command('session.compact', (order) => ({
+      ...order,
+      args: { wanted: order.args?.['wanted'] },
+    })),
+  },
+  {
+    check: '"Compact now" is over with a word of what came of it',
+    toBox: command('session.compact', (order) => ({ ...order, name: 'session.model', args: {} })),
+  },
+  {
+    check: '"Clear the context" is refused in a turn, and marks its place in the chat',
+    toBox: command('session.clear', (order) => ({ ...order, name: 'session.model', args: {} })),
+  },
+];
+
 const sleep: Broken[] = [
   {
     check: 'a question for a box that sleeps is refused as away, and for no box as not found',
@@ -217,12 +241,22 @@ const changes: Broken[] = [
         ? { ...message, error: { code: 'failed', text: '' } }
         : message,
   },
+  {
+    // The oldest first.
+    check: 'what the agent gives the person comes at once, is listed, and can be fetched',
+    toApp: results((result) =>
+      Array.isArray(result['files'])
+        ? { ...result, files: result['files'].toReversed() as unknown[] }
+        : result,
+    ),
+  },
 ];
 
 export const brokenTurns: readonly Broken[] = [
   ...turns,
   ...queue,
   ...steers,
+  ...compacting,
   ...sleep,
   ...live,
   ...details,

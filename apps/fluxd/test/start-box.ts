@@ -31,6 +31,7 @@ export interface BoxOptions extends Partial<CommandParts> {
 // The same, and it rings once a worktree is asked for.
 const ringing = (repos: CommandParts['repos'], ring: () => void): CommandParts['repos'] => ({
   check: (wanted) => repos.check(wanted),
+  files: repos.files,
   leaving: (wanted) => {
     const looking = repos.leaving(wanted);
     ring();
@@ -70,6 +71,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     reposFolder: folder,
     features: [],
     endLeftovers: () => Promise.resolve(),
+    eraseHistory: () => Promise.resolve(),
     live: keepIn(live),
     ...beside,
     trouble: keepIn(troubles),

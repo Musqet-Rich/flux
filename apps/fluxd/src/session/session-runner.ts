@@ -5,16 +5,16 @@ import { CurrentTurn } from './current-turn.ts';
 import { ModelChoice } from './model-choice.ts';
 import { type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
+import { type RemovalAsked, type StepsBetween, stepsBetween } from './steps-between.ts';
 import { type Step, stopTask } from './stop-task.ts';
 import { TurnStart } from './turn-start.ts';
-import { type RemovalAsked, WorktreeStep } from './worktree-step.ts';
 
 type Waiting = ReturnType<SessionLog['waiting']>;
 
 interface Cutting {
   readonly text?: string;
   readonly goOn?: boolean | undefined;
-  // What was in the queue when it went wrong.
+  // What was in the queue when it went wrong. At a Stop all was held, so what waits came after it.
   readonly waited?: Waiting;
 }
 
@@ -39,7 +39,7 @@ export class SessionRunner {
   readonly #process: AgentProcess;
   readonly #choice: ModelChoice;
   readonly #start: TurnStart;
-  readonly #worktree: WorktreeStep;
+  readonly #between: StepsBetween;
   // From when a turn goes wrong until it is closed in the log.
   #isCutting = false;
   // Something was left open, by a write that failed or by a fluxd that is gone. Set until that is
@@ -64,30 +64,19 @@ export class SessionRunner {
       },
       mayAsk: () => this.#canStop(),
     });
-    this.#worktree = new WorktreeStep({
-      parts,
-      log: this.#log,
-      isFree: () => this.#hasTakenUp && !this.#broken && !this.#isCutting && !this.#current.isBusy,
-      leave: () => this.#process.end(),
-      made: () => {
-        this.next(true);
-      },
-      over: () => {
-        // Without a message nobody has asked for anything, and it would get a new worktree at once.
-        this.next(this.#log.waiting().length > 0);
-      },
-    });
     this.#choice = new ModelChoice({
       log: parts.log,
       session: this.#log,
       ownModel: here.ownModel,
       tell: (text) => this.#tell(text),
     });
+    this.#between = this.#steps(here.agent.features.compact);
     this.#start = new TurnStart({
       parts,
       log: this.#log,
       current: this.#current,
       process: this.#process,
+      compacting: this.#between.compacting,
       features: here.agent.features,
       started: (started) => {
         this.#choice.started(started);
@@ -104,16 +93,40 @@ export class SessionRunner {
     });
   }
 
+  #steps(canCompact: boolean): StepsBetween {
+    return stepsBetween({
+      parts: this.#parts,
+      log: this.#log,
+      current: this.#current,
+      process: this.#process,
+      choice: this.#choice,
+      canCompact,
+      hasTakenUp: () => this.#hasTakenUp,
+      isIdle: () => !this.#broken && !this.#isCutting && !this.#current.isBusy,
+      next: (again) => {
+        this.next(again);
+      },
+      giveUp: (error) => {
+        this.#giveUp(error);
+      },
+      dropAgent: () => {
+        this.#dropAgent();
+      },
+    });
+  }
+
   // Starts the next turn, if one is due and none runs. `again`: somebody just asked for it, so
   // what kept the last one from starting is looked at anew.
   next(again = false): void {
     if (this.#isOver || !this.#takeUp()) return;
     if (this.#broken) this.#mend(this.#broken);
     // It looks again when that is over.
-    if (this.#worktree.removal.underWay) return;
+    if (this.#between.worktree.removal.underWay) return;
+    this.#between.compacting.next();
+    if (this.#between.compacting.isUnderWay) return;
     if (!this.#current.isBusy && this.#log.isOurs()) this.#log.renewTerm();
     // What became of one is written also if the session is deleted by now.
-    if (!this.#current.gate.isPausing) this.#worktree.next(again);
+    if (!this.#current.gate.isPausing) this.#between.worktree.next(again);
     if (this.#log.isDeleted()) {
       this.#leave();
       return;
@@ -134,6 +147,10 @@ export class SessionRunner {
 
   // What it takes to stop this turn. Nothing if it does not run any more.
   stop(turn: string, command: string): Step | undefined {
+    // Between two turns it is named by the last one.
+    if (!this.#current.turn && this.#log.state()?.turn?.id === turn) {
+      return this.#between.compacting.stop(command);
+    }
     if (this.#current.turn?.id !== turn || !this.#canStop()) return undefined;
     return this.#stopping(command);
   }
@@ -149,18 +166,29 @@ export class SessionRunner {
   // What it takes to remove its worktree. Nothing if the session itself is in the way.
   removeWorktree(asked: RemovalAsked): Step | undefined {
     if (this.#isOver || !this.#takeUp()) return undefined;
-    return this.#worktree.removal.step(asked);
+    return this.#between.worktree.removal.step(asked);
+  }
+
+  // Whether nothing is under way, so that its agent can be told to begin anew.
+  isResting(): boolean {
+    return !this.#isOver && this.#takeUp() && this.#between.isResting();
+  }
+
+  // Whether no agent of it is here either.
+  get isAtRest(): boolean {
+    return this.#between.isAtRest();
   }
 
   // Until the removal of its worktree is over, if one is under way.
   get removing(): Promise<void> | undefined {
-    return this.#worktree.removal.underWay;
+    return this.#between.worktree.removal.underWay;
   }
 
   // Ends the agent. A turn that runs stays open in the log, as after a crash.
   async close(): Promise<void> {
     this.#isOver = true;
-    await Promise.all([this.#process.end(), this.#worktree.close(), this.#step]);
+    this.#between.compacting.close();
+    await Promise.all([this.#process.end(), this.#between.worktree.close(), this.#step]);
   }
 
   // What a fluxd that is gone left open is closed like a turn that could not be written. Gives back
@@ -174,6 +202,7 @@ export class SessionRunner {
         // What the agent had started lives on, and maybe the agent.
         this.#alsoWait(this.#process.tidyUp());
       }
+      if (this.#between.compacting.takeUp()) this.#alsoWait(this.#process.tidyUp());
       this.#hasTakenUp = true;
       // There may be nothing to close.
       this.#isWanted &&= this.#current.isBusy;
@@ -205,35 +234,39 @@ export class SessionRunner {
   }
 
   // Between turns, an agent is ended that was started with something the person has taken back, or
-  // on an account that is not picked any more. Otherwise its own turns would go on with it. Gives
-  // back whether it was, and then the session looks again once it is gone.
+  // on an account that is not picked any more, or whose context was cleared. Otherwise its own turns
+  // would go on with it. Gives back whether it was, and then the session looks again once it is gone.
   #dropUnagreed(): boolean {
-    const { agreed } = this.#process;
-    if (!agreed || this.#current.turn || this.#isCutting || this.#current.mayGoOn(agreed)) {
-      return false;
-    }
+    const { agreed, isCleared } = this.#process;
+    if (!agreed || this.#current.turn || this.#isCutting) return false;
+    if (!isCleared && this.#current.mayGoOn(agreed)) return false;
     if (this.#current.holdsMessages) {
       // It would open a turn with them by itself.
       const text = 'Who pays was changed, so the agent was ended.';
       this.#alsoWait(this.#cut('cut', { text }));
       return true;
     }
+    this.#dropAgent();
+    return true;
+  }
+
+  // Ends the agent, and all that it had left running.
+  #dropAgent(): void {
     try {
       this.#current.noBackground();
       this.#end();
     } catch (error) {
       this.#giveUp(error);
     }
-    return true;
   }
 
   // An agent that still holds a steer would open a turn with it by itself, in the old folder, though a
   // worktree is due. The steer goes to it in the new one.
   #dropForWorktree(): void {
     const isHeld = this.#current.holdsMessages && !this.#current.turn && !this.#isCutting;
-    if (!isHeld || !this.#worktree.isAwaited) return;
+    if (!isHeld || !this.#between.worktree.isAwaited) return;
     try {
-      this.#current.write(this.#worktree.leaves());
+      this.#current.write(this.#between.worktree.leaves());
     } catch (error) {
       this.#giveUp(error);
       return;
@@ -292,7 +325,7 @@ export class SessionRunner {
         this.#current.published(event);
         return;
       case 'compacted':
-        this.#compacted(event.after);
+        this.#compacted(event);
         return;
       case 'answering':
         this.#current.answering(event.model);
@@ -314,7 +347,7 @@ export class SessionRunner {
     this.#current.ended(event);
     this.#process.turnEnded();
     this.#choice.mayFit();
-    void this.#noteSize();
+    this.#between.compacting.noteSize();
     this.next();
   }
 
@@ -325,8 +358,9 @@ export class SessionRunner {
     this.#current.turn?.tool(event);
   }
 
-  #compacted(context: number): void {
-    this.#current.write([this.#log.change({ context, contextCompacted: context })]);
+  #compacted({ before, after }: Extract<AgentEvent, { kind: 'compacted' }>): void {
+    // Whoever asked for it writes what came of it.
+    if (!this.#between.compacting.isUnderWay) this.#between.compacting.heard(before, after);
     this.#choice.mayFit();
     this.next();
   }
@@ -346,7 +380,7 @@ export class SessionRunner {
   // tell, and only once the process is gone. `goOn`: what waits need not wait for the person.
   async #cut(
     how: 'cut' | 'failed' | 'stopped',
-    { text, goOn = false, waited = this.#waitedAt(how) }: Cutting = {},
+    { text, goOn = false, waited = how === 'stopped' ? [] : this.#log.waiting() }: Cutting = {},
   ): Promise<void> {
     this.#isCutting = true;
     const { turn } = this.#current;
@@ -371,11 +405,6 @@ export class SessionRunner {
       this.#broken = { waited, text: text ?? notStored };
       this.#giveUp(error);
     }
-  }
-
-  // At a Stop all was held, so whatever waits by now came after it.
-  #waitedAt(how: string): Waiting {
-    return how === 'stopped' ? [] : this.#log.waiting();
   }
 
   // A turn that went wrong is closed anyway.
@@ -439,17 +468,6 @@ export class SessionRunner {
     } catch (error) {
       this.#parts.trouble(error);
       return false;
-    }
-  }
-
-  // Not waited for: an agent that does not answer must not hold up the next turn.
-  async #noteSize(): Promise<void> {
-    const size = await this.#process.contextSize();
-    if (size === undefined || size === this.#log.state()?.context) return;
-    try {
-      this.#current.write([this.#log.change({ context: size })]);
-    } catch (error) {
-      this.#giveUp(error);
     }
   }
 
