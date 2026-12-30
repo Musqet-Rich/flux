@@ -1,4 +1,4 @@
-import type { OfferedAgent } from '@flux/protocol';
+import type { OfferedAgent, TestedWith } from '@flux/protocol';
 import { expect, test, vi } from 'vitest';
 
 import { offers } from '../test/choosy-agent.ts';
@@ -79,4 +79,18 @@ test('a check that lists nothing, or what the log would refuse, changes nothing'
   await odd.check();
   expect(odd.list()).toBeUndefined();
   expect(odd.changed).not.toHaveBeenCalled();
+});
+
+const testedWith = (version: string): TestedWith => ({ oldest: '1', newest: '2', is: version });
+
+test('it is told how the version there is stands to those that were tested', () => {
+  const agents = new Map([
+    ['claude', { agent: { ...scriptedAgent(() => []), testedWith }, ownModel: 'large' }],
+  ]);
+  const said = { oldest: '0', newest: '0', is: 'newer' };
+  const known = [{ id: 'claude', own: 'large', version: '1.0.0', models: [], tested: said }];
+  // By this release, and not by the one that wrote it down.
+  expect(offeredAgents({ agents, known, changed: () => {} }).list()).toMatchObject([
+    { version: '1.0.0', tested: { oldest: '1', newest: '2', is: '1.0.0' } },
+  ]);
 });

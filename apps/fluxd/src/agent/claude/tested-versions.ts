@@ -1,3 +1,5 @@
+import type { TestedWith } from '@flux/protocol';
+
 const parts = (version: string): readonly number[] => version.split('.').map(Number);
 
 const isBefore = (one: string, other: string): boolean => {
@@ -13,6 +15,11 @@ const isBefore = (one: string, other: string): boolean => {
 export const testedVersions = {
   oldest: '2.1.348',
   newest: '2.1.358',
-  include: (version: string): boolean =>
-    !isBefore(version, testedVersions.oldest) && !isBefore(testedVersions.newest, version),
+  include: (version: string): boolean => testedVersions.standing(version).is === 'tested',
+  // How this one stands to them.
+  standing: (version: string): TestedWith => {
+    const { oldest, newest } = testedVersions;
+    if (isBefore(version, oldest)) return { oldest, newest, is: 'older' };
+    return { oldest, newest, is: isBefore(newest, version) ? 'newer' : 'tested' };
+  },
 };

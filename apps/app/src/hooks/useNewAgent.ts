@@ -1,0 +1,49 @@
+import type { BoxInfo, OfferedAgent } from '@flux/protocol';
+
+import { boxInfo } from '../model/box-info.ts';
+import { modelText } from '../model/model-text.ts';
+import type { BoxChoice } from '../new/box-choices.ts';
+import type { AppParts } from '../page/app-parts.ts';
+import { useWatched } from './useWatched.ts';
+
+export interface NewAgent {
+  // Those that the box has. Nothing if it has not said so.
+  all: readonly OfferedAgent[] | undefined;
+  // What the box says of itself.
+  info: BoxInfo | undefined;
+  // The id of the one it starts with.
+  meant: string;
+  // What was chosen for another box, and is not here.
+  lost: string | undefined;
+  pick: (agent: string) => void;
+}
+
+const usual = 'claude';
+
+// The agent for a session that is not there yet, on the box that is meant.
+export const useNewAgent = (
+  { connection, fresh }: Pick<AppParts, 'connection' | 'fresh'>,
+  box: BoxChoice | undefined,
+): NewAgent => {
+  const { values } = useWatched(connection.values);
+  const wanted = useWatched(fresh.choice).agent ?? usual;
+  const info = box && boxInfo(values, box.box);
+  const all = info?.agents ?? undefined;
+  const ids = all?.map(({ id }) => id) ?? [];
+  const meant =
+    [wanted, usual].find((id) => ids.length === 0 || ids.includes(id)) ?? ids[0] ?? usual;
+  const { agentName } = modelText;
+  return {
+    all,
+    info,
+    meant,
+    lost:
+      box !== undefined && wanted !== usual && meant !== wanted
+        ? `${box.name} does not have ${agentName(wanted)}, so it starts with ${agentName(meant)}.`
+        : undefined,
+    pick: (agent) => {
+      // The models of one are none of the other's.
+      fresh.choice.set({ agent, model: null, effort: null });
+    },
+  };
+};

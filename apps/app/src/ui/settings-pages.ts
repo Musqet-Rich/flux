@@ -6,6 +6,7 @@ import { AppearancePage } from './AppearancePage.tsx';
 import { BoxesPage } from './BoxesPage.tsx';
 import { DefaultsPage } from './DefaultsPage.tsx';
 import { DevicesPage } from './DevicesPage.tsx';
+import { HelpPage } from './HelpPage.tsx';
 import type { IconName } from './Icon.tsx';
 import { NotificationsPage } from './NotificationsPage.tsx';
 
@@ -26,4 +27,5 @@ export const settingsPages: readonly SettingsPage[] = [
   { id: 'notifications', name: 'Notifications', icon: 'bell', Page: NotificationsPage },
   { id: 'appearance', name: 'Appearance', icon: 'sun', Page: AppearancePage },
   { id: 'devices', name: 'Devices', icon: 'phone', Page: DevicesPage },
+  { id: 'help', name: 'Help', icon: 'help', Page: HelpPage },
 ];

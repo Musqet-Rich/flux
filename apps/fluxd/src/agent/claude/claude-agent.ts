@@ -5,6 +5,7 @@ import { claudeHistory } from './claude-history.ts';
 import { claudeSignIn } from './claude-sign-in.ts';
 import { compactMargin } from './compact-margin.ts';
 import { type ClaudeOptions, runClaude } from './run-claude.ts';
+import { testedVersions } from './tested-versions.ts';
 
 // What Flux shows it, to stay within what the API takes, as documented (vision). A picture may have
 // 5 MB as base64 on the strictest of the platforms that Claude Code can use, and 8000 pixels a side.
@@ -37,6 +38,7 @@ export const claudeAgent = (given: Omit<ClaudeOptions, 'signal'>): Agent => {
         log: options.log,
         signal,
       }),
+    testedWith: testedVersions.standing,
     close: () => {
       ending.abort();
     },

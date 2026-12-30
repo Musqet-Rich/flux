@@ -347,3 +347,60 @@
   width: min(260px, 100%);
   border-radius: 9px;
 }
+/* An agent on a box, and the report about a problem. */
+.standing,
+.report > :not([hidden]) {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.standing {
+  margin-top: 10px;
+}
+.mark {
+  margin-left: 8px;
+  padding: 1px 7px;
+  font-size: 0.8em;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.mark.warn {
+  color: var(--need);
+}
+.report {
+  width: 100%;
+  min-width: 0;
+}
+.report .btn {
+  min-height: 44px;
+}
+.report > div {
+  margin-top: 10px;
+}
+.report pre {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.keys {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.keys > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 12px;
+}
+.keys dd {
+  margin: 0;
+}

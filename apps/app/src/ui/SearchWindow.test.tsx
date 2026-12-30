@@ -83,7 +83,7 @@ test('the arrow keys go through what was found and round, and a letter goes on i
   press('ArrowUp');
   expect(document.activeElement).toBe(field(one));
   press('ArrowUp');
-  expect(document.activeElement?.textContent).toContain('Devices');
+  expect(document.activeElement?.textContent).toContain('Help');
   press('ArrowDown');
   press('ArrowDown');
   press('x');

@@ -17,3 +17,12 @@ test.each([
 ])('%s was tested: %s', (version, tested) => {
   expect(testedVersions.include(version)).toBe(tested);
 });
+
+test.each([
+  ['2.1.9', 'older'],
+  ['2.1.350', 'tested'],
+  ['2.10.0', 'newer'],
+])('%s is %s, and it says of which', (version, is) => {
+  const { oldest, newest } = testedVersions;
+  expect(testedVersions.standing(version)).toEqual({ oldest, newest, is });
+});

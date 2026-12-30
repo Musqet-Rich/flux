@@ -17,6 +17,7 @@ const drawings = {
   big: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
   small: 'M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6',
   box: 'M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01',
+  help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.7h.01',
   phone: 'M7 3h10v18H7zM11 18h2',
   cross: 'M6 6l12 12M18 6L6 18',
   warning: 'M12 3.5L2.5 20h19zM12 10v4.5M12 17.2h.01',

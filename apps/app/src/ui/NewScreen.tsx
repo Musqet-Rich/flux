@@ -5,8 +5,8 @@ import { useNew } from '../hooks/useNew.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { MessageBox } from './MessageBox.tsx';
-import { NewModel } from './NewModel.tsx';
 import { NewPlace } from './NewPlace.tsx';
+import { NewRuns } from './NewRuns.tsx';
 import { ScreenBar } from './ScreenBar.tsx';
 import { StartState } from './StartState.tsx';
 import { WhoPays } from './WhoPays.tsx';
@@ -50,7 +50,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
           />
           <NewPlace {...{ fresh, isStill, ...place }} />
           {place.meant === undefined ? null : (
-            <NewModel {...{ model, isStill }} box={place.meant.name} />
+            <NewRuns {...{ model, isStill }} box={place.meant.name} />
           )}
           <WhoPays id={about} lines={pays} />
           <StartState {...{ starting, isUp }} all={place.all} withdraw={fresh.withdraw} />

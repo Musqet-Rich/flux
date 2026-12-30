@@ -40,7 +40,7 @@ export type {
   SessionMark,
   Setting,
 } from './network-bodies.ts';
-export type { OfferedAgent, OfferedModel } from './offered-agent.ts';
+export type { OfferedAgent, OfferedModel, TestedWith } from './offered-agent.ts';
 export { offeredAgent } from './offered-agent.ts';
 export type { PairingNews, PairingQuestion } from './pairing-asks.ts';
 export type { PairingLink } from './pairing-link.ts';

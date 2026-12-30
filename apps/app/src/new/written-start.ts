@@ -38,7 +38,7 @@ const orderOf = (
   box: string,
 ): { args: CommandArgs['session.open']; needs: readonly string[] | undefined } => ({
   args: {
-    agent: 'claude',
+    agent: choice.agent ?? 'claude',
     title: titleOf(text === '' ? (files[0]?.name ?? '') : text),
     message: { text, ...(files.length > 0 && { attachments: [...files] }) },
     ...workPlace.argsOf(work, box),

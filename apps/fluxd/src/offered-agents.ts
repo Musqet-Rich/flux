@@ -58,10 +58,14 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
       [...agents].map(([id, here]) => [id, here && { ...here, agent: listen(id, here.agent) }]),
     ),
     list: () => {
-      const here = [...agents].flatMap(([id, one]) => (one ? [{ id, own: one.ownModel }] : []));
-      const list = here.flatMap(({ id, own }) => {
+      const here = [...agents].flatMap(([id, one]) => (one ? [{ id, ...one }] : []));
+      const list = here.flatMap(({ id, ownModel: own, agent }) => {
         const offers = offered.get(id);
-        return offers ? [{ id, own, ...offers }] : [];
+        if (!offers) return [];
+        const { version } = offers;
+        // By what this release knows, as the version may be from before an update of fluxd.
+        const tested = typeof version === 'string' ? agent.testedWith?.(version) : undefined;
+        return [{ id, own, ...offers, ...(tested && { tested }) }];
       });
       return list.length === 0 && here.length > 0 ? undefined : list;
     },
