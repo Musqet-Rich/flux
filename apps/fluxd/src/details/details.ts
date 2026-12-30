@@ -118,6 +118,19 @@ export class Details {
     });
   }
 
+  // What the last calls of a turn were, oldest first, and how many there are in all.
+  titlesOf(turn: string, most: number): { titles: string[]; all: number } {
+    const found = this.#safely((db) => ({
+      titles: db
+        .prepare('SELECT title FROM tools WHERE turn = ? ORDER BY rowid DESC LIMIT ?')
+        .all(turn, most)
+        .map(({ title }) => String(title))
+        .toReversed(),
+      all: Number(db.prepare('SELECT count(*) AS n FROM tools WHERE turn = ?').get(turn)?.['n']),
+    }));
+    return found ?? { titles: [], all: 0 };
+  }
+
   // The sessions of which there is something.
   sessions(): string[] {
     const rows = this.#safely((db) => db.prepare('SELECT DISTINCT session FROM tools').all());

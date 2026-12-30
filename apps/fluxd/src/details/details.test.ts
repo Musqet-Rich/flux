@@ -294,3 +294,12 @@ test('without a place for the file nothing fails, it is said once, and it works 
   expect(text('a')).toBe('command: run a');
   expect(said).toHaveLength(1);
 });
+
+test('the last titles of a turn come in order, with how many calls there were in all', () => {
+  for (const id of ['a', 'b', 'c']) start(id);
+  start('d', { turn: 'other' });
+  expect(details.titlesOf('t', 2)).toEqual({ titles: ['b', 'c'], all: 3 });
+  expect(details.titlesOf('none', 2)).toEqual({ titles: [], all: 0 });
+  details.close();
+  expect(details.titlesOf('t', 2)).toEqual({ titles: [], all: 0 });
+});

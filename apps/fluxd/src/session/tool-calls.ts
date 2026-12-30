@@ -15,10 +15,11 @@ const placeIn = (
   parts: SessionParts,
   log: SessionLog,
   isOver: () => boolean,
-): Omit<ToolPlace, 'isSubagent' | 'order' | 'write' | 'report'> => ({
+): Omit<ToolPlace, 'reportsRead' | 'isSubagent' | 'order' | 'write' | 'report'> => ({
   box: parts.box,
   log,
   store: parts.log,
+  details: parts.details,
   check: (wanted) => parts.repos.check(wanted),
   newId: () => parts.newId(),
   give: (path) =>
@@ -33,6 +34,7 @@ export const toolCalls = (
   parts: SessionParts,
   log: SessionLog,
   mayAsk: () => boolean,
+  reportsRead: () => Set<string>,
   report: ToolPlace['report'] = () => false,
 ): AgentTools => ({
   get list() {
@@ -57,6 +59,7 @@ export const toolCalls = (
     };
     const place: ToolPlace = {
       ...placeIn(parts, log, isOver),
+      reportsRead: reportsRead(),
       isSubagent,
       order: (order) =>
         giveOrder({ store: parts.log, log, write }, idOfCall(log.session, turn ?? '', id), order),

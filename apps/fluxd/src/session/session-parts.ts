@@ -44,7 +44,7 @@ export interface SessionParts {
   // Must never be called back from inside a step: `runSessions` sees to that.
   readonly live: (live: Live) => void;
   // What stays of the tools once they were shown. Never throws.
-  readonly details: Pick<Details, 'started' | 'ended' | 'over'>;
+  readonly details: Pick<Details, 'started' | 'ended' | 'over' | 'titlesOf'>;
   // The files that came with messages.
   readonly attachments: Pick<Attachments, 'path' | 'content' | 'hasAll' | 'at' | 'take' | 'watch'>;
   readonly notes: Pick<Notes, 'path'>;

@@ -67,6 +67,7 @@ export class SessionRunner {
         this.#events.hear(event);
       },
       mayAsk: () => this.#canStop(),
+      reportsRead: () => this.#current.turn?.reportsRead ?? new Set(),
       afterCompact: this.#afterCompact.give,
       atEnd: () => this.#current.atEnd(),
       report: (report) => this.#current.turn?.keepReport(report) === true,

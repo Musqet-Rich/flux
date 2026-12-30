@@ -99,3 +99,10 @@ test.each([
   expect(text).not.toContain('You have no tools for your team yet');
   expect(fluxTools.onCard('builder').tools.join(' ')).not.toContain('flux_open');
 });
+
+test('both that lead are told once of the tool that shows their team, and a Builder is not', () => {
+  const told = (['director', 'lead', 'builder'] as const).map(
+    (role) => fluxTools.onCard(role).tools.filter((words) => words.includes('`flux_read`')).length,
+  );
+  expect(told).toEqual([1, 1, 0]);
+});

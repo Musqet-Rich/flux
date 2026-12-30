@@ -1,5 +1,6 @@
 import type { Entry, EntryKind, KnownEntry, Report, Requests } from '@flux/protocol';
 import { entryKinds, ids, stamps } from '@flux/protocol';
+import type { SQLOutputValue } from 'node:sqlite';
 
 import type { Clocks } from './clocks.ts';
 import type { Facts } from './facts.ts';
@@ -47,6 +48,8 @@ export interface Reads extends Sayings {
   openCommands: () => Command[];
   // The first with this id, which is the one that counts.
   command: (id: string) => Command | undefined;
+  // Those to this session, the newest first. Each is read only when somebody gets that far.
+  commandsTo: (session: string) => Iterable<Command>;
   // What this session has asked for in this turn, its last one, oldest first. Its turns say nothing of
   // that, so it goes by when the one before ended.
   askedIn: (session: string, turn: string) => Command[];
@@ -107,6 +110,25 @@ const command = ({ sql }: LogFile, id: string): Command | undefined => {
   );
   return known(first.all(id)).find(isOf('command'));
 };
+
+const placesTo = ({ sql }: LogFile, session: string): Record<string, SQLOutputValue>[] =>
+  sql(
+    `SELECT log, seq FROM d_about JOIN d_facts USING (log, seq)
+     WHERE d_about.session = ? AND result = 0 AND counts = 1
+     ORDER BY stamp DESC, log DESC, seq DESC`,
+  ).all(session);
+
+const commandsTo = (file: LogFile, run: Steps['run'], session: string): Iterable<Command> => ({
+  *[Symbol.iterator](): Generator<Command> {
+    for (const { log = null, seq = null } of run(() => placesTo(file, session))) {
+      const read = (): Command[] => {
+        const text = file.sql('SELECT log, seq, text FROM entries WHERE log = ? AND seq = ?');
+        return known(text.all(log, seq)).filter(isOf('command'));
+      };
+      yield* run(read).filter(({ body }) => body.to === session);
+    }
+  },
+});
 
 const results = ({ sql }: LogFile, id: string): Result[] => {
   const all = sql(
@@ -211,6 +233,7 @@ export const reads = (
   lastReport: (session) => run(() => lastReport(file, session)),
   openCommands: () => run(() => openCommands(file)),
   command: (id) => run(() => command(file, id)),
+  commandsTo: (session) => commandsTo(file, run, session),
   askedIn: (session, turn) => run(() => askedIn(file, session, turn)),
   results: (id) => run(() => results(file, id)),
 });
