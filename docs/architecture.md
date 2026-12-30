@@ -105,7 +105,7 @@ Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, s
 
 The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SIGTERM, and takes the commands typed at its terminal. It is in its room at the relay, answers its apps and does what they ask. Its agents are the Claude Code and the Pi that are installed on the box. If there is no Claude Code on the PATH when it starts, or it does not do what Flux needs, it says so, a message waits and its session says why. Whoever opens a link of `fluxd pair` can be let in, and the app opens one.
 
-The app shows the session list and the chat of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has the real way to a box only.
+The app has the session list, the chat with its details beside it, the search, the page for a new session, and the settings with a page for each box. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has the real way to a box only.
 
 In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
 

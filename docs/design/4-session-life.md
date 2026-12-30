@@ -67,6 +67,8 @@ Two marks work while the owner sleeps: `place` (normal, settled, or snoozed unti
 4. Quiet for the "settle after" time (default 3 days; it can be off), and not in the next paragraph: Settled.
 5. Otherwise Needs you or Finished.
 
+In the app, the session that is open keeps the place in the list that it had when it was opened, until another is opened or the operator puts it somewhere. The number beside each heading counts it where it really stands.
+
 **Never settles by itself:** the Director, Leads and Builders; a session in Needs you; one with an unseen result, a message in its queue, or background work.
 
 **The order** in a part of the list: those that ask something before those that are done, then the one that came to stand so last first. The operator can put a session elsewhere among those of its part. That is the mark `order`, a number on the same scale: a session without one is at minus its `since`, and the lowest is on top. A session goes halfway between its two neighbours, or 1000 beyond the last one, so a move is one entry. If there is no number between the two, the next one gets a new number too, and so on, the furthest written first. **It counts only until the session comes to stand so anew:** with a `since` later than the `stamp` of its `order` it goes by `since` again, or a new question could be hidden by where the session was put last week. The Director, sessions in a team, and settled and snoozed ones cannot be moved.
