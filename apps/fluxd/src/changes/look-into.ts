@@ -3,6 +3,7 @@ import { mustBeThere } from '../repos/must-be-there.ts';
 import type { Git } from '../repos/open-git.ts';
 import { RepoError } from '../repos/repo-error.ts';
 import type { Ran } from '../repos/run-program.ts';
+import { saysNoRepo } from '../repos/says-no-repo.ts';
 import { mustBeDone } from './must-be-done.ts';
 import { sinceBranch } from './since-branch.ts';
 import { withoutFilters } from './without-filters.ts';
@@ -34,7 +35,7 @@ const quiet = [...lookOnly.args, '-c', 'diff.suppressBlankEmpty=false'];
 
 // A repo can say that its files are somewhere else. Then this folder has none of them.
 const mustBeInRepo = (ran: Ran): void => {
-  const isNone = ran.how === 'failed' && /not a git repository/iu.test(ran.said);
+  const isNone = ran.how === 'failed' && saysNoRepo(ran.said);
   if (isNone || (ran.how === 'done' && ran.output.trimEnd() !== 'true')) {
     throw new RepoError('The folder of this session is not in a git repo.', 'no_repo');
   }

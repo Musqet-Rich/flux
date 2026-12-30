@@ -1,5 +1,4 @@
-import type { Message } from '@flux/protocol';
-import { readFileSync } from 'node:fs';
+import type { Attachment, Message } from '@flux/protocol';
 
 import type { AgentMessage, PicturesTaken, ShownPicture } from '../agent/agent.ts';
 import type { Attachments } from '../attachments/attachments.ts';
@@ -48,14 +47,10 @@ const whyNot = (
 
 const isPicture = ({ kind: { kind } }: Opened): boolean => kind !== 'pdf' && kind !== 'other';
 
-const open = (name: string, path: string | undefined): Opened => {
-  try {
-    const bytes = readFileSync(path ?? '');
-    return { name, bytes, kind: kindOfFile(bytes) };
-  } catch {
-    // What the system says of it has its path in it.
-    throw new FileGoneError();
-  }
+const open = (file: Attachment, store: Pick<Attachments, 'content'>): Opened => {
+  const bytes = store.content(file);
+  if (bytes === undefined) throw new FileGoneError();
+  return { name: file.name, bytes, kind: kindOfFile(bytes) };
 };
 
 // So much of a name is enough to tell the pictures of a message apart.
@@ -77,10 +72,10 @@ const noteOf = (notShown: ReadonlyMap<string, readonly string[]>): string => {
 // is, so that it can open it with its own tools, and is shown the pictures that it takes.
 export const givenFiles = (
   { text, attachments }: Message,
-  store: Pick<Attachments, 'path'>,
+  store: Pick<Attachments, 'path' | 'content'>,
   taken: PicturesTaken | undefined,
 ): GivenFiles => {
-  const files = (attachments ?? []).map((file) => open(file.name, store.path(file)));
+  const files = (attachments ?? []).map((file) => open(file, store));
   if (files.length === 0) return { text, pictures: [] };
   const pictures: ShownPicture[] = [];
   const notShown = new Map<string, string[]>();

@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
@@ -60,9 +60,9 @@ test('a link that is put into the way after the first look leads nowhere', async
 });
 
 test('a folder that was made for the session is not left for a link in its place', async () => {
-  const { data, outside, files } = await folderWorld();
+  const { data, outside, git, files } = await folderWorld();
   const own = join(data, 'worktrees', 'one-1');
-  mkdirSync(own, { recursive: true });
+  git(outside, 'init', '--quiet', own);
   expect(await files.list(own)).toEqual({ files: [], isCut: false });
   renameSync(own, `${own}-old`);
   symlinkSync(outside, own);
@@ -71,9 +71,9 @@ test('a folder that was made for the session is not left for a link in its place
 });
 
 test('nobody gets into what fluxd keeps for itself, also from the home folder', async () => {
-  const { home, open } = await folderWorld();
+  const { home, open, git } = await folderWorld();
   const data = join(home, '.kept');
-  mkdirSync(join(data, 'worktrees', 'one-1'), { recursive: true });
+  git(home, 'init', '--quiet', join(data, 'worktrees', 'one-1'));
   writeFileSync(join(data, 'key'), 'hunter2');
   const { files } = open({ folder: data });
   expect((await files.list(home)).files.map(({ name }) => name)).not.toContain('.kept');

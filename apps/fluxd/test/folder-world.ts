@@ -30,9 +30,11 @@ export const folderWorld = async (): Promise<FolderWorld> => {
 };
 
 // Fills it with all that could lead out of it, or that never ends when it is read.
-export const tryToLeadOut = ({ folder, outside, write }: FolderWorld): void => {
-  write('.git/config', 'token = hunter2');
-  write('deep/.git/config', 'token = hunter2');
+export const tryToLeadOut = ({ folder, outside, write, git }: FolderWorld): void => {
+  for (const repo of ['.', 'deep']) {
+    git(folder, 'init', '--quiet', repo);
+    write(`${repo}/.git/config`, '[a]\n\ttoken = hunter2');
+  }
   symlinkSync(join(outside, 'secret'), join(folder, 'to-file'));
   symlinkSync('../outside', join(folder, 'to-folder'));
   symlinkSync('/dev/zero', join(folder, 'to-device'));

@@ -8,6 +8,7 @@ import { errorCode } from '../error-code.ts';
 import { mustHaveRoom } from '../must-have-room.ts';
 import { RepoError } from '../repos/repo-error.ts';
 import { type AttachmentFiles, attachmentFiles, type Stored } from './attachment-files.ts';
+import { type FailedReads, failedReads } from './failed-reads.ts';
 
 type Part = Requests['attachment.put']['params'];
 type Piece = Requests['detail.get']['result'];
@@ -41,6 +42,7 @@ export interface Wanted {
 // beside the log and not in it, each from its first part until its last session is gone.
 export class Attachments {
   readonly #files: AttachmentFiles;
+  readonly #reads: FailedReads;
   readonly #options: AttachmentsOptions;
   readonly #all = new Map<string, Stored>();
   readonly #watchers = new Set<() => void>();
@@ -49,6 +51,7 @@ export class Attachments {
   constructor(options: AttachmentsOptions) {
     this.#options = options;
     this.#files = attachmentFiles(options.folder);
+    this.#reads = failedReads(options.now);
     try {
       this.#load();
     } catch {
@@ -138,12 +141,19 @@ export class Attachments {
     if (path === undefined || has !== size) return undefined;
     try {
       accessSync(path, constants.R_OK);
-      return path;
+      return this.#reads.isUnread(path) ? undefined : path;
     } catch (error) {
       // Somebody deleted it. It can come again. One that is only shut stays, as it may be opened again.
       if (errorCode(error) === 'ENOENT') this.#all.delete(id);
       return undefined;
     }
+  }
+
+  // All of it. Nothing if it is not here, or if its disk fails while it is read. Then it counts as not
+  // here until it can be read, or its message would be tried first for ever.
+  content(file: Named): Buffer | undefined {
+    const path = this.path(file);
+    return path === undefined ? undefined : this.#reads.whole(path);
   }
 
   // Whether all of these are here, so that their message can go.

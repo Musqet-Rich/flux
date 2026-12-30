@@ -83,9 +83,9 @@ test('nothing leads out of the folder', async () => {
 });
 
 test('what fluxd keeps is never given, but for the worktree of the session itself', async () => {
-  const { data, home, top, take } = await world();
+  const { data, home, top, take, git } = await world();
   const own = join(data, 'worktrees', 'one-1');
-  mkdirSync(own, { recursive: true });
+  git(top, 'init', '--quiet', own);
   writeFileSync(join(own, 'a.txt'), 'a');
   writeFileSync(join(data, 'log.db'), 'hunter2');
   const from = (folder: string, path: string, isOwn: boolean): Promise<TakenFile> =>

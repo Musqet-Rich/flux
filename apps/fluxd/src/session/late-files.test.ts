@@ -1,5 +1,5 @@
-import { chmodSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { chmodSync, mkdirSync, renameSync, rmdirSync } from 'node:fs';
+import { expect, test, vi } from 'vitest';
 
 import { aFile, partOf, pathOf } from '../../test/a-file.ts';
 import { filesWorld } from '../../test/files-world.ts';
@@ -73,6 +73,41 @@ test.each(['queue', 'steer'] as const)(
     expect(notes()).toHaveLength(1);
     // It goes as soon as it can be read.
     chmodSync(path, 0o400);
+    pass(minute);
+    over();
+    await gave(3);
+    expect(firstLines()).toEqual(['one', 'three', 'two']);
+  },
+);
+
+test.each(['queue', 'steer'] as const)(
+  'a file that opens and then fails while it is read holds up nothing for ever: %s',
+  async (mode) => {
+    const { box, send, comes, pass, gave, over, tell, firstLines, notes } = await filesWorld({
+      text: 'one',
+    });
+    await gave(1);
+    tell(opened);
+    const file = aFile('abc');
+    comes(file);
+    const path = pathOf(box.attachments, file);
+    // A folder in its place opens as well, and fails at the first read.
+    renameSync(path, `${path}.away`);
+    mkdirSync(path);
+    send(withFile('two', file), mode);
+    send({ text: 'three' }, mode);
+    pass(9 * minute);
+    expect(firstLines()).toEqual(['one']);
+    pass(minute);
+    over();
+    // It was tried first, and once that has failed it counts as not here.
+    await vi.waitFor(() => {
+      pass(minute);
+      expect(firstLines()).toHaveLength(2);
+    });
+    expect(notes()).toHaveLength(1);
+    rmdirSync(path);
+    renameSync(`${path}.away`, path);
     pass(minute);
     over();
     await gave(3);
