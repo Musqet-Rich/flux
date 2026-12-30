@@ -101,3 +101,13 @@ test('a report that comes by itself brings the row anew, before the state and af
   say('operator', 'two');
   expect(needs().slice(2)).toEqual([undefined, 'manager', 'operator']);
 });
+
+test('the last reports of a session are the newest, the last one first', async () => {
+  const world = await start();
+  const { lead, log } = world;
+  reports(world, lead, 'none', 'one');
+  reports(world, lead, 'manager', 'two');
+  reports(world, lead, 'operator', 'three');
+  expect(log.lastReports(lead, 2).map(({ turn }) => turn)).toEqual(['three', 'two']);
+  expect(log.lastReport(lead)?.turn).toBe('three');
+});

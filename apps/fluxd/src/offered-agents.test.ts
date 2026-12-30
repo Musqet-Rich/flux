@@ -1,10 +1,12 @@
 import type { OfferedAgent, TestedWith } from '@flux/protocol';
+import { offeredAgent } from '@flux/protocol';
 import { expect, test, vi } from 'vitest';
 
 import { offers } from '../test/choosy-agent.ts';
 import { open } from '../test/running-agent.ts';
 import type { Agent, AgentCheck, AgentOffers } from './agent/agent.ts';
 import { AgentUnusableError } from './agent/agent-unusable-error.ts';
+import { NoSignInAnswerError } from './agent/no-sign-in-answer-error.ts';
 import { scriptedAgent } from './agent/scripted-agent.ts';
 import { type OfferedAgents, offeredAgents } from './offered-agents.ts';
 
@@ -19,17 +21,26 @@ interface World extends OfferedAgents {
   readonly start: () => Promise<void>;
 }
 
-// `checked`: what its check lists. `inSession`: what a session lists.
+interface Says {
+  // What its check lists.
+  checked?: AgentOffers;
+  // What a session lists.
+  inSession?: AgentOffers;
+  // All that its check says.
+  check?: AgentCheck;
+}
+
+const goodWith = (checked?: AgentOffers): AgentCheck => ({
+  usable: true,
+  version: '1.0.0',
+  tested: true,
+  ...(checked && { offers: checked }),
+});
+
 const world = (
-  { checked, inSession = offers }: { checked?: AgentOffers | undefined; inSession?: AgentOffers },
+  { checked, inSession = offers, check = goodWith(checked) }: Says,
   known: readonly OfferedAgent[] = [],
 ): World => {
-  const check: AgentCheck = {
-    usable: true,
-    version: '1.0.0',
-    tested: true,
-    ...(checked && { offers: checked }),
-  };
   const agent: Agent = scriptedAgent(() => [], { check, offers: inSession });
   const changed = vi.fn<() => void>();
   const agents = new Map([['claude', { agent, ownModel: 'large' }]]);
@@ -135,7 +146,13 @@ test('one that does not do what Flux needs is not said to be tested, until it do
   signIn.mockRejectedValueOnce(new AgentUnusableError('made up'));
   await expect(here?.signIn(place)).rejects.toThrow('made up');
   await here?.check({});
-  expect(list()).toEqual([{ id: 'claude', own: 'large', pictures: false, models: offers.models }]);
+  expect(list()).toEqual([
+    { id: 'claude', own: 'large', pictures: false, trouble: 'made up', models: offers.models },
+  ]);
+  // One that does not say who is signed in was looked at first, and is in order.
+  signIn.mockRejectedValueOnce(new NoSignInAnswerError());
+  await expect(here?.signIn(place)).rejects.toThrow('did not say');
+  expect(list()).toEqual(all);
   await here?.signIn(place);
   expect(list()).toEqual(all);
   expect(changed).toHaveBeenCalledTimes(3);
@@ -143,4 +160,34 @@ test('one that does not do what Flux needs is not said to be tested, until it do
   here?.close();
   await here?.check({});
   expect(list()).toEqual(all);
+});
+
+const broken = (reason: string, known: readonly OfferedAgent[] = []): World =>
+  world({ check: { usable: false, reason } }, known);
+
+test('one that cannot be used is told of with the reason, also if it never said what it has', async () => {
+  const { list, check, changed } = broken('It is too old.');
+  await check();
+  const said = { id: 'claude', own: 'large', pictures: false, models: [] };
+  expect(list()).toEqual([{ ...said, trouble: 'It is too old.' }]);
+  await check();
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+test('another reason is news, and one of any length fits the log', async () => {
+  const { list, check, changed } = broken('x'.repeat(5000), [
+    { id: 'claude', own: 'large', models: [], trouble: 'It is too old.' },
+  ]);
+  // As it was before a restart, until it is checked.
+  expect(list()).toMatchObject([{ trouble: 'It is too old.' }]);
+  await check();
+  expect(list()?.every((one) => offeredAgent(one))).toBe(true);
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+test('one that was put right while fluxd was away is in order after its check', async () => {
+  const known = [{ id: 'claude', own: 'large', models: [], trouble: 'It is too old.' }];
+  const { list, check } = world({ checked: offers }, known);
+  await check();
+  expect(list()).toEqual([{ id: 'claude', own: 'large', pictures: false, ...offers }]);
 });

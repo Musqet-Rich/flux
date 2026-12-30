@@ -63,7 +63,7 @@ const mainWords = (row: SessionRow, standing: Standing, { now, isForManager }: W
   const reason = words.get(state?.why ?? '') ?? shortReasons.get(state?.why ?? '');
   switch (standing) {
     case 'starting':
-      return 'Waiting for its box';
+      return state ? 'Starting' : 'Waiting for its box';
     case 'moving':
       return doing ?? 'Moving';
     case 'working':

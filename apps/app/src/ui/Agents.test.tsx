@@ -115,6 +115,7 @@ test('a box that has none says so while More is closed, and names nobody who pay
     'Harbour has no coding tool that Flux can run, so a session waits until it does.',
   );
   expect(said(one)).not.toContain('Work plan');
+  expect(said(one)).not.toContain('has not said which models it has');
   // Another one is there, so it starts with that and says so.
   one.says(['box.info', madeInfo('Harbour', [other])]);
   expect(said(one)).toContain('Harbour does not have Claude Code, so it starts with other.');
@@ -141,6 +142,33 @@ test('a box that has none, or has not said it, is told as such', () => {
   expect(said(silent)).toContain('Harbour has not said yet which ones it has.');
   // It may well have one, so who pays is said.
   expect(pays(silent)).toBe('Uses the subscription Work plan.');
+});
+
+const broken = madeOffers({
+  version: null,
+  models: [],
+  trouble: 'Claude Code 2.0.1 does not do all that Flux needs.',
+});
+
+test('one that cannot be used is told before the start, with what is wrong and what helps', () => {
+  const one = withAgents(broken);
+  one.says(...plan);
+  expect(one.button('More').getAttribute('aria-expanded')).toBe('false');
+  expect(pays(one)).toBe(
+    'Claude Code on Harbour cannot be used. Claude Code 2.0.1 does not do all that Flux needs. Mend it there, or update it if it is too old. A session waits until then.',
+  );
+  expect(said(one)).toContain('Claude CodeCannot be used');
+  expect(said(one)).not.toContain('Work plan');
+  expect(said(one)).not.toContain('has not said which models it has');
+  one.says(['box.info', madeInfo('Harbour', [good])]);
+  expect(pays(one)).toBe('Uses the subscription Work plan.');
+  expect(said(one)).not.toContain('Cannot be used');
+});
+
+test('of another one that works nothing is said to be wrong', () => {
+  const one = withAgents(broken, other);
+  choosers.choose(one.page, 'Coding tool', 'other 7.0.0');
+  expect(pays(one)).not.toContain('cannot be used');
 });
 
 const secret = 'zebra';

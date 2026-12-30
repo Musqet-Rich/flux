@@ -239,7 +239,7 @@ test('without a remote it starts from the branch of the repo itself', async () =
   git(folder, 'commit', '--quiet', '-m', 'one');
   const made = await open().worktree(wanted({ box: BOX, folder }));
   expect(made.repo).toEqual({ box: BOX, folder, remote: null });
-  expect(made.text).toContain('because the repo has no remote');
+  expect(made.text).toContain('because the repo has no remote that another computer could reach.');
   expect(file(made.folder)).toBe('own');
   const none = open().worktree(wanted({ box: BOX, folder }, { branch: 'no' }));
   await expect(none).rejects.toThrow('The repo on this box has no branch "no".');
