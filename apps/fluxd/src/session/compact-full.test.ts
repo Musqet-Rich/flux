@@ -9,13 +9,17 @@ interface FullWorld extends CompactWorld {
   readonly waits: string;
   // Compacting leaves this much from now on.
   readonly leaves: (size: number) => void;
+  // From now on the agent does not say how large its model is, as before the first turn on one that
+  // is larger than what it was started with.
+  readonly hidesWindow: () => void;
 }
 
 // A session whose context is full: even at the most that its model allows it has too little room.
 const fullWorld = async (): Promise<FullWorld> => {
   let left = 90_000;
+  let most: number | undefined = 100_000;
   const world = await compactWorld({
-    compactsAtMost: () => 100_000,
+    compactsAtMost: () => most,
     compact: () => Promise.resolve(left),
   });
   const { box } = world;
@@ -29,6 +33,9 @@ const fullWorld = async (): Promise<FullWorld> => {
     waits,
     leaves: (size) => {
       left = size;
+    },
+    hidesWindow: () => {
+      most = undefined;
     },
   };
 };
@@ -95,4 +102,15 @@ test.each(tries)('%s makes it try again, and with room it goes on', async (_, as
   await box.until(() => box.queue(session).length === 0);
   await box.until(() => box.state(session)?.doing === 'none');
   expect(box.state(session)).toMatchObject({ run: 'finished', why: null });
+});
+
+test('a larger model has the room, though compacting leaves as much and nobody knows its size', async () => {
+  const { box, session, waits, compacted, hidesWindow } = await fullWorld();
+  hidesWindow();
+  box.command('session.model', { model: 'huge' }, { to: session });
+  await box.turns(session, 2);
+  expect(box.bodies('turn.ended', session).at(-1)?.read).toEqual([waits]);
+  expect(box.state(session)).toMatchObject({ run: 'finished', why: null, compactAt: null });
+  // What it holds fits, so nobody pays for another summary.
+  expect(compacted).toHaveLength(1);
 });

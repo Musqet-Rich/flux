@@ -18,8 +18,8 @@ export interface ScriptedOptions {
   // What a compaction that was asked for comes to: the size it leaves, or why it failed. Left out, a
   // tenth is left, at once.
   readonly compact?: (before: number, keep: string) => Promise<number | string>;
-  // The largest size at which it can compact by itself. Left out, it does not say.
-  readonly compactsAtMost?: () => number;
+  // The largest size at which it can compact by itself. Left out, or nothing, it does not say.
+  readonly compactsAtMost?: () => number | undefined;
   // How long the agent takes over each stop, and what comes of it. `killed`: it did not stop, and
   // its process had to be ended. Left out, every stop works at once.
   readonly stop?: () => Promise<'stopped' | 'killed'>;

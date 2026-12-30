@@ -123,7 +123,7 @@ export class TurnStart {
 
   // Compacts first if that is due. The session looks again once it is over.
   async #goOn(verdict: MayGo, looked: Looked): Promise<void> {
-    const { compacting, current, process } = this.#parts;
+    const { compacting, current, process, settle } = this.#parts;
     const item = this.#due();
     if (!compacting.isDue(item?.id)) {
       if (item) await this.#begin(item, verdict, looked);
@@ -134,7 +134,12 @@ export class TurnStart {
       process.expectHistory();
       current.noBackground();
       const session = await this.#start({ agreed, payer, looked });
-      return session === 'taken back' ? undefined : session;
+      if (session === 'taken back') return undefined;
+      // It was started with the model that is chosen by now. What it holds may be too large for that
+      // one, and then the one before is to compact it.
+      const due = settle();
+      if (due) await due;
+      return process.session === session ? session : undefined;
     };
     await compacting.run({ agreed, message: item?.id, start });
   }

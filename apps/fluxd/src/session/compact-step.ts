@@ -1,7 +1,7 @@
 import type { SessionState } from '@flux/protocol';
 
-import type { AgreedSignIn, AgentSession, CompactResult, ContextSize } from '../agent/agent.ts';
-import type { AgentProcess } from './agent-process.ts';
+import type { AgreedSignIn, AgentSession, CompactResult } from '../agent/agent.ts';
+import type { AgentProcess, KnownSize } from './agent-process.ts';
 import { compactEntries, type Compacted } from './compact-entries.ts';
 import { compactPoint } from './compact-point.ts';
 import type { CurrentTurn } from './current-turn.ts';
@@ -64,6 +64,7 @@ export class CompactStep {
   #tried: string | undefined;
   // The last size that was asked for, and of which process.
   #asked: { readonly session: AgentSession | undefined; readonly size: Promise<void> } | undefined;
+  // As the agent said last, and `Infinity` if it knows of no limit.
   #most: number | undefined;
   #isOver = false;
 
@@ -208,8 +209,8 @@ export class CompactStep {
   }
 
   // Of the process that runs. Nothing if it does not say so in time.
-  async #size(): Promise<ContextSize | undefined> {
-    let size: ContextSize | undefined;
+  async #size(): Promise<KnownSize | undefined> {
+    let size: KnownSize | undefined;
     await this.#inTime(
       (async () => {
         size = await this.#its.process.contextSize();
@@ -238,7 +239,7 @@ export class CompactStep {
     }
   }
 
-  #isTooMuch(size?: ContextSize): boolean {
+  #isTooMuch(size?: KnownSize): boolean {
     const { log, isTooLarge } = this.#its;
     const setting = this.#its.setting();
     const state = log.state();

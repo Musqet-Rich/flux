@@ -28,6 +28,8 @@ interface Run {
   isOutdated?: () => boolean;
 }
 
+export type KnownSize = ContextSize & Required<Pick<ContextSize, 'compactsAtMost'>>;
+
 export interface StartedProcess {
   readonly session: AgentSession;
   // Its history of this session is gone.
@@ -172,15 +174,18 @@ export class AgentProcess {
     };
   }
 
-  // Nothing if it does not say, or is gone by then.
-  async contextSize(): Promise<ContextSize | undefined> {
+  // Nothing if it does not say, or is gone by then. One that does not know how large its model is runs
+  // on one that has room for the size it was started with. So no limit is known, and one that was
+  // found before, on another model, holds no more.
+  async contextSize(): Promise<KnownSize | undefined> {
     const { session } = this;
     const [answer] = await Promise.allSettled([session?.contextSize()]);
     if (session !== this.session || answer.status === 'rejected') return undefined;
     const { compactsAtMost, ...size } = answer.value ?? { size: NaN, window: 0 };
     // One that is no count is no size, and the log would refuse it.
     if (!Number.isSafeInteger(size.size)) return undefined;
-    return { ...size, ...(Number.isSafeInteger(compactsAtMost) && { compactsAtMost }) };
+    const isKnown = compactsAtMost !== undefined && Number.isSafeInteger(compactsAtMost);
+    return { ...size, compactsAtMost: isKnown ? compactsAtMost : Infinity };
   }
 
   // From here on, nothing it says counts. Resolves when it is gone, or when it cannot be waited for

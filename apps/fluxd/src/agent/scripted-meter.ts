@@ -15,7 +15,7 @@ export interface ScriptedMeter {
 export const scriptedMeter = (
   held: { size: number },
   compactsAt: number | undefined,
-  most?: () => number,
+  most?: () => number | undefined,
 ): ScriptedMeter => {
   let used: ModelUsage[] = [];
   let files: Set<string> | undefined;
@@ -36,12 +36,15 @@ export const scriptedMeter = (
     changed: (names) => {
       if (names) files = new Set([...(files ?? []), ...names]);
     },
-    size: () => ({
-      size: held.size,
-      window: 1_000_000,
-      ...(compactsAt !== undefined && { compactsAt }),
-      ...(most && { compactsAtMost: most() }),
-    }),
+    size: () => {
+      const compactsAtMost = most?.();
+      return {
+        size: held.size,
+        window: 1_000_000,
+        ...(compactsAt !== undefined && { compactsAt }),
+        ...(compactsAtMost !== undefined && { compactsAtMost }),
+      };
+    },
     compactTo: (after) => {
       held.size = after;
     },
