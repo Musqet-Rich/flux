@@ -21,11 +21,17 @@ const pieces = (text: string): string[] => {
   return found.map((lines) => lines.join(' '));
 };
 
-// What the chat would show of it, without the signs.
+// Signs that make words bold or slanted. One with a space on both sides is no such sign.
+const signs = /(?<!\s)\*+|\*+(?!\s)|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu;
+
+// What the chat would show of it, without the signs. What stands as code stays as it is, or a
+// question about `*.log` would be one about `.log`. Each second part is that.
 const plain = (text: string): string =>
   text
     .replaceAll(/!?\[(?<shown>[^[\]]{0,500})\]\([^()\s]{0,2000}\)/gu, '$<shown>')
-    .replaceAll(/[*`]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '')
+    .split(/`+/u)
+    .map((part, at) => (at % 2 === 1 ? part : part.replaceAll(signs, '')))
+    .join('')
     // The last are signs that turn the writing round, also of what stands beside it.
     .replaceAll(/[\p{Cc}\s\u202A-\u202E\u2066-\u2069]+/gu, ' ')
     .trim();

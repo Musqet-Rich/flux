@@ -14,6 +14,12 @@ test.each([
   ['Do you want a cache, e.g. one in memory?', 'Do you want a cache, e.g. one in memory?'],
   ['He said "are you sure?"', 'He said "are you sure?"'],
   ['Rename snake_case_name to _this_?', 'Rename snake_case_name to this?'],
+  // What stands as code is what it is about.
+  [
+    'Shall I delete `*.log` in **all** of `__tests__`?',
+    'Shall I delete *.log in all of __tests__?',
+  ],
+  ['Is 3 * 4 right?', 'Is 3 * 4 right?'],
   ['終わりました。続けますか？', '続けますか？'],
   // What a program says is no question of the agent.
   ['Shall I?\n\n```\nOverwrite? \nReally?\n```', 'Shall I?'],

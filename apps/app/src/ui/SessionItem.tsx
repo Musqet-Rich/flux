@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { KeyboardEvent, ReactElement } from 'react';
 
 import { describeSession } from '../list/describe-session.ts';
 import type { InboxItem } from '../list/inbox.ts';
@@ -35,6 +35,15 @@ const steps: ReadonlyMap<string, number> = new Map([
   ['ArrowDown', 1],
 ]);
 
+const movesWith =
+  (session: string, actions: ListActions) =>
+  (event: KeyboardEvent): void => {
+    const by = steps.get(event.key);
+    if (by === undefined || !event.altKey) return;
+    event.preventDefault();
+    actions.move(session, by);
+  };
+
 const Row = (props: Props): ReactElement => {
   const { item, now, current, director, actions, isMember = false } = props;
   const { row, standing } = item;
@@ -49,15 +58,11 @@ const Row = (props: Props): ReactElement => {
         type="button"
         className="main"
         aria-current={isCurrent}
+        aria-keyshortcuts={item.canPutAway ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
         onClick={() => {
           actions.open(row.session);
         }}
-        onKeyDown={(event) => {
-          const by = steps.get(event.key);
-          if (by === undefined || !event.altKey) return;
-          event.preventDefault();
-          actions.move(row.session, by);
-        }}
+        onKeyDown={movesWith(row.session, actions)}
       >
         <span className="t">
           <StandingDot standing={standing} isMember={isMember} />
@@ -68,7 +73,9 @@ const Row = (props: Props): ReactElement => {
             {[roleOf(row, director), timeAgo(row.active, now)].filter(Boolean).join(' ')}
           </span>
         </span>
-        <span className="s ell">{describeSession(row, standing, now).line}</span>
+        <span className="s ell" dir="auto">
+          {describeSession(row, standing, now).line}
+        </span>
       </button>
       {item.canPutAway ? (
         <button

@@ -183,6 +183,7 @@ test('one that leaves its group during a drag is not put anywhere, and that is s
 test('goes back to where it was if the box refuses, and says so', async () => {
   const one = openPage(three);
   const key = { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }; // secrets-allow: a key of the keyboard
+  expect(main(one, 'a').getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowUp Alt+ArrowDown');
   fire(main(one, 'a'), new KeyboardEvent('keydown', key));
   await one.settled();
   expect(titles(one)).toEqual(['b', 'a', 'c']);
