@@ -59,6 +59,8 @@ export class AttachedFiles {
 
   remove(place: string, id: string): void {
     this.clear(place, [id]);
+    // It may be on its way since before its message was taken back.
+    this.stop([id]);
   }
 
   // Sends them to the box, and gives back how their message names them. They stay beside what is

@@ -90,6 +90,18 @@ test('those of a message that was not sent come back, and one can be sent again'
   expect(attached.own(String(ids[0]))?.size).toBe(5);
 });
 
+test('one of a message that was taken back goes no further once it is out', async () => {
+  const { attached, ready, uploads } = start();
+  attached.add('one', [text('a.txt')]);
+  await ready();
+  const ids = attached.send('one').map(({ id }) => id);
+  attached.clear('one', ids);
+  attached.putBack('one', ids);
+  expect(uploads.stop).not.toHaveBeenCalled();
+  attached.remove('one', String(ids[0]));
+  expect(uploads.stop).toHaveBeenCalledWith(ids);
+});
+
 test('a file without a name and one with a very long name can be sent', async () => {
   const { attached, names, ready } = start((file) => Promise.reject(new Error(file.name)));
   attached.add('one', [text(''), text('x'.repeat(400))]);
