@@ -1,12 +1,11 @@
 import type { Draft } from '../log/log-store.ts';
-import type { WorktreeMade } from '../repos/open-repos.ts';
-import { whyNoWorktree } from '../repos/why-no-worktree.ts';
 import { lacksFeature } from './lacks-feature.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
-import { sessionWorktree } from './session-worktree.ts';
+import { sessionWorktree, type WorktreeOutcome } from './session-worktree.ts';
 import { worktreeDue } from './worktree-due.ts';
 import { worktreeEntries } from './worktree-entries.ts';
+import { type RemovalAsked, WorktreeRemoval } from './worktree-removal.ts';
 import { writeEntries } from './write-entries.ts';
 
 export interface WorktreeStepParts {
@@ -18,9 +17,11 @@ export interface WorktreeStepParts {
   readonly leave: () => Promise<void> | undefined;
   // It has a folder now, so its next turn may be due.
   readonly made: () => void;
+  // One was to be removed, and whatever came of it, a message may wait by now.
+  readonly over: () => void;
 }
 
-type Outcome = { readonly made: WorktreeMade } | { readonly why: string };
+export type { RemovalAsked };
 
 const underWay = { run: 'working', why: null, doing: 'worktree' } as const;
 
@@ -29,22 +30,26 @@ const underWay = { run: 'working', why: null, doing: 'worktree' } as const;
 // the worktree made, then all that came of it is written in one go. A fluxd that ends meanwhile
 // writes nothing, and the next one begins again.
 export class WorktreeStep {
+  // Takes it away again. While that is under way nothing else may begin.
+  readonly removal: WorktreeRemoval;
   readonly #its: WorktreeStepParts;
   // Never rejects.
   #running: Promise<void> | undefined;
   // Nothing may be written any more, as fluxd is ending.
   #isOver = false;
   // What came of it, if that could not be written yet.
-  #unwritten: Outcome | undefined;
+  #unwritten: WorktreeOutcome | undefined;
 
   constructor(its: WorktreeStepParts) {
     this.#its = its;
+    this.removal = new WorktreeRemoval(its);
   }
 
   // Begins, if a worktree is to be made now. One that failed is tried again only if somebody asks for
   // it.
   next(again: boolean): void {
     if (this.#running || this.#isOver) return;
+    if (again) this.removal.noteLost();
     if (this.#unwritten) this.#write(this.#unwritten);
     else if (this.#isDue(again) && this.#begin()) this.#running = this.#make();
   }
@@ -52,7 +57,7 @@ export class WorktreeStep {
   // Whoever makes it has to be told to end by then, or this waits until it is done.
   async close(): Promise<void> {
     this.#isOver = true;
-    await this.#running;
+    await Promise.all([this.#running, this.removal.close()]);
   }
 
   #isDue(again: boolean): boolean {
@@ -93,13 +98,8 @@ export class WorktreeStep {
 
   async #make(): Promise<void> {
     const { parts, log, leave } = this.#its;
-    let outcome: Outcome;
-    try {
-      await leave();
-      outcome = { made: await sessionWorktree(parts, log) };
-    } catch (error) {
-      outcome = { why: whyNoWorktree(error) };
-    }
+    await leave();
+    const outcome = await sessionWorktree(parts, log);
     this.#running = undefined;
     this.#unwritten = outcome;
     // Otherwise it may have failed only because fluxd ends.
@@ -108,7 +108,7 @@ export class WorktreeStep {
 
   // Also if the session was deleted meanwhile, as it may be brought back. The queue can have changed
   // as well, so what is written goes by the log as it is now.
-  #write(outcome: Outcome): void {
+  #write(outcome: WorktreeOutcome): void {
     const { parts, log, made } = this.#its;
     try {
       const entries =

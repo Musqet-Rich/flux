@@ -7,7 +7,7 @@ import { doCommand } from './do-command.ts';
 import type { CommandParts } from './may-do.ts';
 import { mayDo } from './may-do.ts';
 import type { Outcome } from './outcome.ts';
-import type { RunnerOf } from './session-commands.ts';
+import type { Runners } from './session-commands.ts';
 import type { SessionRunners } from './session-runners.ts';
 
 const withResult = (id: string, outcome: Outcome): Draft[] => {
@@ -29,13 +29,13 @@ type Next = Pick<Extract<Outcome, { entries: unknown }>, 'session' | 'isFreed'>;
 const act = (
   parts: CommandParts,
   command: CommandEntry,
-  { open, runner }: { open: readonly CommandEntry[]; runner: RunnerOf },
+  { open, runners }: { open: readonly CommandEntry[]; runners: Runners },
 ): Next => {
   const verdict = mayDo(parts, command);
   if (verdict === 'leave') return {};
   const { id } = command.body;
   const outcome =
-    verdict === 'yes' ? doCommand(parts, command.body, { open, runner }) : { refused: verdict };
+    verdict === 'yes' ? doCommand(parts, command.body, { open, runners }) : { refused: verdict };
   try {
     writeEntries(parts, withResult(id, outcome));
     if ('refused' in outcome) return {};
@@ -54,15 +54,14 @@ const isCancel = ({ body }: CommandEntry): boolean => body.name === 'cancel';
 // Does every command that is for this box and has no result yet, each in one go with its result.
 export const actOnCommands = (
   parts: CommandParts,
-  runners: Pick<SessionRunners, 'of' | 'poke' | 'goOn'>,
+  runners: Pick<SessionRunners, 'of' | 'made' | 'poke' | 'goOn'>,
 ): void => {
-  const runner: RunnerOf = (session) => runners.of(session);
   const open = parts.log.openCommands();
   // A cancel goes first, so one that came together with what it withdraws is in time.
   const inOrder = open.toSorted((a, b) => Number(isCancel(b)) - Number(isCancel(a)));
   for (const command of inOrder) {
     try {
-      const { session, isFreed } = act(parts, command, { open, runner });
+      const { session, isFreed } = act(parts, command, { open, runners });
       if (session === undefined) continue;
       if (isFreed) runners.goOn(session);
       else runners.poke(session);

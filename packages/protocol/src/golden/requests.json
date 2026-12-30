@@ -677,6 +677,22 @@
       "method": "terminal.stop",
       "params": { "id": "r1" },
       "result": {}
+    },
+    {
+      "name": "a worktree that may go, with what git ignores in it",
+      "method": "worktree.look",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "why": null, "ignored": [".env", "node_modules/"], "count": 2 }
+    },
+    {
+      "name": "a worktree that has to stay",
+      "method": "worktree.look",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": {
+        "why": "It has changes or new files without a commit.",
+        "ignored": [],
+        "count": 0
+      }
     }
   ]
 }

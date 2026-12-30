@@ -1,8 +1,10 @@
 import { RepoError } from '../src/repos/repo-error.ts';
+import type { Leaving, Taken, WorktreeToLeave } from '../src/repos/leave-worktree.ts';
 import type { Repos, WorktreeMade, WorktreeWanted } from '../src/repos/open-repos.ts';
+import type { SessionParts } from '../src/session/session-parts.ts';
 
 export interface HandRepos {
-  readonly repos: Pick<Repos, 'worktree' | 'check'>;
+  readonly repos: SessionParts['repos'];
   // All that a tool wanted to know of, and what it hears: nothing is wrong, unless the test says so.
   readonly checked: Pick<WorktreeWanted, 'repo' | 'branch'>[];
   readonly answerCheck: (answer: () => Promise<void>) => void;
@@ -11,9 +13,51 @@ export interface HandRepos {
   // The next one that waits is there, in this folder, or cannot be had.
   readonly made: (folder: string) => void;
   readonly failed: (error?: Error) => void;
+  // Each look at what is in a worktree. It waits until the test says what was found: that it may go
+  // with these ignored files, or why not.
+  readonly looked: WorktreeToLeave[];
+  readonly found: (what: readonly string[] | string | Error) => void;
+  // What was done to folders, in order: `take`, `back`, `forget` and `clear`.
+  readonly did: string[];
+  // The folders that somebody deleted by hand.
+  readonly gone: Set<string>;
 }
 
 const fine = (): Promise<void> => Promise.resolve();
+
+const handLooks = (): Pick<HandRepos, 'looked' | 'found' | 'did'> & Pick<Repos, 'leaving'> => {
+  const looked: WorktreeToLeave[] = [];
+  const looking: PromiseWithResolvers<Leaving>[] = [];
+  const did: string[] = [];
+  const does = (what: string): Promise<void> => {
+    did.push(what);
+    return Promise.resolve();
+  };
+  const take = (): Taken => {
+    did.push('take');
+    return {
+      back: () => void did.push('back'),
+      forget: () => does('forget'),
+      clear: () => does('clear'),
+    };
+  };
+  return {
+    looked,
+    did,
+    found: (what) => {
+      const one = looking.shift();
+      if (!one) throw new TypeError('nobody looks at a worktree');
+      if (what instanceof Error) one.reject(what);
+      else one.resolve(typeof what === 'string' ? { why: what } : { ignored: what, take });
+    },
+    leaving: (wanted) => {
+      looked.push(wanted);
+      const one = Promise.withResolvers<Leaving>();
+      looking.push(one);
+      return one.promise;
+    },
+  };
+};
 
 // Makes no worktree, and waits until the test says what came of each.
 export const handRepos = (): HandRepos => {
@@ -21,13 +65,20 @@ export const handRepos = (): HandRepos => {
   const waiting: PromiseWithResolvers<WorktreeMade>[] = [];
   const checked: HandRepos['checked'] = [];
   let answer = fine;
+  const { leaving, ...looks } = handLooks();
+  const gone = new Set<string>();
   return {
     asked,
     checked,
+    ...looks,
+    gone,
     answerCheck: (next) => {
       answer = next;
     },
     repos: {
+      isGone: (folder) => gone.has(folder),
+      finish: () => Promise.resolve(),
+      leaving,
       check: ({ repo, branch }) => {
         checked.push({ repo, branch });
         return answer();

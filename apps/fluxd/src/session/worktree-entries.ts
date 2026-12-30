@@ -27,15 +27,18 @@ const leaves = (log: SessionLog, newId: () => string): Draft[] => {
   return [ours(log, newId(), 'waiting', text), ...turnEntries.lost(log), backgroundEntry(log, [])];
 };
 
-// Once an agent that asked for a worktree has it: one message says where it is now and how it goes on,
-// in place of all that Flux had to tell it. Nothing for a session that was opened with one.
+// Once an agent has another folder than before: one message says where it is now and how it goes on, in
+// place of all that Flux had to tell it. If it asked for that worktree itself it may go on by itself. If
+// its old one was removed it goes by the message that brought it the new one. Nothing for a session that
+// had no turn yet.
 const moved = (log: SessionLog, { folder, branch, text }: WorktreeMade, id: string): Draft[] => {
   const { afterTurn, turn } = log.state() ?? {};
-  if (!afterTurn?.worktree) return [];
+  const hasAsked = (afterTurn?.worktree ?? null) !== null;
+  if (!hasAsked && !turn) return [];
   const queue = log.queue();
   const before = queue.filter(({ from }) => from === 'flux');
   const told = before.flatMap(({ message }) => message?.text ?? []);
-  const goesOn = turn?.how === 'finished' || turn?.how === 'cut';
+  const goesOn = hasAsked && (turn?.how === 'finished' || turn?.how === 'cut');
   const isTold = told.some((one) => one.endsWith(goOn));
   const last = goesOn ? goOn : goByThePerson;
   // With nothing of the person's to go by, it waits for that.

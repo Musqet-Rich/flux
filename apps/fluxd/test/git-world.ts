@@ -81,6 +81,8 @@ const opening = (from: ReposOptions): Pick<GitWorld, 'open' | 'close'> => {
         list: () => watched(repos.list()),
         check: (one) => watched(repos.check(one)),
         worktree: (one) => watched(repos.worktree(one)),
+        leaving: (one) => watched(repos.leaving(one)),
+        finish: (isNamed) => watched(repos.finish(isNamed)),
       };
     },
     close: async () => {

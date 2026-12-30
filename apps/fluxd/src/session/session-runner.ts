@@ -7,7 +7,7 @@ import { type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Step, stopTask } from './stop-task.ts';
 import { TurnStart } from './turn-start.ts';
-import { WorktreeStep } from './worktree-step.ts';
+import { type RemovalAsked, WorktreeStep } from './worktree-step.ts';
 
 type Waiting = ReturnType<SessionLog['waiting']>;
 
@@ -67,10 +67,14 @@ export class SessionRunner {
     this.#worktree = new WorktreeStep({
       parts,
       log: this.#log,
-      isFree: () => !this.#current.isBusy,
+      isFree: () => this.#hasTakenUp && !this.#broken && !this.#isCutting && !this.#current.isBusy,
       leave: () => this.#process.end(),
       made: () => {
         this.next(true);
+      },
+      over: () => {
+        // Without a message nobody has asked for anything, and it would get a new worktree at once.
+        this.next(this.#log.waiting().length > 0);
       },
     });
     this.#choice = new ModelChoice({
@@ -105,6 +109,8 @@ export class SessionRunner {
   next(again = false): void {
     if (this.#isOver || !this.#takeUp()) return;
     if (this.#broken) this.#mend(this.#broken);
+    // It looks again when that is over.
+    if (this.#worktree.removal.underWay) return;
     if (!this.#current.isBusy && this.#log.isOurs()) this.#log.renewTerm();
     // What became of one is written also if the session is deleted by now.
     if (!this.#current.gate.isPausing) this.#worktree.next(again);
@@ -138,6 +144,17 @@ export class SessionRunner {
     const isHere = this.#log.state()?.background?.some(({ id }) => id === task);
     if (!session || isHere !== true) return undefined;
     return stopTask(this.#parts, session, { task, command, isOver: () => this.#isOver });
+  }
+
+  // What it takes to remove its worktree. Nothing if the session itself is in the way.
+  removeWorktree(asked: RemovalAsked): Step | undefined {
+    if (this.#isOver || !this.#takeUp()) return undefined;
+    return this.#worktree.removal.step(asked);
+  }
+
+  // Until the removal of its worktree is over, if one is under way.
+  get removing(): Promise<void> | undefined {
+    return this.#worktree.removal.underWay;
   }
 
   // Ends the agent. A turn that runs stays open in the log, as after a crash.

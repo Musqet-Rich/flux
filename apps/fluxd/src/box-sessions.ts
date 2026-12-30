@@ -20,12 +20,13 @@ export interface BoxSessionsOptions extends Pick<
   | 'live'
   | 'details'
   | 'attachments'
+  | 'hasCommand'
   | 'now'
 > {
   // This box.
   self: string;
   store: LogStore;
-  repos: Pick<Repos, 'worktree' | 'check' | 'close'>;
+  repos: CommandParts['repos'] & Pick<Repos, 'close'>;
   members: Members;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;

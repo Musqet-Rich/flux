@@ -101,7 +101,8 @@ const startAll = async (
   const { desk, pass: tell, open } = room;
   const here = await runs(folder);
   const agents = info.tellOf(here.agents);
-  started(runBox({ ...parts, ...here, agents, live, fault }));
+  const { hasCommand } = answering;
+  started(runBox({ ...parts, ...here, agents, live, hasCommand, fault }));
   // Before the agents, which may take a while to end.
   started(answering.endCommands);
   started(open());

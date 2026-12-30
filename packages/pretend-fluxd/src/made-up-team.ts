@@ -65,6 +65,7 @@ const first: readonly MadeUp[] = [
     talk: [['Totals are a cent off.', 'They now round once, at the end. All **212 tests** pass.']],
     state: {
       run: 'finished',
+      folder: '/data/worktrees/export-rounding',
       branch: 'export-rounding',
       pullRequests: [
         {
@@ -284,6 +285,8 @@ const elsewhere: readonly MadeUp[] = [
     talk: [['The button does nothing.', 'It does now. The change is merged.']],
     state: {
       run: 'finished',
+      folder: '/data/worktrees/login-button',
+      branch: 'login-button',
       pullRequests: [
         {
           id: 'example.invalid/team/lantern#38',

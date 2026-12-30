@@ -1,0 +1,78 @@
+import { type Dirent, lstatSync, readdirSync, renameSync } from 'node:fs';
+import { lstat, realpath, rm } from 'node:fs/promises';
+import { basename, dirname, join, sep } from 'node:path';
+
+import { errorCode } from '../error-code.ts';
+
+const uuid = String.raw`[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}`;
+const own = new RegExp(`^(?<session>${uuid})-\\d{1,15}$`, 'u');
+// Hidden, and with a letter of its own at the end, so that two of one name are no trouble.
+const aside = new RegExp(`^\\.gone-(?<name>${uuid}-\\d{1,15})-${uuid}$`, 'u');
+
+export interface OwnWorktrees {
+  // The folder for a session and its term.
+  readonly pathOf: (session: string, term: number) => string;
+  // The folder of a session, and whether it is in the folder for them, by its name alone.
+  readonly at: (folder: string) => { folder: string; isOwn: boolean };
+  // Whether this is a folder that Flux made for this session, looked up anew each time: right in the
+  // folder for them, under a name that it gives, and no link.
+  readonly standing: (folder: string, session: string) => Promise<'ours' | 'gone' | 'other'>;
+  readonly isThere: (folder: string) => boolean;
+  // Whether a folder that the log gives a session is there no more. One that moved with the data folder
+  // is: its next worktree would be made in its place, over the work in it.
+  readonly isGone: (folder: string) => boolean;
+  // Puts it out of the way in one go, and gives back where.
+  readonly putAside: (folder: string) => string;
+  // Deletes one that was put aside. Rejects if some of it cannot be.
+  readonly clear: (put: string) => Promise<void>;
+  // Those that a fluxd that is gone had put aside and not deleted, with the place each had.
+  readonly left: () => { readonly put: string; readonly was: string }[];
+}
+
+const isThere = (folder: string): boolean =>
+  lstatSync(folder, { throwIfNoEntry: false }) !== undefined;
+
+// The folder in the data folder that holds the worktrees of the sessions of this box.
+export const ownWorktrees = (data: string): OwnWorktrees => {
+  const top = join(data, 'worktrees');
+  const isGone = (folder: string): boolean =>
+    !isThere(folder) && !isThere(join(top, basename(folder)));
+  return {
+    pathOf: (session, term) => join(top, `${session}-${String(term)}`),
+    at: (folder) => ({ folder, isOwn: folder.startsWith(top + sep) }),
+    standing: async (folder, session) => {
+      if (own.exec(basename(folder))?.groups?.['session'] !== session) return 'other';
+      try {
+        // Also if the data folder itself is behind a link.
+        const [real, where] = await Promise.all([realpath(top), realpath(dirname(folder))]);
+        if (real !== where) return 'other';
+        return (await lstat(folder)).isDirectory() ? 'ours' : 'other';
+      } catch (error) {
+        if (errorCode(error) === 'ENOENT') return isGone(folder) ? 'gone' : 'other';
+        throw error;
+      }
+    },
+    isThere,
+    isGone,
+    putAside: (folder) => {
+      const put = join(dirname(folder), `.gone-${basename(folder)}-${crypto.randomUUID()}`);
+      renameSync(folder, put);
+      return put;
+    },
+    clear: (put) => rm(put, { recursive: true, force: true, maxRetries: 3 }),
+    left: () => {
+      let all: Dirent[];
+      try {
+        all = readdirSync(top, { withFileTypes: true });
+      } catch {
+        // Mostly there was no worktree on this box yet.
+        return [];
+      }
+      return all.flatMap((one) => {
+        const name = aside.exec(one.name)?.groups?.['name'];
+        const isOne = one.isDirectory() && name !== undefined;
+        return isOne ? [{ put: join(top, one.name), was: join(top, name) }] : [];
+      });
+    },
+  };
+};

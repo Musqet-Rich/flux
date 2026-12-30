@@ -139,6 +139,16 @@ export interface Requests extends BoxRequests, CostRequests {
     params: { session: string; path: string; from: number };
     result: { data: string; size: number; version: string };
   };
+  // Whether the worktree of a session may be removed now, before a person says yes to it
+  // (4-session-life, 2.3). `why`: a sentence that says what stands in the way, or `null` if nothing
+  // does. `ignored`: the first of the files that git ignores and that go too, a folder with a slash at
+  // its end, and `count` is how many there are. It only looks, takes a moment like `box.repos`, and
+  // promises nothing: the box looks again before it removes one. A session that this box does not
+  // run is `not_found`. A box that says `unsupported` cannot remove one either.
+  'worktree.look': {
+    params: { session: string };
+    result: { why?: string | null | undefined; ignored: string[]; count: number };
+  };
   // The bytes from `from` on, as base64url, and the size of the whole. One part per question, never
   // with `more` in the frame: the app asks again from where it is until it has `size`, also after a
   // break. An answer with `more`, or with no data before `size` is reached, is a bad one.
@@ -267,6 +277,7 @@ const params: Half<'params'> = {
     path: changedFiles.isPath,
     from: isCount,
   }),
+  'worktree.look': isShape<{ session: string }>({ session: ids.isSession }),
   'detail.get': isShape<Requests['detail.get']['params']>({
     sort: isOneOf(['tools', 'text', 'attachment', 'pack']),
     id: ids.isRandom,
@@ -343,6 +354,11 @@ const results: Half<'result'> = {
     data: isData,
     size: isCount,
     version: isName,
+  }),
+  'worktree.look': isShape<Requests['worktree.look']['result']>({
+    why: isMaybe(isString),
+    ignored: isTexts,
+    count: isCount,
   }),
   'detail.get': isShape<Requests['detail.get']['result']>({ data: isData, size: isCount }),
   'attachment.put': isShape<{ has: number }>({ has: isCount }),

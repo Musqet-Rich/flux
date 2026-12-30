@@ -33,6 +33,11 @@ test(
     expect(readFileSync(join(folder, 'file.txt'), 'utf8')).toBe('one');
     const [listed] = await app.ask('box.repos', {});
     expect(listed?.repos).toMatchObject([{ repo: { remote: web.name }, branch: 'main' }]);
+    await app.ask('terminal.run', { id: 'a', session, command: 'sleep 1000' });
+    const why = 'A command in the terminal still runs in it.';
+    expect(await app.ask('worktree.look', { session })).toMatchObject([{ why }]);
+    const removal = await app.command(session, 'worktree.remove', {});
+    expect(await app.result(removal)).toMatchObject({ state: 'refused', code: 'not_possible' });
     expect(whole.said).toEqual([]);
   },
   patience,
