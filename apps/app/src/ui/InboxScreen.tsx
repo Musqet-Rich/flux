@@ -4,9 +4,9 @@ import { lostElsewhere } from '../chat/lost-elsewhere.ts';
 import type { InboxView } from '../hooks/useInbox.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
+import { AboveList } from './AboveList.tsx';
 import { Icon } from './Icon.tsx';
 import { LostList } from './LostList.tsx';
-import { OpenRemovals } from './OpenRemovals.tsx';
 import { SearchButton } from './SearchButton.tsx';
 import { SessionList } from './SessionList.tsx';
 
@@ -34,7 +34,7 @@ export const InboxScreen = ({ parts, view, current, shown }: Props): ReactElemen
           New
         </button>
       </header>
-      <OpenRemovals parts={parts} />
+      <AboveList parts={parts} />
       <LostList
         lost={lostElsewhere(commands, sessions, shown, { now: now - clock.ahead(), arrived })}
         open={navigation.open}

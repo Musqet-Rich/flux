@@ -1,19 +1,25 @@
 import type { SessionRow } from '@flux/protocol';
 
-import { canPutAway } from './can-put-away.ts';
+import type { SessionsView } from '../connection/session-list.ts';
+import { mayPlace } from './may-place.ts';
 import type { GroupName } from './group-of.ts';
 import { groupOf } from './group-of.ts';
 import { needsOperator } from './needs-operator.ts';
 import { placeKey } from './place-key.ts';
 import { sinceOf } from './since-of.ts';
+import type { RowNotes } from './row-line.ts';
+import { rowLine } from './row-line.ts';
 import type { Judge, Standing } from './standing.ts';
 import { standing } from './standing.ts';
+import { teamNotes } from './team-notes.ts';
 
 export interface InboxItem {
   row: SessionRow;
   standing: Standing;
   // By the operator, with its menu.
   canPutAway: boolean;
+  // Among those of its part.
+  canMove: boolean;
   // It is in Needs you, and that is not for its manager to see to.
   needsYou: boolean;
   // Below those that ask something.
@@ -22,6 +28,7 @@ export interface InboxItem {
   key: number;
   // Those that report to it, each with its own.
   team: readonly InboxItem[];
+  notes?: RowNotes | undefined;
 }
 
 export type Inbox = Readonly<Record<GroupName, readonly InboxItem[]>>;
@@ -30,6 +37,8 @@ export interface InboxOptions extends Judge {
   // The session that is open keeps the place it had when it was opened, so that it does not jump
   // away under the finger.
   hold?: { session: string; standing: Standing; since: number } | undefined;
+  // Also those that are not in the list, for what is said of a team.
+  everyone?: Pick<SessionsView, 'sessions' | 'state'>;
 }
 
 interface Placed {
@@ -39,6 +48,8 @@ interface Placed {
   put: Standing;
   key: number;
   canPutAway: boolean;
+  canMove: boolean;
+  notes: RowNotes | undefined;
 }
 
 const rank = ({ put }: Placed): number => (put === 'finished' ? 1 : 0);
@@ -55,10 +66,12 @@ const item = (one: Placed, team: InboxItem[], hasManager = false): InboxItem => 
   row: one.row,
   standing: one.standing,
   canPutAway: one.canPutAway,
+  canMove: one.canMove,
   needsYou: one.standing === 'needs_you' && needsOperator(one.row, hasManager),
   isDone: rank(one) === 1,
   key: one.key,
   team,
+  notes: one.notes,
 });
 
 // By their titles, so that a team that is unfolded stays as it is while they come to stand
@@ -98,7 +111,8 @@ const teamsOf = (placed: readonly Placed[], director: string | undefined): Inbox
 
 // The session list as it is shown: the groups, and in them each session with its team.
 export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): Inbox => {
-  const { hold, director } = options;
+  const { hold, director, everyone } = options;
+  const notes = everyone && teamNotes(everyone.sessions, everyone.state === 'ready');
   const placed = sessions
     .map((row): Placed => {
       const now = standing(row, options);
@@ -107,7 +121,9 @@ export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): I
         standing: now,
         put: now,
         key: placeKey(row, sinceOf(row)),
-        canPutAway: canPutAway(row, options),
+        canPutAway: mayPlace.canPutAway(row, options),
+        canMove: mayPlace.canMove(row, options),
+        notes: notes && rowLine.notes(row, now, notes),
       };
       return hold?.session === row.session
         ? { ...own, put: hold.standing, key: placeKey(row, hold.since) }

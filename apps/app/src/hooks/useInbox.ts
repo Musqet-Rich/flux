@@ -35,7 +35,8 @@ export const useInbox = (
 ): InboxView => {
   const now = useWatched(parts.clock);
   const put = useWatched(parts.places.order.put);
-  const view = shownSessions(useWatched(parts.connection.sessions), put, now);
+  const all = useWatched(parts.connection.sessions);
+  const view = shownSessions(all, put, now);
   const inForce = useWatched(parts.connection.values);
   const { values } = inForce;
   const isDeleted = view.deleted.some(({ row }) => row.session === session);
@@ -47,7 +48,7 @@ export const useInbox = (
   const { hold, release } = useHold(held, found);
   return {
     deleted: view.deleted,
-    inbox: inbox(view.sessions, { ...judge, hold }),
+    inbox: inbox(view.sessions, { ...judge, hold, everyone: all }),
     state: view.state,
     now,
     director: director ?? undefined,

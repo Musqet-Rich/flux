@@ -31,7 +31,7 @@ export interface MadeUp {
   hasSent?: boolean;
   queued?: { status: QueueItem['status']; text: string };
   // `until` is in milliseconds from now.
-  place?: Pick<InboxPlace, 'place' | 'until'>;
+  place?: Pick<InboxPlace, 'place' | 'until' | 'by'>;
   // Whether the operator has had the last result on screen.
   isSeen?: boolean;
   isDeleted?: boolean;

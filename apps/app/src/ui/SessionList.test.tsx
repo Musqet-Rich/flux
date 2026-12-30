@@ -200,14 +200,16 @@ test('goes back to where it was if the box refuses, and says so', async () => {
   expect(asked(one)).toHaveLength(1);
 });
 
-test('one in a team and the Director have no menu and cannot be dragged', () => {
+test('one in a team has a menu and cannot be dragged', () => {
   const one = openPage([...three, asks('member', 5, { reportsTo: idOf('b') })], {
     open: idOf('member'),
   });
   fire(main(one, 'member'), pointer('pointerdown', 10));
   fire(globalThis.window, pointer('pointermove', 90));
   expect(marked(one)).toBeUndefined();
-  expect(() => one.button('More for member')).toThrow('there is no button');
+  one.click('More for member');
+  expect(one.button('Settle')).toBeDefined();
+  expect(() => one.button('Move up')).toThrow('there is no button');
 });
 
 test('is deleted from the menu once that was asked and answered', async () => {

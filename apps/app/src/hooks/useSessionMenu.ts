@@ -42,7 +42,7 @@ export const useSessionMenu = ({ places, moves, released }: Options): SessionMen
       const remove = {
         label: 'Delete…',
         choose: () => {
-          setAsked(row);
+          if (!places.askTeam('delete', row)) setAsked(row);
         },
       };
       setMenu({ item, button, choices: [...away, ...moves(item), remove] });

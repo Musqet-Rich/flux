@@ -4,6 +4,7 @@ import { useWatched } from '../hooks/useWatched.ts';
 import { BackgroundFolds } from './BackgroundFolds.tsx';
 import { ContextFold } from './ContextFold.tsx';
 import type { TabProps } from './DetailsTabs.tsx';
+import { DirectorStays } from './DirectorStays.tsx';
 import { PutAway } from './PutAway.tsx';
 import { RowFocus } from './RowFocus.tsx';
 import { SessionFold } from './SessionFold.tsx';
@@ -19,6 +20,7 @@ export const Overview = ({ parts, found, released, toTitle }: TabProps): ReactEl
       <div className="stack" data-rows="details">
         <SessionStatus {...{ parts, found }} />
         <PutAway {...{ parts, found, released }} />
+        <DirectorStays {...{ parts, found }} />
         <div className="folds">
           <SessionFold {...{ parts, found, isAwake }} />
           <ContextFold {...{ parts, found }} />
