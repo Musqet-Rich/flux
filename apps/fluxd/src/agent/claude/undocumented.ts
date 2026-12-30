@@ -2,8 +2,8 @@ import type { OfferedModel } from '@flux/protocol';
 
 import { cutText } from '../../cut-text.ts';
 import type { AgentMessage, AgentOffers } from '../agent.ts';
-import { list } from './list.ts';
-import { record } from './record.ts';
+import { list } from '../list.ts';
+import { record } from '../record.ts';
 
 type Message = Readonly<Record<string, unknown>>;
 

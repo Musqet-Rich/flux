@@ -8,7 +8,7 @@ import { filesIn, tempFolder } from '../../../test/temp-folder.ts';
 import type { SignInFound } from '../agent.ts';
 import { NoSignInAnswerError } from '../no-sign-in-answer-error.ts';
 import { claudeSignIn } from './claude-sign-in.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 
 interface Asked {
   readonly found: Promise<SignInFound>;

@@ -1,10 +1,10 @@
 import type { SignInFound, SignInPlace } from '../agent.ts';
 import { NoSignInAnswerError } from '../no-sign-in-answer-error.ts';
-import { askProgram } from './ask-program.ts';
+import { askProgram } from '../ask-program.ts';
 import type { Box } from './box.ts';
 import { holdSignIn } from './hold-sign-in.ts';
-import { parseJson } from './parse-json.ts';
-import { record } from './record.ts';
+import { parseJson } from '../parse-json.ts';
+import { record } from '../record.ts';
 import { settingsFile } from './settings-file.ts';
 
 export interface SignInStatus {

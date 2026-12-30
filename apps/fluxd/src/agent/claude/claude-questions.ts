@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentTools, PermissionAnswer } from '../agent.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 import { toolServer } from './tool-server.ts';
 
 type Message = Readonly<Record<string, unknown>>;

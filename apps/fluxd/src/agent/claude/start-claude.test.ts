@@ -7,7 +7,7 @@ import { boxOf, fakeProgram as program } from '../../../test/fake-program.ts';
 import { type Messages, messages } from '../../../test/messages.ts';
 import { tempFolder } from '../../../test/temp-folder.ts';
 import type { AgentStart } from '../agent.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 import { type StartedClaude, startClaude } from './start-claude.ts';
 
 interface Started extends StartedClaude {

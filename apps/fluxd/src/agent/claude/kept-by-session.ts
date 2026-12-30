@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { HistoryUnreadableError } from '../history-unreadable-error.ts';
 import { deadLink } from './dead-link.ts';
-import { isMissing } from './is-missing.ts';
+import { isMissing } from '../is-missing.ts';
 
 // A link is followed, as in the projects: what is deleted has the id in its name. One that leads
 // nowhere, as to a disk that is not there now, says nothing about what it held.

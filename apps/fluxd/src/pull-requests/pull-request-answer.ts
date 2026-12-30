@@ -1,7 +1,7 @@
 import type { PullRequest } from '@flux/protocol';
 
-import { list } from '../agent/claude/list.ts';
-import { record } from '../agent/claude/record.ts';
+import { list } from '../agent/list.ts';
+import { record } from '../agent/record.ts';
 import { cutText } from '../cut-text.ts';
 
 export type Seen = Pick<PullRequest, 'state' | 'head' | 'title' | 'checks' | 'review'>;

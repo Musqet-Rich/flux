@@ -1,7 +1,7 @@
 import { lstat, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import { isMissing } from './is-missing.ts';
+import { isMissing } from '../is-missing.ts';
 
 const isThere = async (looking: Promise<unknown>): Promise<boolean> => {
   try {

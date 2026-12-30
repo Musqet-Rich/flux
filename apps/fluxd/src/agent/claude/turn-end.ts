@@ -1,6 +1,6 @@
 import type { TurnEnd } from '../agent.ts';
-import { list } from './list.ts';
-import { record } from './record.ts';
+import { list } from '../list.ts';
+import { record } from '../record.ts';
 
 export interface TurnSoFar {
   // Flux asked for it to stop.

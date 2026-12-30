@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 
 import { SettingsUnreadableError } from '../settings-unreadable-error.ts';
-import { isMissing } from './is-missing.ts';
-import { parseJson } from './parse-json.ts';
-import { record } from './record.ts';
+import { isMissing } from '../is-missing.ts';
+import { parseJson } from '../parse-json.ts';
+import { record } from '../record.ts';
 
 const readText = async (path: string): Promise<string> => {
   try {

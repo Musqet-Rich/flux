@@ -10,7 +10,7 @@ import {
   said,
 } from '../../../test/pretend-claude.ts';
 import { kinds } from '../../../test/running-agent.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 
 const other = { ...init, apiKeySource: 'ANTHROPIC_API_KEY' }; // secrets-allow: a name
 const told = { how: 'failed', why: 'other-sign-in' };

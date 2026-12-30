@@ -1,5 +1,5 @@
 import type { SettingPlace } from '../agent.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 import { settingsText } from './settings-text.ts';
 import { signInSettings } from './sign-in-settings.ts';
 

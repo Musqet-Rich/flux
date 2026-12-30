@@ -1,6 +1,6 @@
 import type { AgentEvent } from '../../src/agent/agent.ts';
-import { list } from '../../src/agent/claude/list.ts';
-import { record } from '../../src/agent/claude/record.ts';
+import { list } from '../../src/agent/list.ts';
+import { record } from '../../src/agent/record.ts';
 import { letters } from './letters.ts';
 import { readRows } from './read-rows.ts';
 import { recordingFiles } from './recording-files.ts';

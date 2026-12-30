@@ -1,5 +1,5 @@
 import type { ModelUsage } from '../agent.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 
 export interface UsageMeter {
   // Takes Claude's totals by model, and gives what was added since the last time.
