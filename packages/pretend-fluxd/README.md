@@ -32,7 +32,7 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 - **Sessions** in every state a screen has to show: at work, waiting for an answer, failed, held, snoozed, settled, deleted and more. One is at work from the start.
 - **A message** starts a turn that streams text, uses two tools and ends. A steer is read when the agent is done with the step it is at, and the queue waits. Stop first says `started`, holds the queue, and is `done` when the turn has ended.
 - **A word in the message** chooses how its turn goes: `question` ends it with a question and two choices, `fail` ends it as failed, `format` answers with one of each thing a reply can be formatted with, and `long` takes a hundred steps.
-- **Values** are changed with the stamp the app saw, and a newer one is refused with its entry.
+- **Values** are changed with the stamp the app saw, and a newer one is refused with its entry. The instructions for all agents can be saved, but no agent here is given them.
 - **A long message** is cut to fit an entry, and `connection.detail` fetches the whole of it.
 - **The tools of a turn** that ran here can be fetched in the same way: `tools` lists them, and `text` says what went in and came out of one. Of the sessions it begins with only their number is known.
 - **Files that come with a message** are taken in parts and can be fetched again. A message waits until its files are here, and what is behind it waits as well.

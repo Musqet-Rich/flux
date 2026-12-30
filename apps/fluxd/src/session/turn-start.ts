@@ -1,7 +1,7 @@
 import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
 import type { AgentProcess, StartedProcess } from './agent-process.ts';
 import type { CurrentTurn } from './current-turn.ts';
-import { chatInFront } from './chat-in-front.ts';
+import { wordsForAgent } from './words-for-agent.ts';
 import { lacksFeature } from './lacks-feature.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -162,11 +162,11 @@ export class TurnStart {
       }
       const { id } = given.item;
       const { text, pictures } = this.#steering.waiting.given(given.message);
-      const answer = session.send({
-        id,
-        text: process.hasReadNothing ? chatInFront(this.#parts.parts, log, { id, text }) : text,
-        pictures,
-      });
+      const { hasReadNothing } = process;
+      const words = wordsForAgent(this.#parts.parts, log, { id, text, hasReadNothing });
+      // Before they are sent: what was not read after all is known by its message.
+      if (words.entries.length > 0) current.write(words.entries);
+      const answer = session.send({ id, text: words.text, pictures });
       if (answer === 'resume-first' && !isFresh) {
         // It dropped this message before, as at a Stop, and only another process takes it again.
         current.noBackground();

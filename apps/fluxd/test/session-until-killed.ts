@@ -1,3 +1,4 @@
+import type { Script } from '../src/agent/script.ts';
 import type { LogStore } from '../src/log/log-store.ts';
 import { byText } from './by-text.ts';
 import { fileAgent } from './file-agent.ts';
@@ -7,7 +8,7 @@ import { startBox } from './start-box.ts';
 // killed at one of its writes: `session-until-killed.ts <folder> <which write> <before | after>`.
 // If it does not come to that write, it is killed once its session has nothing more to do. With
 // `queue` behind it, three more messages come while the first runs: one is edited, one removed, and
-// the last is sent now.
+// the last is sent now. With `instructions`, there are some for all agents.
 const [folder = '', which = '', when = '', more = ''] = process.argv.slice(2);
 
 const kill = (): void => {
@@ -26,14 +27,21 @@ const around = (store: LogStore): LogStore => ({
   },
 });
 
-const script = byText({
+// What Flux puts in front of a message is no part of it.
+const lastPart = (text: string): string => text.slice(text.lastIndexOf('\n') + 1);
+const steps = byText({
   hello: [
     { do: 'say', text: 'I begin.' },
     { do: 'tool', tool: 'Bash', output: 'done' },
     { do: 'say', text: 'I am done.' },
   ],
 });
+const script: Script = (messages) =>
+  steps(messages.map((message) => ({ ...message, text: lastPart(message.text) })));
 const box = startBox(fileAgent(folder, script).agent, folder, { around });
+if (more === 'instructions') {
+  box.store.append([{ kind: 'setting', body: { name: 'instructions', value: 'Be brief.' } }]);
+}
 const [last] = box.store.values('session.state');
 const { session } = last?.session === undefined ? box.open('hello') : { session: last.session };
 if (more === 'queue') {

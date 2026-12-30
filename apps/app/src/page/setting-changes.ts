@@ -6,6 +6,8 @@ import type { Connection } from '../connection/connection.ts';
 import type { Value } from '../connection/value-list.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
+import type { InstructionsDraft } from './instructions-draft.ts';
+import { instructionsDraft } from './instructions-draft.ts';
 import type { SharedSort } from './values-now.ts';
 import { valuesNow } from './values-now.ts';
 
@@ -23,6 +25,8 @@ export interface SettingChanges {
   // arrived yet. `of`: the agent, for its model or effort, or the box, for its
   // name.
   change: <K extends SharedSort>(sort: K, value: SettingValues[K] | null, of?: string) => void;
+  // The instructions for all agents that are being written and not saved.
+  instructions: InstructionsDraft;
 }
 
 interface Which {
@@ -72,6 +76,7 @@ export const settingChanges = ({
 
   return {
     standing,
+    instructions: instructionsDraft(),
     change: (sort, value, of) => {
       const name = valuesNow.nameOf(sort, of);
       const before = standing.now().get(name);
