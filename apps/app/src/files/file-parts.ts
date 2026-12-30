@@ -3,6 +3,7 @@ import type { Attachment } from '@flux/protocol';
 import type { Connection } from '../connection/connection.ts';
 import { AttachedFiles } from './attached-files.ts';
 import { prepareFile } from './prepare-file.ts';
+import { toItsBox } from './to-its-box.ts';
 import { Uploads } from './uploads.ts';
 
 export interface FileParts {
@@ -19,15 +20,15 @@ export type ShownFile = Pick<Attachment, 'id' | 'name' | 'size' | 'mime'>;
 
 // What the app has for files: those beside what is written, and those on their way.
 export const fileParts = (
-  { putPart, detail }: Pick<Connection, 'putPart' | 'detail'>,
+  connection: Pick<Connection, 'now' | 'watch' | 'putPart' | 'detail'>,
   prepare = prepareFile,
 ): FileParts => {
-  const uploads = new Uploads(putPart);
+  const uploads = new Uploads(toItsBox(connection));
   const attached = new AttachedFiles(uploads, prepare);
   return {
     uploads,
     attached,
     readFile: async (id, session) =>
-      attached.own(id) ?? new Blob([await detail({ sort: 'attachment', id }, session)]),
+      attached.own(id) ?? new Blob([await connection.detail({ sort: 'attachment', id }, session)]),
   };
 };

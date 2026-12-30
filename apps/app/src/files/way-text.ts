@@ -7,6 +7,10 @@ const percent = (has: number, size: number): string =>
 const holdUps: ReadonlyMap<string, string> = new Map([
   ['disk_full', 'The disk of your box is full. This is tried again.'],
   ['too_much', 'Your box holds too many files that wait. This is tried again.'],
+  [
+    'elsewhere',
+    'This app is connected to another box now. It goes on once it is back at this one.',
+  ],
 ]);
 
 interface Way {

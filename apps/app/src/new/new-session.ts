@@ -107,7 +107,7 @@ export const newSession = ({ connection, navigation, isPhone, attached }: Parts)
     box,
     starting,
     start: (to) => {
-      const written = isEnded(starting.now()) ? writtenStart.take(places) : undefined;
+      const written = isEnded(starting.now()) ? writtenStart.take(places, to) : undefined;
       if (!written) return;
       const sent = connection.command('session.open', to, writtenStart.argsOf(written, to));
       starting.set({ is: 'sent', id: sent.id, box: to, state: 'sending', isWithdrawn: false });

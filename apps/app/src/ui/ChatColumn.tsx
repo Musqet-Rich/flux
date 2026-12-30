@@ -16,7 +16,7 @@ interface Props {
   found: FoundSession;
   released: () => void;
   read: ReadWhole;
-  send: (text: string) => boolean;
+  answer: (text: string) => void;
   toBox: () => void;
 }
 
@@ -41,7 +41,7 @@ const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement |
 
 // All that scrolls in a chat, from the oldest to what has not been read yet.
 export const ChatColumn = (props: Props): ReactElement => {
-  const { parts, shown, found, released, read, send, toBox } = props;
+  const { parts, shown, found, released, read, answer, toBox } = props;
   const { actions, readFile } = parts;
   const { view, text, items, running, out, late, choices } = shown;
   const { row, line } = found;
@@ -71,7 +71,7 @@ export const ChatColumn = (props: Props): ReactElement => {
               className="btn"
               dir="auto"
               onClick={() => {
-                send(choice);
+                answer(choice);
               }}
             >
               {choice}

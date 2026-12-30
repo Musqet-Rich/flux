@@ -49,7 +49,11 @@ const SendButtons = ({
         type="button"
         className="btn late"
         onClick={() => {
-          actions.withdraw(session, send.id);
+          actions.withdraw(
+            session,
+            send.id,
+            send.files.map(({ id }) => id),
+          );
         }}
       >
         Withdraw

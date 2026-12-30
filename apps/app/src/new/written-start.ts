@@ -22,10 +22,10 @@ interface Places {
 const place = '';
 
 // Sends the files on their way. Nothing if nothing is written and there are none.
-const take = ({ draft, folder, attached }: Places): Written | undefined => {
+const take = ({ draft, folder, attached }: Places, box: string): Written | undefined => {
   const text = cutEnds(draft.now());
   if (text === '' && attached.of(place).now().length === 0) return undefined;
-  return { text, path: folder.now().trim(), files: attached.send(place) };
+  return { text, path: folder.now().trim(), files: attached.send(place, box) };
 };
 
 const argsOf = ({ text, path, files }: Written, box: string): CommandArgs['session.open'] => ({

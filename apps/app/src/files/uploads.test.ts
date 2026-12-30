@@ -134,3 +134,23 @@ test('one that is stopped sends no more parts', async () => {
   expect(parts).toHaveLength(1);
   expect([...uploads.now()]).toEqual([]);
 });
+
+test('one that its box cannot take now does not hold up the others', async () => {
+  const { put, parts } = boxOf('too_much');
+  const uploads = new Uploads(put);
+  uploads.send([
+    { id: 'large', blob: bytes(9) },
+    { id: 'small', blob: bytes(3) },
+  ]);
+  await settle();
+  expect(states(uploads)).toEqual([
+    ['waits', 0],
+    ['done', 3],
+  ]);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(states(uploads)).toEqual([
+    ['done', 9],
+    ['done', 3],
+  ]);
+  expect(parts.map(({ id }) => id)).toEqual(['large', 'small', 'large']);
+});

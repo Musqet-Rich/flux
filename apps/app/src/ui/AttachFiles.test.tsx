@@ -5,6 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { chooseFiles, giveFiles, textFile } from '../../test/hand-files.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
 import { newScreen, second } from '../../test/new-screen.ts';
+import { openChat } from '../../test/open-chat.ts';
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
 
@@ -128,4 +129,13 @@ test('a session can begin with nothing but a file, which stays until there is on
     one.parts.navigation.openNew();
   });
   expect(names(one)).toEqual([]);
+});
+
+test('an answer that the agent offers leaves the files where they are', async () => {
+  const one = openChat({}, [['choices', { turn: 't1', options: ['Yes'] }]]);
+  await chooseFiles(one, [textFile('a.txt')]);
+  one.click('Yes');
+  expect(sent(one)).toMatchObject([{ args: { message: { text: 'Yes' } } }]);
+  expect(JSON.stringify(sent(one))).not.toContain('a.txt');
+  expect(names(one)).toEqual(['a.txt']);
 });

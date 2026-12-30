@@ -50,7 +50,12 @@ const Waiting = ({ session, item, out, late, actions, parts, box }: OneProps): R
           type="button"
           className="btn"
           onClick={() => {
-            actions.remove(session, item.id);
+            const files = item.message?.attachments ?? [];
+            actions.remove(
+              session,
+              item.id,
+              files.map(({ id }) => id),
+            );
           }}
         >
           Remove

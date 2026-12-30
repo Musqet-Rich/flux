@@ -33,7 +33,7 @@ export class AttachedFiles {
   readonly #uploads: Pick<Uploads, 'send' | 'stop'>;
   readonly #prepare: (file: File) => Promise<Prepared>;
   readonly #all = new Map<string, Watchable<readonly Attached[]>>();
-  readonly #sent = new Map<string, Attached>();
+  readonly #sent = new Map<string, Attached & { box: string | undefined }>();
   // One after the other: a phone has room for only so many large pictures at a time.
   #last: Promise<void> = Promise.resolve();
 
@@ -62,11 +62,11 @@ export class AttachedFiles {
   }
 
   // Sends them to the box, and gives back how their message names them. They stay beside what is
-  // written until `clear`.
-  send(place: string): Attachment[] {
+  // written until `clear`. `box`: the one that is to have them.
+  send(place: string, box?: string): Attachment[] {
     const files = this.#list(place).now();
-    const toSend = files.flatMap(({ id, blob }) => (blob ? [{ id, blob }] : []));
-    for (const one of files) this.#sent.set(one.id, one);
+    const toSend = files.flatMap(({ id, blob }) => (blob ? [{ id, blob, box }] : []));
+    for (const one of files) this.#sent.set(one.id, { ...one, box });
     this.#uploads.send(toSend);
     return files.map((one) => asNamed(one));
   }
@@ -90,8 +90,8 @@ export class AttachedFiles {
 
   // Of one whose way to the box failed.
   sendAgain(id: string): void {
-    const blob = this.own(id);
-    if (blob) this.#uploads.send([{ id, blob }]);
+    const { blob, box } = this.#sent.get(id) ?? {};
+    if (blob) this.#uploads.send([{ id, blob, box }]);
   }
 
   // One that was sent from here, so that it need not come back from the box.
