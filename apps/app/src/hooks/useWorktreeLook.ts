@@ -5,12 +5,13 @@ import { AskError } from '../connection/ask-error.ts';
 import type { WorktreeLook } from '../details/look-text.ts';
 import type { AppParts } from '../page/app-parts.ts';
 
-// Asks the box of a session whether its worktree may go, once this is drawn.
+// Asks the box of a session whether its worktree may go, once this is drawn. What one box said says
+// nothing of the next one, if the session goes to another.
 export const useWorktreeLook = (
   { connection }: Pick<AppParts, 'connection'>,
   { session, owner }: SessionRow,
 ): WorktreeLook => {
-  const [look, setLook] = useState<WorktreeLook>({ state: 'looking' });
+  const [last, setLast] = useState<{ owner: string; look: WorktreeLook }>();
   useEffect(() => {
     let isWanted = true;
     const load = async (): Promise<WorktreeLook> => {
@@ -22,13 +23,13 @@ export const useWorktreeLook = (
       }
     };
     const show = async (): Promise<void> => {
-      const found = await load();
-      if (isWanted) setLook(found);
+      const look = await load();
+      if (isWanted) setLast({ owner, look });
     };
     void show();
     return () => {
       isWanted = false;
     };
   }, [connection, session, owner]);
-  return look;
+  return last?.owner === owner ? last.look : { state: 'looking' };
 };

@@ -159,6 +159,28 @@ test('if something stood in the way, its box is asked what', async () => {
   expect(one.seam.line.asked('worktree.look')).toHaveLength(2);
 });
 
+test('if its box sees nothing in the way now, the chat is named for the reason', async () => {
+  const one = open();
+  await removes(one);
+  says(one, 'failed', 'not_possible');
+  await looks(one, free);
+  expect(one.text()).toContain('Its box sees nothing in the way now, so you can try again.');
+  expect(one.text()).toContain('a note in the chat says why');
+  expect(one.text()).not.toContain('is gone');
+});
+
+test('what one box said is not shown for the next one that has the session', async () => {
+  const one = open();
+  one.click(ask);
+  await looks(one, { why: null, ignored: ['of-the-first.env'], count: 1 });
+  one.goesOn(its, { owner: 'box-box-box-box-box-02', term: 2 });
+  expect(words(one)).toContain('Its box is looking at it.');
+  expect(words(one)).not.toContain('of-the-first.env');
+  expect(buttons(one)).toEqual(['Close']);
+  await looks(one, { why: null, ignored: ['of-the-second.env'], count: 1 });
+  expect(texts(one, 'li')).toEqual(['of-the-second.env']);
+});
+
 test('a failure gives its reason, and a new try takes its place', async () => {
   const one = open();
   await removes(one);
