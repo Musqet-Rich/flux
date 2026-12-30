@@ -1,0 +1,23 @@
+import type { Requests } from '@flux/protocol';
+
+import { ignoredFiles } from './ignored-files.ts';
+import { mayLeave } from './may-leave.ts';
+import type { SessionLog } from './session-log.ts';
+import type { SessionParts } from './session-parts.ts';
+import { whyWorktreeStays } from './why-worktree-stays.ts';
+
+type Look = Requests['worktree.look']['result'];
+
+const stays = (why: string): Look => ({ why, ignored: [], count: 0 });
+
+// Whether the worktree of a session may go now, and what goes with it, for the person who is to say
+// yes. It is looked at anew when it is removed. Never rejects.
+export const lookAtWorktree = async (
+  log: SessionLog,
+  repos: Pick<SessionParts['repos'], 'leaving'>,
+): Promise<Look> => {
+  const why = whyWorktreeStays.why(log);
+  if (why !== undefined) return stays(why);
+  const found = await mayLeave(log, repos);
+  return 'why' in found ? stays(found.why) : { why: null, ...ignoredFiles.first(found.ignored) };
+};

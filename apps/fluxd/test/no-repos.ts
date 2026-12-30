@@ -12,5 +12,8 @@ export const noRepos: Repos = {
     list: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
     read: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
   },
+  leaving: () => Promise.reject(new RepoError('There are no repos here.')),
+  isGone: () => false,
+  finish: () => Promise.resolve(),
   close: () => {},
 };

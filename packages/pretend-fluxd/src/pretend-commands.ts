@@ -23,7 +23,7 @@ export interface CommandParts {
 // What a command comes to: entries that are written in one go with its result.
 interface Outcome {
   // `started`: the result comes later, by itself.
-  state: 'started' | 'done' | 'refused';
+  state: 'started' | 'done' | 'failed' | 'refused';
   code?: string;
   answer?: unknown;
   drafts?: Draft[];
@@ -141,7 +141,18 @@ export class PretendCommands {
     if (name === 'session.model' && commands.understands(name, args)) {
       return { state: 'done', drafts: [this.#parts.runner.state(to, args)] };
     }
+    if (name === 'worktree.remove' && commands.understands(name, args)) return this.#remove(to);
     return this.#queue(to, name, args);
+  }
+
+  // In one go, so it never says `started`.
+  #remove(session: string): Outcome {
+    const { runner, sessions } = this.#parts;
+    if ((sessions.state(session)?.folder ?? null) === null) return refused('not_possible');
+    const { isRemoved, drafts } = runner.worktrees.removed(session);
+    return isRemoved
+      ? { state: 'done', drafts }
+      : { state: 'failed', code: 'not_possible', drafts };
   }
 
   #open(id: string, box: string, args: CommandArgs['session.open']): Outcome {

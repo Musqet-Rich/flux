@@ -3,16 +3,16 @@ import { commands } from '@flux/protocol';
 
 import { type SessionLog, sessionLog } from '../session/session-log.ts';
 import type { SessionParts } from '../session/session-parts.ts';
-import type { SessionRunner } from '../session/session-runner.ts';
 import type { Step } from '../session/stop-task.ts';
 import { turnEntries } from '../session/turn-entries.ts';
 import { messageEntries } from './message-entries.ts';
 import type { Outcome } from './outcome.ts';
 import { queueCommands } from './queue-commands.ts';
+import type { SessionRunners } from './session-runners.ts';
 import { whyNotTaken } from './why-not-taken.ts';
 
-// What runs a session, if it had anything to do since fluxd started.
-export type RunnerOf = (session: string) => SessionRunner | undefined;
+// What runs a session: `of` if it had anything to do since fluxd started, and `made` in any case.
+export type Runners = Pick<SessionRunners, 'of' | 'made'>;
 
 const names: ReadonlySet<string> = new Set([
   'session.send',
@@ -20,6 +20,7 @@ const names: ReadonlySet<string> = new Set([
   'session.continue',
   'session.model',
   'task.stop',
+  'worktree.remove',
   ...queueCommands.names,
 ]);
 
@@ -64,13 +65,20 @@ const choose = (log: SessionLog, { model, effort }: CommandArgs['session.model']
 const toSession = (
   parts: SessionParts,
   { id, to, name, args }: Command,
-  runner: RunnerOf,
+  runners: Runners,
 ): Outcome => {
   if (name === 'session.stop' && commands.understands(name, args)) {
-    return stepOf(runner(to)?.stop(args.turn, id));
+    return stepOf(runners.of(to)?.stop(args.turn, id));
   }
   if (name === 'task.stop' && commands.understands(name, args)) {
-    return stepOf(runner(to)?.stopTask(args.task, id));
+    return stepOf(runners.of(to)?.stopTask(args.task, id));
+  }
+  if (name === 'worktree.remove' && commands.understands(name, args)) {
+    // With a folder it is for a box, about one that no session has.
+    const { folder = null } = args;
+    return folder === null
+      ? stepOf(runners.made(to)?.removeWorktree({ command: id }))
+      : { refused: 'unsupported' };
   }
   if (name === 'session.continue') return goOn(sessionLog(parts, to), parts);
   if (name === 'session.send' && commands.understands(name, args)) {

@@ -24,10 +24,10 @@ export interface Ran {
   readonly how: 'done' | 'failed' | 'late' | 'ended' | 'missing';
   readonly code: number | null;
   readonly output: string;
-  // There was more than `enough`.
-  readonly isCut?: boolean;
   // What it said beside that. It can hold a password.
   readonly said: string;
+  // It put out more than `enough`, or more than is kept, so the end of it is not here.
+  readonly isCut?: true;
 }
 
 const mostOutput = 16 * 1024 * 1024;
@@ -62,6 +62,7 @@ class Running {
   readonly #child: Child;
   readonly #timers = new Map<string, NodeJS.Timeout>();
   #output = '';
+  #isCut = false;
   #said = '';
   #stopped: 'late' | 'ended' | 'enough' | undefined;
   readonly #enough: number;
@@ -87,6 +88,7 @@ class Running {
     this.#child.stdin.end(this.#input, 'latin1');
     this.#child.stdout.setEncoding(this.#letters).on('data', (text: string) => {
       if (this.#output.length < mostOutput) this.#output += text;
+      else this.#isCut = true;
       if (this.#output.length > this.#enough) this.stop('enough');
       heard();
     });
@@ -111,7 +113,12 @@ class Running {
     if (this.#stopped !== undefined) this.#kill('SIGKILL');
     this.#child.stdout.destroy();
     this.#child.stderr.destroy();
-    const ran = { code, output: this.#output, said: this.#said };
+    const ran = {
+      code,
+      output: this.#output,
+      said: this.#said,
+      ...(this.#isCut && { isCut: true as const }),
+    };
     if (this.#stopped !== 'enough') return { ...ran, how: this.#stopped ?? how };
     return { ...ran, how: 'done', output: ran.output.slice(0, this.#enough), isCut: true };
   }

@@ -3,6 +3,7 @@ import { actOnCommands } from './act-on-commands.ts';
 import { interruptedCommands } from './interrupted-commands.ts';
 import type { CommandParts } from './may-do.ts';
 import { SessionRunners } from './session-runners.ts';
+import { tidyWorktrees } from './tidy-worktrees.ts';
 
 export interface RunningSessions {
   // To be called when something new is in the log, such as a command or an answer, and also every
@@ -28,6 +29,7 @@ export const runSessions = (given: CommandParts): RunningSessions => {
     },
   };
   const runners = new SessionRunners(parts);
+  const tidy = tidyWorktrees(parts, runners);
   let isClosed = false;
   let isBegun = false;
 
@@ -57,6 +59,7 @@ export const runSessions = (given: CommandParts): RunningSessions => {
         actOnCommands(parts, runners);
       });
       runners.next();
+      tidy();
     },
     renewHistories: () => runners.renewHistories(),
     close: () => {

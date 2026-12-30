@@ -1,4 +1,4 @@
-import { repoName } from '@flux/protocol';
+import { type BoxRepo, type Repo, repoName } from '@flux/protocol';
 import { realpath } from 'node:fs/promises';
 
 import type { AboutRepo } from './about-repo.ts';
@@ -9,6 +9,7 @@ import { findRepos } from './find-repos.ts';
 import { halfClones } from './half-clones.ts';
 import type { Git, GitRun } from './open-git.ts';
 import { inBatches } from './in-batches.ts';
+import { namedRepo } from './named-repo.ts';
 import { RepoError } from './repo-error.ts';
 
 export interface Looked {
@@ -53,6 +54,16 @@ export class KnownRepos {
     } finally {
       this.#looking = undefined;
     }
+  }
+
+  // As they are named to others.
+  async list(): Promise<{ repos: BoxRepo[]; cut?: boolean }> {
+    const { repos, isCut } = await this.all();
+    return { repos: namedRepo.list(this.#place.box, repos), ...(isCut && { cut: true }) };
+  }
+
+  nameOf(repo: Pick<AboutRepo, 'folder' | 'remote'>): Repo {
+    return namedRepo.of(this.#place.box, repo);
   }
 
   // The one of this name, cloned if it is not here. Rejects with RepoError.

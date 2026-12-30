@@ -25,7 +25,7 @@ export interface BoxSessionsOptions extends Pick<
   // This box.
   self: string;
   store: LogStore;
-  repos: Pick<Repos, 'worktree' | 'check' | 'close'>;
+  repos: CommandParts['repos'] & Pick<Repos, 'close'>;
   members: Members;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
