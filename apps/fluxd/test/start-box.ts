@@ -5,14 +5,16 @@ import type { CommandParts } from '../src/commands/may-do.ts';
 import { runSessions } from '../src/commands/run-sessions.ts';
 import type { Live } from '../src/session/live.ts';
 import { bell } from './bell.ts';
+import { besideLog } from './beside-log.ts';
 import { type BoxAsks, boxAsks } from './box-asks.ts';
 import { BOX, type BoxLog, boxLog } from './box-log.ts';
 import { named } from './named.ts';
-import { bareBox } from './bare-box.ts';
 
 export interface Box extends BoxLog {
   readonly folder: string;
   readonly sessions: ReturnType<typeof runSessions>;
+  // Of messages, really on the disk.
+  readonly attachments: ReturnType<typeof besideLog>['attachments'];
   readonly live: Live[];
   readonly troubles: unknown[];
   // Resolves once this holds. Looks again whenever something was written or shown, or a worktree is asked for.
@@ -30,9 +32,10 @@ export interface BoxOptions extends Partial<CommandParts> {
 // also closes it and its store.
 export const startBox = (agent: Agent, folder: string, options: BoxOptions = {}): RunningBox => {
   const { around = (one: Box['store']): Box['store'] => one, ...parts } = options;
-  const { now = (): number => 1000, newId = randomUUID, repos = bareBox.repos } = parts;
+  const { now = (): number => 1000, newId = randomUUID } = parts;
   const written = boxLog(folder, now);
-  const { store } = written;
+  const beside = besideLog(folder, now);
+  const { repos = beside.repos } = parts;
   const live: Live[] = [];
   const troubles: unknown[] = [];
   const { ring, until } = bell();
@@ -44,14 +47,14 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     };
   const sessions = runSessions({
     box: BOX,
-    log: around(store),
+    log: around(written.store),
     agents: new Map([['claude', { agent: named(agent), ownModel: 'large' }]]),
     signIn: () => ({ env: {} }),
     reposFolder: folder,
     features: [],
     endLeftovers: () => Promise.resolve(),
     live: keepIn(live),
-    ...bareBox,
+    ...beside,
     trouble: keepIn(troubles),
     now,
     newId,
@@ -66,6 +69,14 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
       },
     },
   });
-  const box = { folder, sessions, live, troubles, until, ...written };
+  const box = {
+    folder,
+    sessions,
+    attachments: beside.attachments,
+    live,
+    troubles,
+    until,
+    ...written,
+  };
   return { ...box, ...boxAsks(box, { now, newId }) };
 };

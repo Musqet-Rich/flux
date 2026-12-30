@@ -6,10 +6,10 @@ import type { SessionParts } from '../session/session-parts.ts';
 import type { SessionRunner } from '../session/session-runner.ts';
 import type { Step } from '../session/stop-task.ts';
 import { turnEntries } from '../session/turn-entries.ts';
-import { isWhole } from './is-whole.ts';
 import { messageEntries } from './message-entries.ts';
 import type { Outcome } from './outcome.ts';
 import { queueCommands } from './queue-commands.ts';
+import { whyNotTaken } from './why-not-taken.ts';
 
 // What runs a session, if it had anything to do since fluxd started.
 export type RunnerOf = (session: string) => SessionRunner | undefined;
@@ -26,14 +26,23 @@ const names: ReadonlySet<string> = new Set([
 const stepOf = (step: Step | undefined): Outcome => step ?? { refused: 'not_possible' };
 
 // "Go on?", "Try again" and "Look again": what is held may go, and who pays is looked at anew.
-// With nothing in the queue the agent is told to carry on.
-const goOn = (log: SessionLog, newId: () => string): Outcome => {
+// With nothing in the queue that could go the agent is told to carry on.
+const goOn = (log: SessionLog, { attachments, newId }: SessionParts): Outcome => {
   const { session } = log;
-  if (log.queue().length > 0) return { entries: turnEntries.letGo(log), session, isFreed: true };
+  const queue = log.queue();
+  const freed = turnEntries.letGo(log);
+  const isIdle = log.state()?.doing === 'none';
+  if (
+    queue.some(({ message }) => attachments.hasAll(message?.attachments)) ||
+    (queue.length > 0 && !isIdle)
+  ) {
+    return { entries: freed, session, isFreed: true };
+  }
   // It is at it already.
-  if (log.state()?.doing !== 'none') return { refused: 'not_possible' };
+  if (!isIdle) return { refused: 'not_possible' };
   return {
     entries: [
+      ...freed,
       turnEntries.carryOn(log, newId(), { why: 'The person wants you to go on.', isGone: false }),
     ],
     session,
@@ -60,11 +69,14 @@ const toSession = (
   if (name === 'task.stop' && commands.understands(name, args)) {
     return stepOf(runner(to)?.stopTask(args.task, id));
   }
-  if (name === 'session.continue') return goOn(sessionLog(parts, to), parts.newId);
+  if (name === 'session.continue') return goOn(sessionLog(parts, to), parts);
   if (name === 'session.send' && commands.understands(name, args)) {
-    if (!isWhole(args.message)) return { refused: 'unsupported' };
+    const refused = whyNotTaken(args.message);
+    if (refused !== undefined) return { refused };
+    const hasFiles = parts.attachments.hasAll(args.message.attachments);
+    const { newId } = parts;
     return {
-      entries: messageEntries(sessionLog(parts, to), { id, newId: parts.newId }, args),
+      entries: messageEntries(sessionLog(parts, to), { id, newId, hasFiles }, args),
       session: to,
     };
   }

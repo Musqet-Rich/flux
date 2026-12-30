@@ -18,3 +18,18 @@ test('a message is to be read at the next step, not after the turn', () => {
     priority: 'next',
   });
 });
+
+test('a message with pictures has its text first, and each picture as the API takes it', () => {
+  const bytes = Buffer.from('made up');
+  const message = undocumented.userMessage('a', '/clear', [{ kind: 'png', bytes }]);
+  const source = { type: 'base64', media_type: 'image/png', data: bytes.toString('base64') };
+  expect(message).toMatchObject({
+    message: {
+      role: 'user',
+      content: [
+        { type: 'text', text: ' /clear' },
+        { type: 'image', source },
+      ],
+    },
+  });
+});

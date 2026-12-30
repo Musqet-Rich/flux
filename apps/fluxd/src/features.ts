@@ -1,0 +1,4 @@
+import { attachmentLimits } from '@flux/protocol';
+
+// What this fluxd can do beyond 3.0 (2-messages-versions, 2.6).
+export const features: readonly string[] = [attachmentLimits.name, 'worktree'];

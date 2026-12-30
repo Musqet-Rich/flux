@@ -39,6 +39,25 @@
 .first > .btn {
   align-self: flex-start;
 }
+/* Instead of a pairing, so nobody may miss it. */
+.stop {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  background: var(--panel);
+  border: 2px solid var(--danger);
+  border-radius: 14px;
+  font-size: 1.1rem;
+}
+.stop h2 {
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+.stop .icon {
+  width: 48px;
+  height: 48px;
+  color: var(--danger);
+}
 .digits {
   font: 650 2.6rem / 1.2 var(--code);
   letter-spacing: 0.12em;

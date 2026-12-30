@@ -69,8 +69,18 @@ const change = (
     : { parts: [{ stamp: entry.stamp }] };
 };
 
+const put = (
+  { attachments }: ReadsFrom,
+  { app }: Asker,
+  params: Requests['attachment.put']['params'],
+): Answered<'attachment.put'> => {
+  const taken = attachments.put(app, params);
+  return 'error' in taken ? taken : { parts: [taken] };
+};
+
 // What an app can have this box write.
 export const writing = (from: ReadsFrom, asker: Asker): Methods => ({
   'command.send': (params) => written(() => accept(from, asker, params)),
+  'attachment.put': (params) => written(() => put(from, asker, params)),
   'value.set': (params) => written(() => change(from, asker, params)),
 });

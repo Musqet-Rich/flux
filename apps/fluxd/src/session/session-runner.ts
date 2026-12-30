@@ -114,6 +114,7 @@ export class SessionRunner {
     }
     if (!this.#dropUnagreed()) this.#dropForWorktree();
     this.#alsoWait(this.#choice.apply(this.#process.session, !this.#current.isBusy));
+    this.#tellLate();
     this.#alsoWait(this.#start.steer());
     this.#alsoWait(this.#start.next(again));
   }
@@ -398,6 +399,11 @@ export class SessionRunner {
     } catch (error) {
       this.#parts.trouble(error);
     }
+  }
+
+  #tellLate(): void {
+    const word = this.#start.word();
+    if (word !== undefined) this.#tell(word);
   }
 
   // Not if it is over, broken or not ours by now. Whoever wants to tell it tries again.

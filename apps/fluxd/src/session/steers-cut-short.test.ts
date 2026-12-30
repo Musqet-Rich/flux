@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { aFile, pathOf, putFile } from '../../test/a-file.ts';
 import { byText } from '../../test/by-text.ts';
 import { fullDisk } from '../../test/full-disk.ts';
 import { type HandAgent, handAgent } from '../../test/hand-agent.ts';
@@ -145,4 +146,27 @@ test.each<[string, Answer | Error]>([
     expect.arrayContaining([expect.objectContaining({ id: steer, status: 'held' })]),
   );
   expect(hand.given).toHaveLength(2);
+});
+
+test('a steer with a file that a Stop took back goes again with its file', async () => {
+  const read: string[] = [];
+  const steps = byText({ hello: [say('I begin.'), { do: 'wait', until: never }] });
+  const agent = scriptedAgent((messages) => {
+    read.push(...messages.map(({ text }) => text));
+    return steps(messages);
+  });
+  const box = await runningBox(agent);
+  const { session, turn } = await begun(box);
+  const file = aFile('abc');
+  putFile(box.attachments, file);
+  const args = { message: { text: 'two', attachments: [file.named] }, mode: 'steer' as const };
+  const message = box.command('session.send', args, { to: session });
+  box.command('session.stop', { turn }, { to: session });
+  await box.turns(session, 1);
+  expect(box.queue(session)).toMatchObject([
+    { id: message, status: 'held', message: args.message },
+  ]);
+  box.command('queue.now', { message }, { to: session });
+  await box.turns(session, 2);
+  expect(read).toEqual(['hello', expect.stringContaining(pathOf(box.attachments, file))]);
 });

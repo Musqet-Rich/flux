@@ -12,7 +12,15 @@ import type { Repos } from './repos/open-repos.ts';
 
 export interface BoxSessionsOptions extends Pick<
   CommandParts,
-  'agents' | 'signIn' | 'endLeftovers' | 'reposFolder' | 'features' | 'live' | 'details' | 'now'
+  | 'agents'
+  | 'signIn'
+  | 'endLeftovers'
+  | 'reposFolder'
+  | 'features'
+  | 'live'
+  | 'details'
+  | 'attachments'
+  | 'now'
 > {
   // This box.
   self: string;
@@ -116,6 +124,8 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
     });
   };
   const unwatch = store.watch(look);
+  // A message may have waited for that file.
+  const unwatchFiles = parts.attachments.watch(look);
   // Somebody who was in doubt may be believed now.
   members.watch(look);
   look();
@@ -128,6 +138,7 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
   const clocks = [setInterval(look, minute), setInterval(renew, betweenRenewals)];
   return async () => {
     unwatch();
+    unwatchFiles();
     for (const clock of clocks) clearInterval(clock);
     // Or one that hangs would be waited for, and whoever ends fluxd may not wait that long.
     for (const here of parts.agents.values()) here?.agent.close();

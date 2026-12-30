@@ -1,9 +1,8 @@
 import type { FrameError, Method, Requests } from '@flux/protocol';
 
-import type { Details } from '../details/details.ts';
 import type { LogStore } from '../log/log-store.ts';
 import type { Members } from '../members/members.ts';
-import type { Repos } from '../repos/open-repos.ts';
+import type { Holdings } from '../open-holdings.ts';
 import { boxPresences } from './box-presences.ts';
 import { inParts } from './in-parts.ts';
 import { refusal as no } from './refusal.ts';
@@ -25,8 +24,9 @@ export interface ReadsFrom {
   self: string;
   store: LogStore;
   members: Members;
-  details: Pick<Details, 'piece'>;
-  repos: Pick<Repos, 'list'>;
+  details: Pick<Holdings['details'], 'piece'>;
+  attachments: Pick<Holdings['attachments'], 'piece' | 'put'>;
+  repos: Pick<Holdings['repos'], 'list'>;
   now: () => number;
 }
 
@@ -84,12 +84,17 @@ const page = (
   };
 };
 
-// The details of past turns. The other sorts come with their slices.
+// The details of past turns, and files that came with messages. A pack comes with its slice.
 const detail = (
-  { details }: ReadsFrom,
+  { details, attachments }: ReadsFrom,
   { sort, id, from }: Requests['detail.get']['params'],
 ): Answered<'detail.get'> => {
-  const piece = sort === 'tools' || sort === 'text' ? details.piece(sort, id, from) : undefined;
+  const pieceOf = {
+    tools: () => details.piece('tools', id, from),
+    text: () => details.piece('text', id, from),
+    attachment: () => attachments.piece(id, from),
+  };
+  const piece = sort === 'pack' ? undefined : pieceOf[sort]();
   return piece === undefined ? no('not_found', 'this box does not have that') : { parts: [piece] };
 };
 

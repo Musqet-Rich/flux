@@ -3,14 +3,15 @@ import type { PairingLink } from '@flux/protocol';
 import type { Seam } from '../connection/seam.ts';
 import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
-import { Home } from '../line/home.ts';
-import { KeepError } from '../line/keep-error.ts';
+import type { Home } from '../line/home.ts';
+import type { KeepError } from '../line/keep-error.ts';
 import { relaySeam } from '../line/relay-seam.ts';
-import type { Shelf, Trial } from '../line/shelf.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { LinkPage } from '../pair/take-link.ts';
 import { takeLink } from '../pair/take-link.ts';
+import type { PairingOptions } from '../pair/pairing.ts';
 import { Pairing } from '../pair/pairing.ts';
+import { openedHome } from './opened-home.ts';
 
 type Link = PairingLink | 'bad_link';
 
@@ -23,15 +24,10 @@ export type StartState =
   | { is: 'pairing'; pairing: Pairing; isMember: boolean }
   | { is: 'ready'; parts: AppParts };
 
-export interface StartOptions {
+export interface StartOptions extends Pick<PairingOptions, 'shelf' | 'trial' | 'name'> {
   page: LinkPage & { addEventListener: (type: 'hashchange', heard: () => void) => void };
   // What `takeLink` found when the page was opened.
   link: Link | undefined;
-  // Where the key is kept, and how to try whether the browser can.
-  shelf: Shelf;
-  trial: Trial;
-  // What this device calls itself.
-  name: string;
   open: (seam: Seam) => AppParts;
 }
 
@@ -89,13 +85,7 @@ export class AppStart implements Watched<StartState> {
     this.#pairing = undefined;
     // Its digits are worth nothing any more.
     if (this.#state.now().is === 'pairing') this.#state.set({ is: 'opening' });
-    let error: KeepError | undefined;
-    let home: Home | undefined;
-    try {
-      home = await Home.open(this.#options.shelf);
-    } catch (caught) {
-      error = caught instanceof KeepError ? caught : new KeepError('no_storage');
-    }
+    const { home, error } = await openedHome(this.#options, link !== undefined);
     if (read !== this.#reads) return;
     if (error === undefined) this.#is(home);
     // A key that is there and cannot be used is none, and a link puts that right. If nobody knows

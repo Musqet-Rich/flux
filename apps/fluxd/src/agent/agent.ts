@@ -8,6 +8,19 @@ export interface AgentFeatures {
   readonly steer: boolean;
   readonly compact: boolean;
   readonly permissionQuestions: boolean;
+  // Left out, it is shown no pictures, and gets them as files like any other.
+  readonly pictures?: PicturesTaken;
+}
+
+// What a picture must be to be shown to the agent with a message. Any other would be refused, some
+// only once it is part of the history, and then with every message after it.
+export interface PicturesTaken {
+  readonly kinds: readonly string[];
+  // Of one, and of all with one message.
+  readonly bytes: number;
+  readonly together: number;
+  // Of the longer side, in pixels.
+  readonly side: number;
 }
 
 // `tested`: this release of Flux was tested with that version. One that was not can still work.
@@ -191,6 +204,13 @@ export interface AgentMessage {
   // Flux's own id for it. The same message always has the same id, also after a crash.
   readonly id: string;
   readonly text: string;
+  // Within what `features.pictures` says.
+  readonly pictures?: readonly ShownPicture[];
+}
+
+export interface ShownPicture {
+  readonly kind: string;
+  readonly bytes: Buffer;
 }
 
 // Once the process is gone, `send` and `answer` throw AgentGoneError and the rest rejects with

@@ -72,18 +72,21 @@ const goesOnThere =
 
 // The person writes though the worktree that the agent asked for could not be made. The agent then
 // goes on without it, and hears so together with that message. Nothing for a session that was opened
-// with a repo: it never starts without its worktree.
-const givenUp = (log: SessionLog, newId: () => string): Draft[] => {
+// with a repo: it never starts without its worktree. Without its files that message comes later, so
+// "carry on" stays, and with nothing else to do the agent is told to wait for the person.
+const givenUp = (log: SessionLog, newId: () => string, hasFiles: boolean): Draft[] => {
   const { why, afterTurn, turn } = log.state() ?? {};
   if (!afterTurn?.worktree || why !== 'worktree_failed') return [];
   const { move } = afterTurn;
   // After an account that ran out, the message goes in place of "carry on".
-  const before = turn?.how === 'out' ? [] : log.queue().filter(({ from }) => from === 'flux');
+  const isInPlace = turn?.how === 'out' && hasFiles;
+  const before = isInPlace ? [] : log.queue().filter(({ from }) => from === 'flux');
   const told = before.flatMap(({ message }) => message?.text ?? []);
+  const last = hasFiles || told.length > 0 ? [] : [goByThePerson];
   return [
     turnEntries.note(log, goesOnThere),
     ...before.map((item) => turnEntries.drop(log, item)),
-    ours(log, newId(), 'waiting', [notMade, ...told].join(' ')),
+    ours(log, newId(), 'waiting', [notMade, ...told, ...last].join(' ')),
     log.change({ run: 'finished', why: null, afterTurn: move ? { move, worktree: null } : null }),
   ];
 };

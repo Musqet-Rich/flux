@@ -1,7 +1,7 @@
 import type { OfferedModel } from '@flux/protocol';
 
 import { cutText } from '../../cut-text.ts';
-import type { AgentOffers } from '../agent.ts';
+import type { AgentMessage, AgentOffers } from '../agent.ts';
 import { list } from './list.ts';
 import { record } from './record.ts';
 
@@ -44,6 +44,16 @@ const modelIn = (one: unknown): OfferedModel[] => {
         .slice(0, most.efforts),
     },
   ];
+};
+
+// How the documentation has a message with pictures: the words first. Without any it stays as it was.
+const contentOf = (text: string, pictures: NonNullable<AgentMessage['pictures']>): unknown => {
+  if (pictures.length === 0) return text;
+  const shown = pictures.map(({ kind, bytes }) => ({
+    type: 'image',
+    source: { type: 'base64', media_type: `image/${kind}`, data: bytes.toString('base64') },
+  }));
+  return [{ type: 'text', text }, ...shown];
 };
 
 // Every part of Claude's own protocol that Flux depends on and Anthropic does not document is
@@ -93,9 +103,12 @@ export const undocumented = {
   },
 
   // `next`: read at the next step of a running turn, not after it.
-  userMessage: (id: string, text: string): object => ({
+  userMessage: (id: string, text: string, pictures: AgentMessage['pictures'] = []): object => ({
     type: 'user',
-    message: { role: 'user', content: startsAnew.test(text) ? ` ${text}` : text },
+    message: {
+      role: 'user',
+      content: contentOf(startsAnew.test(text) ? ` ${text}` : text, pictures),
+    },
     parent_tool_use_id: null,
     uuid: id,
     priority: 'next',

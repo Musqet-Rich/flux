@@ -2,9 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll } from 'vitest';
+import { afterAll, beforeAll, onTestFinished } from 'vitest';
 
-import { findProgram } from '../src/find-program.ts';
 import type { Repos, ReposOptions } from '../src/repos/open-repos.ts';
 import { openRepos } from '../src/repos/open-repos.ts';
 import { BOX } from './box-log.ts';
@@ -30,13 +29,25 @@ export interface GitWorld {
   // From now on this line of a shell script runs before git does, whose arguments it can see.
   readonly before: (line: string) => void;
   readonly open: (options?: Partial<ReposOptions>) => Repos;
+  // Ends all git that the opened ones still run, and waits for it.
+  readonly close: () => Promise<void>;
 }
 
+// The folder of the real git. What a Mac has on its PATH only looks for that one and starts it, which
+// takes twice as long again as git itself.
+const programs = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trimEnd();
+
+// Nothing that git would do later by itself: it goes on after the test, in a folder that is to go.
 const config = (remotes: string): string => `[user]
 	name = A Person
 	email = person@example.invalid
 [init]
 	defaultBranch = main
+	templateDir =
+[gc]
+	auto = 0
+[maintenance]
+	auto = false
 [url "${remotes}/"]
 	insteadOf = https://example.invalid/
 [url "${remotes}/ssh/"]
@@ -52,7 +63,32 @@ const ssh = `#!/bin/sh
 [ "$3" = work ] && echo "hostname example.invalid" || echo "hostname $3"
 `;
 
-let kept: KeptRepo = { folder: '', work: '', clone: '', first: '' };
+let kept: KeptRepo = { folder: '', clone: '', first: '' };
+
+const opening = (from: ReposOptions): Pick<GitWorld, 'open' | 'close'> => {
+  const opened: Repos[] = [];
+  const asked: Promise<unknown>[] = [];
+  const watched = <T>(asking: Promise<T>): Promise<T> => {
+    asked.push(asking);
+    return asking;
+  };
+  return {
+    open: (options = {}) => {
+      const repos = openRepos({ ...from, ...options });
+      opened.push(repos);
+      return {
+        ...repos,
+        list: () => watched(repos.list()),
+        check: (one) => watched(repos.check(one)),
+        worktree: (one) => watched(repos.worktree(one)),
+      };
+    },
+    close: async () => {
+      for (const repos of opened) repos.close();
+      await Promise.allSettled(asked);
+    },
+  };
+};
 
 const worldIn = (root: string): GitWorld => {
   const [home, bin, remotes] = [join(root, 'home'), join(root, 'bin'), join(root, 'remotes')];
@@ -61,7 +97,7 @@ const worldIn = (root: string): GitWorld => {
   const settings = join(home, '.gitconfig');
   writeFileSync(settings, config(remotes));
   const env = {
-    PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+    PATH: `${bin}:${programs}:${process.env['PATH'] ?? ''}`,
     HOME: home,
     GIT_CONFIG_GLOBAL: settings,
     GIT_CONFIG_NOSYSTEM: '1',
@@ -72,7 +108,6 @@ const worldIn = (root: string): GitWorld => {
     writeFileSync(join(bin, name), script, { mode: 0o755 });
   };
   program('ssh', ssh);
-  const real = findProgram('git', process.env['PATH']) ?? '';
   return {
     home,
     top,
@@ -80,13 +115,12 @@ const worldIn = (root: string): GitWorld => {
     env,
     git,
     remote: (path) => remoteIn(root, git, path),
-    filled: (path) => firstRepo(kept, root, git, path),
+    filled: (path) => firstRepo(kept, root, path),
     program,
     before: (line) => {
-      program('git', `#!/bin/sh\n${line}\nexec ${real} "$@"\n`);
+      program('git', `#!/bin/sh\n${line}\nexec ${programs}/git "$@"\n`);
     },
-    open: (options = {}) =>
-      openRepos({ env, folder: data, box: BOX, reposFolder: top, home, ...options }),
+    ...opening({ env, folder: data, box: BOX, reposFolder: top, home }),
   };
 };
 
@@ -101,9 +135,13 @@ afterAll(() => {
 });
 
 // Real git in throwaway folders. Two servers are folders as well, so nothing goes over a network.
-export const gitWorld = async (): Promise<GitWorld> =>
+export const gitWorld = async (): Promise<GitWorld> => {
   // The system's temp folder may be behind a link.
-  worldIn(realpathSync(await tempFolder()));
+  const world = worldIn(realpathSync(await tempFolder()));
+  // This is done before the folder goes, also after a test that failed.
+  onTestFinished(world.close);
+  return world;
+};
 
 // The clone that a person made, in a folder of this name.
 export const personsClone = (

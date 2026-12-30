@@ -1,6 +1,10 @@
 import type { KnownEntry } from '@flux/protocol';
 
+import { whereFilesAre } from './where-files-are.ts';
 import type { SessionLog } from './session-log.ts';
+import type { SessionParts } from './session-parts.ts';
+
+type Store = SessionParts['attachments'];
 
 // In characters. The latest is given in full until it comes to this much, then only the beginning
 // of each, and what is before that is left out. An agent has room for several times as much.
@@ -13,12 +17,15 @@ interface Line {
   readonly text: string;
 }
 
-const lineOf = ({ kind, body }: KnownEntry): Line | undefined => {
+const lineOf = ({ kind, body }: KnownEntry, store: Store): Line | undefined => {
   if (kind === 'msg.agent') return { who: 'You', text: body.text };
   if (kind === 'note') return { who: 'Flux', text: body.text };
   if (kind !== 'msg.user') return undefined;
-  if (body.from === 'operator') return { who: 'The person', text: body.text };
-  return { who: body.from === 'flux' ? 'Flux' : 'Another session', text: body.text };
+  const files = body.attachments ?? [];
+  const text =
+    files.length === 0 ? body.text : `${body.text}\nWith files:\n${whereFilesAre(files, store)}`;
+  if (body.from === 'operator') return { who: 'The person', text };
+  return { who: body.from === 'flux' ? 'Flux' : 'Another session', text };
 };
 
 const shorten = (text: string): string =>
@@ -26,7 +33,7 @@ const shorten = (text: string): string =>
 
 // The chat so far, the oldest first, without the messages that the agent still gets or that the
 // person removed. Nothing if no agent has had a message yet.
-const chatOf = (log: SessionLog, next: string): readonly string[] | undefined => {
+const chatOf = (store: Store, log: SessionLog, next: string): readonly string[] | undefined => {
   const left = new Set([next, ...log.queue().map(({ id }) => id), ...log.removed()]);
   const unsure = new Set<string>();
   const lines: string[] = [];
@@ -40,7 +47,7 @@ const chatOf = (log: SessionLog, next: string): readonly string[] | undefined =>
       wasRead ||= read.length > 0 || unsure.size > 0;
     }
     const isMessage = entry.kind === 'msg.user';
-    const line = isMessage && left.has(entry.body.id) ? undefined : lineOf(entry);
+    const line = isMessage && left.has(entry.body.id) ? undefined : lineOf(entry, store);
     if (!line) continue;
     // Given twice, it was not read the first time.
     if (isMessage) left.add(entry.body.id);
@@ -56,10 +63,11 @@ const chatOf = (log: SessionLog, next: string): readonly string[] | undefined =>
 // What an agent gets that knows nothing of its session, as its history is gone: the chat, and then
 // the message with this id (4-session-life, 3.2 and 3.7 step 5).
 export const chatInFront = (
+  { attachments }: Pick<SessionParts, 'attachments'>,
   log: SessionLog,
   { id, text }: { readonly id: string; readonly text: string },
 ): string => {
-  const chat = chatOf(log, id);
+  const chat = chatOf(attachments, log, id);
   if (!chat) return text;
   return [
     'This is from Flux. You have worked in this session before, but your own history of it is gone. This is the chat so far, from the log of Flux. Whatever you had left running has ended. If a message may not have been acted on, look what was done before you do anything about it.',

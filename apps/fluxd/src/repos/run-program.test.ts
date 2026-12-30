@@ -58,6 +58,8 @@ test('all end once somebody says so, also one that comes after that', async () =
 test('what it left running does not hold it up', async () => {
   const ran = await runProgram('/bin/sh', ['-c', 'echo $$; sleep 5 &'], how);
   expect(ran.how).toBe('done');
+  // Of nothing it would be 0, which is this process's own group.
+  expect(ran.output).toMatch(/^[1-9]\d*\n$/u);
   process.kill(-Number(ran.output), 'SIGKILL');
 });
 

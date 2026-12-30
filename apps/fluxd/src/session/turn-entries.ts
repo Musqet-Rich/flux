@@ -30,6 +30,8 @@ export interface End {
   // Under this id the agent is told to carry on, if the service or the account ended the turn. Not
   // if something waits already, as that goes on by itself.
   readonly carryOn?: string;
+  // What waits and has all of its files.
+  readonly waiting: readonly QueueItem[];
 }
 
 export interface Cut {
@@ -99,16 +101,16 @@ const end = (
   log: SessionLog,
   turn: Turn,
   event: TurnEnded,
-  { read, account, state, carryOn: next }: End,
+  { read, account, state, carryOn: next, waiting }: End,
 ): readonly Draft[] => {
   const { how, reason, text, run, why, stopped: by } = turnResult(event, turn.said);
-  const isDue = next !== undefined && by !== undefined && log.queue().length === 0;
+  const isDue = next !== undefined && by !== undefined && waiting.length === 0;
   // What waits goes on, and that work does not. One of our own that waits picks it up.
   const isLeft =
     next !== undefined &&
     by !== undefined &&
     !isDue &&
-    log.queue().every(({ from }) => from !== 'flux');
+    waiting.every(({ from }) => from !== 'flux');
   const { files, fast } = event;
   return [
     log.entry('turn.ended', {

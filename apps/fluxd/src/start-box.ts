@@ -45,9 +45,6 @@ const nothingRuns: Runs = {
   endLeftovers: () => Promise.resolve(),
 };
 
-// What this box can do beyond 3.0 (2-messages-versions, 2.6).
-const features: readonly string[] = ['worktree'];
-
 // What was started last ends first, and what goes wrong with one keeps none of the others.
 const endAll = async (ends: End[]): Promise<void> => {
   const end = ends.pop();
@@ -76,7 +73,7 @@ const startAll = async (
   // Is told at once how to end each, in case the next one cannot start.
   started: (end: End) => void,
 ): Promise<void> => {
-  const { id: self, pair: own, members, log, version, warn } = box;
+  const { id: self, pair: own, members, log, version, features, warn } = box;
   const at = relays(log.store, env);
   const called = await name?.();
   const about = { self, name: called, version, features, relays: at };

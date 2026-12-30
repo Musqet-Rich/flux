@@ -44,7 +44,7 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 **`apps/app/src/line/`** is the real way, below the seam. The relay is not trusted: whatever it leaves out, repeats, reorders or makes up ends a line at most, and the next one asks again.
 
 - `home.ts` is what this browser is in the network: its key, the relay, the member records as they came, and the order in which the boxes are called (`turns.ts`). `kept-home.ts` says what of it is kept and whether it is whole. It is one value in IndexedDB (`indexed-shelf.ts`), changed in one transaction, so two tabs undo nothing of each other. The private key cannot be copied out. A browser that cannot make or keep such a key gets a `KeepError` with a sentence for the operator.
-- `make-key.ts` makes the key and finds out how this browser can keep it, by trying (`is-given-back.ts`): as it is, or wrapped (`wrapped-key.ts`) in one that loses it, as WebKit does (3-security, 2.3). `stored-pair.ts` knows both forms and proves what comes back. `move-key.ts` goes from the second to the first at a start after the browser was mended. When no browser in use has the fault any more, these go, and `home.ts` keeps the pair itself again.
+- `make-key.ts` makes the key and finds out whether this browser can keep it, by trying (`is-given-back.ts`). One that loses it, as WebKit does, is not paired (3-security, 2.3): `ui/LosesKey.tsx` warns instead, in the words of `pair/loses-key-words.ts`. `stored-pair.ts` proves what comes back.
 - `member-list.ts` has the rules for the records: a removal wins, one type for good, and nothing that only a removed box brought is used.
 - `member-words.ts` has whose word counts, `member-questions.ts` what the operator is asked about the members, and `operator-words.ts` the records that the answers write (3-security, 2.4). `ui/MemberQuestions.tsx` asks, one question at a time. `page/settled-tap.ts` takes no tap on a question that has only just come.
 - `box-line.ts` is one connection to one box, from dialling to its end: handshake, both lists, then frames. `pulse.ts` says when it is dead, by the clock, as the timers of a phone that sleeps stand still.
@@ -106,6 +106,7 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom: a row for each member and step, with a checksum, as a thief can make them millions. One of an older shape or with damage is refused, never read as empty;
 - `details.db`, what the agents' tools did in past turns. Losing it harms nothing else, so a damaged one is put aside as `details.damaged.db` and a new one begun;
+- `attachments/`, the files that came with messages, a folder for each;
 - `fluxd.lock`, always empty;
 - `address-key`, the secret with which this box marks a server address that somebody agreed to, so that other boxes do not learn it. Made anew if it is lost, and then the person is asked once more;
 - `starting/`, what Claude is being started with, emptied at each start;
@@ -145,6 +146,8 @@ After a crash or a restart, `left-open.ts` reads in the log what the last fluxd 
 `open-file.ts` opens the file, also on a full disk, where it can then only be read. `log-file.ts` runs the steps, and keeps in memory what is worked out until there is room for it. `mend.ts` puts a damaged file aside, and `save-readable.ts` takes what can be read of it into a new one. If a step meets an entry that has been damaged since, `steps.ts` works everything out again without it and repeats the step.
 
 `src/details/` keeps what tools did, for `detail.get`. `details.ts` is the only way to it. It never throws, so whatever happens to its file, a session goes on. `turn.ts` tells it of each call as it starts and ends. `clean-details.ts` deletes the details that nobody needs any more, in small steps between which fluxd does its other work, and `unwanted-details.ts` says which those are: it goes by the same rule as the app (`apps/app/src/list/standing.ts`), so a change of the one is a change of the other.
+
+`src/attachments/` keeps the files that come with messages. `attachments.ts` is the only way to it: it takes the parts, says where a file is once it is whole, and notes which sessions have it. `attachment-files.ts` is the disk below it, and `kind-of-file.ts` says what a file is by its content. `src/open-attachments.ts` opens it and deletes what no session and no message needs. `src/session/due-messages.ts` says which messages may go to the agent, as one waits for its files, and `given-files.ts` makes of a message what the agent gets.
 
 `src/open-log.ts` opens it after the members, in `log.db`, and has it work itself out again when somebody turns out to be a full box or not.
 

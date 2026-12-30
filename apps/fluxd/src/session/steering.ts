@@ -2,16 +2,17 @@ import type { AgentFeatures } from '../agent/agent.ts';
 import type { AgentProcess } from './agent-process.ts';
 import type { CurrentTurn } from './current-turn.ts';
 import type { SessionLog } from './session-log.ts';
+import type { SessionParts } from './session-parts.ts';
+import { WaitingMessages } from './waiting-messages.ts';
 
 export interface SteeringParts {
+  readonly parts: SessionParts;
   readonly log: SessionLog;
   readonly current: CurrentTurn;
   readonly process: AgentProcess;
   readonly features: AgentFeatures;
   // Closes the turn that runs, as its agent does not do what it should.
   readonly fail: (text: string) => Promise<void>;
-  // Something could not be written, so it was not given either.
-  readonly trouble: (error: unknown) => void;
 }
 
 const textOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -20,28 +21,33 @@ const textOf = (error: unknown): string => (error instanceof Error ? error.messa
 // soon as a tool of it ends (4-session-life, 3.3). Between turns none is given: a message that comes
 // then starts a turn, or waits for the one that the agent is about to open.
 export class Steering {
+  // All that waits, and not only steers.
+  readonly waiting: WaitingMessages;
   readonly #parts: SteeringParts;
 
   constructor(parts: SteeringParts) {
     this.#parts = parts;
+    this.waiting = new WaitingMessages(parts.parts, parts.log, parts.features.pictures);
   }
 
   // Nothing if all goes well. What it gives back never rejects.
   give(): Promise<void> | undefined {
-    const { current, process, fail, trouble } = this.#parts;
+    const { parts, current, process, fail } = this.#parts;
     const { session } = process;
     if (!session || !this.#mayGive()) return undefined;
     for (const item of this.#due()) {
+      const { id, message = { text: '' } } = item;
       try {
-        if (!current.steer(item)) return undefined;
+        const files = message && this.waiting.take(message);
+        if (!files || !current.steer(item, files.note)) return undefined;
       } catch (error) {
         // It still waits, and so does all behind it.
-        trouble(error);
+        parts.trouble(error);
         return undefined;
       }
-      const { id, message } = item;
       try {
-        const answer = session.send({ id, text: message?.text ?? '' });
+        const { text, pictures } = this.waiting.given(message);
+        const answer = session.send({ id, text, pictures });
         current.sent(id);
         if (answer !== 'given') return fail(`The agent did not take the message: ${answer}`);
       } catch (error) {
@@ -67,7 +73,7 @@ export class Steering {
   // None gets before one that has to wait for a turn of its own: a "carry on", or one that this
   // process dropped at a Stop and takes no more.
   #due(): ReturnType<SessionLog['waiting']> {
-    const steers = this.#parts.log.waiting().filter(({ mode }) => mode === 'steer');
+    const steers = this.waiting.due().filter(({ mode }) => mode === 'steer');
     const end = steers.findIndex(
       ({ id, from }) => from === 'flux' || this.#parts.process.hasDropped(id),
     );

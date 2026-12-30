@@ -2,7 +2,10 @@ import type { Message } from '@flux/protocol';
 import { expect, onTestFinished, test } from 'vitest';
 
 import { BOX, boxLog } from '../../test/box-log.ts';
+import { aFile, pathOf, putFile } from '../../test/a-file.ts';
+import { filesIn } from '../../test/files-in.ts';
 import { tempFolder } from '../../test/temp-folder.ts';
+import type { Attachments } from '../attachments/attachments.ts';
 import type { Draft } from '../log/log-store.ts';
 import { chatInFront } from './chat-in-front.ts';
 import { sessionLog } from './session-log.ts';
@@ -29,11 +32,14 @@ const ended = (read: string[], unsure: string[] = []): Draft => ({
 });
 
 // What the agent gets of this log with the message `next`.
-const textOf = async (...drafts: Draft[]): Promise<string> => {
+const textOf = async (...drafts: Draft[]): Promise<string> =>
+  textWith(filesIn(await tempFolder()), ...drafts);
+
+const textWith = async (attachments: Attachments, ...drafts: Draft[]): Promise<string> => {
   const { store } = boxLog(await tempFolder(), now);
   onTestFinished(store.close);
   store.append(drafts);
-  return chatInFront(sessionLog({ box: BOX, log: store, now }, session), {
+  return chatInFront({ attachments }, sessionLog({ box: BOX, log: store, now }, session), {
     id: 'next',
     text: 'And now?',
   });
@@ -128,4 +134,16 @@ test('of a long chat what is oldest is left out, and says so', async () => {
   expect(text).not.toContain('The very first.');
   expect(text).toContain('You: 399 ');
   expect(text.length).toBeLessThan(120_000);
+});
+
+test('it is told where the files of earlier messages are, and which are gone', async () => {
+  const files = filesIn(await tempFolder());
+  const [here, gone] = [aFile('abc', 'a\nb'), aFile('def', 'c')];
+  putFile(files, here);
+  const message = user('a', 'Look.');
+  const attachments = [here.named, gone.named];
+  const drafts = [{ ...message, body: { ...message.body, attachments } } as Draft, ended(['a'])];
+  const text = await textWith(files, ...drafts, user('next', 'And now?'));
+  expect(text).toContain(String.raw`"a\nb", 3 bytes: ${pathOf(files, here)}`);
+  expect(text).toContain('"c", 3 bytes: not here');
 });
