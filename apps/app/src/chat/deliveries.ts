@@ -1,11 +1,12 @@
 import type { Entry, QueueItem } from '@flux/protocol';
 import { commands, entryKinds } from '@flux/protocol';
 
-import type { CommandState, ListedCommand, SentCommand } from '../connection/commander.ts';
+import type { ListedCommand, SentCommand } from '../connection/commander.ts';
 import type { Connection } from '../connection/connection.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import type { OpenChat } from './open-chat.ts';
+import { whenDone } from './when-done.ts';
 
 export interface DeliveriesView {
   // Messages that a box has taken, and that are not in their chat yet because it is still being
@@ -30,16 +31,6 @@ const idsIn = ({ entries, queue }: { entries: readonly Entry[]; queue: readonly 
       entryKinds.understands(entry) && entry.kind === 'msg.user' ? [entry.body.id] : [],
     ),
   ]);
-
-// Tells once a command is done, with the answer to it.
-const whenDone = (sent: SentCommand, tell: (state: CommandState & { state: 'done' }) => void) => {
-  const stop = sent.watch(() => {
-    const state = sent.now();
-    if (state.state !== 'done') return;
-    stop();
-    tell(state);
-  });
-};
 
 // What is known of the messages the operator sent, besides how their commands stand. It lives as
 // long as the page, as a message can arrive while another session is open.

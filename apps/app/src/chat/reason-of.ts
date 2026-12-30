@@ -17,6 +17,9 @@ const reasons: ReadonlyMap<string, string> = new Map([
   ],
   ['too_big', 'it is too long'],
   ['failed', 'its box had a fault'],
+  ['disk_full', 'the disk of its box is full'],
+  ['too_much', 'its box holds too many files that were not sent yet'],
+  ['unread', 'this device cannot read it any more'],
 ]);
 
 // Why something did not work, in words, for after a colon. Of a code that a later box sends there

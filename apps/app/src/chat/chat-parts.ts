@@ -1,4 +1,6 @@
 import type { Connection } from '../connection/connection.ts';
+import type { FileParts } from '../files/file-parts.ts';
+import { fileParts } from '../files/file-parts.ts';
 import type { Navigation } from '../page/navigation.ts';
 import type { BoxAnswers } from './box-answers.ts';
 import { boxAnswers } from './box-answers.ts';
@@ -11,7 +13,7 @@ import { drafts } from './drafts.ts';
 import type { Chat } from './open-chat.ts';
 import { openChat } from './open-chat.ts';
 
-export interface ChatParts {
+export interface ChatParts extends FileParts {
   chat: Chat;
   drafts: Drafts;
   deliveries: Deliveries;
@@ -22,14 +24,16 @@ export interface ChatParts {
 
 // What a chat has besides its screen: all of it lives as long as the page.
 export const chatParts = (connection: Connection, navigation: Navigation): ChatParts => {
+  const files = fileParts(connection);
   const written = drafts();
   const chat = openChat(connection, navigation);
   const sent = deliveries(connection, chat);
   return {
+    ...files,
     chat,
     drafts: written,
     deliveries: sent,
-    actions: chatActions(connection, written, sent),
+    actions: chatActions(connection, written, sent, files.attached),
     answers: boxAnswers(connection),
   };
 };

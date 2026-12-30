@@ -8,6 +8,7 @@ import type { Draft, PretendLog } from './pretend-log.ts';
 import type { PretendPresence } from './pretend-presence.ts';
 import type { PretendRunner } from './pretend-runner.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
+import { whyNotTaken } from './why-not-taken.ts';
 
 export interface CommandParts {
   log: PretendLog;
@@ -129,6 +130,8 @@ export class PretendCommands {
 
   #open(id: string, box: string, args: CommandArgs['session.open']): Outcome {
     if (!ids.isMember(box)) return refused('not_possible');
+    const why = whyNotTaken(args.message, this.long);
+    if (why !== undefined) return refused(why);
     const { runner } = this.#parts;
     const { agent, title, message, repo = null, reportsTo = null } = args;
     const { branch = null, model = null, effort = null } = args;
@@ -153,6 +156,8 @@ export class PretendCommands {
   }
 
   #send(id: string, session: string, { message, mode }: CommandArgs['session.send']): Outcome {
+    const why = whyNotTaken(message, this.long);
+    if (why !== undefined) return refused(why);
     const { runner } = this.#parts;
     return {
       state: 'done',
@@ -218,6 +223,8 @@ export class PretendCommands {
       runner.look(session);
     };
     if (name === 'queue.edit' && commands.understands(name, args)) {
+      const why = whyNotTaken(args.edited, this.long);
+      if (why !== undefined) return refused(why);
       const item = find(args.message);
       if (item === undefined) return refused('not_possible');
       return {

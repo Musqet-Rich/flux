@@ -43,6 +43,11 @@ export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): Reac
     return isSent;
   };
 
+  const answer = (text: string): void => {
+    actions.answer(session, text, mode);
+    toEnd();
+  };
+
   return (
     <>
       {/* A box that scrolls has to be reached with the keyboard, which not every browser sees to. */}
@@ -50,13 +55,14 @@ export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): Reac
       <section className="msgs" ref={box} aria-label="Messages" tabIndex={0}>
         <div className="col" ref={column} data-rows="chat">
           <RowFocus rows="chat" otherwise={leftOver}>
-            <ChatColumn {...{ parts, shown, found, released, read, send, toBox }} />
+            <ChatColumn {...{ parts, shown, found, released, read, answer, toBox }} />
           </RowFocus>
         </div>
       </section>
       <MessageBox
         hint="Message"
         draft={drafts.of(session)}
+        attach={{ parts, place: session, box: row.owner }}
         isTouch={isTouch}
         field={field}
         send={send}

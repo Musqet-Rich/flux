@@ -82,8 +82,9 @@ test('each session has the box as it was left', () => {
   expect(boxOf(one).value).toBe('half a thought');
 });
 
-const direction = (one: OpenPage, button: string): string =>
-  getComputedStyle(one.button(button).parentElement as HTMLElement).flexDirection;
+// Whether the field takes a line of its own, and leaves the next to the buttons.
+const isAlone = (one: OpenPage): boolean =>
+  getComputedStyle(boxOf(one).parentElement as HTMLElement).flexBasis === '100%';
 
 test('Start is below the text, and Send beside it', () => {
   const styles = document.createElement('style');
@@ -93,10 +94,12 @@ test('Start is below the text, and Send beside it', () => {
     styles.remove();
   });
   const one = newScreen();
-  expect(one.button('Start').previousElementSibling?.className).toBe('field');
-  expect(direction(one, 'Start')).toBe('column');
+  expect(boxOf(one).compareDocumentPosition(one.button('Start'))).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  expect(isAlone(one)).toBe(true);
   one.type('Message', 'Go');
   one.click('Start');
   one.begins(String(one.opens()[0]?.id), 'new');
-  expect(direction(one, 'Send')).not.toBe('column');
+  expect(isAlone(one)).toBe(false);
 });

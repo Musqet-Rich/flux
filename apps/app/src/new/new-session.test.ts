@@ -5,6 +5,7 @@ import { box, result } from '../../test/hand-line.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
 import { Connection } from '../connection/connection.ts';
 import { watched } from '../connection/watched.ts';
+import { fileParts } from '../files/file-parts.ts';
 import type { Place } from '../page/place-address.ts';
 import { newSession } from './new-session.ts';
 
@@ -14,10 +15,12 @@ const begin = () => {
   seam.line.hello();
   const open = vi.fn<(session: string) => void>();
   const place = watched<Place>({ session: undefined, isChat: true });
+  const { attached } = fileParts(connection);
   const fresh = newSession({
     connection,
     navigation: { now: place.now, open },
     isPhone: watched(false),
+    attached,
   });
   const sent = () =>
     seam.line.asked('command.send').map(({ params }) => params as { id: string; name: string });
@@ -30,7 +33,7 @@ const begin = () => {
   };
   fresh.draft.set('Go');
   fresh.start(box);
-  return { fresh, sent, ends, lists, open, place };
+  return { attached, fresh, sent, ends, lists, open, place };
 };
 
 test('while one start is on its way there is no other, whoever asks for it', () => {
