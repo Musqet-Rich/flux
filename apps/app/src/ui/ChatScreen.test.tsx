@@ -16,6 +16,8 @@ const commands = ({ seam }: OpenPage): unknown[] =>
 test('Stop names the turn that runs, once', () => {
   const turn = { id: 't2', openedBy: 'message' } as const;
   const one = chat({ state: madeState({ run: 'working', doing: 'turn', turn }) });
+  // What it does is told by the turn, as the words beside it change with each tool.
+  expect(one.button('Stop').dataset['press']).toBe('t2');
   one.click('Stop');
   one.click('Stop');
   expect(commands(one)).toMatchObject([{ name: 'session.stop', to: open, args: { turn: 't2' } }]);

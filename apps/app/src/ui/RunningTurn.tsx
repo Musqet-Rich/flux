@@ -78,6 +78,7 @@ const Turn = (props: Props): ReactElement => {
             <button
               type="button"
               className="btn"
+              data-press={turn}
               aria-disabled={isStopping}
               onClick={() => {
                 if (!isStopping) stop(turn);
