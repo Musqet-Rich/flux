@@ -10,12 +10,15 @@ import type { Deliveries } from './deliveries.ts';
 import { deliveries } from './deliveries.ts';
 import type { Drafts } from './drafts.ts';
 import { drafts } from './drafts.ts';
+import { Edits } from './edits.ts';
 import type { Chat } from './open-chat.ts';
 import { openChat } from './open-chat.ts';
 
 export interface ChatParts extends FileParts {
   chat: Chat;
   drafts: Drafts;
+  // The messages of the queue that are being changed.
+  edits: Edits;
   deliveries: Deliveries;
   actions: ChatActions;
   // What the operator says about the accounts of a box.
@@ -32,6 +35,7 @@ export const chatParts = (connection: Connection, navigation: Navigation): ChatP
     ...files,
     chat,
     drafts: written,
+    edits: new Edits(connection),
     deliveries: sent,
     actions: chatActions(connection, written, sent, files.attached),
     answers: boxAnswers(connection),

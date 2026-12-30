@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { expect, test } from 'vitest';
+import { act } from 'react';
+import { expect, test, vi } from 'vitest';
 
 import { chooseFiles, textFile, until } from '../../test/hand-files.ts';
+import { madeState } from '../../test/made-row.ts';
 import { second } from '../../test/new-screen.ts';
 import { openChat } from '../../test/open-chat.ts';
 import type { OpenPage } from '../../test/OpenPage.tsx';
@@ -21,6 +23,14 @@ const says = async (one: OpenPage, does: () => void, words: string): Promise<voi
   });
 };
 const last = ({ seam }: OpenPage) => seam.line.last('attachment.put');
+const turn = { id: 't2', openedBy: 'message' } as const;
+const press = (one: OpenPage, type: string): void => {
+  one.box(() => {
+    one.button('Send').dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true }));
+  });
+};
+const sent = ({ seam }: OpenPage): unknown[] =>
+  seam.line.asked('command.send').map(({ params }) => (params as { args: unknown }).args);
 
 test('of a file that another page sends, the box is asked how far it has come', async () => {
   const one = waiting([file]);
@@ -69,4 +79,22 @@ test('one that failed on its way says why, and can be sent again', async () => {
     },
     '',
   );
+});
+
+test('files with no words can go the other way as well, by the button and by a long press', async () => {
+  const one = openChat({ state: madeState({ run: 'working', doing: 'turn', turn }) });
+  await chooseFiles(one, [textFile('a.txt')]);
+  one.click('Queue instead');
+  await chooseFiles(one, [textFile('b.txt')]);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  press(one, 'pointerdown');
+  act(() => {
+    vi.advanceTimersByTime(600);
+  });
+  press(one, 'pointerup');
+  vi.useRealTimers();
+  expect(sent(one)).toMatchObject([
+    { mode: 'queue', message: { text: '', attachments: [{ name: 'a.txt' }] } },
+    { mode: 'queue', message: { text: '', attachments: [{ name: 'b.txt' }] } },
+  ]);
 });

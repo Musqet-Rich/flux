@@ -50,7 +50,7 @@ test('a message that was withdrawn too late says so', () => {
     );
   });
   expect(one.page.querySelector('.item')?.textContent).toBe(
-    'You:Take backIt was too late to withdraw this.',
+    'You:Take backGiven to the agentIt was too late to withdraw this.',
   );
 });
 
@@ -88,7 +88,7 @@ test('a queued message that could not be withdrawn in time says so', () => {
     one.seam.line.live('queue', { session: open, ids: [send] });
   });
   expect(one.page.querySelector('.queue')?.textContent).toContain(
-    'It was too late to withdraw this. Waits for its turn.',
+    'It was too late to withdraw this. Queued. Waits for its turn.',
   );
 });
 
