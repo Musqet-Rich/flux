@@ -18,6 +18,8 @@ export interface Page {
   // Presses the button with this text or name, or else one that begins with it, once it can be used,
   // stands still and nothing covers it.
   press: (button: string) => Promise<void>;
+  // Presses the first, and then where the other one is while the screens still slide.
+  slip: (button: string, onto: string) => Promise<void>;
   // The same as `press` for a button that answers a question: it counts only once that could be read.
   decide: (button: string) => Promise<void>;
   // Writes in the field with this name.
@@ -140,6 +142,28 @@ const click = async (browser: Browser, selector: string, name: string): Promise<
   await pressAt(browser, await until<object>(browser, `"${name}"`, middleOf(selector, name)));
 };
 
+// Half of the way, for as long as it takes to look and to press.
+const holdSlide = `(() => {
+  const all = document.querySelector('.screens').getAnimations();
+  for (const one of all) {
+    one.pause();
+    one.currentTime = 110;
+  }
+  return all.length > 0;
+})()`;
+const slideOn = `document.querySelector('.screens').getAnimations().forEach((one) => one.play())`;
+
+const slip = async (browser: Browser, button: string, onto: string): Promise<void> => {
+  await click(browser, 'button', button);
+  await until(browser, 'screens that slide', holdSlide);
+  const place = `(() => {
+    const { x, y, width, height } = ${named('button', onto)}[0].getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  })()`;
+  await pressAt(browser, await until<object>(browser, `"${onto}"`, place));
+  await evaluate(browser, slideOn);
+};
+
 const give = async (browser: Browser, button: string, path: string): Promise<void> => {
   const { ask, hears } = browser;
   await ask('Page.enable');
@@ -192,6 +216,7 @@ export const openPage = (browser: Browser): Page => ({
     await until(browser, selector, isReached);
   },
   press: (button) => click(browser, 'button', button),
+  slip: (button, onto) => slip(browser, button, onto),
   decide: async (button) => {
     await evaluate(browser, '(window.readSince = undefined)');
     const at = await until<object>(browser, `"${button}"`, settled('button', button));

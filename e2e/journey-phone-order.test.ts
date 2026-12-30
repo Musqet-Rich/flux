@@ -38,6 +38,10 @@ await test('sessions are put in order with a phone', { timeout: 120_000 }, async
   await startInRepo(page, repo, 'the first job');
   await useContext(page);
 
+  t.diagnostic('a tap on what slides past does nothing');
+  await page.slip('Back', 'Search');
+  assert.deepEqual(await page.texts('dialog', 0), []);
+
   t.diagnostic('a second session is started, and one is moved');
   await startInRepo(page, repo, 'the second job');
   await page.press('Back');
