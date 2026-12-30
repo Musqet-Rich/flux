@@ -81,6 +81,12 @@ test('what the agent asked stays in its row after such an order, and after a com
   expect(row()).toMatchObject(report);
   await world.say('go on');
   expect(row()).not.toHaveProperty('reportNeeds');
+  // A turn that still runs needs somebody too, if the service does not answer. The report is not on that.
+  const turn = { id: 'next', openedBy: 'message', how: null, ended: null };
+  const stuck = { run: 'needs_you', why: 'service', doing: 'turn', turn };
+  box.store.append([{ kind: 'session.state', session, term: 1, body: stuck }]);
+  expect(row()).toMatchObject({ state: { run: 'needs_you', turn } });
+  expect(row()).not.toHaveProperty('reportNeeds');
 });
 
 test('the question in a row is the one of the agent, whatever the program says after it', async () => {

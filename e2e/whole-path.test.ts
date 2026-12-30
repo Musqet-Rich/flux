@@ -42,9 +42,10 @@ const startSession = async (page: Page, folder: string, text: string): Promise<v
   await page.write('Message', text);
   await page.write('Folder, if it matters', folder);
   await page.shows('Starts in that folder.');
-  // This box alone, and none of its folders is a repo. Then the models that the agent offers,
-  // and whom it reports to: there is no Director yet, and no Lead.
-  const [, ...choices] = await page.texts('select option', 12);
+  // This box alone, and none of its folders is a repo. Then the models that the agent offers, the
+  // tools, of which Pi is here but does not start, and whom it reports to: there is no Director yet,
+  // and no Lead.
+  const [, ...choices] = await page.texts('select option', 14);
   assert.deepEqual(choices, [
     'No repo',
     'Another one, by its address',
@@ -55,9 +56,16 @@ const startSession = async (page: Page, folder: string, text: string): Promise<v
     'Low',
     'Medium',
     'High',
+    'Claude Code 2.1.358',
+    'Pi',
     'Nobody',
     'Nobody, as the Director',
   ]);
+  await page.press('More');
+  await page.choose('Coding tool', 'Pi');
+  await page.shows('A session waits until then.');
+  await page.choose('Coding tool', 'Claude Code 2.1.358');
+  await page.shows('Uses the subscription somebody@example.com.');
   await page.press('Start');
   await page.shows(`re: ${text}`);
   assert.deepEqual(await page.texts('.row b', 1), [text]);
