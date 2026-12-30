@@ -1,5 +1,5 @@
-import type { AskProgram } from './ask-program.ts';
-import { askProgram } from './ask-program.ts';
+import type { AskProgram } from '../ask-program.ts';
+import { askProgram } from '../ask-program.ts';
 
 export interface AskVersion extends Pick<AskProgram, 'signal'> {
   readonly env: Readonly<Record<string, string>>;

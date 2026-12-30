@@ -1,0 +1,61 @@
+{"dir":"in","line":{"id":"flux-1","type":"get_state"}}
+{"dir":"out","line":{"id":"flux-1","type":"response","command":"get_state","success":true,"data":{"model":{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}},"thinkingLevel":"medium","isStreaming":false,"isCompacting":false,"steeringMode":"one-at-a-time","followUpMode":"one-at-a-time","sessionFile":"/made-up/histories/00000000-0000-4000-8000-000000000001/history/2026-12-30T08-49-17-733Z_01a2c623-b1a5-76d5-971b-197664f4d7a5.jsonl","sessionId":"01a2c623-b1a5-76d5-971b-197664f4d7a5","autoCompactionEnabled":true,"messageCount":3,"pendingMessageCount":0}}}
+{"dir":"in","line":{"id":"flux-2","type":"get_available_models"}}
+{"dir":"out","line":{"id":"flux-2","type":"response","command":"get_available_models","success":true,"data":{"models":[{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}},{"id":"gemma4:latest","name":"gemma4:latest","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}}]}}}
+{"dir":"in","line":{"id":"flux-3","type":"prompt","message":"Answer with only the word plum, and use no tool.","streamingBehavior":"steer"}}
+{"dir":"out","line":{"id":"flux-3","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}}
+{"dir":"out","line":{"type":"agent_start"}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"Answer with only the word plum, and use no tool."}],"timestamp":1798620557886}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"Answer with only the word plum, and use no tool."}],"timestamp":1798620557886}}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The","thinkingSignature":"reasoning"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"pending","timestamp":1798620557908}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"The"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" user"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" is"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" asking"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" answer"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" only"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" word"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"pl"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"um"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" and"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" not"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" use"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" any"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tools"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" This"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" is"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" a"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" simple"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" request"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" that"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" doesn"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"'t"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" require"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" any"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" function"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" calls"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" -"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" I"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" can"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" just"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" respond"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" directly"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"pl"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"um"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_end"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_end"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user is asking me to answer with only the word \"plum\" and not use any tools. This is a simple request that doesn't require any function calls - I can just respond directly.","thinkingSignature":"reasoning"},{"type":"text","text":"plum"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":129,"output":45,"cacheRead":1547,"cacheWrite":0,"reasoning":0,"totalTokens":1721,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1798620557908,"responseId":"chatcmpl-PRPLC4NJFRCQAYOX4Q7IBRTQCI","rawStopReason":"stop","durationMs":1044,"thinkingLevel":"medium"}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user is asking me to answer with only the word \"plum\" and not use any tools. This is a simple request that doesn't require any function calls - I can just respond directly.","thinkingSignature":"reasoning"},{"type":"text","text":"plum"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":129,"output":45,"cacheRead":1547,"cacheWrite":0,"reasoning":0,"totalTokens":1721,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1798620557908,"responseId":"chatcmpl-PRPLC4NJFRCQAYOX4Q7IBRTQCI","rawStopReason":"stop","durationMs":1044,"thinkingLevel":"medium"},"toolResults":[]}}
+{"dir":"out","line":{"type":"agent_end","messages":[],"willRetry":false}}
+{"dir":"out","line":{"type":"agent_settled","aborted":false}}

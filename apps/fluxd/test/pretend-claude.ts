@@ -6,7 +6,7 @@ import type { AgentEvent, AgreedSignIn } from '../src/agent/agent.ts';
 import { agreedSource } from '../src/agent/claude/agreed-source.ts';
 import { compactMargin } from '../src/agent/claude/compact-margin.ts';
 import { ClaudeSession, type ClaudeSessionParts } from '../src/agent/claude/claude-session.ts';
-import { record } from '../src/agent/claude/record.ts';
+import { record } from '../src/agent/record.ts';
 
 type Message = Readonly<Record<string, unknown>>;
 

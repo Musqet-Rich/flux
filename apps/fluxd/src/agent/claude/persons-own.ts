@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { SignInPlace } from '../agent.ts';
 import { claudeFolder } from './claude-folder.ts';
 import { readSettings } from './read-settings.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 import { settingsText } from './settings-text.ts';
 
 export interface PersonsOwn {

@@ -14,7 +14,7 @@ import type {
 import { AgentGoneError } from '../agent-gone-error.ts';
 import { AgentRefusedError } from '../agent-refused-error.ts';
 import { claudeCompaction, type CompactMargin } from './claude-compaction.ts';
-import type { ClaudeProcess } from './claude-process.ts';
+import type { JsonProcess } from '../json-process.ts';
 import { type ClaudeQuestions, claudeQuestions } from './claude-questions.ts';
 import { ClaudeStream } from './claude-stream.ts';
 import { type ControlRequests, controlRequests } from './control-requests.ts';
@@ -24,7 +24,7 @@ type Message = Readonly<Record<string, unknown>>;
 
 export interface ClaudeSessionParts {
   readonly id: string;
-  readonly process: ClaudeProcess;
+  readonly process: JsonProcess;
   // The ids of the messages its history held before it began. Undefined for a new session.
   readonly read: ReadonlySet<string> | undefined;
   // See `agreedSource`.

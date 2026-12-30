@@ -3,8 +3,8 @@ import { utimes } from 'node:fs/promises';
 
 import type { AgentHistory, HistoryPlace } from '../agent.ts';
 import { historyFiles } from './history-files.ts';
-import { lineSplitter } from './line-splitter.ts';
-import { parseJson } from './parse-json.ts';
+import { lineSplitter } from '../line-splitter.ts';
+import { parseJson } from '../parse-json.ts';
 import { undocumented } from './undocumented.ts';
 
 // Line by line, as a history can be very large, and cut at nothing but the end of a line: a

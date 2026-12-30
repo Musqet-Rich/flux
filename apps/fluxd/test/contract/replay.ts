@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { isDeepStrictEqual } from 'node:util';
 
-import { record } from '../../src/agent/claude/record.ts';
+import { record } from '../../src/agent/record.ts';
 import { readRows, type Row } from './read-rows.ts';
 import { recordingFiles } from './recording-files.ts';
 

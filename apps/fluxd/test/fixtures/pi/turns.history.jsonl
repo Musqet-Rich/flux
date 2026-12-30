@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"00000000-0000-4000-8000-000000000001","timestamp":"2026-12-30T08:49:00.919Z","cwd":"/made-up/work"}
+{"type":"message","id":"f7bca22d","parentId":"8d24208f","timestamp":"2026-12-30T08:49:01.169Z","message":{"role":"user","content":[{"type":"text","text":"Read notes.txt with the read tool. Then answer with only the word that is in it."}],"timestamp":1798620541165}}
+{"type":"message","id":"b5373acc","parentId":"cc500d9f","timestamp":"2026-12-30T08:49:05.609Z","message":{"role":"user","content":[{"type":"text","text":"Write the word plum into plum.txt with the write tool. Then say only: done"}],"timestamp":1798620545607}}

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { AgentCheck, AgentSession, AgentStart } from '../agent.ts';
 import { AgentRefusedError } from '../agent-refused-error.ts';
+import { type CheckFolder, checkFolder } from '../check-folder.ts';
+import { tryOut } from '../try-out.ts';
 import { type ClaudeVersion, claudeVersion } from './claude-version.ts';
 import { testedVersions } from './tested-versions.ts';
 import { undocumented } from './undocumented.ts';
@@ -32,34 +33,6 @@ const askAll = async (session: AgentSession): Promise<void> => {
   await session.setEffort(null);
   await session.stopBackground('none');
   await session.compact('');
-};
-
-const tryOut = async (
-  session: AgentSession,
-  { withinMs, signal }: Pick<CheckClaude, 'withinMs' | 'signal'>,
-): Promise<void> => {
-  const end = (): void => {
-    void session.end();
-  };
-  const late = setTimeout(end, withinMs);
-  signal.addEventListener('abort', end);
-  try {
-    // It may have come while the session started.
-    signal.throwIfAborted();
-    await askAll(session);
-  } finally {
-    clearTimeout(late);
-    signal.removeEventListener('abort', end);
-    await session.end();
-  }
-};
-
-const remove = async (folder: string, log: CheckClaude['log']): Promise<void> => {
-  try {
-    await rm(folder, { recursive: true, force: true });
-  } catch {
-    log('the folder of a check could not be removed');
-  }
 };
 
 const noVersion = (
@@ -115,12 +88,12 @@ export const checkClaude = async (check: CheckClaude): Promise<AgentCheck> => {
     return { usable: false, reason: noVersion(asked.not, program), where: program };
   }
   const { version } = asked;
-  let folder: string | undefined;
+  let folder: CheckFolder | undefined;
   let session: AgentSession | undefined;
   try {
-    folder = await mkdtemp(join(check.privateFolder, 'check-'));
-    session = await check.start(startOf(folder, env));
-    await tryOut(session, check);
+    folder = await checkFolder(check.privateFolder, check.log);
+    session = await check.start(startOf(folder.path, env));
+    await tryOut(session, askAll, check);
     return {
       usable: true,
       version,
@@ -135,6 +108,6 @@ export const checkClaude = async (check: CheckClaude): Promise<AgentCheck> => {
     );
     return { usable: false, reason, where: program };
   } finally {
-    if (folder !== undefined) await remove(folder, check.log);
+    await folder?.remove();
   }
 };

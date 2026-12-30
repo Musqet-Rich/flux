@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { AgentGoneError } from '../agent-gone-error.ts';
 import { AgentRefusedError } from '../agent-refused-error.ts';
 import { type ControlRequests, controlRequests } from './control-requests.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 
 const asking = (): ControlRequests & { readonly ids: readonly unknown[] } => {
   const ids: unknown[] = [];

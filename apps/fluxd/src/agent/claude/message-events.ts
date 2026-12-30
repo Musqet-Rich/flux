@@ -1,6 +1,6 @@
 import type { AgentEvent } from '../agent.ts';
-import { list } from './list.ts';
-import { record } from './record.ts';
+import { list } from '../list.ts';
+import { record } from '../record.ts';
 
 type Message = Readonly<Record<string, unknown>>;
 interface Within {

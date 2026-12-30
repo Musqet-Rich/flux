@@ -7,7 +7,7 @@ import { list } from './list.ts';
 import { parseJson } from './parse-json.ts';
 import { record } from './record.ts';
 
-export interface ClaudeProcessOptions {
+export interface JsonProcessOptions {
   readonly program: string;
   readonly args: readonly string[];
   readonly folder: string;
@@ -20,12 +20,12 @@ export interface ClaudeProcessOptions {
   readonly killAfterMs?: number;
 }
 
-export interface ClaudeProcess {
+export interface JsonProcess {
   readonly write: (message: object) => void;
   // Resolves, with the reason, when the process is gone and all it said was handed on.
   readonly gone: Promise<string>;
-  // SIGTERM, on which Claude ends its background commands and saves its cost total. Closing its
-  // input is not enough: it then waits for those commands. SIGKILL only if it does not stop, and
+  // SIGTERM, on which an agent ends what it runs and saves what it counted. Closing its input is not
+  // enough: Claude Code then waits for its background commands. SIGKILL only if it does not stop, and
   // then what it had started lives on: whoever runs the session ends that, by its marker in the
   // environment (docs/design/4-session-life.md, 3.2).
   readonly end: () => Promise<void>;
@@ -83,7 +83,7 @@ const endProcess = async (
 };
 
 // Runs the installed program and exchanges one JSON message per line with it.
-export const claudeProcess = ({
+export const jsonProcess = ({
   program,
   args,
   folder,
@@ -92,7 +92,7 @@ export const claudeProcess = ({
   log,
   longestLine = 32 * 1024 * 1024,
   killAfterMs = 5000,
-}: ClaudeProcessOptions): ClaudeProcess => {
+}: JsonProcessOptions): JsonProcess => {
   const child = tryToStart(program, args, { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
   if (typeof child === 'string') {
     return { write: () => {}, gone: Promise.resolve(child), end: () => Promise.resolve() };

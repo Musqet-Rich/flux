@@ -1,5 +1,5 @@
 import { SettingsUnreadableError } from '../settings-unreadable-error.ts';
-import { isMissing } from './is-missing.ts';
+import { isMissing } from '../is-missing.ts';
 
 // What a look at a place found, or undefined when there is nothing. Only a missing place is
 // nothing. For any other failure a key that is set there could pass unseen.

@@ -5,8 +5,8 @@ import type { AddressInfo } from 'node:net';
 import { text as bodyOf } from 'node:stream/consumers';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { list } from '../../src/agent/claude/list.ts';
-import { record } from '../../src/agent/claude/record.ts';
+import { list } from '../../src/agent/list.ts';
+import { record } from '../../src/agent/record.ts';
 
 export type Answer =
   | { readonly say: string; readonly afterMs?: number; readonly thinks?: string }

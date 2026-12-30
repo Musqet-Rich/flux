@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"00000000-0000-4000-8000-000000000001","timestamp":"2026-12-30T08:38:37.351Z","cwd":"/made-up/work"}
+{"type":"message","id":"579383c3","parentId":"778aada4","timestamp":"2026-12-30T08:38:37.465Z","message":{"role":"user","content":[{"type":"text","text":"Call the tool flux_open once, with the title walnut. Then say only the number, with no full stop."}],"timestamp":1798619917463}}
+{"type":"message","id":"f7482107","parentId":"1df4433d","timestamp":"2026-12-30T08:38:42.015Z","message":{"role":"user","content":[{"type":"text","text":"Call the tool flux_open once, with the title pear. It fails, and that is fine. Then say only: over"}],"timestamp":1798619922015}}
