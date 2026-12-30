@@ -109,3 +109,12 @@ test('a write brings one new row for each session it is about, and nothing befor
   expect(rows).toBe(app.live('entries').length - 1);
   expect(heard).toEqual(['hello']);
 });
+
+test('of a team it says whom the last report needs, of those that wait', () => {
+  const { sessions } = new TestApp().ask('sessions.list', {});
+  const needs = new Map(sessions.map(({ title, reportNeeds }) => [title, reportNeeds]));
+  expect(needs.get('Take new pictures')).toBe('operator');
+  // Its report is on what is done, and it waits for nobody.
+  expect(needs.get('Look for dead links')).toBeUndefined();
+  expect([...needs.values()].filter((one) => one !== undefined)).toHaveLength(1);
+});

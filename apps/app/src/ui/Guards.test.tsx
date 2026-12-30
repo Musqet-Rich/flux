@@ -73,8 +73,15 @@ test('a session that cannot be drawn leaves its team', () => {
     open: vi.fn<() => void>(),
     menu: vi.fn<() => void>(),
     move: vi.fn<() => void>(),
+    teams: drawPage([]).parts.teams,
   };
-  const one = { standing: 'finished', canPutAway: false, isDone: true, key: 0 } as const;
+  const one = {
+    standing: 'finished',
+    canPutAway: false,
+    isDone: true,
+    needsYou: false,
+    key: 0,
+  } as const;
   const member = { ...one, row: madeRow('builder'), team: [] };
   const item = { ...one, row: broken(madeRow('lead'), 'title'), team: [member] };
   const page = mount(
