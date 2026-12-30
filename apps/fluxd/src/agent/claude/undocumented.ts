@@ -161,6 +161,14 @@ export const undocumented = {
     contextSize: (): ControlRequest => ({ subtype: 'get_context_usage', detail: 'summary' }),
     // Without `skip_behaviors` it reads through old histories first, which can take long.
     usage: (): ControlRequest => ({ subtype: 'get_usage', skip_behaviors: true }),
+    // A notice of the Model Context Protocol. It then asks for the list again before its next request,
+    // though the server did not say that it sends such notices. It gets the new ones by that, and keeps
+    // those that are gone. Tried with 2.1.358.
+    toolsChanged: (): ControlRequest => ({
+      subtype: 'mcp_message',
+      server_name: flux,
+      message: { jsonrpc: '2.0', method: 'notifications/tools/list_changed' },
+    }),
   },
 
   // What the answer to `initialize` lists. `set_model` takes one of these without asking anybody, and

@@ -2,18 +2,21 @@ import type { TeamRole } from '@flux/protocol';
 
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { FluxTool, ToolPlace } from './flux-tool.ts';
+import { openTool } from './open-tool.ts';
 import { sendFileTool } from './send-file-tool.ts';
 import { worktreeTool } from './worktree-tool.ts';
 
-const tools: readonly FluxTool[] = [worktreeTool, sendFileTool];
+const tools: readonly FluxTool[] = [worktreeTool, sendFileTool, openTool];
 
 const isInput = (input: unknown): input is Readonly<Record<string, unknown>> =>
   typeof input === 'object' && input !== null && !Array.isArray(input);
 
 const failed = (text: string): ToolAnswer => ({ text, failed: true });
 
-const list = (sharedFolder: string): readonly AgentTool[] =>
-  tools.map(({ name, about, input }) => ({ name, about: about(sharedFolder), input }));
+const list = (sharedFolder: string, role: TeamRole): readonly AgentTool[] =>
+  tools
+    .filter(({ roles }) => roles?.includes(role) ?? true)
+    .map(({ name, about, input }) => ({ name, about: about(sharedFolder), input }));
 
 const call = async (place: ToolPlace, name: string, input: unknown): Promise<ToolAnswer> => {
   const tool = tools.find((one) => one.name === name);
@@ -35,5 +38,5 @@ const onCard = (
   };
 };
 
-// The tools that Flux gives to the agent of every session.
+// The tools that Flux gives to the agent of a session: some to all, some only to those of a role.
 export const fluxTools = { list, call, onCard };

@@ -174,11 +174,17 @@ export interface ToolAnswer {
 }
 
 export interface AgentTools {
+  // Those of now: it can be another list later. See `toolsChanged`.
   readonly list: readonly AgentTool[];
   // Only the process that was started with this can reach it, and no permission is asked. Never
   // rejects. What comes is checked by nobody before. `isSubagent`: an agent asks that the agent of the
-  // session has started.
-  readonly call: (name: string, input: unknown, isSubagent?: boolean) => Promise<ToolAnswer>;
+  // session has started. `id`: of this call, if the agent has one. The same one again is the same call.
+  readonly call: (
+    name: string,
+    input: unknown,
+    isSubagent?: boolean,
+    id?: string,
+  ) => Promise<ToolAnswer>;
 }
 
 export interface AgentStart {
@@ -254,6 +260,9 @@ export interface AgentSession {
   // What was used since the last `turn-ended` or the last call of this. For a turn about to be cut.
   readonly takeUsage: () => Promise<readonly ModelUsage[]>;
   readonly stopBackground: (workId: string) => Promise<void>;
+  // `AgentTools.list` is another one now, and the agent is to have the new ones from its next request
+  // on. It may still know, and call, one that is gone. Left out by one that reads it only at its start.
+  readonly toolsChanged?: () => Promise<void>;
   // Ends the process and all it started. An open turn gets no `turn-ended`, only `exited`.
   readonly end: () => Promise<void>;
 }

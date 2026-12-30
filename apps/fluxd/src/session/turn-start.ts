@@ -207,6 +207,7 @@ export class TurnStart {
       const words = wordsForAgent(this.#parts.parts, log, { id, from, text, hasReadNothing });
       // Before they are sent: what was not read after all is known by its message.
       if (words.entries.length > 0) current.write(words.entries);
+      void process.tellOfTools();
       const answer = session.send({ id, text: words.text, pictures });
       if (answer === 'resume-first' && !isFresh) {
         // It dropped this message before, as at a Stop, and only another process takes it again.

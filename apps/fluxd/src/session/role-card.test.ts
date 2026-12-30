@@ -76,3 +76,13 @@ test('the sentence of a tool stands with the tool, and one to lead with takes ou
   // One that needs no word there says none.
   expect(text('builder')).toBe(card('builder', 'x'));
 });
+
+test.each([
+  ['director', 'a Lead'],
+  ['lead', 'a Builder'],
+] as const)('a %s is told of the tool that opens %s, and a Builder is not', (role, whom) => {
+  const text = roleCard.cardOf({ role, manager: 'x', notes, ...fluxTools.onCard(role) });
+  expect(text).toContain(`- \`flux_open\` opens ${whom} that reports to you.`);
+  expect(text).not.toContain('You have no tools for your team yet');
+  expect(fluxTools.onCard('builder').tools.join(' ')).not.toContain('flux_open');
+});

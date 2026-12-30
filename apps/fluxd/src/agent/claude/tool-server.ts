@@ -37,7 +37,13 @@ const listOf = ({ list }: AgentTools): object => ({
 
 const call = async ({ tools, isOfSubagent }: Given, params: Message): Promise<object> => {
   const { name, arguments: input } = params;
-  const { text, failed } = await tools.call(String(name), input, isOfSubagent(callIn(params)));
+  const id = callIn(params);
+  const { text, failed } = await tools.call(
+    String(name),
+    input,
+    isOfSubagent(id),
+    typeof id === 'string' ? id : undefined,
+  );
   return { content: [{ type: 'text', text }], ...(failed && { isError: true }) };
 };
 

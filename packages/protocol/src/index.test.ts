@@ -47,6 +47,7 @@ test('exports exactly the public names', () => {
     'stamps',
     'teamRole',
     'terminalAsks',
+    'titleOf',
     'toolDetails',
     'topics',
   ]);

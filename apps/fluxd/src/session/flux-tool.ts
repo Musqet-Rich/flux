@@ -1,8 +1,9 @@
-import type { TeamRole } from '@flux/protocol';
+import type { BoxRepo, CommandName, CommandResult, TeamRole } from '@flux/protocol';
 
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { GivenFile } from '../files/copy-in.ts';
-import type { Draft } from '../log/log-store.ts';
+import type { Draft, LogStore } from '../log/log-store.ts';
+import type { Order } from './give-order.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 
@@ -11,11 +12,20 @@ import type { SessionParts } from './session-parts.ts';
 export interface ToolPlace {
   readonly box: string;
   readonly log: SessionLog;
+  // Of all sessions. To be read only.
+  readonly store: LogStore;
   // Not the agent of the session itself, but one that it has started.
   readonly isSubagent: boolean;
   // Whether a worktree could be had of this now. Rejects with RepoError if not.
   readonly check: SessionParts['repos']['check'];
   readonly newId: () => string;
+  // The names of the kinds of agent that this box knows.
+  readonly agents: readonly string[];
+  // The repos that this box knows, looked for anew.
+  readonly repos: () => Promise<readonly BoxRepo[]>;
+  // Has something done as this session, once for this call of the tool. A call orders one thing. Nothing
+  // if it is not done yet. Throws as `write` does.
+  readonly order: <K extends CommandName>(order: Order<K>) => Promise<CommandResult | undefined>;
   // Has the file at this path, from the folder that the agent works in, in the shared one. Rejects with
   // RepoError and DiskFullError.
   readonly give: (path: string) => Promise<GivenFile>;
@@ -25,6 +35,9 @@ export interface ToolPlace {
 }
 
 export interface FluxTool extends Omit<AgentTool, 'about'> {
+  // The roles whose agents are shown it. Left out: every session's. An agent is told of its tools when it
+  // starts, so `use` looks at the role again.
+  readonly roles?: readonly TeamRole[];
   // What the agent is told of it. For the path of the folder that all sessions share.
   readonly about: (sharedFolder: string) => string;
   // The sentence about it on the card of each role that has to know of it. Left out for the others, and for

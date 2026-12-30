@@ -103,6 +103,7 @@ const callOf = (id: string): object => ({
 test('a call that a subagent makes is known as such, for as long as it runs', async () => {
   const wrote: object[] = [];
   const by: (boolean | undefined)[] = [];
+  const ids: (string | undefined)[] = [];
   const questions = claudeQuestions(
     (one) => {
       wrote.push(one);
@@ -111,8 +112,9 @@ test('a call that a subagent makes is known as such, for as long as it runs', as
     {
       tools: {
         ...tools,
-        call: (_, _given, isSubagent) => {
+        call: (_, _given, isSubagent, id) => {
           by.push(isSubagent);
+          ids.push(id);
           return Promise.resolve({ text: '', failed: false });
         },
       },
@@ -128,5 +130,7 @@ test('a call that a subagent makes is known as such, for as long as it runs', as
   questions.asked(asks({ method: 'tools/call', id: 1, params: { name: 'flux_try' } }));
   await rounds(2);
   expect(by).toEqual([false, true, false, false]);
+  // By which the same call is known if it comes twice.
+  expect(ids).toEqual(['main', 'sub', 'sub', undefined]);
   expect(wrote).toHaveLength(4);
 });

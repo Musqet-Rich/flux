@@ -148,6 +148,34 @@ const command = (by: Writer, id: string, until = 2000, more: object = {}): strin
   const by1 = `app:${logs.boxId('app')}`;
   return by.text('command', { id, to: me, name: 'x', args: {}, by: by1, until, ...more });
 };
+
+test('what a session asked for in its last turn is by itself, and after the turn before', () => {
+  const a = logs.writer('a');
+  const by = `session:${session}`;
+  const ended = (turn: string, stamp: number): string =>
+    a.text('turn.ended', { turn, how: 'finished', read: [] }, { session, term: 1, stamp });
+  const asks = (id: string, stamp: number, more: object = {}): string =>
+    a.text('command', { id, to: me, name: 'x', args: {}, by, until: 2000, ...more }, { stamp });
+  const asked = (turn: string): string[] => store.askedIn(session, turn).map(({ body }) => body.id);
+  logs.give(store, asks('first', 1), ended('one', 2), asks('second', 3));
+  const other = `session:${logs.session('a', 's2')}`;
+  logs.give(store, asks('another', 4, { by: other, args: { of: session } }), asks('third', 5));
+  expect(asked('two')).toEqual(['second', 'third']);
+  logs.give(store, ended('two', 6), asks('later', 7));
+  // Its own end takes nothing away.
+  expect(asked('two')).toEqual(['second', 'third', 'later']);
+  expect(asked('three')).toEqual(['later']);
+});
+
+test('in its first turn that goes by when the session was made', () => {
+  const a = logs.writer('a');
+  const created = { agent: 'x', title: 't', message: { text: 't' } };
+  const body = { to: me, name: 'x', args: {}, by: `session:${session}`, until: 2000 };
+  logs.give(store, a.text('command', { ...body, id: 'before' }, { stamp: 1 }));
+  logs.give(store, a.text('session.created', created, { session, stamp: 2 }));
+  logs.give(store, a.text('command', { ...body, id: 'one' }, { stamp: 3 }));
+  expect(store.askedIn(session, 'one').map((one) => one.body.id)).toEqual(['one']);
+});
 const result = (by: Writer, id: string, state = 'done'): string =>
   by.text('command.result', { id, state });
 const open = (): string[] => store.openCommands().map(({ body }) => body.id);
