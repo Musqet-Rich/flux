@@ -27,6 +27,10 @@ export interface OfferedAgents {
 const testedOf = ({ testedWith }: Agent, { version }: AgentOffers): TestedWith | undefined =>
   typeof version === 'string' ? testedWith?.(version) : undefined;
 
+// One can have no models at all for somebody who is not signed in. Then those of its last session stay.
+const asNobody = (offers: AgentOffers, last: AgentOffers | undefined): AgentOffers =>
+  offers.models.length > 0 ? offers : { ...offers, models: last?.models ?? [] };
+
 // What the agents of this box let a person choose, as they list it themselves, for its `box.info`.
 export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions): OfferedAgents => {
   const offered = new Map<string, AgentOffers>(
@@ -49,7 +53,7 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
       const check = await agent.check(env);
       if (check.usable && check.offers) {
         const last = offered.get(id);
-        if (!last || last.version !== check.offers.version) note(id, check.offers);
+        if (!last || last.version !== check.offers.version) note(id, asNobody(check.offers, last));
       }
       return check;
     },
@@ -69,9 +73,10 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
       const list = here.flatMap(({ id, ownModel: own, agent }) => {
         const offers = offered.get(id);
         if (!offers) return [];
-        if (unusable.has(id)) return [{ id, own, models: offers.models }];
+        const is = { id, own, pictures: agent.features.pictures !== undefined };
+        if (unusable.has(id)) return [{ ...is, models: offers.models }];
         const tested = testedOf(agent, offers);
-        return [{ id, own, ...offers, ...(tested && { tested }) }];
+        return [{ ...is, ...offers, ...(tested && { tested }) }];
       });
       return list.length === 0 && here.length > 0 ? undefined : list;
     },

@@ -98,7 +98,7 @@ test('who pays is said of the one that is chosen, and not of Claude Code for ano
   expect(said(one)).toContain('Uses the subscription Work plan.');
   choosers.choose(one.page, 'Coding tool', 'other 7.0.0');
   expect(said(one)).not.toContain('Work plan');
-  expect(said(one)).toContain('This app does not know who pays for other.');
+  expect(said(one)).toContain('It is not known who pays for other. It uses what was set up in it');
 });
 
 test('a box that has none, or has not said it, is told as such', () => {

@@ -26,6 +26,7 @@ export interface PiSessionParts {
   readonly given: GivenMessages;
   readonly emit: AgentStart['onEvent'];
   readonly log: (text: string) => void;
+  readonly version?: string | undefined;
   readonly stopWithinMs: number;
   readonly start: Pick<AgentStart, 'session' | 'model' | 'effort' | 'tools'>;
 }
@@ -64,7 +65,7 @@ export class PiSession implements AgentSession {
   }
 
   get offers(): AgentOffers {
-    return this.#works.choice.offers;
+    return { version: this.#parts.version, ...this.#works.choice.offers };
   }
 
   // Resolves when Pi is ready for a message.
@@ -184,7 +185,7 @@ export class PiSession implements AgentSession {
   async #stopTurn(): Promise<void> {
     const { queue, requests, stream } = this.#works;
     const abort = (): Promise<unknown> => requests.ask('abort', {}, () => {});
-    const cleared = queue.clear();
+    const cleared = queue.clear(abort);
     // A message that Pi does not take while it compacts holds up the queue until that is over.
     if (stream.compacting) await abort();
     await cleared;

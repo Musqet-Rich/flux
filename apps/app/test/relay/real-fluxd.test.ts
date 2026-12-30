@@ -2,7 +2,8 @@ import type { OpenLine } from '@flux/pretend-fluxd';
 import { sharedChecks } from '@flux/pretend-fluxd';
 import { expect, test } from 'vitest';
 
-import { benchAgent, give, long } from '../../../fluxd/test/bench-agent.ts';
+import { benchAgent } from '../../../fluxd/test/bench-agent.ts';
+import { benchWords } from '../../../fluxd/test/bench-words.ts';
 import { changedRepo } from '../../../fluxd/test/changed-repo.ts';
 import { runs } from '../../../fluxd/test/runs.ts';
 import { appAtFluxd } from './box-of-fluxd.ts';
@@ -30,8 +31,8 @@ test.each(oneBox.filter(({ name }) => !notYet.includes(name)))(
       open: (events: Parameters<typeof seam.open>[0]) => seam.open(events) as unknown as OpenLine,
       box: box.id,
       agent: 'claude',
-      long,
-      give,
+      long: benchWords.long,
+      give: benchWords.give,
       changed: () => changedRepo(home),
       patience: 60_000,
     };

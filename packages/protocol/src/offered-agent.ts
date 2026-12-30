@@ -34,11 +34,14 @@ export interface OfferedAgent {
   tested?: TestedWith | null | undefined;
   // Of the models, the one it takes if nobody chose.
   own?: string | null | undefined;
+  // Whether it is shown the pictures that come with a message. If not, it gets them as files like any
+  // other. Missing if the box does not say.
+  pictures?: boolean | null | undefined;
   // Empty if it does not say.
   models: OfferedModel[];
 }
 
-const { isShape, isMaybe, isList, isText } = guards;
+const { isShape, isMaybe, isList, isText, isBoolean } = guards;
 const { isName } = fields;
 
 const isModel = isShape<OfferedModel>({
@@ -54,5 +57,6 @@ export const offeredAgent: Guard<OfferedAgent> = isShape<OfferedAgent>({
   version: isMaybe(isText(64)),
   tested: isMaybe(isShape<TestedWith>({ oldest: isText(64), newest: isText(64), is: isText(64) })),
   own: isMaybe(isName),
+  pictures: isMaybe(isBoolean),
   models: isList(isModel),
 });

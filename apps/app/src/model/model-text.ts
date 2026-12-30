@@ -2,7 +2,10 @@ import type { OfferedAgent, OfferedModel } from '@flux/protocol';
 
 import type { Meant, ModelChoice } from './offered-models.ts';
 
-const agents: ReadonlyMap<string, string> = new Map([['claude', 'Claude Code']]);
+const agents: ReadonlyMap<string, string> = new Map([
+  ['claude', 'Claude Code'],
+  ['pi', 'Pi'],
+]);
 
 // Only of one that this app knows.
 const knownAgent = (agent: string): string | undefined => agents.get(agent);

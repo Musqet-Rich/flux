@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { pretendPi, queue } from '../../../test/pretend-pi.ts';
+import { type PretendPi, pretendPi, queue, settled, user } from '../../../test/pretend-pi.ts';
 import { type QueueingPi, queueingPi } from '../../../test/queueing-pi.ts';
 import { kinds } from '../../../test/running-agent.ts';
 
@@ -80,4 +80,93 @@ test('one is known in the queue by what Pi made of it', async () => {
   await soon(() => pi.got.length).toBe(2);
   pi.answers['clear_queue'] = () => ({ steering: ['Say plum twice.'], followUp: [] });
   await expect(pi.session.cancel('b')).resolves.toBe(true);
+});
+
+// Two wait in the queue, and Pi compacts before it reads the first of them, which it names until then.
+const compactingPi = async (): Promise<{ pi: PretendPi; compactionEnds: () => void }> => {
+  const pi = await pretendPi();
+  pi.session.send({ id: 'a', text: 'work' });
+  await soon(() => kinds(pi.events)).toContain('turn-opened');
+  const waiting: string[] = [];
+  pi.answers['prompt'] = ({ message }) => {
+    waiting.push(String(message));
+    pi.say(queue(...waiting));
+    return { disposition: 'queued' };
+  };
+  for (const id of ['b', 'c']) pi.session.send({ id, text: `text of ${id}` });
+  await soon(() => waiting.length).toBe(2);
+  await soon(() => pi.got.length).toBe(3);
+  pi.say(user('work'));
+  pi.answers['clear_queue'] = () => {
+    pi.say({ type: 'compaction_start', reason: 'threshold' });
+    return { steering: waiting.splice(0), followUp: [] };
+  };
+  return {
+    pi,
+    compactionEnds: () => {
+      pi.say({ type: 'compaction_end', aborted: true }, user('text of b'));
+    },
+  };
+};
+
+const types = (pi: PretendPi): unknown[] => pi.got.slice(3).map(({ type }) => type);
+
+test.each([
+  { id: 'b', isBack: false, told: ['a read', 'b read'] },
+  { id: 'c', isBack: true, told: ['a read', 'b read', 'c dropped'] },
+])(
+  'what Pi names while it compacts is believed only after that, for $id',
+  async ({ id, isBack, told }) => {
+    const { pi, compactionEnds } = await compactingPi();
+    const back = pi.session.cancel(id);
+    await soon(() => types(pi)).toEqual(['clear_queue']);
+    compactionEnds();
+    await expect(back).resolves.toBe(isBack);
+    // The one that Pi has read is not given again, and the other one is unless it was taken back.
+    const again = pi.got.slice(3).filter(({ type }) => type === 'prompt');
+    expect(again.map(({ message }) => message)).toEqual(['text of c'].filter(() => !isBack));
+    expect(kinds(pi.events).filter((kind) => /read|dropped/u.test(kind))).toEqual(told);
+  },
+);
+
+test('taking one back waits for a compaction that runs already', async () => {
+  const { pi, compactionEnds } = await compactingPi();
+  pi.say({ type: 'compaction_start', reason: 'threshold' });
+  const back = pi.session.cancel('b');
+  await pi.session.contextSize();
+  expect(types(pi)).toEqual(['get_session_stats']);
+  compactionEnds();
+  await expect(back).resolves.toBe(false);
+  expect(types(pi)).toEqual(['get_session_stats']);
+});
+
+test('a stop ends a compaction that begins only then, and drops what Pi has not read', async () => {
+  const { pi, compactionEnds } = await compactingPi();
+  // As Pi does: it answers only once it has settled.
+  pi.answers['abort'] = () => {
+    compactionEnds();
+    pi.say(settled);
+    return {};
+  };
+  await pi.session.stop();
+  expect(kinds(pi.events).slice(-3)).toEqual(['b read', 'turn-ended', 'c dropped']);
+});
+
+test('a stop while taking one back waits for a compaction gives the others to no new turn', async () => {
+  const { pi } = await compactingPi();
+  pi.say({ type: 'compaction_start', reason: 'threshold' });
+  const waiting = ['text of b', 'text of c'];
+  pi.answers['clear_queue'] = () => ({ steering: waiting.splice(0), followUp: [] });
+  pi.answers['prompt'] = () => ({ disposition: 'started' });
+  // As Pi does: it answers only once it has settled.
+  pi.answers['abort'] = () => {
+    pi.say({ type: 'compaction_end', aborted: true }, settled);
+    return {};
+  };
+  const back = pi.session.cancel('b');
+  await pi.session.stop();
+  await expect(back).resolves.toBe(true);
+  expect(types(pi)).not.toContain('prompt');
+  const told = kinds(pi.events).filter((kind) => /read|dropped/u.test(kind));
+  expect(told).toEqual(['a read', 'b dropped', 'c dropped']);
 });

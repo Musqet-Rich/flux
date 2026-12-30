@@ -4,7 +4,9 @@ import { expect, test, vi } from 'vitest';
 
 import type { Held } from '../../test/hand-files.ts';
 import { chooseFiles, giveFiles, textFile } from '../../test/hand-files.ts';
+import { madeInfo } from '../../test/made-offers.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
+import { madeValue } from '../../test/made-value.ts';
 import { newScreen, second } from '../../test/new-screen.ts';
 import { openChat } from '../../test/open-chat.ts';
 import type { OpenPage } from '../../test/OpenPage.tsx';
@@ -83,6 +85,33 @@ test('of a picture that this browser cannot read it says that nothing was taken 
   expect(said(one)).toContain('2 of these pictures');
   one.click('Send');
   expect(sent(one)).toHaveLength(1);
+});
+
+const png = (name: string): File => new File(['made up'], name, { type: 'image/png' });
+const shows = async (agent: string, pictures: boolean | undefined): Promise<OpenPage> => {
+  const one = openPage([madeRow('one', { agent })], { open: idOf('one') });
+  one.box(() => {
+    const its = { id: agent, models: [], ...(pictures !== undefined && { pictures }) };
+    one.seam.line.entries(madeValue(9, 'box.info', madeInfo('Harbour', [its])));
+  });
+  await chooseFiles(one, [textFile('a.txt')]);
+  return one;
+};
+
+test('before a picture goes it says so if the agent is not shown any', async () => {
+  const one = await shows('pi', false);
+  expect(said(one)).toBe('');
+  await chooseFiles(one, [png('b.png')]);
+  // This browser cannot read it either, and says that as well.
+  expect(said(one)).toMatch(
+    /^Pi is not shown pictures\. It gets them as files\. This browser cannot read “b\.png”/u,
+  );
+});
+
+test.each([true, undefined])('it says nothing of that if the box says %s', async (pictures) => {
+  const one = await shows('pi', pictures);
+  await chooseFiles(one, [png('b.png')]);
+  expect(said(one)).not.toContain('is not shown');
 });
 
 test('past a limit it says so before anything is sent, and all that is written stays', async () => {

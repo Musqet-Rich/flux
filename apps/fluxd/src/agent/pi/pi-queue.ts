@@ -2,13 +2,18 @@ import { list } from '../list.ts';
 import { must } from './must.ts';
 import { type InTurn, oneAtATime } from './one-at-a-time.ts';
 import type { PiMessages, Queued } from './pi-messages.ts';
-import type { PiAnswer, PiRequests } from './pi-requests.ts';
+import type { PiRequests } from './pi-requests.ts';
 import type { PiStream } from './pi-stream.ts';
 
 export interface PiQueueParts {
   readonly ask: PiRequests['ask'];
   readonly messages: PiMessages;
   readonly stream: PiStream;
+}
+
+interface Emptied {
+  readonly queued: readonly Queued[];
+  readonly later: readonly string[];
 }
 
 const wordsIn = (value: unknown): readonly string[] =>
@@ -18,10 +23,15 @@ const wordsIn = (value: unknown): readonly string[] =>
 // not named was taken already, and cannot be taken back any more. The others are given again, in the
 // same order. Nothing else is asked of the queue in between, so none is lost and none is there twice,
 // also when Pi takes one, or ends its turn, at that very moment.
+// Before a compaction between two requests Pi has taken what it reads after it, and still names it. So
+// what it says then is believed only once that is over.
 export class PiQueue {
   readonly #parts: PiQueueParts;
   // What must not overlap: whatever takes a message to Pi or back, and a compaction.
   readonly inTurn: InTurn = oneAtATime();
+  // How often it is being emptied for a stop. Until that is over nothing is given again, as Pi would begin
+  // a new turn with it.
+  #stops = 0;
 
   constructor(parts: PiQueueParts) {
     this.#parts = parts;
@@ -38,10 +48,9 @@ export class PiQueue {
     // Nothing more can become of it.
     if (!this.#parts.messages.unread().includes(id)) return false;
     return this.inTurn(async () => {
+      await this.#parts.stream.compacting?.promise;
       if (this.#parts.messages.get(id)?.state !== 'queued') return false;
-      const { queued, later } = await this.#parts.ask('clear_queue', {}, (answer) =>
-        this.#emptied(answer, id),
-      );
+      const { queued, later } = await this.#empty((one) => one === id || this.#stops > 0);
       await this.#again(queued);
       // From extensions of the person, as Flux puts nothing there.
       await this.#giveBack(later, 'followUp');
@@ -50,16 +59,15 @@ export class PiQueue {
   }
 
   // As that, for all that is unread, whoever it is from. What Pi does not have is dropped at once.
-  async clear(): Promise<void> {
-    const { ask, messages, stream } = this.#parts;
-    for (const id of messages.unread()) this.#dropHeld(id);
-    await this.inTurn(() =>
-      ask('clear_queue', {}, (answer) => {
-        for (const { id } of messages.inQueue(wordsIn(must(answer)['steering']))) {
-          if (id !== undefined) stream.drop(id);
-        }
-      }),
-    );
+  // `abort` ends a compaction that began only now.
+  async clear(abort: () => Promise<unknown>): Promise<void> {
+    this.#stops += 1;
+    try {
+      for (const id of this.#parts.messages.unread()) this.#dropHeld(id);
+      await this.inTurn(() => this.#empty(() => true, abort));
+    } finally {
+      this.#stops -= 1;
+    }
   }
 
   async #hand(id: string): Promise<void> {
@@ -83,20 +91,37 @@ export class PiQueue {
     return true;
   }
 
-  // Takes what Pi still had, at the moment it says so: whatever it says next is about an empty queue.
-  #emptied(
-    answer: PiAnswer,
-    dropped: string,
-  ): { readonly queued: readonly Queued[]; readonly later: readonly string[] } {
-    const { steering, followUp } = must(answer);
-    const { messages } = this.#parts;
-    const queued = messages.inQueue(wordsIn(steering));
-    for (const { id } of queued) {
-      const message = id === undefined ? undefined : messages.get(id);
-      if (message) message.state = 'held';
-    }
-    this.#dropHeld(dropped);
-    return { queued, later: wordsIn(followUp) };
+  // Takes what Pi still had out of its queue, and drops the ones that are not to be given again.
+  async #empty(
+    isUnwanted: (id: string) => boolean,
+    hurry?: () => Promise<unknown>,
+  ): Promise<Emptied> {
+    const { ask, messages, stream } = this.#parts;
+    const hold = ({ queued, later }: Emptied): Emptied => {
+      const left = queued.filter(
+        ({ id }) => id === undefined || messages.get(id)?.state === 'queued',
+      );
+      for (const { id } of left) {
+        const message = id === undefined ? undefined : messages.get(id);
+        if (!message) continue;
+        message.state = 'held';
+        if (isUnwanted(message.id)) this.#dropHeld(message.id);
+      }
+      return { queued: left, later };
+    };
+    const { emptied, during } = await ask('clear_queue', {}, (answer) => {
+      const { steering, followUp } = must(answer);
+      const named = { queued: messages.inQueue(wordsIn(steering)), later: wordsIn(followUp) };
+      const { compacting } = stream;
+      // At the moment it says so: whatever it says next is about an empty queue.
+      return { emptied: compacting ? named : hold(named), during: compacting };
+    });
+    if (!during) return emptied;
+    await hurry?.();
+    await during.promise;
+    // It says what it reads right after the compaction, so before it answers this.
+    await ask('get_state', {}, () => {});
+    return hold(emptied);
   }
 
   async #again([first, ...rest]: readonly Queued[]): Promise<void> {
@@ -112,7 +137,7 @@ export class PiQueue {
     streamingBehavior: 'steer' | 'followUp',
   ): Promise<void> {
     const [message, ...rest] = texts;
-    if (message === undefined) return;
+    if (message === undefined || this.#stops > 0) return;
     await this.#parts.ask('prompt', { message, streamingBehavior }, () => {});
     await this.#giveBack(rest, streamingBehavior);
   }

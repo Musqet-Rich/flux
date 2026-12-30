@@ -45,6 +45,7 @@ test('a check runs as nobody, in folders that are gone after it', async () => {
     usable: true,
     version: '1.12.0',
     tested: true,
+    offers: { version: '1.12.0', models: [] },
   });
   const [, tried] = await started();
   const inside = expect.stringContaining(join(folder, 'private', 'check-')) as string;
@@ -156,6 +157,14 @@ test('a session runs once at a time, and one without a history cannot go on', as
   await running.session.end();
   const again = await open(agent, start(folder));
   await again.session.end();
+});
+
+test('a session says which version runs, as the last check found it', async () => {
+  const { agent, folder } = await world({ version: '1.99.0' });
+  await agent.check({ PATH });
+  const { session: running } = await open(agent, start(folder));
+  expect(running.offers.version).toBe('1.99.0');
+  await running.end();
 });
 
 test('nothing starts once fluxd ends', async () => {

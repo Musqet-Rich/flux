@@ -234,6 +234,12 @@ export class CheckApp {
     });
   }
 
+  // As that, once its agent has written something. Until then it may have read nothing yet, as it takes a
+  // while to start, and what it has not read waits again after a stop.
+  async atWork(session: string): Promise<string> {
+    return this.wait('a turn with some text', () => this.bodies('msg.agent', session).at(-1)?.turn);
+  }
+
   // Waits until so many turns are over and the session rests.
   async rest(session: string, turns: number): Promise<void> {
     await this.wait(`the end of ${String(turns)} turns`, () => {

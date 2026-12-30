@@ -1,4 +1,4 @@
-import type { SessionState } from '@flux/protocol';
+import type { SessionRow, SessionState } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { boxValues } from '../../test/box-values.ts';
@@ -33,6 +33,13 @@ test('no Claude Code on the box: install it, then start fluxd again', () => {
   expect(why?.text).toContain('Install it there, then start fluxd again.');
   // It looks for it only at its start.
   expect(why?.goOn).toBeUndefined();
+});
+
+test.each(['no_agent', 'unusable_agent', 'no_answer', 'sign_in'])('%s names the agent', (why) => {
+  const row = (agent: string): SessionRow =>
+    madeRow('one', { agent, state: madeState({ run: 'needs_you', why }) });
+  expect(whyWaits(row('pi'), boxValues(), noon)?.text).toMatch(/\bPi on /u);
+  expect(whyWaits(row('claude'), boxValues(), noon)?.text).toMatch(/\bClaude Code on /u);
 });
 
 test('nobody signed in: how to, and look again', () => {

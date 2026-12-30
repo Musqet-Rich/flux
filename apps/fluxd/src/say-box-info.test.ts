@@ -165,7 +165,7 @@ test('says what its agents offer once that is known, and at the next start at on
   await openWith(agents);
   await openWith(agents);
   first.close();
-  const offered = [{ id: 'claude', own: 'large', models: [large] }];
+  const offered = [{ id: 'claude', own: 'large', pictures: false, models: [large] }];
   expect(infos().slice(1)).toEqual([expect.objectContaining({ agents: offered })]);
   // With one that is gone it says that there is none.
   const second = say();

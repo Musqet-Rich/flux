@@ -15,9 +15,9 @@ import { startRelay } from './start-relay.ts';
 // the whole path (browser, relay, fluxd, scripted agent) here. Run by `pnpm run e2e`, which
 // builds first. A free port and a made-up data folder, so nothing running here is touched.
 
-// So that the Claude Code of whoever runs this is never started.
-const noClaude = join(import.meta.dirname, '../apps/fluxd/test/no-claude');
-const path = [noClaude, process.env['PATH'] ?? ''].join(delimiter);
+// So that no agent of whoever runs this is ever started.
+const noAgents = join(import.meta.dirname, '../apps/fluxd/test/no-agents');
+const path = [noAgents, process.env['PATH'] ?? ''].join(delimiter);
 
 const roomPath = `/v3/${'A'.repeat(22)}`;
 

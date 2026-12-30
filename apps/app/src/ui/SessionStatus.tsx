@@ -15,7 +15,7 @@ interface Props {
 
 // How a session stands, its pull requests, and who pays for it if that is known.
 export const SessionStatus = ({ parts, found }: Props): ReactElement => {
-  const payer = useSessionPayer(parts, found.row.owner);
+  const payer = useSessionPayer(parts, found.row);
   const id = useId();
   return (
     <dl className="kv">
@@ -26,9 +26,9 @@ export const SessionStatus = ({ parts, found }: Props): ReactElement => {
       <SessionPullRequests {...{ parts, found }} />
       {payer === undefined ? null : (
         <div>
-          <dt>Account</dt>
+          <dt>{payer.title}</dt>
           <dd>
-            <WhoPays id={id} lines={payer} />
+            <WhoPays id={id} lines={payer.lines} />
           </dd>
         </div>
       )}

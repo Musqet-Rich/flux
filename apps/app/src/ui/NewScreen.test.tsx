@@ -172,7 +172,7 @@ test('nothing begins before the box has said what it knows of its sign-in', () =
   const one = newScreen({ leaves: 'values.list' });
   one.type('Message', 'Go');
   one.click('Start');
-  expect(said(one)).toContain('Waiting for your box to say which Claude sign-in it uses.');
+  expect(said(one)).toContain('Waiting for your box to say who pays.');
   expect(one.opens()).toEqual([]);
   one.box(() => {
     const boxes = [{ box: home, awake: true }];

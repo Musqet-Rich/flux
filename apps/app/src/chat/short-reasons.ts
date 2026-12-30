@@ -10,9 +10,9 @@ export const shortReasons: ReadonlyMap<string, string> = new Map([
   ['context_full', 'Its context is full'],
   ['sign_in', 'Found another sign-in and needs your answer'],
   ['other_account', 'Its box is signed in to another account'],
-  ['no_answer', 'Claude Code does not say which account it uses'],
+  ['no_answer', 'Its agent does not say which account it uses'],
   ['service', 'The service cannot be reached'],
   ['no_account', 'No account can be used now'],
   ['no_agent', 'Its box has nothing that can run its agent'],
-  ['unusable_agent', 'Claude Code on its box cannot be used'],
+  ['unusable_agent', 'The agent on its box cannot be used'],
 ]);

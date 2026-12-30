@@ -41,7 +41,7 @@ export const steerChecks: readonly SharedCheck[] = [
     async ({ bench, connect }) => {
       const app = await connect();
       const session = await app.begin(bench.long);
-      const turn = await app.running(session);
+      const turn = await app.atWork(session);
       // At once, so that the agent has no time to read the steers. Those it has not read wait again.
       const steers = ['S1', 'S2', 'S3'].map((text) => app.say(session, text, 'steer'));
       const [first, second] = await Promise.all([

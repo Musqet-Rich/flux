@@ -19,13 +19,13 @@ interface Props {
 
 // The box to write the next message of a session in.
 export const ChatBox = ({ parts, found, view, mode, field, send }: Props): ReactElement => {
-  const { session, owner: box } = found.row;
+  const { session, owner: box, agent } = found.row;
   const other = mode === 'steer' ? 'queue' : 'steer';
   return (
     <MessageBox
       hint="Message"
       draft={parts.drafts.of(session)}
-      attach={{ parts, place: session, box }}
+      attach={{ parts, place: session, box, agent }}
       isTouch={useWatched(parts.isTouch)}
       field={field}
       ways={useSendWays(parts, found, view, mode)}

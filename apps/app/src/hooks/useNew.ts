@@ -30,7 +30,7 @@ export interface NewView {
 }
 
 const waiting: ReturnType<typeof whoPaysNew> = [
-  { text: 'Waiting for your box to say which Claude sign-in it uses.', costs: false },
+  { text: 'Waiting for your box to say who pays.', costs: false },
 ];
 
 // What the screen for a new session shows.

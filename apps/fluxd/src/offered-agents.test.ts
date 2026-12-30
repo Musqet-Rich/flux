@@ -49,7 +49,7 @@ test('until an agent has said what it has, nothing is told of it', async () => {
   const { list, check, changed } = world({ checked: offers });
   expect(list()).toBeUndefined();
   await expect(check()).resolves.toMatchObject({ usable: true });
-  expect(list()).toEqual([{ id: 'claude', own: 'large', ...offers }]);
+  expect(list()).toEqual([{ id: 'claude', own: 'large', pictures: false, ...offers }]);
   await check();
   expect(changed).toHaveBeenCalledTimes(1);
 });
@@ -63,6 +63,26 @@ test('a session knows better than a check, until there is another version', asyn
   expect(later.list()).toMatchObject([only('paid')]);
   await later.check();
   expect(later.list()).toMatchObject([only('newer', '2.0.0')]);
+});
+
+test('one that has no models for nobody keeps those of its last session, with its new version', async () => {
+  const none: AgentOffers = { version: '2.0.0', models: [] };
+  const { list, check } = world({ checked: none });
+  await check();
+  expect(list()).toMatchObject([none]);
+  const later = world({ checked: none }, [{ id: 'claude', own: 'large', ...offers }]);
+  await later.check();
+  expect(later.list()).toMatchObject([{ version: '2.0.0', models: offers.models }]);
+});
+
+test('it is told whether the agent is shown pictures', () => {
+  const taken = { kinds: ['image/png'], bytes: 1, together: 1, side: 1 };
+  const inner = scriptedAgent(() => []);
+  const agent = { ...inner, features: { ...inner.features, pictures: taken } };
+  const known = [{ id: 'claude', own: 'large', ...offers }];
+  const agents = new Map([['claude', { agent, ownModel: 'large' }]]);
+  const { list } = offeredAgents({ agents, known, changed: () => {} });
+  expect(list()).toMatchObject([{ pictures: true }]);
 });
 
 test('one that is not installed any more is not told of', () => {
@@ -115,7 +135,7 @@ test('one that does not do what Flux needs is not said to be tested, until it do
   signIn.mockRejectedValueOnce(new AgentUnusableError('made up'));
   await expect(here?.signIn(place)).rejects.toThrow('made up');
   await here?.check({});
-  expect(list()).toEqual([{ id: 'claude', own: 'large', models: offers.models }]);
+  expect(list()).toEqual([{ id: 'claude', own: 'large', pictures: false, models: offers.models }]);
   await here?.signIn(place);
   expect(list()).toEqual(all);
   expect(changed).toHaveBeenCalledTimes(3);
