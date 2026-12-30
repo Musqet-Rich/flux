@@ -210,6 +210,8 @@ A `command.result` entry, in the log of the box that acted on it:
 
 **`session.model`** changes the model or effort of an open session. It carries `model` and `effort`, each optional; `null` goes back to the default. The model holds from the next request, the effort from the next turn (4-session-life, 3.8). It waits as long as a message does, 24 hours from a manager, so it never runs out before one sent with it.
 
+**`session.compact`** asks for the context to be compacted after the turn that runs, or at once if none does (4-session-life, 3.9). `wanted` is yes, or no to take it back while it waits, and `keep` is an optional text of up to 2,000 characters on what the summary must hold on to. The result says `done` once it is noted; what came of it is a note in the chat. It is refused as `not_possible` before the first turn, while it is under way, and if there is nothing to take back.
+
 ### 2.6 Features and unknown things
 
 `features` is a list of names. The same list, the version, the name of the box's computer, its direct addresses and its relays are in its `box.info` entry, so a sleeping box's features are known too.

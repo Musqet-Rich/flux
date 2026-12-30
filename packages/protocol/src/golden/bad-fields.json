@@ -208,11 +208,13 @@
           "worktree": {
             "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
             "branch": "x"
-          }
+          },
+          "compact": { "keep": "the ids" }
         },
         "turn": { "id": "t1", "openedBy": "message", "ended": 5, "how": "finished" },
         "background": [{ "id": "b1", "title": "pnpm dev", "since": 5, "sort": "command" }],
         "context": 5,
+        "compactAt": { "at": 70, "setting": 50, "why": "room" },
         "contextCompacted": 5,
         "folder": "/work",
         "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
@@ -246,6 +248,12 @@
         "afterTurn": ["move"],
         "afterTurn.move": ["x"],
         "afterTurn.move.box": ["boxA", null],
+        "afterTurn.compact": ["x"],
+        "afterTurn.compact.keep": [5],
+        "compactAt": [5],
+        "compactAt.at": [-1, "5", null],
+        "compactAt.setting": [-1, "5", null],
+        "compactAt.why": [5, null],
         "afterTurn.worktree": ["x"],
         "afterTurn.worktree.repo": ["x", null],
         "afterTurn.worktree.repo.remote": ["", 5, null],
@@ -844,6 +852,15 @@
       "good": { "message": "m1" },
       "bad": {
         "message": ["a b", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.compact",
+      "good": { "wanted": true, "keep": "the ids" },
+      "bad": {
+        "wanted": ["yes", null],
+        "keep": [5]
       }
     },
     {

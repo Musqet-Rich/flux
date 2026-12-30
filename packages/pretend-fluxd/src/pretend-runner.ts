@@ -1,23 +1,16 @@
 import type { QueueItem, SessionState, TopicData } from '@flux/protocol';
 
-import type { Clock } from './clocks.ts';
 import { network } from './network.ts';
+import { PretendCompacting, type RunningParts } from './pretend-compacting.ts';
 import { PretendDetails } from './pretend-details.ts';
 import { PretendFiles } from './pretend-files.ts';
 import type { Draft } from './pretend-log.ts';
 import type { Reply } from './pretend-reply.ts';
 import { pretendReply } from './pretend-reply.ts';
-import type { PretendSessions } from './pretend-sessions.ts';
 import { PretendTurn } from './pretend-turn.ts';
 import { PretendWorktrees } from './pretend-worktrees.ts';
 
-export interface RunnerParts {
-  sessions: PretendSessions;
-  clock: Clock;
-  // Milliseconds between two things a turn does.
-  pace: number;
-  // In one go, and tells every app.
-  write: (drafts: readonly Draft[]) => void;
+export interface RunnerParts extends RunningParts {
   stream: (data: TopicData['stream']) => void;
   tool: (data: TopicData['tool']) => void;
 }
@@ -33,6 +26,7 @@ export class PretendRunner {
     for (const { session } of this.#parts.sessions.rows()) this.look(session);
   });
   readonly worktrees: PretendWorktrees;
+  readonly compacting: PretendCompacting;
   readonly #parts: RunnerParts;
   readonly #turns = new Map<string, PretendTurn>();
 
@@ -45,6 +39,13 @@ export class PretendRunner {
       state: (session, change) => this.state(session, change),
       note: (session, text) => ({ ...this.#owned(session), kind: 'note', body: { text } }),
       made: (session) => {
+        this.next(session);
+      },
+    });
+    this.compacting = new PretendCompacting({
+      ...parts,
+      state: (session, change) => this.state(session, change),
+      over: (session) => {
         this.next(session);
       },
     });
@@ -134,9 +135,11 @@ export class PretendRunner {
   // Starts a turn with the first message that waits, if none runs. All other steers that wait go
   // into it at once, in order, so that no later one can get before them (4-session-life, 3.3).
   next(session: string): void {
+    if (this.#turns.has(session) || this.worktrees.lacks(session)) return;
+    if (this.compacting.next(session)) return;
     const { clock, pace, stream, tool, write } = this.#parts;
     const [first, ...rest] = this.#due(session);
-    if (first === undefined || this.#turns.has(session) || this.worktrees.lacks(session)) return;
+    if (first === undefined) return;
     const steers = rest.filter(({ mode }) => mode === 'steer');
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');

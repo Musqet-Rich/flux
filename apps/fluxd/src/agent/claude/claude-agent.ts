@@ -3,6 +3,7 @@ import { SessionRunningError } from '../session-running-error.ts';
 import { checkClaude } from './check-claude.ts';
 import { claudeHistory } from './claude-history.ts';
 import { claudeSignIn } from './claude-sign-in.ts';
+import { compactMargin } from './compact-margin.ts';
 import { type ClaudeOptions, runClaude } from './run-claude.ts';
 
 // What Flux shows it, to stay within what the API takes, as documented (vision). A picture may have
@@ -20,7 +21,7 @@ const pictures: PicturesTaken = {
 export const claudeAgent = (given: Omit<ClaudeOptions, 'signal'>): Agent => {
   const ending = new AbortController();
   const { signal } = ending;
-  const options = { ...given, signal };
+  const options = { margin: compactMargin(), ...given, signal };
   // The sessions whose process is not gone yet.
   const running = new Set<string>();
 

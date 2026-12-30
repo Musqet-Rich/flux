@@ -3,6 +3,7 @@ import { AgentGoneError } from './agent-gone-error.ts';
 import { NoHistoryError } from './no-history-error.ts';
 import { NoSignInAnswerError } from './no-sign-in-answer-error.ts';
 import type { Script, ScriptedOptions } from './script.ts';
+import type { ScriptedParts } from './scripted-parts.ts';
 import { ScriptedSession } from './scripted-session.ts';
 import { SessionRunningError } from './session-running-error.ts';
 
@@ -21,8 +22,9 @@ export const scriptedAgent = (script: Script, options: ScriptedOptions = {}): Ag
     permissionQuestions: true,
     ...options.features,
   };
-  const { offers = { models: [] }, stop } = options;
-  const histories = new Map<string, Set<string>>();
+  const { offers = { models: [] } } = options;
+  // With the size of each, as they outlive the process.
+  const histories = new Map<string, Pick<ScriptedParts, 'read' | 'held'>>();
   const running = new Set<string>();
   return {
     features,
@@ -41,18 +43,18 @@ export const scriptedAgent = (script: Script, options: ScriptedOptions = {}): Ag
       if (resume && !known) return Promise.reject(new NoHistoryError(id));
       // A real agent refuses to begin a session it already has.
       if (!resume && known) return Promise.reject(new AgentGoneError());
-      const read = known ?? new Set<string>();
-      histories.set(id, read);
+      const history = known ?? { read: new Set(), held: { size: 0 } };
+      histories.set(id, history);
       running.add(id);
       const gone = (): void => {
         running.delete(id);
       };
       return Promise.resolve(
-        new ScriptedSession({ id, script, read, features, offers, start, gone, stop }),
+        new ScriptedSession({ ...history, id, script, features, offers, start, gone, options }),
       );
     },
     history: ({ session }) => {
-      const read = histories.get(session);
+      const read = histories.get(session)?.read;
       return Promise.resolve(read && { read: new Set(read), doubtful: false });
     },
     renewHistory: () => Promise.resolve(),

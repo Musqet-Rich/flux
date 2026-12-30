@@ -12,8 +12,11 @@ export interface ScriptedMeter {
 }
 
 // What a scripted session counts. What no step mentioned is left out, as agent.ts asks.
-export const scriptedMeter = (compactsAt: number | undefined): ScriptedMeter => {
-  let size = 0;
+export const scriptedMeter = (
+  held: { size: number },
+  compactsAt: number | undefined,
+  most?: () => number,
+): ScriptedMeter => {
   let used: ModelUsage[] = [];
   let files: Set<string> | undefined;
   let fast: boolean | undefined;
@@ -27,15 +30,20 @@ export const scriptedMeter = (compactsAt: number | undefined): ScriptedMeter => 
   return {
     use: (step) => {
       used.push(step.usage);
-      size += step.usage.input ?? 0;
+      held.size += step.usage.input ?? 0;
       if (step.fast !== undefined) fast = fast === true || step.fast;
     },
     changed: (names) => {
       if (names) files = new Set([...(files ?? []), ...names]);
     },
-    size: () => ({ size, window: 1_000_000, ...(compactsAt !== undefined && { compactsAt }) }),
+    size: () => ({
+      size: held.size,
+      window: 1_000_000,
+      ...(compactsAt !== undefined && { compactsAt }),
+      ...(most && { compactsAtMost: most() }),
+    }),
     compactTo: (after) => {
-      size = after;
+      held.size = after;
     },
     takeUsage,
     takeTurn: () => {

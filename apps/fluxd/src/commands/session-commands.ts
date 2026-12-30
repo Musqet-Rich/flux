@@ -5,11 +5,11 @@ import { type SessionLog, sessionLog } from '../session/session-log.ts';
 import type { SessionParts } from '../session/session-parts.ts';
 import type { Step } from '../session/stop-task.ts';
 import { turnEntries } from '../session/turn-entries.ts';
-import { messageEntries } from './message-entries.ts';
+import { compactCommand } from './compact-command.ts';
 import type { Outcome } from './outcome.ts';
 import { queueCommands } from './queue-commands.ts';
+import { sendCommand } from './send-command.ts';
 import type { SessionRunners } from './session-runners.ts';
-import { whyNotTaken } from './why-not-taken.ts';
 
 // What runs a session: `of` if it had anything to do since fluxd started, and `made` in any case.
 export type Runners = Pick<SessionRunners, 'of' | 'made'>;
@@ -19,6 +19,7 @@ const names: ReadonlySet<string> = new Set([
   'session.stop',
   'session.continue',
   'session.model',
+  'session.compact',
   'task.stop',
   'worktree.remove',
   ...queueCommands.names,
@@ -57,6 +58,7 @@ const goOn = (log: SessionLog, { attachments, newId }: SessionParts): Outcome =>
 // says what it runs on. The session hears of it as of every entry.
 const choose = (log: SessionLog, { model, effort }: CommandArgs['session.model']): Outcome => ({
   entries: [
+    ...turnEntries.tryFull(log),
     log.change({ ...(model !== undefined && { model }), ...(effort !== undefined && { effort }) }),
   ],
 });
@@ -82,14 +84,10 @@ const toSession = (
   }
   if (name === 'session.continue') return goOn(sessionLog(parts, to), parts);
   if (name === 'session.send' && commands.understands(name, args)) {
-    const refused = whyNotTaken(args.message);
-    if (refused !== undefined) return { refused };
-    const hasFiles = parts.attachments.hasAll(args.message.attachments);
-    const { newId } = parts;
-    return {
-      entries: messageEntries(sessionLog(parts, to), { id, newId, hasFiles }, args),
-      session: to,
-    };
+    return sendCommand(parts, sessionLog(parts, to), id, args);
+  }
+  if (name === 'session.compact' && commands.understands(name, args)) {
+    return compactCommand(sessionLog(parts, to), args);
   }
   if (name === 'session.model' && commands.understands(name, args)) {
     return choose(sessionLog(parts, to), args);

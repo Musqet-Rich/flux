@@ -6,6 +6,7 @@ import type {
   AgentSession,
   AgentStart,
   AgreedSignIn,
+  ContextSize,
 } from '../agent/agent.ts';
 import type { ChosenModel } from './chosen-model.ts';
 import { hasEnded } from './has-ended.ts';
@@ -24,6 +25,7 @@ interface Run {
   hasReadNothing: boolean;
   // The messages it dropped unread. It takes none of them again.
   readonly dropped: Set<string>;
+  isOutdated?: () => boolean;
 }
 
 export interface StartedProcess {
@@ -87,6 +89,13 @@ export class AgentProcess {
     return isDeepStrictEqual(this.#run?.agreed, agreed);
   }
 
+  // Whether another one is to be started in its place, as it compacts at another size than it should by
+  // now. Not while something runs that would be ended with it.
+  get isOutdated(): boolean {
+    const hasWork = (this.#log.state()?.background ?? []).length > 0;
+    return !hasWork && this.#run?.isOutdated?.() === true;
+  }
+
   // Whether the next message is the first that the agent gets to know of this session.
   get hasReadNothing(): boolean {
     return this.#run?.hasReadNothing === true;
@@ -124,7 +133,7 @@ export class AgentProcess {
     const run: Run = { agreed, hasReadNothing: false, dropped: new Set() };
     this.#run = run;
     this.#isClear = false;
-    const { process, isNew, hasReadNothing, chosen } = await startAgent(
+    const { process, isNew, hasReadNothing, chosen, isOutdated } = await startAgent(
       this.#parts,
       this.#here,
       this.#log,
@@ -138,6 +147,7 @@ export class AgentProcess {
     // The agent refuses a second one, so an earlier one is gone.
     this.#isGone = true;
     run.session = process;
+    run.isOutdated = isOutdated;
     run.hasReadNothing = hasReadNothing;
     const isLost = isNew && this.#hasHistory;
     this.#hasHistory = !isNew;
@@ -163,13 +173,14 @@ export class AgentProcess {
   }
 
   // Nothing if it does not say, or is gone by then.
-  async contextSize(): Promise<number | undefined> {
+  async contextSize(): Promise<ContextSize | undefined> {
     const { session } = this;
     const [answer] = await Promise.allSettled([session?.contextSize()]);
     if (session !== this.session || answer.status === 'rejected') return undefined;
-    const size = answer.value?.size;
+    const { compactsAtMost, ...size } = answer.value ?? { size: NaN, window: 0 };
     // One that is no count is no size, and the log would refuse it.
-    return Number.isSafeInteger(size) ? size : undefined;
+    if (!Number.isSafeInteger(size.size)) return undefined;
+    return { ...size, ...(Number.isSafeInteger(compactsAtMost) && { compactsAtMost }) };
   }
 
   // From here on, nothing it says counts. Resolves when it is gone, or when it cannot be waited for

@@ -1,3 +1,4 @@
+import { compactChecks } from './compact-checks.ts';
 import { fileChecks } from './file-checks.ts';
 import { queueChecks } from './queue-checks.ts';
 import type { SharedCheck } from './shared-check.ts';
@@ -9,5 +10,6 @@ export const agentChecks: readonly SharedCheck[] = [
   ...turnChecks,
   ...queueChecks,
   ...steerChecks,
+  ...compactChecks,
   ...fileChecks,
 ];

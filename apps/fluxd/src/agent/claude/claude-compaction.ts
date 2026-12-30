@@ -1,6 +1,8 @@
 import type { CompactResult } from '../agent.ts';
 import { undocumented } from './undocumented.ts';
 
+export type { CompactMargin } from './compact-margin.ts';
+
 type Message = Readonly<Record<string, unknown>>;
 
 // A compaction Flux asked for. Claude takes it as a message, with an id like any other.

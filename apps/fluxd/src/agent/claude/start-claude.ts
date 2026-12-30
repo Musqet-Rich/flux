@@ -14,6 +14,8 @@ export interface StartClaude {
   readonly privateFolder: string;
   // Nothing will be sent, so managed settings cannot make anyone pay.
   readonly asNobody?: boolean;
+  // The window that it is to go by, which says when it compacts by itself.
+  readonly window?: number | undefined;
   readonly onMessage: (message: Readonly<Record<string, unknown>>) => void;
   readonly log: (text: string) => void;
 }
@@ -32,10 +34,11 @@ export const startClaude = async ({
   box,
   privateFolder,
   asNobody = false,
+  window,
   onMessage,
   log,
 }: StartClaude): Promise<StartedClaude> => {
-  const { compactAt, effort, folder, model, permission, resume = false, session, tools } = start;
+  const { effort, folder, model, permission, resume = false, session, tools } = start;
   const held = await holdSignIn(start, box);
   const [notHeld] = held.notHeld;
   if (notHeld !== undefined && !asNobody) throw new SignInChangedError(notHeld);
@@ -46,7 +49,7 @@ export const startClaude = async ({
       // Claude deletes histories after 30 days unless told otherwise. This is the longest.
       cleanupPeriodDays: 36_500,
       autoCompactEnabled: true,
-      ...(compactAt !== undefined && { autoCompactWindow: compactAt + undocumented.belowWindow }),
+      ...(window !== undefined && { autoCompactWindow: window }),
     },
     privateFolder,
   );

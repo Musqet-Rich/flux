@@ -13,7 +13,7 @@ import type {
 } from '../agent.ts';
 import { AgentGoneError } from '../agent-gone-error.ts';
 import { AgentRefusedError } from '../agent-refused-error.ts';
-import { claudeCompaction } from './claude-compaction.ts';
+import { claudeCompaction, type CompactMargin } from './claude-compaction.ts';
 import type { ClaudeProcess } from './claude-process.ts';
 import { type ClaudeQuestions, claudeQuestions } from './claude-questions.ts';
 import { ClaudeStream } from './claude-stream.ts';
@@ -33,10 +33,13 @@ export interface ClaudeSessionParts {
   readonly log: (text: string) => void;
   readonly stopWithinMs: number;
   // What it was started with.
-  readonly start: Pick<AgentStart, 'model' | 'compactAt' | 'tools'>;
+  readonly start: Pick<AgentStart, 'model' | 'tools'>;
+  // The window that Flux set. It hides a larger one of the model.
+  readonly givenWindow: number | undefined;
+  readonly margin: CompactMargin;
 }
 
-const { requests, belowWindow } = undocumented;
+const { requests } = undocumented;
 const nothing = (): void => {};
 
 // One running Claude process, as a session that keeps the promises of agent.ts.
@@ -156,14 +159,15 @@ export class ClaudeSession implements AgentSession {
   // a few words in its history, so one that was too small is not tried again before it can fit.
   async setModel(model: string): Promise<'set' | 'too-large'> {
     const known = this.#windows.get(model);
-    if (known !== undefined && (await this.contextSize()).size > known - belowWindow) {
+    if (
+      known !== undefined &&
+      (await this.contextSize()).size > known - this.#parts.margin.below()
+    ) {
       return 'too-large';
     }
     await this.#control.ask(requests.setModel(model), nothing);
-    const { compactAt = 0 } = this.#parts.start;
     const { size, window } = await this.#sizeIfKnown();
-    // The window that Flux set hides a larger one of the model.
-    if (size <= window - belowWindow || window === compactAt + belowWindow) {
+    if (size <= window - this.#parts.margin.below() || window === this.#parts.givenWindow) {
       this.#model = model;
       return 'set';
     }
@@ -189,7 +193,7 @@ export class ClaudeSession implements AgentSession {
   async compact(keep: string): Promise<CompactResult> {
     this.#mustLive();
     if (this.#stream.turn || this.#stream.unread().length > 0) {
-      return { ok: false, reason: 'a turn is running' };
+      return { ok: false, reason: 'a turn is running', isBusy: true };
     }
     const compaction = claudeCompaction(randomUUID());
     this.#stream.compaction = compaction;
@@ -204,15 +208,22 @@ export class ClaudeSession implements AgentSession {
       // `maxTokens` is the size Flux itself set, so the model's own window is better.
       // It says which one it has by now, and the stream only which one the last turn began with.
       const now = typeof model === 'string' ? model : this.#stream.model;
-      const window = this.#stream.meter.windowOf(now) ?? answer['maxTokens'];
+      const { maxTokens } = answer;
+      const own = this.#stream.meter.windowOf(now);
+      const window = own ?? maxTokens;
       if (typeof size !== 'number' || typeof window !== 'number') {
         throw new AgentRefusedError('no size given');
       }
+      if (isAutoCompactEnabled === true) {
+        this.#parts.margin.learn(maxTokens, autoCompactThreshold);
+      }
+      const isKnown = own !== undefined || window !== this.#parts.givenWindow;
       return {
         size,
         window,
         ...(isAutoCompactEnabled === true &&
           typeof autoCompactThreshold === 'number' && { compactsAt: autoCompactThreshold }),
+        ...(isKnown && { compactsAtMost: Math.max(0, window - this.#parts.margin.below()) }),
       };
     });
   }

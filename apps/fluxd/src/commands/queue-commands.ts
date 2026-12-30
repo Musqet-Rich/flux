@@ -1,27 +1,14 @@
-import type { Message, QueueItem, SessionState } from '@flux/protocol';
+import type { Message, QueueItem } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
 import type { SessionLog } from '../session/session-log.ts';
 import { turnEntries } from '../session/turn-entries.ts';
 import type { Outcome } from './outcome.ts';
+import { waitsForNothing } from './waits-for-nothing.ts';
 import { whyNotTaken } from './why-not-taken.ts';
 
 const names = ['queue.edit', 'queue.remove', 'queue.now'] as const;
-
-// Why no turn may start, as somebody has to do something about who pays or about the agent.
-const reasons = new Set<unknown>([
-  'no_account',
-  'sign_in',
-  'other_account',
-  'no_answer',
-  'unusable_agent',
-]);
-
-// It waited only because of a message that is gone, and no later look would say otherwise. After a
-// turn that ran out it is the turn that waits.
-const waitsForNothing = ({ why, turn }: Partial<SessionState>): boolean =>
-  reasons.has(why) && turn?.how !== 'out';
 
 const edit = (log: SessionLog, item: QueueItem, { text, attachments = null }: Message): Draft[] => [
   // Nothing of the old one stays.
@@ -30,9 +17,7 @@ const edit = (log: SessionLog, item: QueueItem, { text, attachments = null }: Me
 
 const remove = (log: SessionLog, item: QueueItem): Draft[] => [
   log.entry('queue', { ...item, status: 'removed', message: null }),
-  ...(log.queue().length === 1 && waitsForNothing(log.state() ?? {})
-    ? [log.change({ run: 'finished', why: null, foundSignIns: null })]
-    : []),
+  ...(log.queue().length === 1 ? waitsForNothing(log) : []),
 ];
 
 // It keeps its place, which goes by its first entry, so an older steer still goes before it. Like a
