@@ -22,14 +22,20 @@ const isSame = (a: unknown, b: unknown): boolean => {
 const nameOf = (kind: Change['kind'], body: object): unknown =>
   new Map(Object.entries(body)).get(kind === 'account' ? 'id' : 'name');
 
-// When a place in the inbox was set is filled in by the box, by its own clock (4-session-life, 2.3).
-const withTime = ({ kind, body }: Change, at: unknown): Record<string, unknown> =>
-  kind === 'session.mark' && body['name'] === 'place' && isRecord(body['value'])
-    ? { ...body, value: { ...body['value'], at } }
-    : body;
+const fieldOf = (body: unknown, name: string): unknown =>
+  isRecord(body) && isRecord(body['value']) ? (body['value'][name] ?? null) : null;
 
-const timeOf = (body: unknown): unknown =>
-  isRecord(body) && isRecord(body['value']) ? body['value']['at'] : null;
+// When a place in the inbox was set is filled in by the box, by its own clock, and that the operator did
+// it, if it says or said something else (4-session-life, 2.3).
+const filledIn = (
+  { kind, body }: Change,
+  at: unknown,
+  before: unknown,
+): Record<string, unknown> => {
+  if (kind !== 'session.mark' || body['name'] !== 'place' || !isRecord(body['value'])) return body;
+  const isNamed = [body, before].some((one) => fieldOf(one, 'by') !== null);
+  return { ...body, value: { ...body['value'], at, ...(isNamed && { by: null }) } };
+};
 
 export type Changed =
   // `written`: the text, if this was not a repeat.
@@ -48,7 +54,10 @@ export const pretendChange = (
     .inForce(kind, session)
     .find((one) => nameOf(kind, one.body) === nameOf(kind, body));
   if (force !== undefined && force.stamp !== stamp) {
-    const wanted = carryOver.intoChanged(force.body, withTime(change, timeOf(force.body)));
+    const wanted = carryOver.intoChanged(
+      force.body,
+      filledIn(change, fieldOf(force.body, 'at'), force.body),
+    );
     if (force.stamp > (stamp ?? -1) && isSame(wanted, force.body)) return { stamp: force.stamp };
     const text = 'this value has changed since';
     return { error: { code: 'newer', text, entry: force.text } };
@@ -57,7 +66,7 @@ export const pretendChange = (
   if (why !== undefined) return { error: { code: 'not_allowed', text: why } };
   const written = log.change(
     kind,
-    carryOver.intoChanged(force?.body, withTime(change, now)),
+    carryOver.intoChanged(force?.body, filledIn(change, now, force?.body)),
     session,
   );
   if (written === undefined) {

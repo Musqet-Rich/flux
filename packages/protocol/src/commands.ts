@@ -63,6 +63,10 @@ export interface CommandArgs {
   'queue.remove': { message: string };
   // "Send now", which also lets go of a held message.
   'queue.now': { message: string };
+  // From the manager of a session, and never from an app, which has `value.set` for it. `closed` settles it
+  // by hand, which also ends its agent and what that left running. `false` brings it back. With both it is
+  // all done or nothing.
+  'session.update': { title?: string | null | undefined; closed?: boolean | null | undefined };
   // A command that the agent left running.
   'task.stop': { task: string };
   // To a session, or to a box with the folder of a worktree that a session left behind.
@@ -78,6 +82,10 @@ export type CommandName = keyof CommandArgs;
 // The `answer` of a `done` result. The other commands have none.
 export interface CommandAnswers {
   'session.open': { session: string };
+  // Of one that was closed, and had a worktree. `why`: as a sentence, if it stays.
+  'session.update': {
+    worktree?: { removed: boolean; why?: string | null | undefined } | null | undefined;
+  };
   // Whether it came before the command it names was started, or an order was given to the agent.
   cancel: { inTime: boolean };
 }
@@ -100,7 +108,13 @@ export type RefusedCode =
   | 'team_full'
   | 'wrong_agent'
   // Only of `session.open` with `asDirector`: another was chosen since, or that there is none.
-  | 'newer';
+  | 'newer'
+  // Only of `session.update` (6-director, 3.4), which can also be refused as `team_full` or `no_manager` if
+  // it brings one back. A turn runs; a message waits; it needs somebody; it is a Lead with open Builders.
+  | 'in_turn'
+  | 'messages_wait'
+  | 'needs_somebody'
+  | 'has_builders';
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -157,6 +171,10 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
   }),
   'queue.remove': isMessageId,
   'queue.now': isMessageId,
+  'session.update': isShape<CommandArgs['session.update']>({
+    title: isMaybe(isWords),
+    closed: isMaybe(isBoolean),
+  }),
   'task.stop': isShape<{ task: string }>({ task: ids.isRandom }),
   'worktree.remove': isShape<CommandArgs['worktree.remove']>({ folder: isMaybe(isFolder) }),
   'box.update': isRecord,
@@ -165,6 +183,14 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
 
 const answers: { [K in keyof CommandAnswers]: Guard<CommandAnswers[K]> } = {
   'session.open': isShape<CommandAnswers['session.open']>({ session: ids.isSession }),
+  'session.update': isShape<CommandAnswers['session.update']>({
+    worktree: isMaybe(
+      isShape<{ removed: boolean; why?: string | null | undefined }>({
+        removed: isBoolean,
+        why: isMaybe(isText(2000)),
+      }),
+    ),
+  }),
   cancel: isShape<CommandAnswers['cancel']>({ inTime: isBoolean }),
 };
 

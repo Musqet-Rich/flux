@@ -38,7 +38,7 @@ const toolsOr = (
 ];
 
 const stopped = (whom: string): string =>
-  `- If the operator stopped ${whom}, leave it until the operator asks for it. Never have it started again on your own judgement.`;
+  `- If the operator stopped or closed ${whom}, leave it until the operator asks for it. Never have it started or opened again on your own judgement.`;
 
 // An order still works after a stop of the operator's.
 const ordered = (whom: string): string =>

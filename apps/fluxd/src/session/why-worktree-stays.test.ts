@@ -7,7 +7,7 @@ import { whyWorktreeStays } from './why-worktree-stays.ts';
 
 test('what the log says of the session keeps it', async () => {
   const { parts, log, change, send } = await removalWorld();
-  const why = (isErased = false) => whyWorktreeStays.why(parts, log, isErased);
+  const why = (isErased = false) => whyWorktreeStays.why(parts, log, { isErased });
   expect(why()).toBeUndefined();
   change({ doing: 'compact' });
   expect(why()).toBe('The agent is at work.');

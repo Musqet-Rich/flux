@@ -13,6 +13,7 @@ const orders: ReadonlySet<string> = new Set<CommandName>([
   'session.send',
   'session.stop',
   'session.model',
+  'session.update',
   // Of an order that waits. Whether it names one is for `cancel` to say.
   'cancel',
 ]);

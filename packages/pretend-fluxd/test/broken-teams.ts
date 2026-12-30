@@ -3,12 +3,30 @@ import { network } from '../src/network.ts';
 import type { Broken } from './spoil.ts';
 import { spoil } from './spoil.ts';
 
-const { params, texts, command } = spoil;
+const { params, texts, command, rows } = spoil;
+
+const closing =
+  'an app does not close a session as its manager, and the box says that the operator did it';
 
 const asDirector =
   'one that is opened as the Director is it at once, and only in place of the one that was seen';
 
 export const brokenTeams: readonly Broken[] = [
+  {
+    check: closing,
+    // It does what the app asks.
+    toBox: command('session.update', (order) => ({
+      ...order,
+      name: 'session.model',
+      args: { model: null },
+    })),
+  },
+  {
+    check: closing,
+    toApp: rows((row) =>
+      row.place ? { ...row, place: { ...row.place, by: `${network.workshop}-somebody` } } : row,
+    ),
+  },
   {
     check: asDirector,
     // An ordinary session, as an older box would open.

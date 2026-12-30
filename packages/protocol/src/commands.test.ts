@@ -36,6 +36,7 @@ const lifetimes = [
   ['queue.edit', week, week],
   ['queue.remove', week, week],
   ['queue.now', week, week],
+  ['session.update', box, box],
   ['task.stop', box, box],
   ['worktree.remove', box, box],
   ['box.update', week, week],

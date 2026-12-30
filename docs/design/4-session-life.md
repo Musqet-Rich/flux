@@ -63,7 +63,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 ### 2.3 Place in the inbox
 
-Two marks work while the owner sleeps: `place` (normal, settled, or snoozed until a time, the turn it was set at, and `at`, the time it was set, filled in by the box that writes the entry, by its own clock, never taken from an app) and `seen` (the last turn whose result the operator has had on screen). First match wins:
+Two marks work while the owner sleeps: `place` (normal, settled, or snoozed until a time, the turn it was set at, and `at`, the time it was set, filled in by the box that writes the entry, by its own clock, never taken from an app, and `by`, the manager that set it, or nothing if that was the operator, filled in likewise) and `seen` (the last turn whose result the operator has had on screen). First match wins:
 
 1. Working, Waiting for account or Moving: shown as that.
 2. Snoozed, the time has not come, and it has not entered Needs you since (in Needs you, with `since` later than the mark's `at`): Snoozed.

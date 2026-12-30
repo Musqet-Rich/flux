@@ -32,7 +32,7 @@ test('only managers keep notes, hear of their tools and leave alone what the ope
   for (const text of [card('director'), card('lead', 'x')]) {
     expect(text).toContain(`Keep notes in the file \`${notes}\``);
     expect(text).toContain('You have no tools for your team yet.');
-    expect(text).toContain('Never have it started again on your own judgement.');
+    expect(text).toContain('Never have it started or opened again on your own judgement.');
   }
   expect(card('builder', 'x')).not.toMatch(/notes|tools|judgement/u);
 });
