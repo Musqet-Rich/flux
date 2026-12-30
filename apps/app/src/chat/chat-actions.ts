@@ -1,3 +1,4 @@
+import type { CommandArgs } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { Connection } from '../connection/connection.ts';
@@ -14,6 +15,8 @@ export interface ChatActions {
   // One of the answers that the agent offers. What is written and attached stays for the next message.
   answer: (session: string, text: string, mode: 'steer' | 'queue') => void;
   stop: (session: string, turn: string) => void;
+  // Its model or effort. What is left out stays, and `null` is back to the default.
+  choose: (session: string, choice: CommandArgs['session.model']) => void;
   // Has its box look again at what holds the session up.
   goOn: (session: string) => void;
   // Of a message in the queue.
@@ -52,10 +55,22 @@ const endings = (
   },
 });
 
+const choosing = (
+  connection: Pick<Connection, 'command' | 'commands' | 'dismiss'>,
+): Pick<ChatActions, 'choose'> => ({
+  choose: (session, choice) => {
+    // What became of an earlier one says nothing of this one, and would stay after it.
+    for (const { id, name, to } of connection.commands.now()) {
+      if (name === 'session.model' && to === session) connection.dismiss(id);
+    }
+    connection.command('session.model', session, choice);
+  },
+});
+
 // What the operator can do in a chat. What comes of it is in `connection.commands`, so nothing
 // here waits for an answer.
 export const chatActions = (
-  connection: Pick<Connection, 'command' | 'dismiss' | 'sessions'>,
+  connection: Pick<Connection, 'command' | 'commands' | 'dismiss' | 'sessions'>,
   drafts: Drafts,
   deliveries: Pick<Deliveries, 'sending' | 'withdrawing'>,
   attached: Pick<AttachedFiles, 'of' | 'send' | 'clear' | 'stop' | 'putBack'>,
@@ -87,6 +102,7 @@ export const chatActions = (
   sendNow: (session, message) => {
     connection.command('queue.now', session, { message });
   },
+  ...choosing(connection),
   ...endings(connection, deliveries, attached),
   writeAgain: (session, { id, text, files }) => {
     const draft = drafts.of(session);

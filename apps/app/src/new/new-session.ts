@@ -9,7 +9,7 @@ import type { Navigation } from '../page/navigation.ts';
 import { dropMended } from './drop-mended.ts';
 import { nextStarting } from './next-starting.ts';
 import { onceListed } from './once-listed.ts';
-import type { Written } from './written-start.ts';
+import type { Choice, Written } from './written-start.ts';
 import { writtenStart } from './written-start.ts';
 
 // How far the start of a session has come. `sent`: until its box has answered there is no other, or
@@ -26,9 +26,11 @@ export interface NewSession {
   folder: Watchable<string>;
   // The box that was chosen, if any was.
   box: Watchable<string | null>;
+  // The model and effort that were chosen, `null` for the default.
+  choice: Watchable<Choice>;
   starting: Watched<Starting>;
   // Does nothing while another start is on its way, or with nothing written.
-  start: (box: string) => void;
+  start: (box: string, choice?: Choice) => void;
   // If the box has not begun by then. What is written stays.
   withdraw: () => void;
 }
@@ -71,11 +73,10 @@ const follow = (sent: Watched<CommandState>, hears: (state: CommandState) => voi
 };
 
 export const newSession = ({ connection, navigation, isPhone, attached }: Parts): NewSession => {
-  const draft = watched('');
-  const folder = watched('');
-  const box = watched<string | null>(null);
+  const [draft, folder] = [watched(''), watched('')];
+  const [box, choice] = [watched<string | null>(null), watched(writtenStart.byDefault)];
   const starting = watched<Starting>({ is: 'nothing' });
-  const places = { draft, folder, attached };
+  const places = { draft, folder, choice, attached };
   dropMended({ folder, box, starting });
 
   const begun = (id: string, written: Written, session?: string): void => {
@@ -105,9 +106,10 @@ export const newSession = ({ connection, navigation, isPhone, attached }: Parts)
     draft,
     folder,
     box,
+    choice,
     starting,
-    start: (to) => {
-      const written = isEnded(starting.now()) ? writtenStart.take(places, to) : undefined;
+    start: (to, picked = writtenStart.byDefault) => {
+      const written = isEnded(starting.now()) ? writtenStart.take(places, to, picked) : undefined;
       if (!written) return;
       const sent = connection.command('session.open', to, writtenStart.argsOf(written, to));
       starting.set({ is: 'sent', id: sent.id, box: to, state: 'sending', isWithdrawn: false });

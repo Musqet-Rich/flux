@@ -7,6 +7,7 @@ import type { Value } from '../connection/value-list.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import type { SharedSort } from './values-now.ts';
+import { valuesNow } from './values-now.ts';
 
 // How the last change of a setting stands. `saved`: with this stamp, and it is in force until a
 // later one is.
@@ -18,8 +19,14 @@ export type SettingChange =
 export interface SettingChanges {
   // By the name of the setting. It outlives the window it was done in.
   standing: Watched<ReadonlyMap<string, SettingChange>>;
-  // Of two in a row the later one counts, also if the first has not arrived yet.
-  change: <K extends SharedSort>(sort: K, value: SettingValues[K]) => void;
+  // `null` is back to the default. Of two in a row the later one counts, also if the first has not
+  // arrived yet. `of`: the agent, for its model or effort.
+  change: <K extends SharedSort>(sort: K, value: SettingValues[K] | null, of?: string) => void;
+}
+
+interface Which {
+  sort: SharedSort;
+  of: string | undefined;
 }
 
 const inForce = (values: readonly Value[], name: string): Value | undefined =>
@@ -49,13 +56,13 @@ export const settingChanges = ({
   };
 
   // One at a time, as each has to name the stamp of the one before it.
-  const save = async (sort: SharedSort, value: unknown, seen: number | null): Promise<void> => {
-    const name = settings.writeName({ sort });
+  const save = async ({ sort, of }: Which, value: unknown, seen: number | null): Promise<void> => {
+    const name = valuesNow.nameOf(sort, of);
     try {
       const body = { name, value: written(sort, value) };
       const { stamp } = await set({ kind: 'setting', body, stamp: seen });
       const now = standing.now().get(name);
-      if (now?.is === 'sent' && now.value !== value) await save(sort, now.value, stamp);
+      if (now?.is === 'sent' && now.value !== value) await save({ sort, of }, now.value, stamp);
       else stands(name, { is: 'saved', value, stamp });
     } catch (error) {
       stands(name, { is: 'failed', code: error instanceof AskError ? error.code : 'unknown' });
@@ -64,14 +71,14 @@ export const settingChanges = ({
 
   return {
     standing,
-    change: (sort, value) => {
-      const name = settings.writeName({ sort });
+    change: (sort, value, of) => {
+      const name = valuesNow.nameOf(sort, of);
       const before = standing.now().get(name);
       const stamp = inForce(values.now().values, name)?.stamp ?? null;
       const mine = before?.is === 'saved' ? before.stamp : null;
       stands(name, { is: 'sent', value });
       if (before?.is === 'sent') return;
-      void save(sort, value, mine === null ? stamp : Math.max(mine, stamp ?? mine));
+      void save({ sort, of }, value, mine === null ? stamp : Math.max(mine, stamp ?? mine));
     },
   };
 };

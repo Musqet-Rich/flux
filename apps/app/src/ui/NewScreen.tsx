@@ -5,6 +5,7 @@ import { useNew } from '../hooks/useNew.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { MessageBox } from './MessageBox.tsx';
+import { NewModel } from './NewModel.tsx';
 import { NewPlace } from './NewPlace.tsx';
 import { ScreenBar } from './ScreenBar.tsx';
 import { StartState } from './StartState.tsx';
@@ -18,7 +19,7 @@ interface Props {
 // Where a session begins: what to do, on which box, and in which folder.
 export const NewScreen = ({ parts, now }: Props): ReactElement => {
   const { fresh, navigation } = parts;
-  const { starting, isStill, isUp, pays, start, ...place } = useNew(parts, now);
+  const { starting, isStill, isUp, pays, model, start, ...place } = useNew(parts, now);
   const isTouch = useWatched(parts.isTouch);
   const { isChat } = useWatched(navigation);
   const about = useId();
@@ -48,6 +49,9 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
             }}
           />
           <NewPlace {...{ fresh, isStill, ...place }} />
+          {place.meant === undefined ? null : (
+            <NewModel {...{ model, isStill }} box={place.meant.name} />
+          )}
           <WhoPays id={about} lines={pays} />
           <StartState {...{ starting, isUp }} all={place.all} withdraw={fresh.withdraw} />
         </section>

@@ -1,14 +1,14 @@
 import type { SettingValues } from '@flux/protocol';
 import { settings } from '@flux/protocol';
 import type { ReactElement, ReactNode } from 'react';
-import { useId } from 'react';
 
 import { useSetting } from '../hooks/useSetting.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { SharedSort } from '../page/values-now.ts';
+import { SelectRow } from './SelectRow.tsx';
 import { SettingState } from './SettingState.tsx';
 
-type Sort = Exclude<SharedSort, 'theme' | 'director'>;
+type Sort = Exclude<SharedSort, 'theme' | 'director' | 'model' | 'effort'>;
 
 interface Props<K extends Sort> {
   parts: Pick<AppParts, 'connection' | 'changes'>;
@@ -24,35 +24,23 @@ interface Props<K extends Sort> {
 // A setting with a few values to choose from. It is saved at once.
 export const ChooseSetting = <K extends Sort>(props: Props<K>): ReactElement => {
   const { parts, sort, label, offered, nameOf, children } = props;
-  const about = useId();
   const { value, isKnown, change, isUp } = useSetting(parts, sort);
   const usual = settings.resolve(sort, undefined, 'full');
   const all = value === null || offered.includes(value) ? offered : [...offered, value];
   return (
-    <div className="setting">
-      <label className="set">
-        <span>{label}</span>
-        <select
-          value={String(value)}
-          disabled={!isKnown}
-          aria-describedby={about}
-          onChange={({ target }) => {
-            const chosen = all.find((one) => String(one) === target.value);
-            if (chosen !== undefined) parts.changes.change(sort, chosen);
-          }}
-        >
-          {all.map((one) => (
-            <option key={String(one)} value={String(one)}>
-              {nameOf(one)}
-              {one === usual ? ' (default)' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p id={about} className="small muted">
-        {children}
-      </p>
+    <SelectRow
+      {...{ label, value }}
+      options={all.map((one) => ({
+        value: one,
+        name: one === usual ? `${nameOf(one)} (default)` : nameOf(one),
+      }))}
+      isOff={!isKnown}
+      pick={(chosen) => {
+        parts.changes.change(sort, chosen);
+      }}
+      about={children}
+    >
       <SettingState {...{ change, isKnown, isUp }} />
-    </div>
+    </SelectRow>
   );
 };

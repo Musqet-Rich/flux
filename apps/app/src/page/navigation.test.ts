@@ -184,9 +184,38 @@ test('a second Escape or click before the browser has gone back does not go furt
   to.closeSettings();
   goes();
   expect(hashes(window)).toEqual(['', at(one)]);
-  // The next time counts again.
+  // The next time counts again, and it is the same for the details.
   to.openSettings();
   to.closeSettings();
   goes();
+  to.openDetails();
+  to.closeDetails();
+  to.closeDetails();
+  goes();
   expect(hashes(window)).toEqual(['', at(one)]);
+});
+
+test('the details of a session lie over its chat, stay over a reload and go back to it', () => {
+  const window = page();
+  const to = navigation(window);
+  to.openDetails();
+  expect(hashes(window)).toEqual(['']);
+  to.open(one);
+  to.openDetails();
+  to.openDetails();
+  expect(to.now()).toMatchObject({ session: one, isChat: true, isDetails: true });
+  expect(hashes(window)).toEqual(['', at(one), `${at(one)}/details`]);
+  const again = navigation(window);
+  expect(again.now()).toMatchObject({ session: one, isDetails: true });
+  again.closeDetails();
+  expect(again.now().isDetails).toBeUndefined();
+  expect(hashes(window)).toEqual(['', at(one)]);
+});
+
+test('details opened by their address close to the chat', () => {
+  const window = page(`${at(one)}/details`);
+  const to = navigation(window);
+  to.closeDetails();
+  expect(hashes(window)).toEqual([at(one)]);
+  expect(navigation(page('#/session/x/details')).now()).toMatchObject({ isChat: false });
 });

@@ -1,0 +1,58 @@
+import type { OfferedAgent, OfferedModel } from '@flux/protocol';
+
+import type { Meant } from './offered-models.ts';
+
+const agents: ReadonlyMap<string, string> = new Map([['claude', 'Claude Code']]);
+
+const agentName = (agent: string): string => agents.get(agent) ?? agent;
+
+const effortName = (effort: string): string => effort.charAt(0).toUpperCase() + effort.slice(1);
+
+// The model behind an answer, by the name it is offered under. More than one can have the same
+// behind it, and then only its full name is sure.
+const answeredName = (offered: OfferedAgent | undefined, full: string): string => {
+  const found = offered?.models.filter(({ runs }) => runs === full) ?? [];
+  const [one] = found;
+  return one === undefined || found.length > 1 ? full : one.name;
+};
+
+// Claude Code calls its own "Default", which is also in the list by that name, as one to choose.
+const isCalledDefault = (name: string): boolean => /^default\b/iu.test(name);
+
+const defaultModel = ({ model }: Meant): string => {
+  const name = model?.name ?? 'as your box has it';
+  return `Default: ${isCalledDefault(name) ? "the agent's own" : name}`;
+};
+
+const defaultEffort = ({ effort }: Meant): string =>
+  effort === null ? "Default: the agent's own" : `Default: ${effortName(effort)}`;
+
+// What was chosen and is not there, and what is done about it.
+const lackText = ({ model, lacks }: Meant, box: string): string | undefined => {
+  const parts = [
+    lacks.model === undefined
+      ? undefined
+      : `${box} does not have the model ${lacks.model}, so it runs on the agent's own.`,
+    lacks.effort === undefined || model === undefined
+      ? undefined
+      : `${model.name} does not have the effort ${lacks.effort}, so it runs with its own.`,
+  ].filter((part) => part !== undefined);
+  return parts.length === 0 ? undefined : parts.join(' ');
+};
+
+const unknownText = (box: string): string =>
+  `${box} has not said which models it has, so there is none to choose.`;
+
+const noEfforts = ({ name }: OfferedModel): string => `${name} has no efforts to choose from.`;
+
+export const modelText = {
+  agentName,
+  effortName,
+  answeredName,
+  isCalledDefault,
+  defaultModel,
+  defaultEffort,
+  lackText,
+  unknownText,
+  noEfforts,
+};
