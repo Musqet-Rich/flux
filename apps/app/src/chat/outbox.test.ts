@@ -132,9 +132,13 @@ test('knows what was asked of a turn and of the queue, until that has failed', (
   expect(look(unknown).failures.map(({ text }) => text)).toEqual([
     'The message was not changed, as far as is known: no answer in time.',
   ]);
-  const late = [listed('m', 'session.clear', {}, { state: 'no_answer' })];
+  const late = [
+    listed('m', 'session.move', { box: idOf('two'), now: false }, { state: 'no_answer' }),
+    listed('c', 'session.clear', {}, { state: 'no_answer' }),
+  ];
   expect(look(late).failures.map(({ text }) => text)).toEqual([
     'Something you asked for was not done: no answer in time.',
+    'The context was not cleared: no answer in time.',
   ]);
 });
 

@@ -139,6 +139,6 @@ The deleting may take a minute. The last command shows where Claude Code has its
 - Take pictures or files with a message.
 - Change the account on a screen. It uses Claude Code's own sign-in, and lets you pick an account only when a session waits for one. The settings, below the list, have only what works already.
 - Let an agent open and lead other sessions (the Director and its team).
-- Compact by button, or have an agent write notes first. Claude Code still shortens a long chat by itself.
+- Have an agent write notes before its context is compacted.
 - Ask before it goes on after a day or more of being off. It goes on by itself.
 - Install or update itself.

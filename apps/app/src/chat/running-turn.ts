@@ -14,6 +14,8 @@ export const runningTurn = (
   { state }: SessionRow,
   { tools, writing }: Pick<SessionView, 'tools' | 'writing'>,
 ): RunningTurn | undefined => {
+  // It comes between two turns, and Stop names the last one.
+  if (state?.doing === 'compact') return { doing: undefined, stops: state.turn?.id };
   if (state?.run !== 'working') return undefined;
   const turn = state.turn?.id;
   const tool = tools.findLast((one) => one.turn === turn && one.state === 'running');

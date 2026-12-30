@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 
 import { useWatched } from '../hooks/useWatched.ts';
 import { BackgroundFolds } from './BackgroundFolds.tsx';
+import { ContextFold } from './ContextFold.tsx';
 import type { TabProps } from './DetailsTabs.tsx';
 import { PutAway } from './PutAway.tsx';
 import { RowFocus } from './RowFocus.tsx';
@@ -20,6 +21,7 @@ export const Overview = ({ parts, found, released, toTitle }: TabProps): ReactEl
         <PutAway {...{ parts, found, released }} />
         <div className="folds">
           <SessionFold {...{ parts, found, isAwake }} />
+          <ContextFold {...{ parts, found }} />
           <BackgroundFolds {...{ parts, found, isAwake }} />
         </div>
       </div>

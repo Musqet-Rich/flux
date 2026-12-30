@@ -4,6 +4,8 @@ import type { AppParts } from '../page/app-parts.ts';
 import { AllModelDefaults } from './AllModelDefaults.tsx';
 import { ChooseSetting } from './ChooseSetting.tsx';
 
+const tokens = new Intl.NumberFormat('en-GB');
+
 const daysText = (value: number | 'off' | 'forever'): string => {
   if (value === 'off') return 'Never';
   if (value === 'forever') return 'Forever';
@@ -25,6 +27,17 @@ export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
       waits for its turn. While an agent works, the other way is a button above the message box.
       Holding Send down does the same, and so does Enter with Ctrl or Cmd. This applies at once, on
       every device. A message already sent stays as it was.
+    </ChooseSetting>
+    <ChooseSetting
+      {...{ parts }}
+      sort="compact-at"
+      label="Compact at"
+      offered={[67_000, 100_000, 150_000, 200_000, 300_000, 500_000, 967_000]}
+      nameOf={(value) => `${tokens.format(value)} tokens`}
+    >
+      Applies from the next turn. An agent whose context has grown to this size sums up what it
+      knows before it goes on. Lower costs less, higher forgets less. A session whose model has room
+      for less does it sooner, 33,000 tokens before it is full. Its details say at which size.
     </ChooseSetting>
     <ChooseSetting
       {...{ parts }}
