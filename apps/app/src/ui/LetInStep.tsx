@@ -30,7 +30,11 @@ export const LetInStep = ({ state, view, ahead, answer }: Props): ReactElement =
       return (
         <>
           <StepTitle text={`${name} is in`} />
-          <p>This app may still ask whether to keep it. As you have just added it, say Keep.</p>
+          <p>
+            {state.isMeant
+              ? 'Your other devices may ask whether to keep it. As you have just added it, say Keep.'
+              : 'You may be asked whether to keep it. Say Keep only if you have just added it.'}
+          </p>
         </>
       );
     }

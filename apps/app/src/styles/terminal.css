@@ -94,3 +94,9 @@
     text-decoration: underline;
   }
 }
+/* On the page of a box, which scrolls itself. */
+.box-terminal:not([hidden]) {
+  display: flex;
+  width: 100%;
+  height: min(60dvh, 420px);
+}
