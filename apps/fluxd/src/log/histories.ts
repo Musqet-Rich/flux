@@ -48,7 +48,7 @@ export const histories = (
     const used = new Set<string>();
     for (const { session: other = session, body } of inForce('session.state')) {
       if (other === session || !wasOurs(other)) continue;
-      for (const id of [ownId(other), ...given(body)]) used.add(id);
+      for (const id of [ownId(other), ...inNotes(other), ...given(body)]) used.add(id);
     }
     return used;
   };

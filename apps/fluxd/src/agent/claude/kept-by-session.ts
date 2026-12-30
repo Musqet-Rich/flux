@@ -24,7 +24,8 @@ const folders = ['file-history', 'session-env', 'tasks', 'image-cache', 'uploads
 
 // What Claude keeps of a session outside its projects: earlier copies of the files it edited, what it
 // set for its shells, its lists of tasks, files that came with messages, and its debug log. Only what
-// has the id in its name. `session` has to be a uuid. Rejects if one of these folders is a link that leads nowhere.
+// has the id in its name. `session` has to be a uuid. Rejects if one of these folders is a link that
+// leads nowhere.
 export const keptBySession = async (
   folder: string,
   session: string,

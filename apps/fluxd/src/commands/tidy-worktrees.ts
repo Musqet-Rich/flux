@@ -42,9 +42,9 @@ const allDue = (parts: SessionParts): Due[] => {
 };
 
 // Gives what removes the worktrees that nobody needs any more (4-session-life, 2.3): of sessions that
-// were settled by hand with all their pull requests merged, unless the setting says no. One after the other, as each look reads a whole folder. A worktree that
-// has to stay is not tried again until something new makes it due. To be called whenever something may be
-// due: it looks once a minute.
+// were settled by hand with all their pull requests merged, unless the setting says no. One after the
+// other, as each look reads a whole folder. A worktree that has to stay is not tried again until
+// something new makes it due. To be called whenever something may be due: it looks once a minute.
 export const tidyWorktrees = (
   parts: SessionParts,
   runners: Pick<SessionRunners, 'made'>,

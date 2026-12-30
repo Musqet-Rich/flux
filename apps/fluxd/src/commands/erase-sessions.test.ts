@@ -223,6 +223,21 @@ test('a worktree that has to stay is looked at once, and holds nothing else up',
   expect(its.holds(one)).toBe(false);
 });
 
+test('a worktree that a session deleted later was opened in stays for that one', async () => {
+  const hands = handRepos();
+  const its = await world({ repos: hands.repos });
+  its.add(one, 'second');
+  withWorktree(its);
+  await its.pass(week / 2);
+  its.add(two, 'other');
+  const state = { run: 'finished', doing: 'none', folder } as const;
+  its.box.store.append([{ kind: 'session.state', session: two, term: 1, body: state }]);
+  await its.pass(week / 2);
+  await its.pass(hour);
+  expect([hands.looked, hands.did]).toEqual([[], []]);
+  expect([its.holds(one), its.holds(two)]).toEqual([false, true]);
+});
+
 test('one that is brought back while its worktree is looked at keeps that too', async () => {
   const hands = handRepos();
   const its = await world({ repos: hands.repos });

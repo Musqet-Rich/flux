@@ -62,4 +62,7 @@ test('one that another session of this box goes by is left out', () => {
   expect(store.histories(mine)).toEqual(['s1', 's2', 'shared', 'free']);
   logs.give(store, state(me, { id: 'shared', after: 't' }, other));
   expect(store.histories(mine)).toEqual(['s1', 'free']);
+  // From before the other one was cleared for the last time.
+  logs.give(store, note(me, 'free', other));
+  expect(store.histories(mine)).toEqual(['s1']);
 });
