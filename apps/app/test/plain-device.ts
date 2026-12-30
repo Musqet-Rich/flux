@@ -1,0 +1,15 @@
+// What a device keeps of its own, with nothing kept before. Not a test itself.
+import { watched } from '../src/connection/watched.ts';
+import type { LightOrDark } from '../src/page/device-look.ts';
+import { panel } from '../src/page/panel.ts';
+import type { Screen } from '../src/page/screen-of.ts';
+
+const none = (): undefined => undefined;
+
+export const plainDevice = (): Pick<Screen, 'look' | 'panel'> => {
+  const [mode, size] = [watched<LightOrDark>('system'), watched(15)];
+  return {
+    look: { mode, setMode: mode.set, size, setSize: size.set },
+    panel: panel({ now: () => null, set: none }),
+  };
+};

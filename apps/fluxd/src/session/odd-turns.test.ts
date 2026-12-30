@@ -80,12 +80,21 @@ test('an agent that dies between turns takes its background work with it', async
   const { session, id } = box.open('hello');
   await gave(1);
   const work = { id: '00000000-0000-4000-8000-000000000001', description: 'Tests' };
+  const sort = 'agent';
   tell(
     { kind: 'turn-opened', by: 'message' },
-    { kind: 'background', work: [work, { id: '!', description: 'No id of ours' }] },
+    {
+      kind: 'background',
+      work: [
+        { ...work, sort },
+        { id: '!', description: 'No id of ours' },
+      ],
+    },
     ended([id]),
   );
-  expect(box.state(session)?.background).toEqual([{ id: work.id, title: 'Tests', since: 1000 }]);
+  expect(box.state(session)?.background).toEqual([
+    { id: work.id, title: 'Tests', since: 1000, sort },
+  ]);
   tell({ kind: 'exited', how: 'died', reason: 'made up' });
   expect(box.state(session)).toMatchObject({ run: 'finished', background: null });
   expect(box.bodies('turn.ended', session)).toHaveLength(1);

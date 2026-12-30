@@ -250,7 +250,7 @@ export class PretendRunner {
       {
         ...this.#owned(session),
         kind: 'turn.ended',
-        body: { turn: id, how, read: [...read], account, tools, files: 0 },
+        body: { turn: id, how, read: [...read], account, tools, files: 0, usage: network.usage },
       },
       ...(choices === undefined
         ? []

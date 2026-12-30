@@ -55,7 +55,7 @@ export const ChatScreen = (props: Props): ReactElement => {
     <>
       <ScreenBar
         back={parts.navigation.back}
-        end={found === undefined ? null : <DetailsButton open={parts.navigation.openDetails} />}
+        end={found === undefined ? null : <DetailsButton parts={parts} />}
       >
         <ItemGuard of={found?.row} instead={plain}>
           <Heading found={found} now={now} />

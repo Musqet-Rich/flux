@@ -433,6 +433,24 @@
       }
     },
     {
+      "name": "what a session has cost",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": 1.25, "unpriced": [] }
+    },
+    {
+      "name": "the cost of a session whose model has no known price",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": null, "unpriced": ["made-up-model"] }
+    },
+    {
+      "name": "the cost of a session with a turn that was cut",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": 1.25, "unpriced": [], "partial": true }
+    },
+    {
       "name": "the push key, for an app that gets no notifications",
       "method": "push.key",
       "params": {},

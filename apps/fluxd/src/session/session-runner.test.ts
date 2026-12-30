@@ -137,7 +137,9 @@ test('a turn the agent opens by itself is one of its own', async () => {
   );
   const { session } = box.open('hello');
   await box.turns(session, 1);
-  expect(box.state(session)?.background).toEqual([{ id: work, title: work, since: 1000 }]);
+  expect(box.state(session)?.background).toEqual([
+    { id: work, title: work, since: 1000, sort: null },
+  ]);
   go.resolve();
   await box.turns(session, 2);
   const [, own] = box.bodies('turn.ended', session);
