@@ -3,6 +3,9 @@ import { expect, test } from 'vitest';
 import { BOX } from '../../test/box-log.ts';
 import { byText } from '../../test/by-text.ts';
 import { clearWorld } from '../../test/clear-world.ts';
+import { ended, handAgent } from '../../test/hand-agent.ts';
+import { rounds } from '../../test/rounds.ts';
+import { runningBox } from '../../test/running-box.ts';
 import { never, say } from '../../test/running-agent.ts';
 
 const fill = (input: number) => ({ do: 'use', usage: { model: 'large', input } }) as const;
@@ -146,4 +149,19 @@ test('a message that was about to get its turn in the old history gets it in the
   await box.turns(session, 2);
   expect(given).toEqual(['hello', 'more']);
   expect(starts.map((start) => start.session)[1]).toBe(box.state(session)?.history?.id);
+});
+
+test('a size that the old agent says only after it is not written over it', async () => {
+  const size = Promise.withResolvers<{ size: number; window: number }>();
+  const { agent, gave, tell } = handAgent({ contextSize: () => size.promise });
+  const box = await runningBox(agent);
+  const { session, id } = box.open('hello');
+  await gave(1);
+  tell({ kind: 'turn-opened', by: 'message' }, ended([id]));
+  await box.turns(session, 1);
+  const clear = box.command('session.clear', {}, { to: session });
+  expect(box.result(clear)?.state).toBe('done');
+  size.resolve({ size: 50_000, window: 200_000 });
+  await rounds();
+  expect(box.state(session)?.context).toBeNull();
 });

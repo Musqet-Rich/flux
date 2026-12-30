@@ -1,7 +1,9 @@
+import type { KnownEntry } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { TestApp } from '../test/test-app.ts';
 import { network } from './network.ts';
+import { pretendClear } from './pretend-clear.ts';
 
 const director = `${network.harbour}-director`;
 
@@ -28,4 +30,44 @@ test('it leaves the chat, with a line, and is refused while a turn runs', () => 
   say(app, 'And then this');
   app.clock.pass(60_000);
   expect(clear(app)).toEqual(['done']);
+});
+
+test('a "carry on" and a compacting that still wait go with it, and what the person wrote stays', () => {
+  const waits = (id: string, from: string): Extract<KnownEntry, { kind: 'queue' }> => ({
+    type: 'entry',
+    kind: 'queue',
+    text: '',
+    log: network.harbour,
+    seq: 1,
+    stamp: 1,
+    time: 1,
+    session: director,
+    body: { id, from, mode: 'queue', status: 'waiting', message: { text: id } },
+  });
+  const drafts = pretendClear(
+    {
+      state: () => ({
+        run: 'finished',
+        doing: 'none',
+        turn: { id: 'last', openedBy: 'message' },
+        afterTurn: { compact: { keep: null } },
+      }),
+      owner: () => ({ box: network.harbour, term: 1 }),
+      waiting: () => [waits('on', 'flux'), waits('mine', 'operator')],
+    },
+    director,
+    {
+      id: 'new',
+      state: (body) => ({
+        kind: 'session.state',
+        body: { run: 'finished', doing: 'none', ...body },
+      }),
+      item: (body) => ({ kind: 'queue', body }),
+    },
+  );
+  expect(drafts).toMatchObject([
+    { kind: 'note', body: { history: 'new', text: expect.stringContaining('is left out') } },
+    { kind: 'queue', body: { id: 'on', status: 'removed', message: null } },
+    { kind: 'session.state', body: { afterTurn: null } },
+  ]);
 });

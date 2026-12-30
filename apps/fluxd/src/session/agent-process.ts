@@ -201,8 +201,7 @@ export class AgentProcess {
   async contextSize(): Promise<KnownSize | undefined> {
     const { session } = this;
     const [answer] = await Promise.allSettled([session?.contextSize()]);
-    if (session !== this.session || this.isCleared || answer.status === 'rejected')
-      return undefined;
+    if (session !== this.session || answer.status === 'rejected') return undefined;
     const { compactsAtMost, ...size } = answer.value ?? { size: NaN, window: 0 };
     // One that is no count is no size, and the log would refuse it.
     if (!Number.isSafeInteger(size.size)) return undefined;

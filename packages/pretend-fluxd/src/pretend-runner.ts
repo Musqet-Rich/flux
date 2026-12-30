@@ -66,7 +66,8 @@ export class PretendRunner {
   // Nothing if that is not possible.
   clear(session: string, id: string): Draft[] | undefined {
     const state = (change: Partial<SessionState>): Draft => this.state(session, change);
-    return pretendClear(this.#parts.sessions, session, { id, state });
+    const item = (body: QueueItem): Draft => this.item(session, body);
+    return pretendClear(this.#parts.sessions, session, { id, state, item });
   }
 
   // The turns of a box that falls asleep stand still.

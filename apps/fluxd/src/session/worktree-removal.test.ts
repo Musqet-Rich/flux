@@ -255,3 +255,23 @@ test('another session that was opened in it keeps it, until that one is deleted'
   found('It has changes.');
   await rounds();
 });
+
+test('the context is not cleared while the worktree is removed or made', async () => {
+  const { box, hand, session, found, looked, made, asked, remove } = await world();
+  const clear = (): unknown => box.result(box.command('session.clear', {}, { to: session }));
+  const refused = { state: 'refused', code: 'not_possible' };
+  remove();
+  expect(clear()).toMatchObject(refused);
+  found([]);
+  await box.until(() => looked.length === 2);
+  expect(clear()).toMatchObject(refused);
+  found([]);
+  await box.until(() => box.state(session)?.folder === null);
+  await rounds();
+  box.send(session, 'two');
+  await box.until(() => asked.length === 2);
+  expect(box.state(session)).toMatchObject({ doing: 'worktree' });
+  expect(clear()).toMatchObject(refused);
+  made(folder);
+  await hand.gave(2);
+});
