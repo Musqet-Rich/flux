@@ -82,21 +82,36 @@ const writeSettings = async (folder: string, settings: object): Promise<void> =>
   await writeFile(join(folder, 'settings.json'), JSON.stringify(settings));
 };
 
+interface Places {
+  readonly work: string;
+  readonly elsewhere: string;
+  readonly home: string;
+  readonly privateFolder: string;
+  // It is there only if there are settings to put in it.
+  readonly accountFolder: string;
+}
+
+const makePlaces = async (folder: string, { settings, files = {} }: Scenario): Promise<Places> => {
+  const [work, elsewhere] = [join(folder, 'work'), join(folder, 'elsewhere')];
+  const [home, privateFolder] = [join(folder, 'home'), join(folder, 'private')];
+  const accountFolder = join(folder, 'account');
+  await Promise.all([work, elsewhere, home, privateFolder].map((one) => mkdir(one)));
+  const texts = Object.entries(files);
+  await Promise.all(texts.map(([name, text]) => writeFile(join(work, name), text)));
+  if (settings !== undefined) await writeSettings(accountFolder, settings);
+  return { work, elsewhere, home, privateFolder, accountFolder };
+};
+
 export const runScenario = async (
-  {
-    permission = 'allow-all',
-    signsInBy = 'ANTHROPIC_API_KEY',
-    run,
-    resumed,
-    model = 'sonnet',
-    settings,
-  }: Scenario,
+  scenario: Scenario,
   { program, folder, server, recording, env = {}, giveUp }: RunScenario,
 ): Promise<Seen> => {
-  const [work, home] = [join(folder, 'work'), join(folder, 'home')];
-  const [privateFolder, accountFolder] = [join(folder, 'private'), join(folder, 'account')];
-  await Promise.all([work, home, privateFolder].map((one) => mkdir(one)));
-  if (settings !== undefined) await writeSettings(accountFolder, settings);
+  const { permission = 'allow-all', signsInBy = 'ANTHROPIC_API_KEY', model = 'sonnet' } = scenario;
+  const { run, resumed, tools } = scenario;
+  const { work, elsewhere, home, privateFolder, accountFolder } = await makePlaces(
+    folder,
+    scenario,
+  );
   const logged: string[] = [];
   const agent = claudeAgent({
     program,
@@ -116,11 +131,16 @@ export const runScenario = async (
     permission,
     agreed: madeUpSignIn.agreedTo(signsInBy, server),
     env: given,
+    ...(tools && { tools }),
   } as const;
   const process = { agent, giveUp, recording };
   const first = await oneProcess({ ...process, start, doing: run });
   const second = resumed
-    ? await oneProcess({ ...process, start: { ...start, resume: true }, doing: resumed })
+    ? await oneProcess({
+        ...process,
+        start: { ...start, folder: elsewhere, resume: true },
+        doing: resumed,
+      })
     : { events: [], gaps: [] };
   const history = await agent.history({ session: SESSION, accountFolder, env: given });
   return {

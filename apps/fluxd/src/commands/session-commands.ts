@@ -74,7 +74,11 @@ const toSession = (
     const refused = whyNotTaken(args.message);
     if (refused !== undefined) return { refused };
     const hasFiles = parts.attachments.hasAll(args.message.attachments);
-    return { entries: messageEntries(sessionLog(parts, to), id, args, hasFiles), session: to };
+    const { newId } = parts;
+    return {
+      entries: messageEntries(sessionLog(parts, to), { id, newId, hasFiles }, args),
+      session: to,
+    };
   }
   if (name === 'session.model' && commands.understands(name, args)) {
     return choose(sessionLog(parts, to), args);

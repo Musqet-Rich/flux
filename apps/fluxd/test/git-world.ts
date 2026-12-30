@@ -79,6 +79,7 @@ const opening = (from: ReposOptions): Pick<GitWorld, 'open' | 'close'> => {
       return {
         ...repos,
         list: () => watched(repos.list()),
+        check: (one) => watched(repos.check(one)),
         worktree: (one) => watched(repos.worktree(one)),
       };
     },

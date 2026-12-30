@@ -1,13 +1,9 @@
 import type { AboutRepo } from './about-repo.ts';
+import { askRemote, type StartPoint } from './ask-remote.ts';
+import { NoBranchError } from './no-branch-error.ts';
 import type { Git, GitRun } from './open-git.ts';
 import { RepoError } from './repo-error.ts';
 import { whyGitFailed } from './why-git-failed.ts';
-
-export interface StartPoint {
-  // As the remote has it now, or the repo itself if it has none.
-  readonly branch: string;
-  readonly commit: string;
-}
 
 export interface StartPointOptions {
   readonly repo: AboutRepo;
@@ -21,9 +17,6 @@ export interface StartPointOptions {
 const heads = 'refs/heads/';
 const minute = 60_000;
 
-const noSuch = (branch: string, where: string): RepoError =>
-  new RepoError(`${where} has no branch "${branch}".`);
-
 const refuseOddName = async (git: Git, folder: string, branch: string): Promise<void> => {
   const { how } = await git.run(folder, ['check-ref-format', heads + branch]);
   if (branch.startsWith('-') || how !== 'done') {
@@ -34,16 +27,9 @@ const refuseOddName = async (git: Git, folder: string, branch: string): Promise<
 const inRepo = async (git: Git, folder: string, branch: string): Promise<StartPoint> => {
   const ref = `${heads}${branch}^{commit}`;
   const { how, output } = await git.run(folder, ['rev-parse', '--verify', '--quiet', ref]);
-  if (how !== 'done') throw noSuch(branch, 'The repo on this box');
+  if (how !== 'done') throw new NoBranchError(branch, 'The repo on this box');
   return { branch, commit: output.trimEnd() };
 };
-
-const commitOf = (listed: string, ref: string): string | undefined =>
-  listed
-    .split('\n')
-    .map((line) => line.split('\t'))
-    // The line that says which branch HEAD is has that name as well.
-    .find(([commit = '', name]) => name === ref && !commit.startsWith('ref: '))?.[0];
 
 // Asks the remote first what it has, so that nothing older can pass for it.
 const atRemote = async (
@@ -56,20 +42,11 @@ const atRemote = async (
     within = minute,
   }: StartPointOptions,
 ): Promise<StartPoint> => {
-  const late = `The server did not answer within ${String(Math.round(within / 1000))} seconds.`;
+  const late = askRemote.late(within);
   const until = Date.now() + within;
-  const ref = wanted === undefined ? 'HEAD' : heads + wanted;
-  const asked = await git.run(folder, ['ls-remote', '--symref', '--', as, ref], { within, mark });
+  const asked = await askRemote.list(git, folder, { at: as, branch: wanted, within, mark });
   if (asked.how !== 'done') throw whyGitFailed(asked, late);
-  const said = /^ref: refs\/heads\/(?<name>.+)\tHEAD$/mu.exec(asked.output)?.groups?.['name'];
-  // A very old server does not say which one is its default.
-  const branch = wanted ?? said ?? known;
-  const commit = commitOf(asked.output, ref);
-  if (branch === undefined || commit === undefined) {
-    throw wanted === undefined
-      ? new RepoError('The remote has no default branch. It may be empty.')
-      : noSuch(wanted, 'The remote');
-  }
+  const { branch, commit } = askRemote.startIn(asked.output, wanted, known);
   const refs = `+${heads}${branch}:refs/remotes/${as}/${branch}`;
   const fetched = await git.run(
     folder,

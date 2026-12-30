@@ -1,0 +1,95 @@
+import type { Draft } from '../log/log-store.ts';
+import type { WorktreeMade } from '../repos/open-repos.ts';
+import { backgroundEntry } from './background-entry.ts';
+import { folderMessage } from './folder-message.ts';
+import type { SessionLog } from './session-log.ts';
+import { turnEntries } from './turn-entries.ts';
+
+const { goOn, goByThePerson, placeOf } = folderMessage;
+
+const ours = (log: SessionLog, id: string, status: 'waiting' | 'held', text: string): Draft =>
+  log.entry('queue', {
+    id,
+    from: 'flux',
+    mode: 'steer',
+    status,
+    turn: null,
+    reports: null,
+    message: { text },
+  });
+
+// Before the agent is ended to go on elsewhere. The tool refuses while something runs in the
+// background, but the agent can have started that after it asked.
+const leaves = (log: SessionLog, newId: () => string): Draft[] => {
+  const titles = (log.state()?.background ?? []).map(({ title }) => title).join(', ');
+  if (titles === '') return [];
+  const text = `What you had left running was ended when you got your worktree: ${titles}. It may or may not have taken effect, so look before you run it again.`;
+  return [ours(log, newId(), 'waiting', text), ...turnEntries.lost(log), backgroundEntry(log, [])];
+};
+
+// Once an agent that asked for a worktree has it: one message says where it is now and how it goes on,
+// in place of all that Flux had to tell it. Nothing for a session that was opened with one.
+const moved = (log: SessionLog, { folder, branch, text }: WorktreeMade, id: string): Draft[] => {
+  const { afterTurn, turn } = log.state() ?? {};
+  if (!afterTurn?.worktree) return [];
+  const queue = log.queue();
+  const before = queue.filter(({ from }) => from === 'flux');
+  const told = before.flatMap(({ message }) => message?.text ?? []);
+  const goesOn = turn?.how === 'finished' || turn?.how === 'cut';
+  const isTold = told.some((one) => one.endsWith(goOn));
+  const last = goesOn ? goOn : goByThePerson;
+  // With nothing of the person's to go by, it waits for that.
+  const isDue = goesOn || isTold || log.waiting().some(({ from }) => from !== 'flux');
+  const words = [placeOf(folder, branch), text, ...told, ...(isTold ? [] : [last])];
+  return [
+    ...before.map((item) => turnEntries.drop(log, item)),
+    ours(log, id, isDue ? 'waiting' : 'held', words.join(' ')),
+  ];
+};
+
+// All that came of it.
+const made = (log: SessionLog, worktree: WorktreeMade, id: string): Draft[] => {
+  const { folder, repo, branch, text } = worktree;
+  const move = log.state()?.afterTurn?.move;
+  const afterTurn = move ? { move, worktree: null } : null;
+  return [
+    turnEntries.note(log, text),
+    ...moved(log, worktree, id),
+    log.change({ run: 'finished', why: null, doing: 'none', folder, repo, branch, afterTurn }),
+  ];
+};
+
+// The agent is not told: it starts only once it has a worktree.
+const failed = (log: SessionLog, why: string): Draft[] => [
+  turnEntries.note(log, why),
+  log.change({ run: 'needs_you', why: 'worktree_failed', doing: 'none' }),
+];
+
+const notMade =
+  'This is from Flux. The worktree that you asked for could not be made, so you are still in the folder where you were. You may ask for one again.';
+const goesOnThere =
+  'The worktree could not be made, so the agent goes on in the folder where it was. It may ask for one again.';
+
+// The person writes though the worktree that the agent asked for could not be made. The agent then
+// goes on without it, and hears so together with that message. Nothing for a session that was opened
+// with a repo: it never starts without its worktree. Without its files that message comes later, so
+// "carry on" stays, and with nothing else to do the agent is told to wait for the person.
+const givenUp = (log: SessionLog, newId: () => string, hasFiles: boolean): Draft[] => {
+  const { why, afterTurn, turn } = log.state() ?? {};
+  if (!afterTurn?.worktree || why !== 'worktree_failed') return [];
+  const { move } = afterTurn;
+  // After an account that ran out, the message goes in place of "carry on".
+  const isInPlace = turn?.how === 'out' && hasFiles;
+  const before = isInPlace ? [] : log.queue().filter(({ from }) => from === 'flux');
+  const told = before.flatMap(({ message }) => message?.text ?? []);
+  const last = hasFiles || told.length > 0 ? [] : [goByThePerson];
+  return [
+    turnEntries.note(log, goesOnThere),
+    ...before.map((item) => turnEntries.drop(log, item)),
+    ours(log, newId(), 'waiting', [notMade, ...told, ...last].join(' ')),
+    log.change({ run: 'finished', why: null, afterTurn: move ? { move, worktree: null } : null }),
+  ];
+};
+
+// What is written while a session gets its worktree (4-session-life, 3.1 and 3.5).
+export const worktreeEntries = { leaves, made, failed, givenUp };

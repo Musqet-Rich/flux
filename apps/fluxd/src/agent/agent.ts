@@ -155,6 +155,27 @@ export interface AgentHistory {
   readonly doubtful: boolean;
 }
 
+// A tool that Flux gives the agent, beside its own and those of the person. `input` is a JSON Schema.
+export interface AgentTool {
+  readonly name: string;
+  readonly about: string;
+  readonly input: Readonly<Record<string, unknown>>;
+}
+
+// `text` is for the agent. `failed`: nothing was done.
+export interface ToolAnswer {
+  readonly text: string;
+  readonly failed: boolean;
+}
+
+export interface AgentTools {
+  readonly list: readonly AgentTool[];
+  // Only the process that was started with this can reach it, and no permission is asked. Never
+  // rejects. What comes is checked by nobody before. `isSubagent`: an agent asks that the agent of the
+  // session has started.
+  readonly call: (name: string, input: unknown, isSubagent?: boolean) => Promise<ToolAnswer>;
+}
+
 export interface AgentStart {
   readonly folder: string;
   readonly accountFolder?: string;
@@ -174,6 +195,7 @@ export interface AgentStart {
   // The environment for the process, given as it is: the agent takes out what was not agreed to.
   // Nothing is added from fluxd's own.
   readonly env: Readonly<Record<string, string>>;
+  readonly tools?: AgentTools;
   // Called in order, one event at a time.
   readonly onEvent: (event: AgentEvent) => void;
 }

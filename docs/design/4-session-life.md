@@ -88,7 +88,7 @@ The box writes `session.created`, `session.state` and the command's result in on
 
 - **The folder that holds the repos** is the home folder, or what `FLUXD_REPOS` says. The repos in it are those up to four levels down. Hidden folders are passed over, and in the home of a Mac also those that it asks the person about, such as Documents.
 - **A repo the box lacks** is cloned into that folder: under a hidden name first, so that half a clone is never taken for a repo, and under its own once it is whole. Half a clone that a killed fluxd left goes at the next start. Two sessions that want it at once share one clone.
-- **Until the worktree is there** the state has `doing: worktree` and no folder, and no agent starts. If it fails, `why` is `worktree_failed` and a note has the reason, in Flux's own words: what git says can hold a password. "Try again", a new message or a restart begins again.
+- **Until the worktree is there** the state has `doing: worktree` and no folder, and no agent starts. If it fails, `why` is `worktree_failed` and a note has the reason, in Flux's own words: what git says can hold a password. "Try again", a new message or a restart begins again. It never starts without its worktree. A session that asked for one part-way has a folder to go back to, so there a message does something else (3.5).
 - **A named branch** that is checked out somewhere on the box, has commits there that the remote lacks, or follows another one, is left alone. So is one whose name differs from another only in capitals, as many disks take the two for one. The worktree then gets a branch with a few letters more in its name, from what the remote has, and the note says so.
 - **Submodules** are not fetched, as each may come from any server that the repo names. The note says so if the repo has any.
 - **Hooks of the repo do not run** while it is cloned and its worktree is made.
@@ -176,17 +176,27 @@ The running command and subagents end. **Background commands keep running [prove
 
 ### 3.5 Gaining a worktree part-way
 
-A session has at most one. The agent asks with a Flux tool (repo, optional branch), without permission.
+A session has at most one. The agent asks with a Flux tool, `flux_worktree` (repo, optional branch), without permission. Of an address only the name of the repo is kept (2.1), as there can be a password in it.
 
-1. The tool refuses while background work runs, naming it. Otherwise write `afterTurn: worktree` and answer "end your turn, you will continue there".
+1. The tool refuses while background work runs, naming it. It also refuses a second worktree, there or on its way, a name it cannot read, and a call by a subagent, as the whole session goes there. Then it asks the remote, 10 seconds at most, whether it has that repo and that branch. To find the repo on the box comes before that and has a limit of its own. If not, or if it does not answer, the tool refuses and says what to do instead: leave the branch out to get a new one, or check the repo. Nothing is fetched or written for that. Otherwise write `afterTurn: worktree` and answer "end your turn, you will continue there".
 2. After the turn, write `doing: worktree` and end the agent (3.2, unread steers). Fetch from the remote, 60 seconds at most. Start from the branch as the remote has it, or its default branch, never from the local one.
 3. Make the worktree in a folder named after the session and term, on a new branch or the one named.
-4. Write in one go: folder, repo, branch, a note, and the next turn: the waiting message, or "you are now in this folder and branch, carry on".
-5. Start the agent there with its history.
+4. Write in one go: folder, repo, branch, a note, and one message from Flux: "you are now in this folder and branch, carry on". What else Flux had to tell the agent goes into the same message.
+5. Start the agent there with its history. That message opens the turn, the steers that wait go with it, and what is queued comes after it.
+
+**What comes between the tool's answer and the end of the turn:**
+
+- **A steer the agent has not read** when its turn ends would make it open a turn in the old folder by itself. So it is ended at once, and the steer goes to it in the new one.
+- **A Stop, a question at the end of the turn, or a turn that failed:** nothing is made until the person writes. Then the worktree comes first, and the message goes to the agent there. After a Stop or a failed turn Flux does not tell it to carry on, only where it is and to go by what the person says.
+- **The service failed:** the worktree waits for the same 5 minutes as the turn (5-accounts, 3.4).
+- **The session is deleted:** nothing is made, unless it is brought back and used.
+- **Background work that it began after it asked** ends with it. The agent and the person are told. If it ends by itself before that, as after a question, the turn that the agent opens for it is stopped at once, as after a Stop: nothing more is done in the old folder.
 
 If it fails here:
 
-- **The fetch:** no worktree. The session goes to Needs you with the reason and "Try again". Old code is never used. A repo with no remote uses its default branch, and the note says so.
+- **The fetch, though the remote had it in step 1:** no worktree. The session goes to Needs you with the reason and "Try again", and nothing goes on by itself. Old code is never used. A repo with no remote uses its default branch, and the note says so.
+- **"Try again",** or a restart with something in the queue, tries again. A restart never drops the request.
+- **A new message from the person** drops it, so that a session with a folder is never stuck. The agent goes on in its old folder. One message from Flux says so, together with what else Flux had to tell it: the worktree could not be made, it is still where it was, and it may ask again. That message opens the turn, and the first message that waits goes with it. A note tells the person the same. If the files of the new message are not here yet (3.2), Flux's message goes alone, and tells the agent to wait for the person, unless other work of Flux's goes on with it.
 - **A crash in 2 or 3:** remove the folder, begin at step 2.
 
 The repo's own files and rules are then in force, but the recorded system prompt still names the old folder **[proved]**. So anything that can change goes in a message.
@@ -335,9 +345,11 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 17. **A second fluxd on a copy of the data folder ends the agents of the first one,** as both have the same sessions. Try out a backup only while the real one is stopped, or on another machine.
 18. **"Send now" or "go on" is forgotten if fluxd is killed right after it, while a turn that went wrong is still being closed,** and the agent's history does not say whether the message of that turn was read. Rare: closing takes seconds. After the restart the queue is held and the session needs you; "go on" gives what waits. Nothing is lost.
 19. **If the computer sleeps in the moment after fluxd has killed what a session left running,** fluxd can give up on it once it wakes, though it is only just going. That message fails once, and the next try works.
-20. **A "carry on" that a Stop takes out is told to the person only.** After a crash it was also what told the agent that its background work is gone and that a command may be half done, so whoever writes next has to say that if it matters.
+20. **A "carry on" that a Stop takes out is told to the person only.** After a crash it was also what told the agent that its background work is gone and that a command may be half done, so whoever writes next has to say that if it matters. Where the agent works after it gained a worktree (3.5) is kept, and it hears that with the next message.
 21. **If fluxd is killed while git makes a worktree, on a Mac that git goes on for a moment,** as it is one of Apple's programs (16). The next fluxd may then find the repo busy. It says so, and "Try again" works.
 22. **A long job that goes on after its account was used up, or the service failed, is a "carry on" turn** (5-accounts, 3.4). If its agent dies in that turn, the session goes to Needs you and not on by itself (3.2).
+23. **Where an organisation decides which MCP servers Claude Code may use, the tools of Flux can be missing,** and an older Claude Code may not start with them at all. Not tried, only read in the program: the newest says that it ignores them.
+24. **While a worktree is being made there is no turn, so nothing to stop.** Stop answers `not_possible`, and the agent goes on once the worktree is there, or the session needs the person. Mostly that is a matter of seconds, but a clone or a very large checkout can take many minutes.
 
 ## 5. Left out on purpose
 

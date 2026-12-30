@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Plays a recording back in place of the real program. It says a line only once it was sent all
 // that came before that line, and ends at once when it is sent something else than was recorded.
+// Only an answer for the tools of Flux may come a little sooner or later than it did, as nothing else
+// waits for it.
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -40,9 +42,20 @@ const goOn = (): void => {
   }
 };
 
+const isToolAnswer = ({ response }: Row['line']): boolean =>
+  'mcp_response' in record(record(response)['response']);
+
+// The next that it was sent of this sort, before it said any more.
+const nextLike = (line: Row['line']): Row['line'] => {
+  const end = rows.findIndex(({ dir }) => dir === 'out');
+  const block = end === -1 ? rows : rows.slice(0, end);
+  const at = block.findIndex((row) => isToolAnswer(row.line) === isToolAnswer(line));
+  return at === -1 ? {} : (rows.splice(at, 1)[0]?.line ?? {});
+};
+
 createInterface({ input: process.stdin }).on('line', (text) => {
   const line = record(JSON.parse(text));
-  const expected = rows.shift()?.line ?? {};
+  const expected = nextLike(line);
   for (const name of ['request_id', 'uuid']) {
     const [then, now] = [expected[name], line[name]];
     if (typeof then === 'string' && typeof now === 'string') ids.set(then, now);
