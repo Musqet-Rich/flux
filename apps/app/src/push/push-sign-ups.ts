@@ -31,6 +31,9 @@ const isGone = (error: unknown): boolean => error instanceof AskError && error.c
 const signUp = async (parts: Parts, mayTryAgain = true): Promise<void> => {
   const { ask } = parts.connection;
   const { key, endpoint } = await ask('push.key', {});
+  // An address that no box has is let go of: its push service gave it up, or it is still that of the
+  // device this browser was before it was paired anew.
+  if (endpoint === null) await parts.browser.signOff();
   const before = await parts.browser.has();
   const target = before?.key === key ? before : await parts.browser.signUp(key);
   if (target === before && target.endpoint === endpoint) return;

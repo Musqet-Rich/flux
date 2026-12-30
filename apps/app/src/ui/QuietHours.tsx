@@ -16,11 +16,11 @@ const ends = [
   { end: 'to', label: 'Quiet until' },
 ] as const;
 
-const here = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-
 // When no notification comes, by the clock of one place. It is the same for every device, so the
 // place is said if this device is somewhere else.
 export const QuietHours = ({ quiet, isOff, pick }: Props): ReactElement => {
+  // Each time, as a device travels.
+  const here = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <>
       <CheckRow

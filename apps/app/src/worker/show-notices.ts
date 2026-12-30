@@ -63,8 +63,13 @@ export const showNotices = (scope: WorkerScope): void => {
   scope.addEventListener('activate', (event) => {
     event.waitUntil(scope.clients.claim());
   });
+  // One after the other: two at the same moment about one session would each close the other.
+  let last: Promise<unknown> = Promise.resolve();
   scope.addEventListener('push', (event) => {
-    event.waitUntil(show(scope, read(event)));
+    const shown = last.then(() => show(scope, read(event)));
+    // One that could not be shown holds up no other.
+    last = shown.catch(() => {});
+    event.waitUntil(shown);
   });
   scope.addEventListener('notificationclick', (event) => {
     event.notification.close();

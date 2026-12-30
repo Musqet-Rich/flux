@@ -107,7 +107,10 @@ test.each([
   await vi.waitFor(() => {
     expect(signUps.view.now().is).toBe('on');
   });
-  expect(seam.line.last('push.target').params).toMatchObject({ target: { key: 'k1' } });
+  // Never the address it had.
+  expect(seam.line.last('push.target').params).toMatchObject({
+    target: { key: 'k1', endpoint: first },
+  });
   expect(browser.asked).toBe(0);
 });
 

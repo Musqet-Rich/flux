@@ -28,6 +28,12 @@ test('one session shows one, the later, and no other session loses its own', asy
   expect(worker.shown.map(({ tag }) => tag)).toEqual([`${two}/t1`, `${one}/t2`]);
 });
 
+test('of two about one session at the same moment, the later stays', async () => {
+  const worker = handWorker(showNotices);
+  await Promise.all([worker.push(about(one, 't1')), worker.push(about(one, 't2'))]);
+  expect(worker.shown.map(({ tag }) => tag)).toEqual([`${one}/t2`]);
+});
+
 test.each([[undefined], ['no JSON'], [{ title: 'x' }], [{ ...about(one, 't'), session: '../x' }]])(
   'what cannot be read shows a plain line and nothing of itself',
   async (data) => {

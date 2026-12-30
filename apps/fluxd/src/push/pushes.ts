@@ -45,14 +45,17 @@ const trouble =
 const refused =
   'a push service refused a notification, so a phone was not told. The usual cause is a wrong clock on this computer: check its date and time. This is said once, until one gets through again.';
 
-// Says it when a service begins to refuse, and not for each that it refuses.
+// Says it when a service begins to refuse, and not for each that it refuses. Each service by itself,
+// or one that takes them would have it said again and again of another that refuses. Which one it is
+// is not said.
 const telling = (post: Post, warn: PushesOptions['warn']): Post => {
-  let isSaid = false;
+  const refusing = new Set<string>();
   return async (one) => {
     const outcome = await post(one);
-    if (outcome.came === 'refused' && !isSaid) warn(refused);
-    if (outcome.came === 'refused') isSaid = true;
-    if (outcome.came === 'sent') isSaid = false;
+    const service = URL.parse(one.endpoint)?.origin ?? '';
+    if (outcome.came === 'refused' && !refusing.has(service)) warn(refused);
+    if (outcome.came === 'refused') refusing.add(service);
+    if (outcome.came === 'sent') refusing.delete(service);
     return outcome;
   };
 };
