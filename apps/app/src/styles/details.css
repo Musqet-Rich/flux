@@ -137,6 +137,109 @@
   opacity: 0.55;
   cursor: default;
 }
+.two {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.two .stack {
+  max-width: none;
+}
+.stack > p,
+.reading p {
+  margin: 0;
+}
+.reading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.reading .btn {
+  flex: none;
+}
+.news {
+  margin-top: 9px;
+}
+.to-all {
+  justify-self: start;
+}
+.stack > .path {
+  margin: 0;
+  font-size: 1em;
+  overflow-wrap: anywhere;
+}
+.path:focus-visible {
+  outline: 0;
+}
+.mono {
+  font-family: var(--code);
+}
+.lis {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 6px;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.li:hover,
+.li[aria-current] {
+  background: var(--panel2);
+}
+.li .grow {
+  overflow-wrap: anywhere;
+}
+.li .sub {
+  display: block;
+}
+.li .count {
+  flex: none;
+}
+.li .ok {
+  color: var(--ok);
+}
+.stack > .diff {
+  padding: 0;
+  font: 0.88em / 1.55 var(--code);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.diff > div {
+  width: max-content;
+  min-width: 100%;
+}
+.diff p {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  margin: 0;
+  padding: 6px 11px 2px;
+}
+.diff pre {
+  margin: 0;
+  font: inherit;
+}
+.diff pre > * {
+  display: block;
+  padding: 0 11px;
+  text-decoration: none;
+}
+.diff ins {
+  background: color-mix(in srgb, var(--ok) 17%, transparent);
+}
+.diff del {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+}
 @media (max-width: 760px) {
   .settings.details,
   .settings.details.big {
@@ -156,7 +259,12 @@
 }
 @media (max-width: 760px), (pointer: coarse) {
   .tabs button,
+  .li,
   .fold {
     min-height: 46px;
+  }
+  .reading .btn,
+  .to-all {
+    min-height: 44px;
   }
 }
