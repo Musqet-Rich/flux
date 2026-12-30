@@ -1,9 +1,12 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
+import { byText } from '../../test/by-text.ts';
 import { choosyAgent } from '../../test/choosy-agent.ts';
 import { compactWorld } from '../../test/compact-world.ts';
+import { rounds } from '../../test/rounds.ts';
 import { runningBox } from '../../test/running-box.ts';
-import type { Agent } from '../agent/agent.ts';
+import type { Agent, AgentSession } from '../agent/agent.ts';
+import { scriptedAgent } from '../agent/scripted-agent.ts';
 
 const words =
   'Keep every open order, question and promise, and the ids of reports that were dealt with.';
@@ -247,11 +250,74 @@ test('the old model does it in a new process too', async () => {
 });
 
 test('an agent that cannot compact is left alone', async () => {
-  const { box, compacted } = await compactWorld({ features: { compact: false } });
+  const { box, compacted, notes } = await compactWorld({ features: { compact: false } });
   const { session } = box.open('250k');
   await box.turns(session, 1);
   box.send(session, '10k');
   await box.turns(session, 2);
   expect(compacted).toEqual([]);
   expect(box.state(session)).toMatchObject({ context: 260_000 });
+  expect(notes(session)).toEqual([]);
+});
+
+const fill = { do: 'use', usage: { model: 'large', input: 250_000 } } as const;
+
+// The same agent with something different about its sessions.
+const withSessions = (
+  agent: Agent,
+  more: (session: AgentSession) => Partial<AgentSession>,
+): Agent => ({
+  ...agent,
+  start: async (options) => {
+    const session = await agent.start(options);
+    return Object.assign(session, more(session));
+  },
+});
+
+test('a message that waits is not given before the size of the turn before it is known', async () => {
+  const slow = withSessions(scriptedAgent(byText({ fill: [fill] })), (session) => {
+    const size = session.contextSize.bind(session);
+    return {
+      contextSize: async () => {
+        await rounds();
+        return size();
+      },
+    };
+  });
+  const box = await runningBox(slow);
+  const { session } = box.open('fill');
+  box.send(session, 'more');
+  await box.turns(session, 2);
+  expect(box.bodies('note', session)).toEqual([
+    { text: expect.stringContaining('was compacted, from 250,000') },
+  ]);
+});
+
+test('a model that is chosen while it compacts is set once that is over', async () => {
+  const { agent, asked } = choosyAgent(() => [fill]);
+  const left = Promise.withResolvers<void>();
+  const box = await runningBox(
+    withSessions(agent, (session) => {
+      const compact = session.compact.bind(session);
+      return {
+        compact: async (keep) => {
+          asked.push('compact');
+          await left.promise;
+          return compact(keep);
+        },
+      };
+    }),
+  );
+  const { session } = box.open('hello');
+  await box.turns(session, 1);
+  asked.splice(0);
+  box.command('session.compact', { wanted: true }, { to: session });
+  await vi.waitUntil(() => asked.length === 1);
+  box.command('session.model', { model: 'middle' }, { to: session });
+  box.sessions.look();
+  await rounds();
+  expect(asked).toEqual(['compact']);
+  left.resolve();
+  await vi.waitUntil(() => asked.length > 1);
+  expect(asked).toEqual(['compact', 'model middle']);
 });

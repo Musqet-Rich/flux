@@ -198,7 +198,8 @@ test('a compaction can be stopped before it began, and has to wait for a turn', 
   await claude.session.stop();
   await expect(compacted).resolves.toEqual({ ok: false, reason: 'it was stopped' });
   openTurn(claude);
-  await expect(claude.session.compact('')).resolves.toMatchObject({ ok: false });
+  const busy = { ok: false, isBusy: true };
+  await expect(claude.session.compact('')).resolves.toMatchObject(busy);
 });
 
 test('a question is answered by the id of its tool call, once', () => {

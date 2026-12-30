@@ -1,5 +1,5 @@
 import type { CommandArgs } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { byText } from '../../test/by-text.ts';
 import { type CompactWorld, compactWorld } from '../../test/compact-world.ts';
@@ -110,6 +110,19 @@ test('a Stop ends it, the history stays, and what waits is held', async () => {
   expect(box.state(session)).toMatchObject({ context: 10_000, contextCompacted: null });
   // The turn before it was over already.
   expect(box.bodies('turn.ended', session)).toHaveLength(1);
+});
+
+test('a Stop once the agent is at it says the same, and not that it failed', async () => {
+  const never = new Promise<number>(() => {});
+  const world = await compactWorld({ compact: () => never });
+  const { box, compacted, notes } = world;
+  const { session } = box.open('10k');
+  await box.turns(session, 1);
+  ask(world, session);
+  await vi.waitUntil(() => compacted.length === 1);
+  box.command('session.stop', { turn: String(box.state(session)?.turn?.id) }, { to: session });
+  await box.until(() => box.state(session)?.doing === 'none');
+  expect(notes(session)).toEqual([expect.stringContaining('was stopped. The history stays')]);
 });
 
 test('nothing was said yet, so there is nothing to compact', async () => {

@@ -1,15 +1,17 @@
 import { expect, test } from 'vitest';
 
+import { BOX } from '../../test/box-log.ts';
 import { byText } from '../../test/by-text.ts';
 import { compactWorld } from '../../test/compact-world.ts';
 import { signIns } from '../../test/sign-ins.ts';
 import { say } from '../../test/running-agent.ts';
 import { ask, worktreeWorld } from '../../test/worktree-world.ts';
+import { sessionLog } from './session-log.ts';
 
 const { pick } = signIns;
 
 // An agent whose tests run on after its first turn, and that opens one by itself once they pass.
-const withTests = async (compact: () => Promise<number>) => {
+const withTests = async (compact: () => Promise<number>, most = 1_000_000) => {
   const work = Promise.withResolvers<void>();
   const reply = Promise.withResolvers<void>();
   const script = byText({
@@ -26,7 +28,7 @@ const withTests = async (compact: () => Promise<number>) => {
       },
     ],
   });
-  const world = await compactWorld({ compact, script });
+  const world = await compactWorld({ compact, script, compactsAtMost: () => most });
   const { session } = world.box.open('hello');
   await world.box.turns(session, 1);
   world.box.command('session.compact', { wanted: true }, { to: session });
@@ -54,6 +56,41 @@ test('a turn that the agent opens while it compacts goes on, and is not cut off'
   finish();
   await box.turns(session, 2);
   expect(box.bodies('turn.ended', session)[1]).toMatchObject({ how: 'finished' });
+});
+
+test('that its context is full then does not end that turn, nor is said of it', async () => {
+  const begun = Promise.withResolvers<void>();
+  const size = Promise.withResolvers<number>();
+  const { box, notes, session, pass, finish } = await withTests(() => {
+    begun.resolve();
+    return size.promise;
+  }, 10_000);
+  await begun.promise;
+  pass();
+  await box.running(session);
+  size.resolve(5000);
+  await box.until(() => box.state(session)?.contextCompacted === 5000);
+  expect(box.state(session)).toMatchObject({ doing: 'turn', run: 'working', why: null });
+  expect(notes(session)).toEqual([expect.stringContaining('from 50,000 to 5,000')]);
+  finish();
+  await box.turns(session, 2);
+});
+
+test('its worktree stays while it compacts, also once a turn in between is over', async () => {
+  const begun = Promise.withResolvers<void>();
+  const { box, session, pass, finish } = await withTests(() => {
+    begun.resolve();
+    return new Promise<number>(() => {});
+  });
+  await begun.promise;
+  pass();
+  finish();
+  await box.turns(session, 2);
+  const log = sessionLog({ box: BOX, log: box.store, now: () => 1000 }, session);
+  box.store.append([log.change({ folder: '/a/worktree', branch: 'topic' })]);
+  expect(box.state(session)).toMatchObject({ doing: 'none', background: null });
+  const id = box.command('worktree.remove', {}, { to: session });
+  expect(box.result(id)?.state).toBe('refused');
 });
 
 test('if the agent opens one before it could begin, it is done after that turn', async () => {

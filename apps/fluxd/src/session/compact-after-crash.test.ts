@@ -1,10 +1,13 @@
 // @full-writes
 import { expect, test } from 'vitest';
 
+import { BOX } from '../../test/box-log.ts';
 import { compactWorld } from '../../test/compact-world.ts';
 import { fullDisk } from '../../test/full-disk.ts';
 import { runningBox } from '../../test/running-box.ts';
+import { forgetfulAgent } from '../../test/watched-agent.ts';
 import { scriptedAgent } from '../agent/scripted-agent.ts';
+import { sessionLog } from './session-log.ts';
 
 const never = new Promise<number>(() => {});
 const fill = { do: 'use', usage: { model: 'large', input: 250_000 } } as const;
@@ -83,4 +86,47 @@ test('what came of it waits for a disk that is full', async () => {
   box.sessions.look();
   await box.turns(session, 2);
   expect(box.state(session)).toMatchObject({ doing: 'none', contextCompacted: 5000 });
+});
+
+test('a size that is out of date in the log is asked for anew, and nothing is compacted for it', async () => {
+  const one = agent(() => never);
+  const before = await runningBox(one);
+  const { session } = before.open('hello');
+  await before.turns(session, 1);
+  await before.sessions.close();
+  const log = sessionLog({ box: BOX, log: before.store, now: () => 1000 }, session);
+  before.store.append([log.change({ context: 250_000 })]);
+  const now = await runningBox(one, { in: before.folder });
+  now.send(session, 'more');
+  await now.turns(session, 2);
+  expect(now.bodies('note', session)).toEqual([]);
+  expect(now.state(session)).toMatchObject({ run: 'finished', why: null });
+});
+
+test('one that waited in a session with nothing else to do is done by the next fluxd', async () => {
+  const one = agent(() => Promise.resolve(5000));
+  const before = await runningBox(one);
+  const { session } = before.open('fill');
+  await before.turns(session, 1);
+  await before.sessions.close();
+  const log = sessionLog({ box: BOX, log: before.store, now: () => 1000 }, session);
+  before.store.append([log.change({ afterTurn: { compact: { keep: null } } })]);
+  const now = await runningBox(one, { in: before.folder });
+  await now.until(() => now.state(session)?.contextCompacted === 5000);
+  expect(now.state(session)?.afterTurn).toBeNull();
+});
+
+test('an agent whose history is lost has nothing to compact, and is not asked to', async () => {
+  const { agent: one, forget } = forgetfulAgent(() => [fill]);
+  const before = await runningBox(one);
+  const { session } = before.open('hello');
+  await before.turns(session, 1);
+  await before.sessions.close();
+  forget();
+  const now = await runningBox(one, { in: before.folder });
+  now.command('session.compact', { wanted: true }, { to: session });
+  await now.until(() => now.bodies('note', session).length > 0);
+  expect(now.bodies('note', session).at(-1)?.text).toBe('There is nothing to compact yet.');
+  await now.until(() => now.state(session)?.doing === 'none');
+  expect(now.state(session)).toMatchObject({ run: 'finished', why: null, afterTurn: null });
 });
