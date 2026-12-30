@@ -184,3 +184,51 @@ test('a long message that does not load cannot be changed', async () => {
   expect(queueText(one)).toContain('All of it could not be loaded');
   expect(() => one.button('Save')).toThrow('no button');
 });
+
+test('a refusal does not take the operator out of the message box', () => {
+  const one = begin();
+  type(one, 'Second');
+  one.click('Save');
+  const box = one.page.querySelector<HTMLTextAreaElement>('[aria-label="Message"]');
+  one.box(() => {
+    box?.focus();
+  });
+  ends(one, 'refused', 'not_possible');
+  expect(field(one).readOnly).toBe(false);
+  expect(document.activeElement).toBe(box);
+});
+
+test('what is being changed stays on screen when the chat cannot be brought up to date', () => {
+  const one = begin();
+  type(one, 'Second');
+  one.box(() => {
+    one.seam.line.events.closed();
+  });
+  one.box(() => {
+    one.parts.connection.tryNow();
+    one.seam.line.hello();
+    one.seam.line.refuse(one.seam.line.last('session.page'), 'busy');
+  });
+  expect(field(one).value).toBe('Second');
+});
+
+test('a change is shown in its own session only', () => {
+  const one = begin();
+  type(one, 'Second');
+  one.box(() => {
+    one.parts.navigation.open(idOf('two'));
+  });
+  one.box(() => {
+    one.seam.line.page([], 20, false, []);
+  });
+  expect(one.page.querySelector('.queue')).toBeNull();
+});
+
+test('a change of only its files is told as well, and that they do not go into the message box', () => {
+  const one = begin({ message: { text: 'First', attachments: files } });
+  type(one, 'Mine');
+  becomes(one, { message: { text: 'First' } });
+  expect(queueText(one)).toContain('It was changed somewhere else');
+  becomes(one, { status: 'given', message: null }, []);
+  expect(queueText(one)).toContain('What you wrote is kept here. Without its files.');
+});

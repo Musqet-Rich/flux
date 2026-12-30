@@ -27,13 +27,18 @@ export const useHeldPress = (act: (() => void) | undefined): HeldButton => {
     isLong: useWatched(press.isLong),
     hears: {
       onPointerDown: (event) => {
+        // Also with nothing to act on, or the click of an earlier long press would be taken for this one's.
+        press.forget();
         if (act !== undefined && event.button === 0) press.down(event);
       },
       onPointerMove: (event) => {
         press.move(event);
       },
       onPointerUp: () => {
-        if (press.up()) act?.();
+        if (!press.up()) return;
+        // The two ways came to the same while it was held, so it is a click like any other.
+        if (act === undefined) press.forget();
+        else act();
       },
       onPointerCancel: press.cancel,
       onPointerLeave: press.cancel,

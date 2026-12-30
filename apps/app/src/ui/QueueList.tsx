@@ -29,8 +29,9 @@ export const QueueList = ({ parts, session, box, shown, toBox }: Props): ReactEl
   const all = useWatched(edits);
   const isTouch = useWatched(parts.isTouch);
   const [begun, setBegun] = useState<string>();
-  // Before the queue is here, a change would seem to be to a message that is gone.
-  const isHere = state === 'ready' || state === 'catching_up';
+  // Before the queue is here, a change would seem to be to a message that is gone. One that was here
+  // stays when it could not be brought up to date.
+  const isHere = state === 'ready' || state === 'catching_up' || entries.length + queue.length > 0;
   const rows = queueRows(queue, isHere ? all : [], session);
   if (rows.length === 0) return null;
   return (

@@ -20,8 +20,7 @@ export class HeldPress {
   #wasLong = false;
 
   down(from: At): void {
-    this.#end();
-    this.#wasLong = false;
+    this.forget();
     this.#from = from;
     this.#timer = setTimeout(() => {
       this.#wasLong = true;
@@ -45,6 +44,12 @@ export class HeldPress {
   readonly cancel = (): void => {
     this.#end();
   };
+
+  // Its click, and those after it, are ordinary ones.
+  forget(): void {
+    this.#end();
+    this.#wasLong = false;
+  }
 
   // Whether the click that a browser makes of a press belongs to a long one, also of one that was
   // called off. One from the keyboard has no `detail`.

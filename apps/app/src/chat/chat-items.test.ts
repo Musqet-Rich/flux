@@ -159,3 +159,9 @@ test('a message is called read only once a turn has ended that names it', () => 
     undefined,
   ]);
 });
+
+test('only what the operator sent is said to be given or read', () => {
+  const both = [said('m1'), said('m2', { from: 'flux' })];
+  expect(standings(...both)).toEqual(['given', undefined]);
+  expect(standings(...both, ended({ read: ['m1', 'm2'] }))).toEqual(['read', undefined]);
+});

@@ -128,6 +128,10 @@ test('knows what was asked of a turn and of the queue, until that has failed', (
     'The message was not removed: the agent has it already, or it was removed.',
     'The message was not changed: the agent has it already, or it was removed.',
   ]);
+  const unknown = all({ state: 'no_answer' }).filter(({ name }) => name === 'queue.edit');
+  expect(look(unknown).failures.map(({ text }) => text)).toEqual([
+    'The message was not changed, as far as is known: no answer in time.',
+  ]);
   const late = [listed('m', 'session.clear', {}, { state: 'no_answer' })];
   expect(look(late).failures.map(({ text }) => text)).toEqual([
     'Something you asked for was not done: no answer in time.',

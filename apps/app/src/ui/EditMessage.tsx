@@ -1,10 +1,11 @@
 import type { Entry, QueueItem } from '@flux/protocol';
 import type { ReactElement } from 'react';
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
 
 import type { ChatActions } from '../chat/chat-actions.ts';
 import { editStands } from '../chat/edit-stands.ts';
 import type { Edit, Edits } from '../chat/edits.ts';
+import { useFocusOnce } from '../hooks/useFocusOnce.ts';
 import { EditButtons } from './EditButtons.tsx';
 import { MessageField } from './MessageField.tsx';
 
@@ -41,9 +42,7 @@ export const EditMessage = (props: EditProps): ReactElement => {
   const field = useRef<HTMLTextAreaElement>(null);
   const about = useId();
   const isOpen = state === 'open';
-  useEffect(() => {
-    if (isNew && isOpen) field.current?.focus();
-  }, [isNew, isOpen]);
+  useFocusOnce(field, isNew && isOpen);
   const save = (): void => {
     if (now !== undefined) edits.save(id, now);
   };

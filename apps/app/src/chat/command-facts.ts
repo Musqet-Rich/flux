@@ -53,6 +53,8 @@ const failureText = ({ name, state }: ListedCommand): string => {
   if (state.state === 'refused' && state.code === 'not_possible' && name.startsWith('queue.'))
     return `${what}: the agent has it already, or it was removed.`;
   if (state.state === 'refused' || state.state === 'failed') return `${what}: ${why(state)}.`;
+  // It may have been done, with the answer lost.
+  if (name.startsWith('queue.')) return `${what}, as far as is known: no answer in time.`;
   return `${what}: no answer in time.`;
 };
 

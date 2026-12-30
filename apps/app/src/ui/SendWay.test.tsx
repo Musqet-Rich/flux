@@ -131,3 +131,40 @@ test('a box that is away is said before the message goes', () => {
   expect(says(one)).toBe('Its box is away, so it waits until that is back.');
   expect(() => one.button('Queue instead')).toThrow('no button');
 });
+
+const nowIdle = (one: OpenPage): void => {
+  one.box(() => {
+    one.seam.line.live('session', madeRow('one', {}));
+  });
+};
+
+test('after a long press Send still works once the agent is idle', () => {
+  const one = begin();
+  hold(one);
+  pointer(one, 'pointerup');
+  clickOf(one);
+  nowIdle(one);
+  one.box(() => {
+    one.parts.drafts.of(open).set('Next');
+  });
+  pointer(one, 'pointerdown');
+  pointer(one, 'pointerup');
+  clickOf(one);
+  expect(sent(one)).toMatchObject([
+    { message: { text: 'Hello' }, mode: 'queue' },
+    { message: { text: 'Next' }, mode: 'steer' },
+  ]);
+});
+
+test('a turn that ends while Send is held leaves an ordinary send', () => {
+  const one = begin();
+  hold(one);
+  nowIdle(one);
+  pointer(one, 'pointerup');
+  clickOf(one);
+  expect(sent(one)).toMatchObject([{ message: { text: 'Hello' }, mode: 'steer' }]);
+});
+
+test('Enter that picks a word of the keyboard sends nothing, also with Ctrl', () => {
+  expect(press({ ctrlKey: true, isComposing: true }, false)).toEqual([]);
+});
