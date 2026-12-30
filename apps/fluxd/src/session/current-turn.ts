@@ -3,6 +3,7 @@ import type { LatestTurn, QueueItem, SessionState } from '@flux/protocol';
 import type {
   AgentEvent,
   AgentHistory,
+  AgentSession,
   AgreedSignIn,
   BackgroundWork,
   TurnEnded,
@@ -254,6 +255,7 @@ export class CurrentTurn {
     if (!turn) return;
     const read = event.answered.filter((id) => this.#given.has(id));
     const { state = this.#stopping?.before, entries } = this.gate.ended(event, this.#payer);
+    const account = this.#payer.account ?? null;
     const isPaidTry =
       event.how === 'out' && event.why === 'service' && this.gate.mayCost(this.#payer);
     const tries = isPaidTry ? this.#paidTries + 1 : 0;
@@ -268,19 +270,23 @@ export class CurrentTurn {
     const end = {
       read,
       waiting,
-      account: this.#payer.account ?? null,
+      account,
       ...(state && { state }),
       ...((isEnough || isLong || (isOut && this.#isStuck)) && {
         state: { run: 'needs_you' } as const,
       }),
       ...(mayCarryOn && { carryOn: this.#parts.newId() }),
     };
-    this.write([
-      ...entries,
-      ...turnEntries.end(this.#log, turn, event, end),
-      ...(isEnough ? [turnEntries.note(this.#log, stoppedTrying)] : []),
-      ...this.#stopResult(),
-    ]);
+    // The agent does not say it again, so it has to outlast a write that fails.
+    this.#leftRunning.usage.add(account, event.usage);
+    this.#leftRunning.usage.take(account, (usage) => {
+      this.write([
+        ...entries,
+        ...turnEntries.end(this.#log, turn, { ...event, usage }, end),
+        ...(isEnough ? [turnEntries.note(this.#log, stoppedTrying)] : []),
+        ...this.#stopResult(),
+      ]);
+    });
     for (const id of read) this.#given.delete(id);
     this.#isSecondTry = false;
     this.#paidTries = tries;
@@ -319,6 +325,25 @@ export class CurrentTurn {
     return turn !== undefined && turnEntries.cameOf(turn, { given, history }) === 'nothing';
   }
 
+  // The agent runs, and this account pays until it ends.
+  startedFor(account: string | undefined): void {
+    this.#leftRunning.usage.startedFor(account);
+  }
+
+  // Its agent is about to be ended. Only in the middle of a turn: one that is idle is ended at once, as
+  // it could begin a turn meanwhile. It also is while the turn that begins is for the next agent. As
+  // fluxd ends, the turn stays open, and the next fluxd closes it.
+  leaving(agent: AgentSession, isOver: boolean): Promise<void> | undefined {
+    const isAtWork =
+      this.#turn?.openedBy === 'agent' || [...this.#given.values()].some(({ sent }) => sent);
+    return this.#turn && isAtWork && !isOver ? this.#leftRunning.usage.readFrom(agent) : undefined;
+  }
+
+  // What that cost is in no turn, and would be lost with the process. The next turn has it.
+  async compacted(agent: AgentSession): Promise<void> {
+    await this.#leftRunning.usage.keep(agent);
+  }
+
   // Closes a turn that the agent does not close itself, once its process is gone.
   cut(how: Cut['how'], { text, history, waited, goOn, away }: Cutting): void {
     const turn = this.#turn ?? this.#open('message');
@@ -341,7 +366,12 @@ export class CurrentTurn {
     const goesOn = mayTryAgain || (mayCarryOn && !away);
     const hold = !goOn && !goesOn && !hasNew;
     const ending = { how, text, given, history, hold, account, carryOn, away };
-    this.write([...turnEntries.cut(this.#log, turn, ending), ...this.#stopResult()]);
+    this.#leftRunning.usage.takeCut(account, (usage) => {
+      this.write([
+        ...turnEntries.cut(this.#log, turn, { ...ending, usage }),
+        ...this.#stopResult(),
+      ]);
+    });
     this.#isSecondTry = mayTryAgain;
     // This one is ours and not the person's, so it does not start the count again.
     if (mayCarryOn) this.gate.isTryingOver = false;

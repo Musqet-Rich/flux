@@ -188,7 +188,7 @@ export class CompactStep {
       if (isStopped(run)) return stopped;
       if (!asked && !this.#isTooMuch(size)) return { how: 'nothing', isAsked: false, size };
       hasBegun = true;
-      const result = await session.compact(compactEntries.words(asked?.keep ?? undefined));
+      const result = await this.#ask(session, asked);
       if (result.ok) return await this.#sizeAfter(result);
       if (isStopped(run)) return stopped;
       if (result.isBusy !== true || !current.turn) return { how: 'failed', reason: result.reason };
@@ -200,6 +200,19 @@ export class CompactStep {
       // What keeps the agent from starting is said by the turn that is due.
       if (!asked && !hasBegun) return { how: 'nothing', isAsked: false };
       return { how: 'failed', reason: textOf(error) };
+    }
+  }
+
+  async #ask(session: AgentSession, asked: Asked | null): Promise<CompactResult> {
+    let isBusy: boolean | undefined;
+    try {
+      const result = await session.compact(compactEntries.words(asked?.keep ?? undefined));
+      if (!result.ok) ({ isBusy } = result);
+      return result;
+    } finally {
+      // It may have cost something also if nothing came of it, but not if it did not begin. What the
+      // agent uses then is that of its own turn.
+      if (isBusy !== true) await this.#its.current.compacted(session);
     }
   }
 

@@ -1,5 +1,5 @@
 import { type Dirent, lstatSync, readdirSync, renameSync } from 'node:fs';
-import { lstat, realpath, rm } from 'node:fs/promises';
+import { lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 
 import { errorCode } from '../error-code.ts';
@@ -8,6 +8,14 @@ const uuid = String.raw`[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-
 const own = new RegExp(`^(?<session>${uuid})-\\d{1,15}$`, 'u');
 // Hidden, and with a letter of its own at the end, so that two of one name are no trouble.
 const aside = new RegExp(`^\\.gone-(?<name>${uuid}-\\d{1,15})-${uuid}$`, 'u');
+
+export interface Standing {
+  readonly folder: string;
+  // As its agent knows the session that it was made for.
+  readonly session: string;
+  // When something was last put right into it or taken out of it.
+  readonly changed: number;
+}
 
 export interface OwnWorktrees {
   // The folder for a session and its term.
@@ -25,12 +33,29 @@ export interface OwnWorktrees {
   readonly putAside: (folder: string) => string;
   // Deletes one that was put aside. Rejects if some of it cannot be.
   readonly clear: (put: string) => Promise<void>;
+  // All that are there under a name that Flux gives.
+  readonly all: () => Promise<Standing[]>;
   // Those that a fluxd that is gone had put aside and not deleted, with the place each had.
   readonly left: () => { readonly put: string; readonly was: string }[];
 }
 
 const isThere = (folder: string): boolean =>
   lstatSync(folder, { throwIfNoEntry: false }) !== undefined;
+
+const standingIn = async (top: string): Promise<Standing[]> => {
+  // Mostly there was no worktree on this box yet.
+  const names = await readdir(top).catch((): string[] => []);
+  const found = await Promise.all(
+    names.map(async (name): Promise<Standing[]> => {
+      const session = own.exec(name)?.groups?.['session'];
+      if (session === undefined) return [];
+      const folder = join(top, name);
+      const there = await lstat(folder).catch(() => null);
+      return there?.isDirectory() === true ? [{ folder, session, changed: there.mtimeMs }] : [];
+    }),
+  );
+  return found.flat();
+};
 
 // The folder in the data folder that holds the worktrees of the sessions of this box.
 export const ownWorktrees = (data: string): OwnWorktrees => {
@@ -60,6 +85,7 @@ export const ownWorktrees = (data: string): OwnWorktrees => {
       return put;
     },
     clear: (put) => rm(put, { recursive: true, force: true, maxRetries: 3 }),
+    all: () => standingIn(top),
     left: () => {
       let all: Dirent[];
       try {

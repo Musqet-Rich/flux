@@ -87,6 +87,40 @@ test('a box is called anew for all devices, and goes back to the name of its com
   expect(one.seam.line.last('value.set').params).toMatchObject({ body: { value: null }, stamp: 7 });
 });
 
+test('what is left on a box shows once it is opened, with no way to remove it here', async () => {
+  const one = begin();
+  expect(one.seam.line.asked('box.left')).toEqual([]);
+  const rows = [...one.page.querySelectorAll<HTMLElement>('.box-row')];
+  act(() => {
+    rows[1]?.click();
+  });
+  const asked = one.seam.line.last('box.left');
+  expect(asked.to).toBe(harbour);
+  expect(text(one)).not.toContain('Left on this computer');
+  const path = '/data/worktrees/<b>one</b>-1';
+  one.box(() => {
+    one.seam.line.answer(asked, { folders: [{ path, since: 1 }] });
+  });
+  await one.settled();
+  const left = one.page.querySelector('.left-folders');
+  expect(left?.textContent).toMatch(
+    /^Left on this computer\. Look inside before you remove it yourself\.\/data\/worktrees\/<b>one<\/b>-1 \d+d ago$/u,
+  );
+  expect(left?.querySelector('button')).toBeNull();
+});
+
+test('a box that cannot say what is left on it shows nothing of it', async () => {
+  const one = begin();
+  act(() => {
+    one.page.querySelector<HTMLElement>('.box-row')?.click();
+  });
+  one.box(() => {
+    one.seam.line.refuse(one.seam.line.last('box.left'), 'unsupported');
+  });
+  await one.settled();
+  expect(one.page.querySelector('.left-folders')).toBeNull();
+});
+
 test('a name is shown as text, whatever it says', () => {
   const name = '<img src=x onerror=alert(1)>';
   const one = begin(handNetwork([member(workshop, { type: 'full', name })]));

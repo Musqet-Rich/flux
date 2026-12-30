@@ -1021,6 +1021,16 @@
     },
     {
       "reader": "result",
+      "of": "box.left",
+      "good": { "folders": [{ "path": "/data/worktrees/s1-1", "since": 1700000000000 }] },
+      "bad": {
+        "folders": ["x", ["x"], null],
+        "folders.0.path": ["", 5, null],
+        "folders.0.since": [-1, "x", null]
+      }
+    },
+    {
+      "reader": "result",
       "of": "box.repos",
       "good": {
         "repos": [

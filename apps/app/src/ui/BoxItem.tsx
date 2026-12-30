@@ -8,6 +8,7 @@ import type { BoxRow } from '../page/member-rows.ts';
 import { memberRows } from '../page/member-rows.ts';
 import { BoxName } from './BoxName.tsx';
 import { Icon } from './Icon.tsx';
+import { LeftFolders } from './LeftFolders.tsx';
 
 interface Props {
   parts: AppParts;
@@ -48,6 +49,7 @@ export const BoxItem = ({ parts, view, row, remove }: Props): ReactElement => {
             {memberRows.cameIn(member, { values, members, now })}. Id: {box}
           </p>
         )}
+        {isOpen ? <LeftFolders {...{ parts, box, now }} /> : null}
         {remove === undefined ? null : (
           <button type="button" className="btn" aria-label={`Remove ${name}`} onClick={remove}>
             Remove

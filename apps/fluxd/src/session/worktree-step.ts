@@ -85,6 +85,11 @@ export class WorktreeStep {
     return worktreeDue.isAwaited(this.#its.log);
   }
 
+  // Whether one is being made, or what came of it is still to be written.
+  get isUnderWay(): boolean {
+    return this.#running !== undefined || this.#unwritten !== undefined;
+  }
+
   // Tells the agent that what it had left running goes with it.
   leaves(): Draft[] {
     const { parts, log } = this.#its;

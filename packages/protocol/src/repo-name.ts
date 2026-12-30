@@ -39,9 +39,14 @@ const clean = (path: string): string =>
 const isName = (value: unknown): value is string =>
   isShaped(value) && value.length <= longest && !/\.git$/iu.test(value) && !hidesUser.test(value);
 
+// There a repo is always an owner and a name. What follows is a page of it, such as `tree/main` or
+// `pull/12`. Elsewhere groups can lie in each other, so nobody can tell.
+const inTwoParts = 'github.com';
+
 // The name for a host and a path. Nothing if they make none.
 const write = ({ host, path }: Pick<RepoAddress, 'host' | 'path'>): string | undefined => {
-  const name = `${host.toLowerCase()}/${path}`;
+  const at = host.toLowerCase();
+  const name = `${at}/${at === inTwoParts ? path.split('/').slice(0, 2).join('/') : path}`;
   return isName(name) ? name : undefined;
 };
 

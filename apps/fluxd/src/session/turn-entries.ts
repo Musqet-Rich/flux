@@ -1,7 +1,7 @@
 import type { Message, QueueItem, SessionState, TurnHow } from '@flux/protocol';
 import { isDeepStrictEqual } from 'node:util';
 
-import type { AgentHistory, TurnEnded } from '../agent/agent.ts';
+import type { AgentHistory, ModelUsage, TurnEnded } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
 import { folderMessage } from './folder-message.ts';
 import type { Away, SessionLog } from './session-log.ts';
@@ -46,6 +46,8 @@ export interface Cut {
   readonly hold: boolean;
   // The person is asked first, as the box was away. That is why it is held.
   readonly away?: Away | undefined;
+  // Nothing if nobody knows, which is not the same as none.
+  readonly usage?: readonly ModelUsage[] | undefined;
   // Under this id the agent is told to carry on, once what is held may go.
   readonly carryOn?: string | undefined;
 }
@@ -318,7 +320,7 @@ const doubted = (log: SessionLog, unsure: readonly GivenMessage[]): Partial<Sess
 // For a turn that the agent did not close itself, once its process is gone. Its history says what
 // it had read (4-session-life, 3.2).
 const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
-  const { how, account, text, given, history, hold, away } = ending;
+  const { how, account, text, given, history, hold, away, usage } = ending;
   const next = ending.carryOn;
   const { read, unsure, unread } = sortOut(turn, given, history);
   const ours = log.queue().filter(({ from }) => from === 'flux');
@@ -330,6 +332,7 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
       unsure: unsure.map(({ item }) => item.id),
       account,
       ...(turn.tools !== undefined && { tools: turn.tools }),
+      ...(usage && { usage: usageLines(usage) }),
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
     ...unread.flatMap((one) =>

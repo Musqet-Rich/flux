@@ -168,6 +168,31 @@
     {
       "address": "https://example.com/me%3Amade-up/web",
       "name": null
+    },
+    {
+      "address": "https://github.com/team/web/tree/main/src",
+      "name": "github.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "https://GitHub.com/team/web/pull/12#top",
+      "name": "github.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "https://github.com/team/web.git",
+      "name": "github.com/team/web",
+      "ssh": false
+    },
+    {
+      "address": "git@github.com:team/web.git",
+      "name": "github.com/team/web",
+      "ssh": true
+    },
+    {
+      "address": "https://example.com/team/web/tree/main",
+      "name": "example.com/team/web/tree/main",
+      "ssh": false
     }
   ],
   "notNames": [

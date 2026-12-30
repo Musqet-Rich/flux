@@ -118,7 +118,14 @@ test('there are such examples of every kind, topic and method, and every command
   expect(named('topic').toSorted()).toEqual(topics.all.toSorted());
   expect([...named('command'), ...none].toSorted()).toEqual(commands.all.toSorted());
   expect(
-    [...named('params'), 'box.repos', 'push.key', 'sessions.list', 'values.list'].toSorted(),
+    [
+      ...named('params'),
+      'box.left',
+      'box.repos',
+      'push.key',
+      'sessions.list',
+      'values.list',
+    ].toSorted(),
   ).toEqual(requests.all.toSorted());
   expect([...named('result'), ...anyRecord].toSorted()).toEqual(requests.all.toSorted());
 });
