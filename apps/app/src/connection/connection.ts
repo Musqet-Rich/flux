@@ -45,6 +45,7 @@ type Read =
   | 'files.read'
   | 'files.sent'
   | 'detail.get'
+  | 'worktree.look'
   | keyof TerminalRequests;
 type Once = 'pairing.open' | 'pairing.answer' | 'pairing.cancel';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;

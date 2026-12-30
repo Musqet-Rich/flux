@@ -45,11 +45,14 @@ const goOn = (): void => {
 const isToolAnswer = ({ response }: Row['line']): boolean =>
   'mcp_response' in record(record(response)['response']);
 
-// The next that it was sent of this sort, before it said any more.
+// The next that it was sent of this sort, before it said any more. What it says back to an answer for
+// a tool of Flux waits for that answer alone, so that does not count.
 const nextLike = (line: Row['line']): Row['line'] => {
-  const end = rows.findIndex(({ dir }) => dir === 'out');
+  const end = rows.findIndex((row) => row.dir === 'out' && !isToolAnswer(row.line));
   const block = end === -1 ? rows : rows.slice(0, end);
-  const at = block.findIndex((row) => isToolAnswer(row.line) === isToolAnswer(line));
+  const at = block.findIndex(
+    (row) => row.dir === 'in' && isToolAnswer(row.line) === isToolAnswer(line),
+  );
   return at === -1 ? {} : (rows.splice(at, 1)[0]?.line ?? {});
 };
 

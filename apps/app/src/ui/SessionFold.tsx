@@ -6,6 +6,7 @@ import { modelText } from '../model/model-text.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { Fold } from './Fold.tsx';
 import { SessionFacts } from './SessionFacts.tsx';
+import { Worktree } from './Worktree.tsx';
 
 interface Props {
   parts: AppParts;
@@ -24,6 +25,7 @@ export const SessionFold = ({ parts, found, isAwake }: Props): ReactElement => {
   return (
     <Fold {...{ parts, about }} name="Session">
       <SessionFacts {...{ parts, found, isAwake }} />
+      <Worktree key={found.row.session} {...{ parts, found, isAwake }} />
     </Fold>
   );
 };

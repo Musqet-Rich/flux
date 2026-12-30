@@ -1,6 +1,7 @@
 import type { Repo } from '@flux/protocol';
 
 import type { FoundSession } from '../list/find-session.ts';
+import { worktree } from './worktree.ts';
 
 export interface Fact {
   name: string;
@@ -30,12 +31,14 @@ const place = (
 ): readonly Fact[] => {
   const repo = state?.repo ?? first ?? undefined;
   const { branch, folder, context, contextCompacted } = state ?? {};
+  const hasLost = worktree.isGone(state ?? undefined);
   return [
     { name: 'Box', value: box === undefined || isAwake !== false ? box : `${box}, asleep` },
     { name: 'Repo', value: repo === undefined ? 'None' : repoText(repo) },
     // In a repo it is a worktree of Flux, which the branch tells.
     { name: 'Folder', value: repo === undefined ? (folder ?? undefined) : undefined, isCode: true },
     { name: 'Branch', value: branch ?? undefined, isCode: true },
+    { name: 'Worktree', value: hasLost ? 'None now. The next message makes one.' : undefined },
     {
       name: 'Context',
       value: typeof context === 'number' ? contextText(context, contextCompacted) : undefined,
