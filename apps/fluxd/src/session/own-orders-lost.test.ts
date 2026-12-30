@@ -40,7 +40,7 @@ test.each<[string, TurnEnd]>([
   expect([first, second].map((id) => box.result(id)?.state)).toEqual(['started', 'refused']);
   ends(as);
   expect(told()).toEqual(['stopped: Stopped by the operator.']);
-  expect(whoStopped(box.store, session)?.who).toBe('operator');
+  expect(whoStopped(box.store, session)).toMatchObject({ did: 'stopped', by: 'operator' });
 });
 
 test('it failed while two waited, and both are taken out: that is told once nothing waits', async () => {

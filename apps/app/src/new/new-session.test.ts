@@ -28,12 +28,15 @@ const begin = () => {
     const body = { id, state: 'done', code: null, answer: { session } };
     seam.line.entries(result(sent().length + 50, body));
   };
+  const refuses = (id: string | undefined, code: string): void => {
+    seam.line.entries(result(sent().length + 50, { id, state: 'refused', code }));
+  };
   const lists = (name: string): void => {
     seam.line.live('session', madeRow(name));
   };
   fresh.draft.set('Go');
   fresh.start(box);
-  return { attached, fresh, sent, ends, lists, open, place };
+  return { attached, fresh, sent, ends, refuses, lists, open, place };
 };
 
 test('while one start is on its way there is no other, whoever asks for it', () => {
@@ -94,4 +97,26 @@ test('one that begins behind the open settings does not close them', () => {
   lists('first');
   expect(fresh.starting.now()).toEqual({ is: 'nothing' });
   expect(open).not.toHaveBeenCalled();
+});
+
+test('the Director in a repo needs a box that has both, or it would get something else', () => {
+  const { fresh, sent, refuses } = begin();
+  refuses(sent()[0]?.id, 'not_possible');
+  const repo = { name: 'web', remote: 'example.com/team/web' };
+  fresh.start(box, undefined, { repo, under: { asDirector: { stamp: 4 } } });
+  expect(sent().at(-1)).toMatchObject({
+    args: { repo, asDirector: { stamp: 4 } },
+    needs: ['worktree', 'open-director'],
+  });
+});
+
+test('with another manager only that goes which was about the manager', () => {
+  const { fresh, sent, refuses } = begin();
+  refuses(sent()[0]?.id, 'not_possible');
+  fresh.under.set('director');
+  expect(fresh.starting.now()).toMatchObject({ is: 'refused', code: 'not_possible' });
+  fresh.start(box);
+  refuses(sent().at(-1)?.id, 'newer');
+  fresh.under.set(null);
+  expect(fresh.starting.now()).toEqual({ is: 'nothing' });
 });

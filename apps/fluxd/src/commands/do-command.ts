@@ -7,13 +7,16 @@ import { openSession } from './open-session.ts';
 import type { Outcome } from './outcome.ts';
 import { type Runners, sessionCommands } from './session-commands.ts';
 import { whyNotTaken } from './why-not-taken.ts';
+import { withdraw } from './withdraw.ts';
 
 const cancel = (
-  { log }: SessionParts,
+  parts: SessionParts,
+  { to, by }: Command,
   command: string,
-  to: string,
   open: readonly CommandEntry[],
 ): Outcome => {
+  const { log } = parts;
+  if (by.startsWith('session:')) return withdraw(parts, to, command);
   const named = open.find(({ body }) => body.id === command);
   if (named !== undefined && named.body.to !== to) return { refused: 'not_possible' };
   const inTime = log.results(command).length === 0;
@@ -30,7 +33,7 @@ export const doCommand = (
 ): Outcome => {
   const { to, name, args } = command;
   if (name === 'cancel' && commands.understands(name, args)) {
-    return cancel(parts, args.command, to, open);
+    return cancel(parts, command, args.command, open);
   }
   if (name === 'session.open' && commands.understands(name, args)) {
     if (!ids.isMember(to)) return { refused: 'not_possible' };

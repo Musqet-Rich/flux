@@ -27,7 +27,8 @@ const session = async (
   const of = add('mine', add('its lead', 'director'));
   const args = { message: { text: 'go' }, mode: 'queue' };
   const order = { id: 'order', to: of, name: 'session.send', args, until: 9000, by: `app:${APP}` };
-  log.append([{ kind: 'command', body: order }]);
+  const known = { ...order, id: 'known', args: { ...args, onlyToKnow: true } };
+  log.append([order, known].map((body) => ({ kind: 'command', body }) as const));
   for (const [at, { how, reason = null, code, used = false, read }] of turns.entries()) {
     const turn = `turn-${String(at)}`;
     const usage = used ? [{ name: 'large', input: 5, output: 5 }] : [];
@@ -100,6 +101,7 @@ test.each<[string, readonly Before[], string]>([
 test.each<[string, readonly Before[], string[], string]>([
   ['it had an order', [failed, failed, third], ['order'], 'again'],
   ['only Flux had it go on', [failed, failed, third], ['own'], 'more'],
+  ['with something only to be known', [failed, failed, third], ['known', 'own'], 'more'],
   [
     'the order was cut, and Flux had it go on',
     [failed, failed, third, { how: 'cut', read: 'order' }],

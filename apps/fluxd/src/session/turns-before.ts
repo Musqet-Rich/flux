@@ -1,5 +1,6 @@
 import type { TurnEnded } from '@flux/protocol';
 
+import { record } from '../agent/record.ts';
 import type { LogStore } from '../log/log-store.ts';
 
 // Three in a row are enough.
@@ -40,9 +41,12 @@ const isOfItsWork = ({ turn, code }: Before): boolean => {
 const ofItsWork = (log: LogStore, session: string): Before[] =>
   all(log, session).filter((one) => isOfItsWork(one));
 
-// Whether it had anything from a person or from another session, and not only from Flux.
+// Whether it had anything to do from a person or from another session, and not only from Flux.
 const isOrdered = (log: LogStore, { read, unsure }: Read): boolean =>
-  [...read, ...(unsure ?? [])].some((id) => log.command(id)?.body.name === 'session.send');
+  [...read, ...(unsure ?? [])].some((id) => {
+    const { name = '', args } = log.command(id)?.body ?? {};
+    return name === 'session.send' && record(args)['onlyToKnow'] !== true;
+  });
 
 // Whether a turn that fails for this reason now is the third in a row, or one more after such a third,
 // since a turn finished. One that was lost to an account, was stopped or was cut neither counts nor

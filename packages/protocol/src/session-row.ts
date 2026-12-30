@@ -44,6 +44,9 @@ export interface SessionRow {
   // The question that it ended its turn with, on one line, while its `why` is `question`. Missing if
   // the box has no words for it, or is an older one.
   asks?: string | null | undefined;
+  // Whom its report on the last turn needs, as the report says it, while it is in Needs you and reports
+  // to somebody. Missing without such a report, and from an older box.
+  reportNeeds?: string | null | undefined;
   // `sessions.list` leaves this session out, as it was settled long ago. An app gets such a row only
   // for a chat that it opens, and does not put it in its list.
   unlisted?: true | undefined;
@@ -51,7 +54,7 @@ export interface SessionRow {
   stamps?: RowStamps | undefined;
 }
 
-const { isShape, isMaybe, isEither, isOneOf, isNumber, isWhole, isOptional } = guards;
+const { isShape, isMaybe, isEither, isOneOf, isNumber, isWhole, isOptional, isText } = guards;
 const { isTime, isCount, isName, isWords, isRepo } = fields;
 
 const isPlace: Guard<InboxPlace> = (value): value is InboxPlace =>
@@ -73,6 +76,7 @@ export const sessionRow: Guard<SessionRow> = isShape<SessionRow>({
   active: isTime,
   deleted: isMaybe(isTime),
   asks: isMaybe(isWords),
+  reportNeeds: isMaybe(isText(64)),
   unlisted: isOptional(isOneOf([true])),
   stamps: isOptional(
     isShape<RowStamps>({

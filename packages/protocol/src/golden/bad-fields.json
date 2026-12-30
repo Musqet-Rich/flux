@@ -2007,6 +2007,7 @@
         "mode": "queue",
         "status": "given",
         "onlyToKnow": false,
+        "sentTo": 3,
         "turn": "t1",
         "reports": [{ "id": "r1" }],
         "orders": [{ "id": "c1" }],
@@ -2016,7 +2017,8 @@
         "orders": ["c1", 5, ["c1"]],
         "orders.0.id": ["", 5, null],
         "what": ["", 5, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
-        "onlyToKnow": ["yes", 1]
+        "onlyToKnow": ["yes", 1],
+        "sentTo": [-1, 1.5, "3"]
       }
     },
     {
@@ -2060,8 +2062,8 @@
     {
       "reader": "command",
       "of": "session.send",
-      "good": { "message": { "text": "Go" }, "mode": "queue", "onlyToKnow": true },
-      "bad": { "onlyToKnow": ["yes", 1] }
+      "good": { "message": { "text": "Go" }, "mode": "queue", "onlyToKnow": true, "sentTo": 3 },
+      "bad": { "onlyToKnow": ["yes", 1], "sentTo": [-1, 1.5, "3"] }
     }
   ]
 }

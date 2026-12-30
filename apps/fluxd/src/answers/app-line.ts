@@ -220,9 +220,10 @@ export class AppLine implements Answering {
     );
   }
 
-  // Of what waits in a session, in order.
+  // Of what waits in a session, in order, and then of what its agent is only to know.
   #ids(session: string): string[] {
-    return this.#options.from.store.queue(session).map(({ body }) => body.id);
+    const { store } = this.#options.from;
+    return [...store.queue(session), ...store.toKnow(session)].map(({ body }) => body.id);
   }
 
   #next(): void {

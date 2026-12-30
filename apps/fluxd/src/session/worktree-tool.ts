@@ -1,6 +1,5 @@
 import type { Repo } from '@flux/protocol';
-import { branchName, repoName } from '@flux/protocol';
-import { isAbsolute } from 'node:path';
+import { branchName } from '@flux/protocol';
 
 import type { ToolAnswer } from '../agent/agent.ts';
 import { NoBranchError } from '../repos/no-branch-error.ts';
@@ -8,6 +7,7 @@ import { whyNoWorktree } from '../repos/why-no-worktree.ts';
 import { afterTurn } from './after-turn.ts';
 import type { FluxTool, ToolPlace } from './flux-tool.ts';
 import { leftovers } from './leftovers.ts';
+import { repoGiven } from './repo-given.ts';
 
 const refuse = (text: string): ToolAnswer => ({ text, failed: true });
 
@@ -18,19 +18,6 @@ const noBranch =
 
 const notYours =
   'Only the main agent can ask for this, as the whole session goes there. Tell it that it has to ask by itself.';
-
-// An address can have a password in it, and only the name goes on from here.
-const repoOf = (box: string, given: unknown): Repo | undefined => {
-  if (typeof given !== 'string') return undefined;
-  const text = given.trim();
-  if (isAbsolute(text)) {
-    return text.length > 4096 ? undefined : { box, folder: text, remote: null };
-  }
-  // A name is one without its beginning, and may be that of a page of the repo.
-  const address = repoName.read(repoName.isName(text) ? `https://${text}` : text);
-  const remote = address && repoName.write(address);
-  return remote === undefined ? undefined : { remote, box: null, folder: null };
-};
 
 // By the same rule as one that an app names. An address in this field gets nowhere.
 const isBranch = (branch: unknown): branch is string | null | undefined =>
@@ -74,7 +61,7 @@ const use: FluxTool['use'] = async (place, { repo: given, branch }) => {
   if (isSubagent) return refuse(notYours);
   const why = whyNot(place);
   if (why !== undefined) return refuse(why);
-  const repo = repoOf(box, given);
+  const repo = typeof given === 'string' ? repoGiven(box, given) : undefined;
   if (!repo) return refuse(noRepo);
   if (!isBranch(branch)) return refuse(noBranch);
   // Another call may have come first by then.

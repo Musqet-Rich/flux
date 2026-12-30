@@ -8,11 +8,15 @@ import type { Choice } from '../new/new-fields.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { NewAgent } from './useNewAgent.ts';
 import { useNewAgent } from './useNewAgent.ts';
+import type { NewUnder } from './useNewUnder.ts';
+import { useNewUnder } from './useNewUnder.ts';
 import { useWatched } from './useWatched.ts';
 
 export interface NewModel {
   // What it is a model of.
   tool: NewAgent;
+  // Whom it reports to, which not every tool can.
+  team: NewUnder;
   options: ModelOptions;
   // Whether the box has said what its agent has.
   isKnown: boolean;
@@ -46,6 +50,7 @@ export const useNewModel = (
   };
   return {
     tool,
+    team: useNewUnder({ connection, fresh }, { agent, box: box?.box }),
     options: modelOptions(offered, choice, usual),
     isKnown: offered !== undefined,
     choice,

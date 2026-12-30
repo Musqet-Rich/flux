@@ -51,10 +51,12 @@ const send = async (page: Page, text: string): Promise<void> => {
 };
 
 // The messages, answers and lines of the chat, each with who said it, once it has this many. How far
-// the agent is with a message is left out, as it changes meanwhile.
+// the agent is with a message is left out, as it changes meanwhile. An answer that is still being written
+// has no name before it yet and does not count. None may be left of it, or it would stand there twice.
 const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
-  const all = '.me:not(.words), .ag, .fact';
+  const all = '.me:not(.words), .ag:has(> .unseen), .fact';
   await page.texts(all, atLeast);
+  await page.lacks('.msgs .ag:not(:has(> .unseen))');
   // In place of a picture that is on its way. Before the messages are there, nothing says it yet.
   await page.hides('Loading');
   const shown = await page.texts(all, atLeast);

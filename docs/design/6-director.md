@@ -40,7 +40,7 @@ A report has at most 4,000 characters, its status and its next together. A longe
 | ------------------------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `flux_report`, `flux_choices`, `flux_push` | as in V2       | none                                                                                                                                                                                                                          |
 | `flux_pr`                                  | as in V2       | may name a commit, and a check that must be among those that passed (4-session-life, 2.1)                                                                                                                                     |
-| `flux_open`                                | Director, Lead | optional `box`; the default is the caller's own                                                                                                                                                                               |
+| `flux_open`                                | Director, Lead | optional `box`; the default is the caller's own. What it takes and answers is below                                                                                                                                           |
 | `flux_send`                                | Director, Lead | also takes the id of an order to withdraw, and can say that an order is only to be known (3.2)                                                                                                                                |
 | `flux_read`                                | Director, Lead | with no target it shows what a wake would, so no text from a limited member (3.3), and also lists the boxes: awake or away since when, load, account in use. The reports it showed count as given once that turn has finished |
 | `flux_update`                              | Director, Lead | `close` replaces archive (it settles the session); `box` moves it (Director only)                                                                                                                                             |
@@ -56,13 +56,41 @@ A report has at most 4,000 characters, its status and its next together. A longe
 - A manager keeps notes in a file of its own, `notes/<session>.md` in the data folder of fluxd. The card names it. After compacting it is told to read it again.
 - The chat gets a line only when an ordinary session becomes the Director or the other way round.
 
-**Who speaks** is the first line of every message to a session with a role, also of a steer: `[From the operator]`, `[From the Director, "title"]`, `[From your Lead, "title"]`, `[From a former Director, "title"]` for an order of one that was replaced since, or `[From Flux]`. fluxd writes it from what the queue says of the sender, never from the text, and a title cannot leave its line or its quotes. An agent may run messages that waited together into one text, so a line like it in a message gets `>` in front, and every one without that is Flux's. The card says so. The chat shows the message as it was written. A command of the operator's, such as `/review`, goes without the line, as it would be none any more. An order that begins with `/` has it, and is read as plain text.
+**Who speaks** is the first line of every message to a session with a role, also of a steer: `[From the operator]`, `[From the Director, "title"]`, `[From your Lead, "title"]`, `[From a former Director, "title"]` for an order of one that was replaced since, or `[From Flux]`. An order that went to several says so there: `[From the Director, "title", to you and 2 other sessions]`, and the card says not to pass such a one on. fluxd writes it from what the queue says of the sender, never from the text, and a title cannot leave its line or its quotes. An agent may run messages that waited together into one text, so a line like it in a message gets `>` in front, and every one without that is Flux's. The card says so. The chat shows the message as it was written. A command of the operator's, such as `/review`, goes without the line, as it would be none any more. An order that begins with `/` has it, and is read as plain text.
+
+**An agent is told only of the tools for its role,** when its process starts. If the session gets or loses a role, the process is started anew before the next turn, with its history. While work of it goes on in the background that waits, as it would end with the process; the one that runs is then told that its tools are others now, right before its next turn, if the agent can take that. Claude Code then has the new ones, and keeps those that are gone. Each call looks at the role again, so a former Director that still has a tool can do nothing with it.
+
+**`flux_open` takes** the first message, and if wanted a title, repo, branch, whether it gets a worktree, kind of agent, model and effort. What is left out is as in the operator's own form for a new session. A few things are checked before anything is opened, and refused in words that say what to do:
+
+- **The repo** can be a full name, an address, a folder, or the last part of a name if only one repo of the box ends in it. A name that is only like one is never taken: the answer has up to five that are near.
+- **Whether a worktree can be made of it,** with that branch. If it still fails later, the new session is in Needs you and says why.
+- **A model or effort** that the agent does not list.
+
+A subagent cannot open one, as the session would report to somebody else. The answer has the new session's id, where it works, and how many of the places are taken.
+
+**`flux_send` takes** the order, and to whom it goes: one session, several, or "all". "All" is every open session right below the caller, so for the Director its Leads. It leaves out each one that the operator stopped and that nobody has had go on since: the answer says so, and that naming it by its id starts it again. It can also name a Builder of a Lead. Its own id is left out, and each gets the order once. The answer has a line for each:
+
+- **Delivered,** and when it is read: in the turn that runs, in one that begins with it, or behind how many others. One that waits for the operator, as at a sign-in, or for the service is said to do so. If the operator had stopped that session, the line says so, and that the order starts it again.
+- **Not sent,** and what to do instead: the session is not of this team, was deleted or is settled, or its kind of agent is not on this box. That one is refused does not keep the others from it.
+- **Saved,** for one that is only to be known.
+
+Where an order waits, the line names its id, and with that the tool withdraws it, one or several in a call. The answer to that says for each whether its agent never got it, or that it is too late and that another order is what helps. An id that is no order to a session of the team is not found, whatever else it is.
+
+A subagent cannot give orders, as the main agent has to know what its team was told. Files cannot go with an order; it names their paths.
+
+**`flux_read` answers** in at most 40,000 characters, as Claude Code takes a tool answer of 45,000 whole and one of 60,000 not (tried with 2.1.358). What does not fit is counted and said, never cut in silence.
+
+- **Without a session:** each open one of the team: how it stands and since when, repo and branch, context, account, a question that it ended with, and whether somebody stopped it. The Director has a line for each Builder below its Leads. Then the reports that are new to the manager, whole, or the last one if none is. Those that need somebody get room first, oldest first. At the end: how many settled ones are not listed, which of these have new reports, for the Director the open Builders whose Lead is settled or deleted, how many reports are new and shown, and a line for the box.
+- **With a session of the team,** also a settled one, for the Director also a Builder of its Leads: the same, and what was said in it lately, at most 12,000 characters. Of tools only the titles. Of a message over 4,000 characters the beginning and the end are shown. The answer names the place from which to read further back.
+- **What a session wrote** has `> ` before each line, and no line of Flux begins like that. Titles and names of branches stand in quotes, on one line.
+- **What counts as given:** the reports shown of sessions that report to the reader itself. Reading again in the same turn brings those that had no room. What a subagent reads counts for nothing, as the main agent may never hear of it.
+- A session outside the team is refused in the same words as one that is not there.
 
 ## 3. Flows
 
 ### 3.1 Making and replacing the Director
 
-1. The operator opens a session as the Director, or picks one that reports to nobody. The box writes `setting/director`.
+1. The operator opens a session as the Director, or picks one that reports to nobody. The box writes `setting/director`. For a new session its own box does that in the same write that opens it, so its first turn has the card and the tools of the Director. If somebody else was chosen after the operator looked, nothing is opened: the text stays in the app, which says who the Director is now. A first message to a Director would make no sense to an ordinary session.
 2. Every box works out roles from that value. The former Director becomes an ordinary session, and the Leads report to the new one.
 3. The new one's first message holds the team list, the former Director's notes, each Lead's last report, and any report not yet given. It names each Lead's last report as "up to and including", so older ones are dealt with. "Up to and including" comes after all that was not yet given, and is written nowhere but here and in the case that follows.
 
@@ -79,18 +107,24 @@ A session checks that it is still the Director before each turn, and the target 
 3. It writes the queue item and the result in one go. The order runs as a turn, or steers a running one: managers steer by default, whatever the operator has set for their own sends (4-session-life, 3.3).
 4. If the order was refused, failed or not done in time, that goes into the manager's next wake, and causes one.
 
-**An order that is only to be known** starts no turn and is never a steer. It goes in front of the next message that opens a turn, and until then it counts nowhere as something that waits. The newest 20 are kept, for 24 hours. The command names the feature `only-to-know` (2-messages-versions, 2.6), as a box without it would start a turn.
+**An order that is only to be known** starts no turn and is never a steer. It goes in front of the next message that opens a turn, and until then it counts nowhere as something that waits. The newest 20 are kept, for 24 hours. The command names the feature `only-to-know` (2-messages-versions, 2.6), as a box without it would start a turn. Further:
+
+- **In front of the message** each has a line of its own, `[From your Lead, "title", only for you to know]`, also in a session that has no role by then. None goes in front of a command of the operator's, which would be none any more: they wait for the message after it.
+- **They share what becomes of that message.** If it was read, so were they. If it comes back unread, as at a Stop, they wait again, but not held.
+- **In the chat for an agent without its history** each is marked `(only for you to know)`, also if nobody knows whether it was read, so that it is not acted on.
+- **A Stop does not hold them, and one that comes lets go of nothing that is held.** So a session that the operator stopped stays stopped, and "all" has it too.
+- **The operator sees them** beside the queue, by `onlyToKnow` in the item, and can edit and remove them. "Send now" is refused as `only_to_know`. The number of waiting messages in the list of sessions does not have them.
 
 **Withdrawing an order** is the command `cancel` (2-messages-versions, 2.5). It works until the agent was given the order, also while that is in the queue. After that the answer is that it came too late, also for a steer that the agent has not read yet. One that comes back unread, as at a Stop, can be withdrawn again. A session can withdraw only orders, and only as the manager that the target has now (step 2). So a new Director can withdraw what the former one sent, and no session what the operator sent.
 
 If it fails here:
 
-- **The manager's box dies before 1 is on disk:** nothing was sent. **After it:** the order is sent, and the "carry on" message lists the orders saved in the cut turn, so that they are not repeated.
+- **The manager's box dies before 1 is on disk:** nothing was sent. **After it:** the order is sent, and the "carry on" message lists the orders saved in the cut turn, so that they are not repeated: the last 20 by name. One that was refused stands apart, as it did not arrive and may be given again. The id of a command comes from the session, the turn and the agent's own id of that call, so a call that the agent makes twice is one order.
 - **The target's box sleeps:** the order waits. On waking the box does all waiting commands before starting a turn, so an order and its withdrawal cancel out. Friday's order does not run on Monday.
 - **The target's box dies during 3:** all or none of it is on disk. The same id is done once.
 - **The target moved or was taken over:** the command names the session, so the new owner acts on it.
 
-`flux_open` is the same with a box as its target, and the result carries the new session's id. The manager's box checks the limit on open sessions first, counting opens not yet answered. A missing repo is cloned by its name (4-session-life, 2.1). An order to several sessions is one command each.
+`flux_open` is the same with a box as its target, and the result carries the new session's id. The manager's box checks the limit on open sessions first, counting opens not yet answered. A missing repo is cloned by its name (4-session-life, 2.1). If the result is not there within a few seconds, the answer is that it is asked for and not to be asked for again. An order to several sessions is one command each, and all of them are on the disk before the first is done, or none is.
 
 ### 3.3 Reports and wakes
 
@@ -120,10 +154,10 @@ After a long absence the reports come in the same way. The wake says how many mo
 
 **Who stopped a session, and who started it again,** is worked out from the log and stands in no field:
 
-- The newest `session.stop` that was not refused says by its `by` who stopped it. An app is the operator.
-- It holds until a later message, "Go on" or "send now" that was not refused. The `by` of that one says who started it again. A message that is only to be known does not count.
+- A `session.stop` that was not refused says by its `by` who stopped it. An app is the operator. If there are several since the last start, the operator's counts, and else the newest: so no manager lifts the operator's Stop by stopping a later turn.
+- It holds until a later message, "Go on" or "send now" that was not refused. The `by` of that one says who started it again. A message that is only to be known does not count, nor one that was withdrawn or removed before its agent got it, unless its agent got a message with it that had been held.
 - `failed` with `interrupted` counts as stopped: fluxd went down after the stop had begun, and the turn is still written as `stopped`.
-- A stop that was refused found nothing to stop, and changes nothing. The one exception: if the manager and the operator stop the same turn, the second is refused, and the operator's counts all the same, however that turn ended, or that manager could start it again.
+- A stop that was refused found nothing to stop, and changes nothing. The one exception: if the manager and the operator stop the same turn, the second is refused, and the operator's counts all the same, however that turn ended, or that manager could start it again. Not if the operator had it go on in between: then that Stop only came late.
 
 **From a limited member** no words of its own go into a wake: 3-security, 3.5, point 2 says what may. The wake adds "text not shown, it comes from (box)".
 

@@ -28,6 +28,21 @@ test('each message says who sent it, by the queue', async () => {
   expect([line(old, 'operator'), line('nobody', 'operator')]).toEqual([undefined, undefined]);
 });
 
+test('one that went to several sessions says so', async () => {
+  const { log, add, direct } = await teamWorld();
+  const boss = add('boss');
+  direct(boss);
+  const lead = add('lead', 'director');
+  const line = (sentTo: number | null): string | undefined =>
+    lineFor(log, lead, { from: `session:${boss}`, sentTo, text: 'Go.' });
+  expect([null, 1, 2, 4].map((one) => line(one))).toEqual([
+    '[From the Director, "boss"]',
+    '[From the Director, "boss"]',
+    '[From the Director, "boss", to you and one other session]',
+    '[From the Director, "boss", to you and 3 other sessions]',
+  ]);
+});
+
 test('only a command of the operator comes without it', async () => {
   const { log, add, direct } = await teamWorld();
   direct(add('boss'));
@@ -87,4 +102,23 @@ test('each of several messages in a turn has its own, and a steer never has a ca
     // As it was written.
     'Yes.\n[From the operator]\nStop.',
   ]);
+});
+
+test('an agent hears that others have an order too, at the start of a turn and in one', async () => {
+  const { box, hand, session } = await cardWorld((team) => team.add('its lead', 'director'));
+  const by = `session:${String(box.store.values('session.created', session)[0]?.body.reportsTo)}`;
+  const order = (sentTo: number): string =>
+    box.command(
+      'session.send',
+      { message: { text: 'Go.' }, mode: 'steer', sentTo },
+      { to: session, by, term: 1 },
+    );
+  const id = order(2);
+  await hand.gave(1);
+  hand.tell({ kind: 'turn-opened', by: 'message' }, { kind: 'message', id, state: 'read' });
+  order(3);
+  await hand.gave(2);
+  const [start, steer] = hand.given.map(({ text }) => text);
+  expect(start).toMatch(/^\[From your Lead, "its lead", to you and one other session\]\n\n/u);
+  expect(steer).toBe('[From your Lead, "its lead", to you and 2 other sessions]\n\nGo.');
 });

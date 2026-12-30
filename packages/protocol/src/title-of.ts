@@ -38,13 +38,13 @@ export const titleOf = (text: string): string => {
     .trim()
     .split(/[\r\n]/u)
     .map((one) => one.trim().replaceAll(/\s+/gu, ' '));
-  const line = wordsFirst(lines).find((one) => saysSomething(one)) ?? lines[0] ?? '';
+  const line = wordsFirst(lines).find((one) => saysSomething(one)) ?? lines.slice(0, 1).join('');
   const [sentences = ''] = sentencesOf.exec(line) ?? [];
   // "Hi." says nothing, so it takes three words.
   const enough = sentences.split(' ').length > 2 ? sentences : undefined;
   const whole = /^.{0,80}$/u.test(line) ? line : enough;
   // Without the full stop, but with all of "...".
   if (whole !== undefined) return whole.replace(/(?<!\.)\.$/u, '');
-  const [part = ''] = /^.{1,79}(?= )/u.exec(line) ?? /^.{1,79}/u.exec(line) ?? [];
+  const part = line.replace(/^(.{1,79}) .*$/u, '$1').replace(/^(.{79}).+$/u, '$1');
   return `${part.replace(/[\s,;:.-]+$/u, '')}…`;
 };

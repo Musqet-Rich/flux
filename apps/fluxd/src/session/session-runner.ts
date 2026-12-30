@@ -1,8 +1,8 @@
 import { AgentEvents } from './agent-events.ts';
 import { AgentProcess } from './agent-process.ts';
-import { type CameBack, CurrentTurn } from './current-turn.ts';
+import { CurrentTurn } from './current-turn.ts';
 import { ModelChoice } from './model-choice.ts';
-import { type Away, type SessionLog, sessionLog } from './session-log.ts';
+import { type Away, type CameBack, type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type RemovalAsked, type StepsBetween, stepsBetween } from './steps-between.ts';
 import { type Step, stopTask } from './stop-task.ts';
@@ -67,6 +67,7 @@ export class SessionRunner {
         this.#events.hear(event);
       },
       mayAsk: () => this.#canStop(),
+      reportsRead: () => this.#current.turn?.reportsRead ?? new Set(),
       afterCompact: this.#afterCompact.give,
       atEnd: () => this.#current.atEnd(),
       report: (report) => this.#current.turn?.keepReport(report) === true,

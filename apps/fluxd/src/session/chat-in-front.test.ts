@@ -147,3 +147,37 @@ test('it is told where the files of earlier messages are, and which are gone', a
   expect(text).toContain(String.raw`"a\nb", 3 bytes: ${pathOf(files, here)}`);
   expect(text).toContain('"c", 3 bytes: not here');
 });
+
+test('what was only to be known is told as that, also if nobody knows whether it was read', async () => {
+  const item = { from: 'operator', mode: 'queue', status: 'given', onlyToKnow: true, turn: 't' };
+  const given = (id: string): Draft => ({ kind: 'queue', session, term: 1, body: { ...item, id } });
+  const text = await textOf(
+    given('a'),
+    user('a', 'The port is 1.'),
+    user('b', 'Go on.'),
+    ended(['a', 'b']),
+    given('c'),
+    user('c', 'The port is 2.'),
+    user('d', 'And on.'),
+    ended([], ['c', 'd']),
+    user('next', 'And now?'),
+  );
+  expect(text).toContain('The person (only for you to know): The port is 1.');
+  expect(text).toContain('The person: Go on.');
+  expect(text).toContain('The person (only for you to know): The port is 2.');
+  expect(text).toContain('The person (it may not have been acted on): And on.');
+});
+
+test('an order that came back unread is not told, as the agent still gets it', async () => {
+  const item = { id: 'b', from: 'operator', mode: 'queue', status: 'waiting', onlyToKnow: true };
+  const text = await textOf(
+    user('a', 'Hi.'),
+    ended(['a']),
+    user('b', 'Only to know.'),
+    ended([]),
+    { kind: 'queue', session, term: 1, body: { ...item, message: { text: 'Only to know.' } } },
+    user('next', 'And now?'),
+  );
+  expect(text).toContain('The person: Hi.');
+  expect(text).not.toContain('Only to know.');
+});

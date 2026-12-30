@@ -4,6 +4,7 @@ import { fluxItem } from '@flux/protocol';
 import type { Draft } from '../log/log-store.ts';
 import { folderMessage } from '../session/folder-message.ts';
 import type { SessionLog } from '../session/session-log.ts';
+import { toKnow } from '../session/to-know.ts';
 import { turnEntries } from '../session/turn-entries.ts';
 import { worktreeEntries } from '../session/worktree-entries.ts';
 
@@ -32,13 +33,24 @@ const carryOns = (log: SessionLog): Draft[] => {
 
 // A message from the operator or a manager joins the queue. That also lets go of what was held
 // (4-session-life, 3.4), and of a worktree that the agent asked for and that could not be made (3.5).
+// One that is only to be known does none of this.
 // `hasFiles`: all that belong to it are here, so that it can go.
 export const messageEntries = (
   log: SessionLog,
   { id, by, newId, hasFiles = true }: Sent,
-  { message, mode }: CommandArgs['session.send'],
+  { message, mode, sentTo, onlyToKnow }: CommandArgs['session.send'],
 ): Draft[] => {
   const isPerson = !by.startsWith('session:');
+  const item = {
+    id,
+    from: isPerson ? 'operator' : by,
+    status: 'waiting',
+    turn: null,
+    reports: null,
+    ...(!isPerson && { sentTo }),
+    message,
+  } as const;
+  if (onlyToKnow === true) return toKnow.arrives(log, { ...item, mode: 'queue', onlyToKnow });
   const givenUp = worktreeEntries.givenUp(log, newId, hasFiles);
   const isFirst = log.queue().every((one) => fluxItem.isOfItsWork(one));
   // What Flux says of that opens the turn, and a steer goes into the same one.
@@ -50,13 +62,8 @@ export const messageEntries = (
     ...givenUp,
     ...(first ? [log.entry('queue', { ...first, mode: 'steer', status: 'waiting' })] : []),
     log.entry('queue', {
-      id,
-      from: isPerson ? 'operator' : by,
+      ...item,
       mode: givenUp.length > 0 && isFirst ? 'steer' : mode,
-      status: 'waiting',
-      turn: null,
-      reports: null,
-      message,
     }),
   ];
 };

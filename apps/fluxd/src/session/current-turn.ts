@@ -10,11 +10,11 @@ import type {
 } from '../agent/agent.ts';
 import { HeardInTurn } from './heard-in-turn.ts';
 import { LeftRunning } from './left-running.ts';
-import type { Away, SessionLog } from './session-log.ts';
+import type { Away, CameBack, SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
 import { Turn } from './turn.ts';
-import { type Cut, type GivenMessage, turnEntries } from './turn-entries.ts';
+import { type Cut, type GivenMessage, type ToKnow, turnEntries } from './turn-entries.ts';
 import { writeEntries } from './write-entries.ts';
 
 type Draft = Parameters<typeof writeEntries>[1][number];
@@ -25,12 +25,8 @@ export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly isStart: boolean;
   // For the person, about the files of the message.
   readonly note?: string | undefined;
-}
-
-// The box was away.
-export interface CameBack extends Away {
-  // What waited when it came back.
-  readonly waited: readonly QueueItem[];
+  // The orders that go in front of it.
+  readonly toKnow?: readonly ToKnow[];
 }
 
 interface Left {
@@ -157,10 +153,10 @@ export class CurrentTurn {
   }
 
   // Nothing for a message that has no text here.
-  begin({ item, payer, entries, isStart, note }: Beginning): GivenMessage | undefined {
+  begin({ item, payer, entries, isStart, note, toKnow = [] }: Beginning): GivenMessage | undefined {
     const { message } = item;
     if (!message) return undefined;
-    const given: GivenMessage = { item, message, sent: false, saidRead: false };
+    const given: GivenMessage = { item, message, toKnow, sent: false, saidRead: false };
     const turn = this.#open(fluxItem.isOfItsWork(item) ? 'carry_on' : 'message');
     const isStuck = this.#mayStillBeStuck;
     try {
@@ -264,7 +260,7 @@ export class CurrentTurn {
     const goesOn =
       holdsMore || (mayCarryOn && isOut) || waiting.some(({ status }) => status === 'waiting');
     const end = {
-      read,
+      read: turnEntries.idsOf(read.flatMap((id) => this.#given.get(id) ?? [])),
       waiting,
       account,
       report: this.#parts.newId(),
@@ -312,7 +308,7 @@ export class CurrentTurn {
     const isFree = this.isStopping && this.#log.waiting().length > 0;
     this.write(
       isFree
-        ? [turnEntries.takeBack(this.#log, given, 'waiting')]
+        ? turnEntries.takeBack(this.#log, given, 'waiting')
         : turnEntries.stopped(this.#log, given),
     );
     this.#given.delete(id);

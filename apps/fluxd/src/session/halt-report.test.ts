@@ -149,3 +149,34 @@ test('one that has to be written again after it failed has the same id', async (
   const [report] = log.values('report', session);
   expect(tried).toEqual([expect.stringContaining(`"id":"${String(report?.body.id)}"`)]);
 });
+
+test('what is only to be known neither goes on nor was waited for', async () => {
+  const { log, session, state, write, reports } = await world();
+  const ended = { turn: 't1', how: 'failed', reason: 'other', read: [], account: null };
+  log.append([
+    { kind: 'turn.ended', session, term: 1, body: ended },
+    state({ run: 'needs_you', why: 'failed', doing: 'none' }),
+    drafts.queued(session, 'a'),
+    drafts.queued(session, 'known', { onlyToKnow: true }),
+  ]);
+  const removed = { status: 'removed', message: null };
+  // The agent holds what goes on, say, and nothing that waited for its turn is gone.
+  write(drafts.queued(session, 'known', { onlyToKnow: true, ...removed }));
+  expect(reports()).toEqual([]);
+  write(
+    drafts.queued(session, 'a', removed),
+    drafts.queued(session, 'other', { onlyToKnow: true }),
+  );
+  expect(reports()).toMatchObject([{ code: 'failed' }]);
+});
+
+test('nor is it taken for the last that waited', async () => {
+  const { log, session, state, write, reports } = await world();
+  const ended = { turn: 't1', how: 'failed', reason: 'other', read: [], account: null };
+  log.append([
+    { kind: 'turn.ended', session, term: 1, body: ended },
+    state({ run: 'needs_you', why: 'failed', doing: 'none' }),
+  ]);
+  write(drafts.queued(session, 'known', { onlyToKnow: true, status: 'removed', message: null }));
+  expect(reports()).toEqual([]);
+});

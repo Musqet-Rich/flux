@@ -207,12 +207,12 @@ A `command` entry, in the log of the box that accepted it:
 
 A `command.result` entry, in the log of the box that acted on it:
 
-| State     | Meaning                                                                                                                                                                                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `started` | begun; it touches files or processes                                                                                                                                                                                       |
-| `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no: before the command was started, or before the agent was given the order |
-| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`; for `session.open` also those below                                                                                       |
-| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                                                                                                       |
+| State     | Meaning                                                                                                                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `started` | begun; it touches files or processes                                                                                                                                                                                           |
+| `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no: before the command was started, or before the agent was given the order     |
+| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`; `only_to_know` for a steer or a "Send now" of what is only to be known (6-director, 3.2); for `session.open` also those below |
+| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                                                                                                           |
 
 `until` by type: `stop`, 2 minutes. Anything else that acts on a box or worktree, 10 minutes. A manager's order, 24 hours (6-director). An update, and the operator's message (steer or queue), new session or `session.model`, 7 days; the app shows "waiting for (box)" with a cancel button.
 
@@ -231,7 +231,9 @@ With `reportsTo` the session joins the team: `director` makes it a Lead, the id 
 
 A session can open only what reports to itself. Anything else is `not_allowed`. An app that does not know one of these codes says that it was refused.
 
-**`session.send`** carries the message and its `mode`, `steer` or `queue`. With `onlyToKnow` the agent is only to know of it, and no turn starts for it (6-director, 3.2). Its mode is then `queue`. A box that does not know that field would start a turn, so whoever sets it puts the feature `only-to-know` in `needs`.
+With `asDirector`, as `{stamp}`, the session is the Director from its beginning, in place of the one that is there (6-director, 3.1). `stamp` is that of `setting/director` as the operator saw it, `null` if there was none, as with `value.set` (3.3). The box writes that setting in one go with the session, before the first turn is due. It refuses with nothing opened: as `newer` if it has a later choice than the one that was seen, also one for no Director, and as `wrong_agent` as above. Together with a `reportsTo` that names somebody it makes no sense and is `unsupported`. A box that does not know the field would open an ordinary session, so whoever sets it puts the feature `open-director` in `needs`. A limited member does not have that feature, as no setting counts that it writes (3-security, 3.5).
+
+**`session.send`** carries the message and its `mode`, `steer` or `queue`. With `onlyToKnow` the agent is only to know of it, and no turn starts for it (6-director, 3.2). Its mode is then `queue`. A box that does not know that field would start a turn, so whoever sets it puts the feature `only-to-know` in `needs`. With `sentTo` it says to how many sessions the same order went; a box that does not know it leaves it out.
 
 **`cancel`** withdraws the command that it names. If that is an order, it also leaves the queue, as long as the agent was not given it. A session can name only an order to a session whose manager it is now (6-director, 3.2). Anything else is `not_allowed`.
 

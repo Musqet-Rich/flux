@@ -1,4 +1,11 @@
-import type { CommandArgs, RefusedCode, Requests, SessionRow, TeamRole } from '@flux/protocol';
+import type {
+  CommandArgs,
+  KnownEntry,
+  RefusedCode,
+  Requests,
+  SessionRow,
+  TeamRole,
+} from '@flux/protocol';
 import { settings, teamRole } from '@flux/protocol';
 
 import type { PretendLog } from './pretend-log.ts';
@@ -34,8 +41,12 @@ export class PretendTeam {
     this.#sessions = sessions;
   }
 
+  #named(name: string): Extract<KnownEntry, { kind: 'setting' }> | undefined {
+    return this.#log.inForce('setting').find(({ body }) => body.name === name);
+  }
+
   #setting(name: string): unknown {
-    return this.#log.inForce('setting').find(({ body }) => body.name === name)?.body.value;
+    return this.#named(name)?.body.value;
   }
 
   #role(row: SessionRow): TeamRole {
@@ -63,7 +74,15 @@ export class PretendTeam {
   whyNotOpened({
     agent,
     reportsTo,
-  }: Pick<CommandArgs['session.open'], 'agent' | 'reportsTo'>): RefusedCode | undefined {
+    asDirector,
+  }: Pick<CommandArgs['session.open'], 'agent' | 'reportsTo' | 'asDirector'>):
+    | RefusedCode
+    | undefined {
+    if (asDirector) {
+      const force = this.#named('director');
+      if (force && force.stamp > (asDirector.stamp ?? -1)) return 'newer';
+      return teamRole.mayHold(agent, 'director') ? undefined : 'wrong_agent';
+    }
     if (typeof reportsTo !== 'string') return undefined;
     const why = this.#whyNoManager(reportsTo);
     if (why !== undefined) return why;
@@ -100,8 +119,10 @@ export class PretendTeam {
         : 'The Director cannot be settled or snoozed.';
     }
     const isClosing = isDeleting || isSettling;
-    return role === 'lead' && isClosing && this.#openUnder(row.session).length > 0
-      ? 'This Lead still has open Builders. Settle or delete those first.'
-      : undefined;
+    const count = role === 'lead' && isClosing ? this.#openUnder(row.session).length : 0;
+    if (count === 0) return undefined;
+    return count === 1
+      ? 'This Lead still has an open Builder. Settle or delete that one first.'
+      : `This Lead still has ${String(count)} open Builders. Settle or delete those first.`;
   }
 }

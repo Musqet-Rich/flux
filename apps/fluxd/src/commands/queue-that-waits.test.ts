@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { letKnow } from '../../test/let-know.ts';
 import { payingBox, waits } from '../../test/paying-box.ts';
 import { runningBox } from '../../test/running-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
@@ -31,6 +32,17 @@ test.each([
     expect(box.state(session)).toMatchObject(over);
   },
 );
+
+test('one that is only to be known is removed, and the message still waits for an account', async () => {
+  const { box } = await payingBox(api);
+  const { session } = box.open('one');
+  await waits(box, session, 'no_account');
+  const message = letKnow(box, session, 'Note.');
+  const before = box.state(session);
+  box.command('queue.remove', { message }, { to: session });
+  expect(box.store.toKnow(session)).toEqual([]);
+  expect(box.state(session)).toEqual(before);
+});
 
 test('a turn that ran out still waits for an account when a message is removed', async () => {
   const out = { how: 'out', why: 'limit', reason: 'made up' } as const;

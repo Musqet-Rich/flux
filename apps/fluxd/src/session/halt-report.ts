@@ -38,33 +38,36 @@ const stoppedTurn = (
     .find((turn) => turn !== undefined);
   // The command has its result already if fluxd went down after the Stop had begun.
   if (done !== undefined || ended?.['how'] !== 'stopped') return done;
-  return log
-    .commandsTo(session)
+  return [...log.commandsTo(session)]
     .map(({ body }) => turnOfStop(log, session, body.id))
     .find((turn) => turn === ended['turn']);
 };
 
 const stopper = (log: LogStore, session: string, turn: string): Stopper | undefined => {
   const by = whoStopped(log, session, turn);
-  if (by?.who !== 'manager') return by?.who;
+  if (by?.did !== 'stopped') return undefined;
+  if (by.by === 'operator') return 'operator';
   const row = team.row(log, session);
-  const isAbove = row && team.roleOf(log, row) === 'builder' && by.session !== row.reportsTo;
+  const isAbove = row && team.roleOf(log, row) === 'builder' && by.by !== row.reportsTo;
   return isAbove === true ? 'director' : 'manager';
 };
+
+// Not what is only to be known: nothing waits for that, and nothing goes on with it (6-director, 3.2).
+const itemsIn = (drafts: readonly Draft[]): Fields[] =>
+  bodiesOf(drafts, 'queue').filter(({ onlyToKnow }) => onlyToKnow !== true);
 
 // The queue as it is once these are written.
 const queueAfter = (log: LogStore, session: string, drafts: readonly Draft[]): Fields[] => {
   const items = new Map<unknown, Fields>(
     log.queue(session).map(({ body }) => [body.id, record(body)]),
   );
-  for (const item of bodiesOf(drafts, 'queue'))
-    items.set(item['id'], { ...items.get(item['id']), ...item });
+  for (const item of itemsIn(drafts)) items.set(item['id'], { ...items.get(item['id']), ...item });
   return [...items.values()];
 };
 
 // What waited after a failed turn was taken out, so nothing goes on any more.
 const isEmptied = (log: LogStore, session: string, drafts: readonly Draft[]): boolean =>
-  bodiesOf(drafts, 'queue').some(({ status }) => status === 'removed') &&
+  itemsIn(drafts).some(({ status }) => status === 'removed') &&
   !queueAfter(log, session, drafts).some(({ status }) => status === 'waiting');
 
 const heldIn = (queue: readonly Fields[]): Held[] =>

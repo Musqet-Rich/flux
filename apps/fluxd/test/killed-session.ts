@@ -33,14 +33,17 @@ export interface Again {
 const isAtRest = (box: RunningBox, session: string): boolean =>
   box.state(session)?.doing === 'none' && box.queue(session).length === 0;
 
+const atRest = (box: RunningBox, session: string): Promise<void> =>
+  box.until(() => isAtRest(box, session));
+
 // Starts it again on the same log, until nothing is left to do.
 const again = async (folder: string): Promise<Again> => {
   const agent = fileAgent(folder, () => [{ do: 'say', text: 'Again.' }]);
   const box = await runningBox(agent.agent, { in: folder });
   const { session = '' } = box.store.values('session.state')[0] ?? {};
   box.sessions.look();
-  await box.until(() => isAtRest(box, session));
+  await atRest(box, session);
   return { box, agent, session };
 };
 
-export const killedSession = { killed, again };
+export const killedSession = { killed, again, atRest };

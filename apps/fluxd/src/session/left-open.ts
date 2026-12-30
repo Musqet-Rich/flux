@@ -46,6 +46,14 @@ export const leftOpen = (log: SessionLog): LeftOpen => {
       isSettled &&= settled.has(id);
       const item = items.get(id);
       if (!item || settled.has(id) || given.has(id)) continue;
+      if (item.onlyToKnow === true) {
+        // It went in front of the one that opened the turn, which came right after it.
+        const opened = [...given.values()].at(-1);
+        if (opened?.item.turn !== of) continue;
+        const toKnow = [{ item, message }, ...(opened.toKnow ?? [])];
+        given.set(opened.item.id, { ...opened, toKnow });
+        continue;
+      }
       // Whether it got as far as the agent nobody knows, so its history has to say.
       given.set(id, { item, message, sent: true, saidRead: false });
     }

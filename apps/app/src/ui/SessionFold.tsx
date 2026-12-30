@@ -4,6 +4,7 @@ import { useSessionModel } from '../hooks/useSessionModel.ts';
 import type { FoundSession } from '../list/find-session.ts';
 import { modelText } from '../model/model-text.ts';
 import type { AppParts } from '../page/app-parts.ts';
+import { DirectorChoice } from './DirectorChoice.tsx';
 import { Fold } from './Fold.tsx';
 import { SessionFacts } from './SessionFacts.tsx';
 import { Worktree } from './Worktree.tsx';
@@ -25,6 +26,7 @@ export const SessionFold = ({ parts, found, isAwake }: Props): ReactElement => {
   return (
     <Fold {...{ parts, about }} name="Session">
       <SessionFacts {...{ parts, found, isAwake }} />
+      <DirectorChoice key={`director ${found.row.session}`} {...{ parts, found }} />
       <Worktree key={found.row.session} {...{ parts, found, isAwake }} />
     </Fold>
   );

@@ -1,10 +1,12 @@
 import type { Watchable } from '../connection/watched.ts';
 import type { NewSession, Starting } from './new-session.ts';
 
-type Parts = Pick<NewSession, 'folder' | 'repo' | 'box'> & { starting: Watchable<Starting> };
+type Parts = Pick<NewSession, 'folder' | 'repo' | 'box' | 'under'> & {
+  starting: Watchable<Starting>;
+};
 
-// Takes away what the box refused as soon as another folder, repo or box is meant.
-export const dropMended = ({ folder, repo, box, starting }: Parts): void => {
+// Takes away what the box refused as soon as another folder, repo, box or manager is meant.
+export const dropMended = ({ folder, repo, box, under, starting }: Parts): void => {
   const look = (): void => {
     const now = starting.now();
     if (now.is !== 'refused') return;
@@ -18,6 +20,10 @@ export const dropMended = ({ folder, repo, box, starting }: Parts): void => {
     const isOfRepo = now.is === 'refused' && now.isRepo && now.code === 'unsupported';
     const isNotThere = now.is === 'refused' && now.code === 'not_possible';
     if (isOfRepo || isNotThere) starting.set({ is: 'nothing' });
+  });
+  under.watch(() => {
+    const now = starting.now();
+    if (now.is === 'refused' && now.code === 'newer') starting.set({ is: 'nothing' });
   });
   folder.watch(look);
   box.watch(look);

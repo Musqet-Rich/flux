@@ -24,16 +24,23 @@ export interface CommandArgs {
     // `needs`.
     worktree?: boolean | null | undefined;
     reportsTo?: string | null | undefined;
+    // It is to be the Director, in place of the one that is there. `stamp`: of the setting `director` as the
+    // operator saw it, `null` if there was none. Never together with `reportsTo`. A box that does not know
+    // this field would open an ordinary session, so whoever writes it names the feature `open-director`
+    // in `needs`.
+    asDirector?: { stamp: number | null } | null | undefined;
     model?: string | null | undefined;
     effort?: string | null | undefined;
   };
   // The message gets the id of the command. `onlyToKnow`: the agent is only to know of it, and no turn
   // starts for it. A box that does not know this field would start one, so whoever writes it names the
-  // feature `only-to-know` in `needs`.
+  // feature `only-to-know` in `needs`. `sentTo`: to how many sessions the sender gave it, if that is more
+  // than this one. A box that does not know it leaves it out.
   'session.send': {
     message: Message;
     mode: 'steer' | 'queue';
     onlyToKnow?: boolean | null | undefined;
+    sentTo?: number | null | undefined;
   };
   // Names the turn it was pressed for, so that it cannot stop a later one.
   'session.stop': { turn: string };
@@ -82,38 +89,51 @@ export type RefusedCode =
   | 'cancelled'
   | 'not_allowed'
   | 'not_possible'
+  // Of `queue.now` and `session.send`: the order is only to be known, so it is never a steer
+  // (6-director, 3.2).
+  | 'only_to_know'
   // Only of `session.open` with `reportsTo` (6-director, 2). The session it is to report to is gone or
   // closed, or there is no Director; that session is no Lead; as many are open under it as may be; or
-  // this kind of agent may not hold that role.
+  // this kind of agent may not hold that role, which counts for `asDirector` too.
   | 'no_manager'
   | 'not_a_lead'
   | 'team_full'
-  | 'wrong_agent';
+  | 'wrong_agent'
+  // Only of `session.open` with `asDirector`: another was chosen since, or that there is none.
+  | 'newer';
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
 
 const { isShape, isOneOf, isMaybe, isEither, isBoolean, isRecord, isText, isWhole } = guards;
-const { isName, isFolder, isWords, isRepo } = fields;
+const { isCount, isName, isFolder, isWords, isRepo } = fields;
+
+const isNull = (value: unknown): value is null => value === null;
 
 const isMessageId = isShape<{ message: string }>({ message: ids.isRandom });
 
+const isOpening = isShape<CommandArgs['session.open']>({
+  agent: isName,
+  title: isWords,
+  message,
+  repo: isMaybe(isRepo),
+  branch: isMaybe(isName),
+  worktree: isMaybe(isBoolean),
+  reportsTo: isMaybe(isEither(isOneOf(['director']), ids.isSession)),
+  asDirector: isMaybe(isShape<{ stamp: number | null }>({ stamp: isEither(isNull, isWhole(0)) })),
+  model: isMaybe(isName),
+  effort: isMaybe(isName),
+});
+
 const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
-  'session.open': isShape<CommandArgs['session.open']>({
-    agent: isName,
-    title: isWords,
-    message,
-    repo: isMaybe(isRepo),
-    branch: isMaybe(isName),
-    worktree: isMaybe(isBoolean),
-    reportsTo: isMaybe(isEither(isOneOf(['director']), ids.isSession)),
-    model: isMaybe(isName),
-    effort: isMaybe(isName),
-  }),
+  // The Director reports to nobody.
+  'session.open': (value): value is CommandArgs['session.open'] =>
+    isOpening(value) && !(value.asDirector && typeof value.reportsTo === 'string'),
   'session.send': isShape<CommandArgs['session.send']>({
     message,
     mode: isOneOf(['steer', 'queue']),
     onlyToKnow: isMaybe(isBoolean),
+    sentTo: isMaybe(isCount),
   }),
   'session.stop': isShape<{ turn: string }>({ turn: ids.isRandom }),
   'session.continue': isRecord,

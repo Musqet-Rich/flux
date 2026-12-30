@@ -90,7 +90,8 @@ test.each<[string, (world: CardWorld) => void]>([
   make(world);
   await world.begin('one');
   const names = world.started()?.tools?.list.map(({ name }) => name);
-  expect(names).toEqual(['flux_worktree', 'flux_send_file']);
+  expect(names).toContain('flux_worktree');
+  expect(names).not.toContain('flux_report');
   expect(await use(world, report)).toEqual({
     text: 'This session reports to nobody, so nothing was noted. Say it in the chat.',
     failed: true,

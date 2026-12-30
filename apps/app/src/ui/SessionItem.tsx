@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactElement } from 'react';
+import type { ComponentProps, KeyboardEvent, ReactElement } from 'react';
 
 import { describeSession } from '../list/describe-session.ts';
 import type { InboxItem } from '../list/inbox.ts';
@@ -13,6 +13,7 @@ import { Team } from './Team.tsx';
 export interface ListActions {
   open: (session: string) => void;
   menu: (item: InboxItem, button: HTMLElement) => void;
+  teams: ComponentProps<typeof Team>['teams'];
   // By one: up is -1, and down 1.
   move: (session: string, by: number) => void;
 }
@@ -49,9 +50,8 @@ const Row = (props: Props): ReactElement => {
   const { row, standing } = item;
   const title = row.title.trim() === '' ? 'No title' : row.title;
   const isCurrent = row.session === current;
-  const isQuiet = isMember
-    ? standing !== 'needs_you'
-    : !['needs_you', 'finished'].includes(standing);
+  const isForManager = standing === 'needs_you' && !item.needsYou;
+  const isQuiet = isMember ? !item.needsYou : !['needs_you', 'finished'].includes(standing);
   return (
     <div className={`row${isCurrent ? ' sel' : ''}${isQuiet ? ' dim' : ''}`}>
       <button
@@ -65,7 +65,7 @@ const Row = (props: Props): ReactElement => {
         onKeyDown={movesWith(row.session, actions)}
       >
         <span className="t">
-          <StandingDot standing={standing} isMember={isMember} />
+          <StandingDot standing={standing} isForManager={isMember && !item.needsYou} />
           <b className="ell grow" dir="auto">
             {title}
           </b>
@@ -74,7 +74,7 @@ const Row = (props: Props): ReactElement => {
           </span>
         </span>
         <span className="s ell" dir="auto">
-          {describeSession(row, standing, now).line}
+          {describeSession(row, standing, now, isForManager).line}
         </span>
       </button>
       {item.canPutAway ? (
@@ -93,6 +93,19 @@ const Row = (props: Props): ReactElement => {
   );
 };
 
+// Its team. That of a member is just shown, as it is inside one that is unfolded.
+const Below = ({ item, isMember, ...rest }: Omit<Props, 'mark'>): ReactElement => {
+  const all = item.team.map((one) => (
+    <SessionItem key={one.row.session} {...rest} item={one} isMember />
+  ));
+  if (isMember === true) return <ul className="kids">{all}</ul>;
+  return (
+    <Team item={item} current={rest.current} teams={rest.actions.teams}>
+      {all}
+    </Team>
+  );
+};
+
 // One session in the list, with its team below it.
 export const SessionItem = (props: Props): ReactElement => {
   const { item, isMember = false, mark, ...rest } = props;
@@ -106,13 +119,7 @@ export const SessionItem = (props: Props): ReactElement => {
       <ItemGuard of={item} instead={<p className="empty">This session cannot be shown.</p>}>
         <Row {...props} />
       </ItemGuard>
-      {item.team.length === 0 ? null : (
-        <Team item={item} current={rest.current} isInside={isMember}>
-          {item.team.map((one) => (
-            <SessionItem key={one.row.session} {...rest} item={one} isMember />
-          ))}
-        </Team>
-      )}
+      {item.team.length === 0 ? null : <Below {...rest} {...{ item, isMember }} />}
     </li>
   );
 };

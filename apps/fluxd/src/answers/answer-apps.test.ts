@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 
 import { answersWorld } from '../../test/answers-world.ts';
@@ -40,7 +41,29 @@ test('a finished piece comes after the last letters of it, though these are told
     apps.live({ topic: 'stream', data: { session, turn: 't', at: 0, text: 'word' } });
   });
   append(drafts.say(session, 'word'));
-  await Promise.resolve();
+  await setImmediate();
   const topics = app.frames.filter((one) => one.type === 'live').map(({ topic }) => topic);
   expect(topics).toEqual(['stream', 'entries', 'session']);
+});
+
+test('nor is any text left under way after several pieces that came at once', async () => {
+  const { apps, world } = await answering();
+  const { session, append } = world;
+  const app = handApp(apps.serve);
+  app.hello();
+  app.parts('session.page', { session, seen: {} });
+  // The agent wrote both in one go, so the first look at the log finds the second as well.
+  for (const text of ['one', 'two']) {
+    queueMicrotask(() => {
+      apps.live({ topic: 'stream', data: { session, turn: 't', at: 0, text } });
+    });
+    append(drafts.say(session, text));
+  }
+  await setImmediate();
+  const topics = app.frames.filter((one) => one.type === 'live').map(({ topic }) => topic);
+  expect(topics.lastIndexOf('stream')).toBeLessThan(topics.indexOf('entries'));
+  const later = handApp(apps.serve);
+  later.hello();
+  later.parts('session.page', { session, seen: {} });
+  expect(later.live('stream')).toEqual([]);
 });

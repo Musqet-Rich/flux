@@ -1,41 +1,32 @@
 import type { ReactElement, ReactNode } from 'react';
-import { useState } from 'react';
 
+import { useTeamFold } from '../hooks/useTeamFold.ts';
 import type { InboxItem } from '../list/inbox.ts';
 import { teamOf } from '../list/team-of.ts';
+import type { OpenTeams } from '../page/open-teams.ts';
 import { Icon } from './Icon.tsx';
 
 interface Props {
   item: InboxItem;
   current: string | undefined;
-  // Whether it is itself in a team that is open. Then it is just shown.
-  isInside: boolean;
+  teams: OpenTeams;
   children: ReactNode;
 }
 
-// Everyone below a session: folded to one line until asked for, or until one of them is open.
-export const Team = ({ item, current, isInside, children }: Props): ReactElement => {
-  const [chosen, setChosen] = useState<boolean>();
+// Everyone below a session that is in no team itself: folded to one line until asked for, or until
+// one of them is opened.
+export const Team = ({ item, current, teams, children }: Props): ReactElement => {
   const members = teamOf(item);
-  const list = <ul className="kids">{children}</ul>;
-  if (isInside) return list;
-  const isOpen = chosen ?? members.some(({ row }) => row.session === current);
-  const count = (standing: string): number =>
-    members.filter((one) => one.standing === standing).length;
-  const needs = count('needs_you');
+  const opened = members.find(({ row }) => row.session === current)?.row.session;
+  const { isOpen, toggle } = useTeamFold(teams, item.row.session, opened);
+  const working = members.filter(({ standing }) => standing === 'working').length;
+  const needs = members.filter(({ needsYou }) => needsYou).length;
   return (
     <>
-      <button
-        type="button"
-        className="team"
-        aria-expanded={isOpen}
-        onClick={() => {
-          setChosen(!isOpen);
-        }}
-      >
+      <button type="button" className="team" aria-expanded={isOpen} onClick={toggle}>
         <Icon name="chevron" />
         <span className="grow">
-          Team of {members.length}, {count('working')} working
+          Team of {members.length}, {working} working
           {needs === 0 ? null : (
             <>
               ,{' '}
@@ -46,7 +37,7 @@ export const Team = ({ item, current, isInside, children }: Props): ReactElement
           )}
         </span>
       </button>
-      {isOpen ? list : null}
+      {isOpen ? <ul className="kids">{children}</ul> : null}
     </>
   );
 };

@@ -1,5 +1,6 @@
 import type {
   EntryBodies,
+  FluxItem,
   KnownEntry,
   QueueItem,
   SessionCreated,
@@ -9,6 +10,7 @@ import { ids } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
 import { team } from '../team/team.ts';
+import { askedBefore } from './asked-before.ts';
 import { chatBack } from './chat-back.ts';
 import type { SessionParts } from './session-parts.ts';
 
@@ -28,6 +30,12 @@ export interface Away {
   readonly since: number | null;
 }
 
+// The box was away, and is back.
+export interface CameBack extends Away {
+  // What waited when it came back.
+  readonly waited: readonly QueueItem[];
+}
+
 // One session as the log has it now.
 export interface SessionLog {
   readonly session: string;
@@ -35,14 +43,22 @@ export interface SessionLog {
   readonly created: () => SessionCreated | undefined;
   readonly state: () => SessionState | undefined;
   readonly queue: () => QueueItem[];
+  // The orders that are only to be known and that its agent does not have yet, the oldest first. They
+  // are in no other list here, as they wait for nothing (6-director, 3.2).
+  readonly toKnow: () => QueueItem[];
+  // When a message was sent, by the clock of this box. Without its command here it is as if just now.
+  readonly sentAt: (message: string) => number;
   // The part of the queue that need not wait for the person.
   readonly waiting: () => QueueItem[];
-  // The messages that an agent was given last, whatever came of them.
+  // The messages that an agent was given last, whatever came of them. Not the reports that it read itself.
   readonly given: () => QueueItem[];
   // The ids of those that were taken out of the queue. No agent has read them.
   readonly removed: () => string[];
   // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
   readonly chat: () => Iterable<KnownEntry>;
+  // What the agent is to hear of the sessions that it opened and the orders that it gave in this turn, its last one, if it may have
+  // missed the answer. Nothing if there are none.
+  readonly askedIn: (turn: string) => string | undefined;
   readonly isDeleted: () => boolean;
   // Whether it reports to somebody, also if that one is not there at the moment (6-director, 2).
   readonly isManaged: () => boolean;
@@ -62,6 +78,9 @@ export interface SessionLog {
   readonly change: (change: Partial<SessionState>) => Draft;
 }
 
+// Such an item brought the agent nothing.
+const reportsRead = 'reports_read' satisfies FluxItem;
+
 // Whether a session of this state is to work in a worktree that it does not have: as it was opened, or
 // as its agent asked for one.
 const lacksWorktree = (state: SessionState | undefined): boolean =>
@@ -73,32 +92,43 @@ const ownerOf = (log: SessionParts['log'], session: string): { box: string; term
   return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
 };
 
+type Queued = Pick<SessionLog, 'queue' | 'toKnow' | 'sentAt' | 'waiting' | 'given' | 'removed'>;
+
+const queueOf = ({ log, now }: Pick<SessionParts, 'log' | 'now'>, session: string): Queued => {
+  const queue = (): QueueItem[] => log.queue(session).map(({ body }) => body);
+  const withStatus = (which: QueueItem['status']): QueueItem[] =>
+    log
+      .values('queue', session)
+      .map(({ body }) => body)
+      .filter(({ status }) => status === which);
+  return {
+    queue,
+    toKnow: () => log.toKnow(session).map(({ body }) => body),
+    sentAt: (message) => {
+      const sent = log.command(message);
+      return sent ? log.toOurs(ids.boxOf(sent.log), sent.time) : now();
+    },
+    waiting: () => queue().filter(({ status }) => status === 'waiting'),
+    given: () => withStatus('given').filter(({ what }) => what !== reportsRead),
+    removed: () => withStatus('removed').map(({ id }) => id),
+  };
+};
+
 export const sessionLog = (
   { box, log, now }: Pick<SessionParts, 'box' | 'log' | 'now'>,
   session: string,
 ): SessionLog => {
   const owner = (): { box: string; term: number } => ownerOf(log, session);
   let { term } = owner();
-  const queue = (): QueueItem[] => log.queue(session).map(({ body }) => body);
   const state = (): SessionState | undefined => log.values('session.state', session)[0]?.body;
   return {
     session,
     now,
     created: () => log.values('session.created', session)[0]?.body,
     state,
-    queue,
-    waiting: () => queue().filter(({ status }) => status === 'waiting'),
-    given: () =>
-      log
-        .values('queue', session)
-        .map(({ body }) => body)
-        .filter(({ status }) => status === 'given'),
-    removed: () =>
-      log
-        .values('queue', session)
-        .filter(({ body }) => body.status === 'removed')
-        .map(({ body }) => body.id),
+    ...queueOf({ log, now }, session),
     chat: () => chatBack(log, session),
+    askedIn: (turn) => askedBefore(log, session, turn),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     isManaged: () => ['lead', 'builder'].includes(team.roleNow(log, session)),
     needsWorktree: () => lacksWorktree(state()),

@@ -28,6 +28,8 @@ interface Run {
   // The messages it dropped unread. It takes none of them again.
   readonly dropped: Set<string>;
   isOutdated?: () => boolean;
+  // The names of the tools of Flux that it was told of.
+  tools: string;
 }
 
 export type KnownSize = ContextSize & Required<Pick<ContextSize, 'compactsAtMost'>>;
@@ -47,12 +49,14 @@ export interface ProcessHooks {
   readonly hear: (event: AgentEvent) => void;
   // Whether a turn runs that is to go on, so that the agent may use the tools of Flux.
   readonly mayAsk: () => boolean;
+  // The reports that its agent has read in the turn that runs, to be added to.
+  readonly reportsRead: () => Set<string>;
   // See `AgentStart`.
   readonly afterCompact: (most: number) => string | undefined;
   // The same. Only an agent that reports to somebody is started with it, as no session ever comes to do so later.
   readonly atEnd: () => string | undefined;
   // See `ToolPlace`.
-  readonly report: Parameters<typeof toolCalls>[3];
+  readonly report: Parameters<typeof toolCalls>[4];
   // It is about to be ended. Nothing if that need not wait. Never rejects.
   readonly leaving: (session: AgentSession) => Promise<void> | undefined;
 }
@@ -115,10 +119,12 @@ export class AgentProcess {
   }
 
   // Whether another one is to be started in its place, as it compacts at another size than it should by
-  // now. Not while something runs that would be ended with it.
+  // now, or as its session has got or lost a role since, and with it tools. Not while something runs that
+  // would be ended with it: see `tellOfTools`.
   get isOutdated(): boolean {
     const hasWork = (this.#log.state()?.background ?? []).length > 0;
-    return !hasWork && this.#run?.isOutdated?.() === true;
+    if (hasWork || !this.#run?.session) return false;
+    return this.#run.isOutdated?.() === true || this.#run.tools !== this.#toolsNow();
   }
 
   // Whether the next message is the first that the agent gets to know of this session.
@@ -161,6 +167,7 @@ export class AgentProcess {
       agreed,
       hasReadNothing: false,
       dropped: new Set(),
+      tools: this.#toolsNow(),
     };
     this.#run = run;
     this.#isClear = false;
@@ -185,9 +192,30 @@ export class AgentProcess {
     return { session: process, isLost, isNew, chosen };
   }
 
+  // To be called right before a message that starts a turn, as that can name a tool. For a process that
+  // could not be started anew. One that did not take it is told again at the next message.
+  // Never rejects, and need not be waited for.
+  async tellOfTools(): Promise<void> {
+    const run = this.#run;
+    const tools = this.#toolsNow();
+    if (!run?.session?.toolsChanged || run.tools === tools) return;
+    const [told] = await Promise.allSettled([run.session.toolsChanged()]);
+    if (told.status === 'fulfilled') run.tools = tools;
+  }
+
+  #toolsNow(): string {
+    const { list } = toolCalls(
+      this.#parts,
+      this.#log,
+      () => false,
+      () => new Set(),
+    );
+    return list.map(({ name }) => name).join(' ');
+  }
+
   // One that is let go of may still run for a while. It is not heard, and can do nothing here.
   #hooksOf(run: Run): Pick<AgentStart, 'onEvent' | 'tools' | 'afterCompact' | 'atEnd'> {
-    const { hear, mayAsk, afterCompact, atEnd, report } = this.#hooks;
+    const { hear, mayAsk, reportsRead, afterCompact, atEnd, report } = this.#hooks;
     const isGoing = (): boolean => this.#run === run && mayAsk();
     return {
       onEvent: (event) => {
@@ -200,7 +228,7 @@ export class AgentProcess {
         }
         hear(event);
       },
-      tools: toolCalls(this.#parts, this.#log, isGoing, report),
+      tools: toolCalls(this.#parts, this.#log, isGoing, reportsRead, report),
       afterCompact: (most) => (this.#run === run ? afterCompact(most) : undefined),
       ...(this.#log.isManaged() && {
         atEnd: () => (isGoing() ? atEnd() : undefined),

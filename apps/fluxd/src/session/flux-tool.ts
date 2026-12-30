@@ -1,8 +1,9 @@
-import type { TeamRole } from '@flux/protocol';
+import type { BoxRepo, CommandName, TeamRole } from '@flux/protocol';
 
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { GivenFile } from '../files/copy-in.ts';
-import type { Draft } from '../log/log-store.ts';
+import type { Draft, LogStore } from '../log/log-store.ts';
+import type { Came, Order } from './give-orders.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import type { SaidOfTurn } from './turn-report.ts';
@@ -12,11 +13,26 @@ import type { SaidOfTurn } from './turn-report.ts';
 export interface ToolPlace {
   readonly box: string;
   readonly log: SessionLog;
+  // Of all sessions. To be read only.
+  readonly store: LogStore;
+  // What the agents of this box did.
+  readonly details: Pick<SessionParts['details'], 'titlesOf'>;
+  // The reports that its agent has read in this turn. What is added counts as given to it once the turn
+  // has finished.
+  readonly reportsRead: Set<string>;
   // Not the agent of the session itself, but one that it has started.
   readonly isSubagent: boolean;
   // Whether a worktree could be had of this now. Rejects with RepoError if not.
   readonly check: SessionParts['repos']['check'];
   readonly newId: () => string;
+  // The names of the kinds of agent that this box knows.
+  readonly agents: readonly string[];
+  // The repos that this box knows, looked for anew.
+  readonly repos: () => Promise<readonly BoxRepo[]>;
+  // Has things done as this session, each once for this call of the tool, by its place among those to the
+  // same session or box. Gives back the id of each command and what came of it, in their order. No result:
+  // it is not done yet. Throws as `write` does, and then nothing was ordered.
+  readonly orders: <K extends CommandName>(orders: readonly Order<K>[]) => Promise<Came[]>;
   // Has the file at this path, from the folder that the agent works in, in the shared one. Rejects with
   // RepoError and DiskFullError.
   readonly give: (path: string) => Promise<GivenFile>;

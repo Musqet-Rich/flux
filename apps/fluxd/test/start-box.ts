@@ -32,6 +32,7 @@ export interface BoxOptions extends Partial<CommandParts> {
 
 // The same, and it rings once a worktree is asked for.
 const ringing = (repos: CommandParts['repos'], ring: () => void): CommandParts['repos'] => ({
+  list: () => repos.list(),
   check: (wanted) => repos.check(wanted),
   files: repos.files,
   leaving: (wanted) => {

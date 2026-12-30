@@ -2,6 +2,7 @@ import type { SessionState } from '@flux/protocol';
 
 import { freshState } from './fresh-state.ts';
 import { madeUpSent } from './made-up-sent.ts';
+import { madeUpBuilders } from './made-up-builders.ts';
 import type { MadeUp } from './made-up-team.ts';
 import { madeUpTeam } from './made-up-team.ts';
 import { network } from './network.ts';
@@ -9,7 +10,8 @@ import type { Draft } from './pretend-log.ts';
 
 const minute = 60_000;
 
-const { idOf, director, sessions } = madeUpTeam;
+const { idOf, director } = madeUpTeam;
+const sessions = [...madeUpTeam.sessions, ...madeUpBuilders];
 
 const turnOf = (name: string, at: number): string => `${name}-turn-${String(at + 1)}`;
 const lastTurn = ({ name, talk }: MadeUp): string => turnOf(name, talk.length - 1);

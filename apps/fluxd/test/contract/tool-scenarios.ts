@@ -88,6 +88,48 @@ const bySubagent: Scenario = {
   read: [A],
 };
 
+const newName = 'mcp__flux__flux_new';
+let hasNew = false;
+
+// Told that its tools are others now, right before a message, it has the new one in the first request of
+// that turn. One that is no longer in the list it keeps, so nothing may rely on its being gone.
+const toolsChanged: Scenario = {
+  name: 'tools-changed',
+  tools: {
+    get list() {
+      const [first] = list;
+      return first && hasNew ? [first, { ...first, name: 'flux_new' }] : list;
+    },
+    call: (tool) => Promise.resolve({ text: `did ${tool}`, failed: false }),
+  },
+  answerTo: ({ marks, result, tools }) => {
+    if (result) return { say: 'done' };
+    if (!tools.includes(newName)) return { say: `not there at ${marks.join(' ')}` };
+    return { tool: newName, input: { word: 'made up' } };
+  },
+  run: async (running) => {
+    hasNew = false;
+    await oneTurn(running);
+    hasNew = true;
+    void running.session.toolsChanged?.();
+    running.session.send({ id: B, text: 'MARK-two' });
+    await running.next('turn-ended');
+  },
+  expected: [
+    ...opened,
+    'text: not there at one',
+    `finished [a] ${spent(1)} files=0`,
+    'b waiting',
+    'turn-opened message',
+    'b read',
+    `tool-started ${newName}`,
+    'tool-ended: did flux_new',
+    'text: done',
+    `finished [b] ${spent(2)} files=0`,
+  ],
+  read: [A, B],
+};
+
 // Of a pull request that it opened it tells by itself, with the address. It does so too of one that it
 // only wrote to, which Flux has to leave out. `gh` is made up.
 const publishing: Scenario = {
@@ -131,4 +173,4 @@ const publishing: Scenario = {
   read: [A, B, C],
 };
 
-export const toolScenarios: readonly Scenario[] = [byItself, bySubagent, publishing];
+export const toolScenarios: readonly Scenario[] = [byItself, bySubagent, toolsChanged, publishing];

@@ -42,8 +42,9 @@ const startSession = async (page: Page, folder: string, text: string): Promise<v
   await page.write('Message', text);
   await page.write('Folder, if it matters', folder);
   await page.shows('Starts in that folder.');
-  // This box alone, and none of its folders is a repo. Then the models that the agent offers.
-  const [, ...choices] = await page.texts('select option', 10);
+  // This box alone, and none of its folders is a repo. Then the models that the agent offers,
+  // and whom it reports to: there is no Director yet, and no Lead.
+  const [, ...choices] = await page.texts('select option', 12);
   assert.deepEqual(choices, [
     'No repo',
     'Another one, by its address',
@@ -54,6 +55,8 @@ const startSession = async (page: Page, folder: string, text: string): Promise<v
     'Low',
     'Medium',
     'High',
+    'Nobody',
+    'Nobody, as the Director',
   ]);
   await page.press('Start');
   await page.shows(`re: ${text}`);

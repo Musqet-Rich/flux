@@ -28,9 +28,12 @@ export interface SessionParts {
   readonly signIn: () => SignInHere;
   // Where the agent of a session without a repo starts.
   readonly reposFolder: string;
-  // Makes the folder of a session that works in a repo, has what its agent gives the person in the
-  // shared one, and removes it.
-  readonly repos: Pick<Repos, 'worktree' | 'check' | 'files' | 'leaving' | 'isGone' | 'finish'>;
+  // Knows the repos of this box. Makes the folder of a session that works in one, has what its agent
+  // gives the person in the shared one, and removes it.
+  readonly repos: Pick<
+    Repos,
+    'list' | 'worktree' | 'check' | 'files' | 'leaving' | 'isGone' | 'finish'
+  >;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
   // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects
@@ -41,7 +44,7 @@ export interface SessionParts {
   // Must never be called back from inside a step: `runSessions` sees to that.
   readonly live: (live: Live) => void;
   // What stays of the tools once they were shown. Never throws.
-  readonly details: Pick<Details, 'started' | 'ended' | 'over'>;
+  readonly details: Pick<Details, 'started' | 'ended' | 'over' | 'titlesOf'>;
   // The files that came with messages.
   readonly attachments: Pick<Attachments, 'path' | 'content' | 'hasAll' | 'at' | 'take' | 'watch'>;
   readonly notes: Pick<Notes, 'path'>;

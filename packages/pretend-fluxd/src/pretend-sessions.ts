@@ -11,6 +11,7 @@ import { ids } from '@flux/protocol';
 import { freshState } from './fresh-state.ts';
 import type { PretendLog } from './pretend-log.ts';
 import { PretendTeam } from './pretend-team.ts';
+import { pretendToKnow, type ToKnow } from './pretend-to-know.ts';
 
 type QueueEntry = Extract<KnownEntry, { kind: 'queue' }>;
 
@@ -80,8 +81,31 @@ export class PretendSessions {
       );
   }
 
-  // Those that have not been given or removed.
+  // Those that have not been given or removed. One that is only to be known waits for nothing, and is not
+  // among them (6-director, 3.2).
   waiting(session: string): QueueEntry[] {
+    return this.#left(session).filter(({ body }) => body.onlyToKnow !== true);
+  }
+
+  // The orders that its agent is only to know, and does not have yet.
+  toKnow(session: string): QueueEntry[] {
+    return this.#left(session).filter(({ body }) => body.onlyToKnow === true);
+  }
+
+  // The same, sorted: those that its agent gets with the next message, and those that it never gets.
+  sortedToKnow(session: string, now: number, coming = 0): ToKnow {
+    return pretendToKnow(this, session, now, coming);
+  }
+
+  // When a message was sent.
+  sentAt(message: string): number {
+    const sent = this.#log
+      .all()
+      .find(({ kind, body }) => kind === 'command' && body.id === message);
+    return sent?.time ?? 0;
+  }
+
+  #left(session: string): QueueEntry[] {
     return this.queueEntries(session).filter(
       ({ body: { status } }) => status === 'waiting' || status === 'held',
     );
@@ -92,6 +116,15 @@ export class PretendSessions {
     const said = this.#log.ofSession(session).findLast(({ kind }) => kind === 'msg.agent');
     if (said?.kind !== 'msg.agent') return undefined;
     return said.body.text.split(/(?<=[.?]) /u).findLast((one) => one.endsWith('?'));
+  }
+
+  // Of the report on the last turn, as a real box says it.
+  #reportNeeds({ session, state }: SessionRow): string | undefined {
+    if (state?.run !== 'needs_you') return undefined;
+    const last = this.#log.ofSession(session).findLast((one) => one.kind === 'report');
+    if (last?.kind !== 'report') return undefined;
+    const { turn, needs } = last.body;
+    return typeof turn === 'string' && turn !== state.turn?.id ? undefined : needs;
   }
 
   rows(): SessionRow[] {
@@ -131,6 +164,8 @@ export class PretendSessions {
     }
     const asks = row.state?.why === 'question' ? this.#question(session) : undefined;
     if (asks !== undefined) row.asks = asks;
+    const needs = typeof reportsTo === 'string' ? this.#reportNeeds(row) : undefined;
+    if (needs !== undefined) row.reportNeeds = needs;
     if (Object.keys(stamps).length > 0) row.stamps = stamps;
     return [row];
   }

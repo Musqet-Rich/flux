@@ -403,3 +403,11 @@ test('text that would begin another session reaches it as plain text', () => {
     })),
   );
 });
+
+test('it is told that its tools are others now, on the way that it asks for them', async () => {
+  const claude = pretendClaude();
+  claude.answers['mcp_message'] = () => ({});
+  await claude.session.toolsChanged();
+  const message = { jsonrpc: '2.0', method: 'notifications/tools/list_changed' };
+  expect(claude.got).toMatchObject([request('mcp_message', { server_name: 'flux', message })]);
+});
