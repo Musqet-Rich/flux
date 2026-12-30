@@ -12,9 +12,10 @@ interface Part {
 }
 
 const root = process.cwd();
-const tsc = fileURLToPath(import.meta.resolve('typescript/bin/tsc'));
-// One of a large part takes half a gigabyte. More at once gains nothing: three parts are most of
-// the work.
+// TypeScript gives out its package.json by name, but not its programs.
+const tsc = fileURLToPath(new URL('bin/tsc', import.meta.resolve('typescript/package.json')));
+// One of a large part takes a third of a gigabyte. More at once gains nothing: three parts are most
+// of the work.
 const atOnce = Math.min(3, availableParallelism());
 
 const project = (folder: string): Part => ({
