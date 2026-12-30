@@ -8,6 +8,8 @@ import { StepTitle } from './StepTitle.tsx';
 
 interface Props {
   name: string;
+  // Its id, as two can have the same name.
+  member: string;
   view: MembersView;
   choices: readonly RemovalChoice[];
   choose: (member: string, isTicked: boolean) => void;
@@ -23,12 +25,13 @@ interface Props {
 
 // The first step of a removal: whether the member was lost, and who else goes.
 export const RemovalAsked = (props: Props): ReactElement => {
-  const { name, view, choices, choose, leavesNone, goOn, leave } = props;
+  const { name, member, view, choices, choose, leavesNone, goOn, leave } = props;
   const { isLost, setIsLost, since, setSince } = props;
   const cannot = leavesNone || (isLost && since === undefined);
   return (
     <>
       <StepTitle text={`Remove ${name}?`} />
+      <p className="small muted">Id: {member}</p>
       <LostSince {...{ isLost, setIsLost, since, setSince }} />
       {choices.length === 0 ? null : <RemovalChoices {...{ view, choices, choose, isLost }} />}
       {leavesNone ? (

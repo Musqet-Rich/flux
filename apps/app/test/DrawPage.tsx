@@ -95,15 +95,19 @@ export const drawPage = (
   const seam = new HandSeam(network);
   seam.leaves = leaves;
   const place = watched<Place>({ session: open, isChat: open !== undefined, isDetails, settings });
-  const parts = appParts(new Connection(seam, { version: '3.0.0' }), {
-    navigation: handNavigation(place),
-    isPhone: fixed(isPhone),
-    isTouch: fixed(isTouch),
-    isVisible: fixed(isVisible),
-    visible: fixed(null),
-    lastMode: { now: () => lastMode, set: none },
-    look: plainLook(),
-  });
+  const parts = appParts(
+    new Connection(seam, { version: '3.0.0' }),
+    {
+      navigation: handNavigation(place),
+      isPhone: fixed(isPhone),
+      isTouch: fixed(isTouch),
+      isVisible: fixed(isVisible),
+      visible: fixed(null),
+      lastMode: { now: () => lastMode, set: none },
+      look: plainLook(),
+    },
+    seam,
+  );
   seam.line.hello({ features });
   seam.line.answer(seam.line.last('sessions.list'), { sessions });
   return { seam, parts, draw: () => renderToStaticMarkup(<App parts={parts} />) };

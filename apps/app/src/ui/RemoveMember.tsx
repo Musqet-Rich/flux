@@ -36,7 +36,9 @@ export const RemoveMember = (props: Props): ReactElement => {
   const choices = removalChoices.list({ members, member, self, inReach, since: from, chosen });
   const removal = removalChoices.removal(member, choices);
   const name = memberRows.nameOf(values, one);
-  if (isSure) {
+  const leavesNone = removalChoices.leavesNone(members, removal);
+  // Another full box may have been removed somewhere else meanwhile.
+  if (isSure && !leavesNone) {
     return (
       <RemovalSure
         {...{ name, view, removal, isLost }}
@@ -51,8 +53,8 @@ export const RemoveMember = (props: Props): ReactElement => {
   }
   return (
     <RemovalAsked
-      {...{ name, view, choices, isLost, setIsLost, since, setSince, leave }}
-      leavesNone={removalChoices.leavesNone(members, removal)}
+      {...{ name, view, choices, isLost, setIsLost, since, setSince, leavesNone, leave }}
+      member={member}
       choose={(id, isTicked) => {
         setChosen(new Map([...chosen, [id, isTicked]]));
       }}

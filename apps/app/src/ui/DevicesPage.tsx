@@ -22,7 +22,7 @@ const DeviceList = ({ view, remove }: ListProps): ReactElement => {
             {memberRows.nameOf(values, one)}
             {one.id === membership?.self ? <b> · This device</b> : null}
             <span className="sub small muted">
-              {memberRows.cameIn(one, { values, members, now })}
+              {memberRows.cameIn(one, { values, members, now })}. Id: {one.id}
             </span>
           </span>
           {one.id === membership?.self ? null : (

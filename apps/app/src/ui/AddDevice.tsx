@@ -27,6 +27,8 @@ export const AddDevice = ({ parts, view }: Props): ReactElement => {
   const state = useWatched(letIn);
   const place = useRef<HTMLElement>(null);
   const canOpen = state.is === 'none' || state.is === 'ended';
+  // Until the operator has said who was removed, no box is trusted with somebody new.
+  const isReady = view.inReach !== undefined && !view.isDisputed;
   // After a yes it is too late.
   const canClose = state.is !== 'none' && !(state.is === 'asks' && state.isAnswered);
   return (
@@ -39,7 +41,7 @@ export const AddDevice = ({ parts, view }: Props): ReactElement => {
           <button
             type="button"
             className="btn"
-            disabled={view.inReach === undefined}
+            disabled={!isReady}
             onClick={() => {
               void letIn.open();
             }}
@@ -60,8 +62,12 @@ export const AddDevice = ({ parts, view }: Props): ReactElement => {
           </button>
         ) : null}
       </div>
-      {canOpen && view.inReach === undefined ? (
-        <p className="small muted">You can do this once a box has been reached.</p>
+      {canOpen && !isReady ? (
+        <p className="small muted">
+          {view.isDisputed
+            ? 'You can do this once you have answered who was removed.'
+            : 'You can do this once a box has been reached.'}
+        </p>
       ) : null}
     </section>
   );

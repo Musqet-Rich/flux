@@ -17,10 +17,13 @@ export type LetInState =
   // `isAnswered`: with yes. After a no it ends.
   | { is: 'asks'; question: LetInQuestion; isAnswered: boolean }
   | { is: 'joined'; member: string }
-  // `why`: a code of the box, or of the question that failed. `mayBeIn`: the line ended after a yes.
+  // `why`: a code of the box, or of the question that failed. `mayBeIn`: nothing was heard after a yes.
   | { is: 'ended'; why: string; mayBeIn: boolean };
 
 type Parts = Pick<Connection, 'askOnce' | 'hear' | 'now' | 'watch'>;
+
+// What came of the yes is not known, as the line ended or the box was silent.
+const unheard: ReadonlySet<string> = new Set(['away', 'no_answer']);
 
 const codeOf = (error: unknown): string => (error instanceof AskError ? error.code : 'unknown');
 
@@ -111,7 +114,7 @@ export class LetIn implements Watched<LetInState> {
 
   #end(why: string): void {
     const state = this.#state.now();
-    const mayBeIn = why === 'away' && state.is === 'asks' && state.isAnswered;
+    const mayBeIn = unheard.has(why) && state.is === 'asks' && state.isAnswered;
     this.#over({ is: 'ended', why, mayBeIn });
   }
 

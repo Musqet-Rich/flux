@@ -9,12 +9,18 @@ export class HandSeam implements Seam {
   // Who is in the network, if there is such a thing.
   readonly members: Seam['members'];
   readonly membership: Seam['membership'];
+  readonly questions: Seam['questions'];
   // What each line was to avoid.
   readonly avoided: (readonly string[])[] = [];
 
-  constructor({ members, membership }: Pick<Seam, 'members' | 'membership'> = {}) {
+  constructor({
+    members,
+    membership,
+    questions,
+  }: Pick<Seam, 'members' | 'membership' | 'questions'> = {}) {
     this.members = members;
     this.membership = membership;
+    this.questions = questions;
   }
 
   readonly open = (events: LineEvents, avoid: readonly string[] = []): Line => {

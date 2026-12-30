@@ -158,6 +158,19 @@ test('one that is removed somewhere else meanwhile is not asked about any more',
   expect(network.removals).toEqual([]);
 });
 
+test('the last full box stays also if the other went at the last step', () => {
+  const network = handNetwork();
+  const one = begin(network);
+  one.click('Remove Harbour');
+  expect(text(one)).toContain(`Id: ${harbour}`);
+  one.click('Go on');
+  one.box(() => {
+    network.members.set(four.filter(({ id }) => id !== workshop));
+  });
+  expect(() => one.button('Yes, remove')).toThrow('no button');
+  expect(text(one)).toContain('One full box has to stay.');
+});
+
 test('one full box has to stay', () => {
   const network = handNetwork();
   const one = begin(network);

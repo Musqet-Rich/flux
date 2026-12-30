@@ -18,7 +18,7 @@ const ends: ReadonlyMap<string, string> = new Map([
 
 const ended = (why: string, mayBeIn: boolean): string =>
   mayBeIn
-    ? 'The connection to the box ended just after your yes. The new one may be in all the same: look at the list once there is a connection.'
+    ? 'The box was not heard any more after your yes. The new one may be in all the same: look at the list once there is a connection.'
     : `Nobody was let in: ${ends.get(why) ?? reasonOf(why)}.`;
 
 // Said first, before the digits. One that this app does not know is a warning all the same.

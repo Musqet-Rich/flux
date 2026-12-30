@@ -5,6 +5,8 @@ import { expect, test, vi } from 'vitest';
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
 import { choosers } from '../../test/choosers.ts';
+import type { Question } from '../connection/seam.ts';
+import { watched } from '../connection/watched.ts';
 import { handNetwork, people } from '../../test/hand-network.ts';
 import { readQr } from '../../test/read-qr.ts';
 
@@ -55,7 +57,9 @@ test('every device is there, the newest first, with what it came in through', ()
     ({ textContent }) => textContent,
   );
   expect(rows).toHaveLength(2);
-  expect(rows[0]).toMatch(/^TabletAdded through Harbour, first heard of \d+d agoRemove$/u);
+  expect(rows[0]).toMatch(
+    /^TabletAdded through Harbour, first heard of \d+d ago\. Id: tablet-+Remove$/u,
+  );
   expect(rows[1]).toMatch(/^My phone · This deviceAdded through Workshop/u);
   expect(() => one.button('Remove My phone')).toThrow('no button');
 });
@@ -150,6 +154,29 @@ test('a line that ends after a yes leaves it open whether it is in', async () =>
   });
   await one.settled();
   expect(text(one)).toContain('The new one may be in all the same');
+});
+
+test('a yes that the box does not answer leaves it open as well', async () => {
+  const one = await invited();
+  news(one, { state: 'asks', question });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  settledClick(one, 'They are the same, let it in');
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
+  vi.useRealTimers();
+  expect(text(one)).toContain('The new one may be in all the same');
+});
+
+test('nobody is let in while boxes say of each other that they were removed', () => {
+  const box = { id: people.harbour };
+  const asked = watched<readonly Question[]>([{ is: 'named', member: box, by: [] }]);
+  const network = { ...handNetwork(), questions: { ...asked, answer: () => {} } };
+  const one = openPage([], { settings: { page: 'devices' }, network });
+  expect(one.button('Add a device').hasAttribute('disabled')).toBe(true);
+  expect(text(one)).toContain('once you have answered who was removed');
+  one.box(() => {
+    asked.set([]);
+  });
+  expect(one.button('Add a device').hasAttribute('disabled')).toBe(false);
 });
 
 test('another pairing that is open is said, and so is the end that the box gives', async () => {
