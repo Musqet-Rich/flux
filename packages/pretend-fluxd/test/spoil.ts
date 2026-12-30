@@ -2,7 +2,7 @@
 import type { PretendOptions } from '../src/index.ts';
 
 // Whatever crosses, with the fields that are spoiled here.
-interface Fields {
+export interface Fields {
   [name: string]: unknown;
   sessions?: Fields[];
   boxes?: Fields[];

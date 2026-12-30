@@ -110,7 +110,7 @@ export class PretendQuestions {
   }
 
   #write({ line, opened }: Asking, method: string, params: unknown): Answered {
-    const { log, runner, commands, clock, toAll } = this.#parts;
+    const { log, sessions, runner, commands, clock, toAll } = this.#parts;
     if (method === 'session.leave' && requests.isParams(method, params)) {
       opened.delete(params.session);
       return { parts: [{}] };
@@ -131,7 +131,7 @@ export class PretendQuestions {
       return runner.files.put(params);
     }
     if (method === 'value.set' && requests.isParams(method, params)) {
-      const changed = pretendChange(log, params, clock.now());
+      const changed = pretendChange(log, sessions.team, params, clock.now());
       if ('error' in changed) return changed;
       if (changed.written !== undefined) {
         toAll([changed.written], params.session);

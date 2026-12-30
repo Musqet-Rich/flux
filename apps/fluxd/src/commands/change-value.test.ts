@@ -23,7 +23,9 @@ const withAccounts = async (): Promise<Parameters<typeof changeValue>[0]> => {
   );
   store.append([{ kind: 'setting', body: { name: 'director', value: `${BOX}-1` } }]);
   const body = { agent: 'claude', title: 'x', message: { text: 'x' } };
-  store.append([{ kind: 'session.created', session: `${BOX}-1`, body }]);
+  store.append(
+    ['1', '3'].map((id) => ({ kind: 'session.created', session: `${BOX}-${id}`, body })),
+  );
   return { log: store, now };
 };
 
@@ -45,7 +47,7 @@ const mark = (name: string, value: unknown): Change => ({
 });
 
 test('the time of a place in the inbox is by the clock of this box', async () => {
-  const change = mark('place', { place: 'settled', at: 5 });
+  const change = { ...mark('place', { place: 'settled', at: 5 }), session: `${BOX}-3` };
   expect(changeValue(await withAccounts(), change, APP)).toEqual({
     body: { name: 'place', value: { place: 'settled', at: 1000 } },
   });
@@ -105,6 +107,15 @@ test('what the Director did not see stands, and it hears what that is', async ()
   expect(changeValue({ log, now }, pick, DIRECTOR)).toEqual({ stamp: force?.stamp });
   // Whoever may not change it does not hear what it is.
   expect(changeValue({ log, now }, pick, `session:${BOX}-2`)).toEqual({ refused: 'not_allowed' });
+});
+
+test('what the team does not allow is refused, and the person hears why', async () => {
+  const world = await withAccounts();
+  const change = mark('place', { place: 'settled' });
+  expect(changeValue(world, change, APP)).toEqual({
+    refused: 'not_allowed',
+    text: 'The Director cannot be settled or snoozed.',
+  });
 });
 
 test('no other session may set anything', async () => {
