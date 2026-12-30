@@ -39,6 +39,9 @@ export interface CameBack extends Away {
 // One session as the log has it now.
 export interface SessionLog {
   readonly session: string;
+  // From 0 to 1, by its id, and always the same. What many sessions would do at the same moment is spread
+  // out by it (5-accounts, 3.4).
+  readonly part: number;
   readonly now: () => number;
   readonly created: () => SessionCreated | undefined;
   readonly state: () => SessionState | undefined;
@@ -77,6 +80,12 @@ export interface SessionLog {
   // The fields of its state that change. The others stay.
   readonly change: (change: Partial<SessionState>) => Draft;
 }
+
+const partOf = (session: string): number =>
+  Array.from(session, (letter) => letter.codePointAt(0) ?? 0).reduce(
+    (sum, code) => (sum * 31 + code) % 997,
+    0,
+  ) / 997;
 
 // Such an item brought the agent nothing.
 const reportsRead = 'reports_read' satisfies FluxItem;
@@ -123,6 +132,9 @@ export const sessionLog = (
   const state = (): SessionState | undefined => log.values('session.state', session)[0]?.body;
   return {
     session,
+    get part() {
+      return partOf(session);
+    },
     now,
     created: () => log.values('session.created', session)[0]?.body,
     state,

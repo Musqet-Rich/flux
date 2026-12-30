@@ -8,7 +8,7 @@ type Sent = Pick<QueueItem, 'from' | 'what' | 'mode'>;
 const rankOf = (item: Sent): number => {
   if (fluxItem.isOfItsWork(item)) return 0;
   if (item.from === 'operator') return 1;
-  return item.from === 'flux' && item.what === 'wake' ? 3 : 2;
+  return fluxItem.isWake(item) ? 3 : 2;
 };
 
 // The items of a queue in the order they run. It takes them by the first entry of each. Those of one rank

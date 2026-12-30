@@ -131,7 +131,11 @@ test('so has one with more Leads than that', async () => {
 test('what waits for a session and what it left running is told', async () => {
   const { box, add, read, state, manager } = await readWorld();
   const web = add('web', manager);
-  state(web, { background: [{ id: 'b', title: 'a server' }], repo: { box: BOX, folder: '/a' } });
+  state(web, {
+    turn: { id: 'a-turn', openedBy: 'message', how: 'finished', ended: 1 },
+    background: [{ id: 'b', title: 'a server' }],
+    repo: { box: BOX, folder: '/a' },
+  });
   box.store.append([drafts.queued(web, 'm')]);
   const { text } = await read();
   expect(text).toContain(

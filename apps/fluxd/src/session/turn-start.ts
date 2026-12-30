@@ -5,11 +5,15 @@ import { lacksFeature } from './lacks-feature.ts';
 import { type Judged, type Looked, type MayGo, type MustWait, SignInGate } from './sign-in-gate.ts';
 import { Steering, type SteeringParts } from './steering.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
+import { type Wakes, WakeStep } from './wake-step.ts';
 import { whyItWaits } from './why-it-waits.ts';
 import { wordsForAgent } from './words-for-agent.ts';
 
+export type { Wakes };
+
 export interface TurnStartParts extends SteeringParts {
   readonly compacting: CompactStep;
+  readonly wakes: Wakes;
   // Whether nothing may be written any more.
   readonly isOver: () => boolean;
   // Whether something could not be written, and has to be put right first.
@@ -36,6 +40,7 @@ const textOf = (error: unknown): string => (error instanceof Error ? error.messa
 export class TurnStart {
   readonly #parts: TurnStartParts;
   readonly #steering: Steering;
+  readonly #wake: WakeStep;
   #isLooking = false;
   // What was asked for when something else had to be put right first.
   #isAsked = false;
@@ -45,6 +50,7 @@ export class TurnStart {
   constructor(parts: TurnStartParts) {
     this.#parts = parts;
     const { log, current, process, features, fail } = parts;
+    this.#wake = new WakeStep(log, parts.wakes, parts.parts.newId);
     this.#steering = new Steering({ parts: parts.parts, log, current, process, features, fail });
   }
 
@@ -65,9 +71,7 @@ export class TurnStart {
       this.#isAsked = isAsked;
       return undefined;
     }
-    if (this.#isLooking || !this.#isDue() || !this.#parts.current.gate.isDue(isAsked)) {
-      return undefined;
-    }
+    if (this.#isLooking || !this.#isDue() || !this.#mayLook(isAsked)) return undefined;
     this.#isAsked = false;
     return this.#look(isAsked);
   }
@@ -78,6 +82,12 @@ export class TurnStart {
     if (this.#due() !== undefined) return true;
     const { compacting, log } = this.#parts;
     return this.#isReady() && compacting.isAsked && log.state()?.why !== 'away';
+  }
+
+  #mayLook(isAsked: boolean): boolean {
+    const isFree = this.#parts.current.gate.isDue(isAsked);
+    const item = this.#due();
+    return item && this.#wake.isOne(item) ? this.#wake.mayGo(isFree) : isFree;
   }
 
   #isReady(): boolean {
@@ -96,7 +106,7 @@ export class TurnStart {
   // The message that is to get a turn now.
   #due(): GivenMessage['item'] | undefined {
     if (!this.#isReady() || this.#parts.log.state()?.why === 'context_full') return undefined;
-    return this.#steering.waiting.due()[0];
+    return this.#steering.waiting.due()[0] ?? this.#wake.due();
   }
 
   async #look(isAsked: boolean): Promise<void> {
@@ -163,18 +173,21 @@ export class TurnStart {
     current.gate.shut();
   }
 
-  async #begin(item: GivenMessage['item'], verdict: MayGo, looked: Looked): Promise<void> {
+  async #begin(due: GivenMessage['item'], verdict: MayGo, looked: Looked): Promise<void> {
     const { log, current, process } = this.#parts;
+    const filled = this.#wake.filled(due);
+    if (!filled) return;
+    const { item, beside } = filled;
     const { agreed, payer } = verdict;
     const files = item.message && this.#steering.waiting.take(item.message);
     if (!files) return;
     const isStart = !process.isFor(agreed) || process.isOutdated;
     const lost = process.agreed && isStart ? turnEntries.lost(log) : [];
     process.expectHistory();
-    const { due, old } = this.#steering.waiting.toKnow(item);
+    const { due: toKnow, old } = this.#steering.waiting.toKnow(item);
     const entries = [...verdict.entries, ...lost, ...old.map((one) => turnEntries.drop(log, one))];
     const { note } = files;
-    const given = current.begin({ ...verdict, item, entries, isStart, note, toKnow: due });
+    const given = current.begin({ ...verdict, item, entries, isStart, note, toKnow, beside });
     if (given) await this.#give(given, { agreed, payer, looked }, isStart);
   }
 
@@ -230,6 +243,7 @@ export class TurnStart {
     item,
     message,
     toKnow = [],
+    beside,
   }: GivenMessage): ReturnType<typeof wordsForAgent> &
     Pick<ReturnType<Steering['waiting']['given']>, 'pictures'> {
     const { parts, log, process } = this.#parts;
@@ -240,6 +254,7 @@ export class TurnStart {
       ...item,
       text,
       hasReadNothing: process.hasReadNothing,
+      beside,
       toKnow: before.map((one) => ({
         id: one.item.id,
         from: one.item.from,

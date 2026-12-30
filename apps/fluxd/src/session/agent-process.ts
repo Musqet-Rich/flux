@@ -49,8 +49,8 @@ export interface ProcessHooks {
   readonly hear: (event: AgentEvent) => void;
   // Whether a turn runs that is to go on, so that the agent may use the tools of Flux.
   readonly mayAsk: () => boolean;
-  // The reports that its agent has read in the turn that runs, to be added to.
-  readonly reportsRead: () => Set<string>;
+  // Of the turn that runs, to be added to.
+  readonly told: Parameters<typeof toolCalls>[3];
   // See `AgentStart`.
   readonly afterCompact: (most: number) => string | undefined;
   // The same. Only an agent that reports to somebody is started with it, as no session ever comes to do so later.
@@ -208,14 +208,14 @@ export class AgentProcess {
       this.#parts,
       this.#log,
       () => false,
-      () => new Set(),
+      () => ({ reports: new Set(), orders: new Set() }),
     );
     return list.map(({ name }) => name).join(' ');
   }
 
   // One that is let go of may still run for a while. It is not heard, and can do nothing here.
   #hooksOf(run: Run): Pick<AgentStart, 'onEvent' | 'tools' | 'afterCompact' | 'atEnd'> {
-    const { hear, mayAsk, reportsRead, afterCompact, atEnd, report } = this.#hooks;
+    const { hear, mayAsk, told, afterCompact, atEnd, report } = this.#hooks;
     const isGoing = (): boolean => this.#run === run && mayAsk();
     return {
       onEvent: (event) => {
@@ -228,7 +228,7 @@ export class AgentProcess {
         }
         hear(event);
       },
-      tools: toolCalls(this.#parts, this.#log, isGoing, reportsRead, report),
+      tools: toolCalls(this.#parts, this.#log, isGoing, told, report),
       afterCompact: (most) => (this.#run === run ? afterCompact(most) : undefined),
       ...(this.#log.isManaged() && {
         atEnd: () => (isGoing() ? atEnd() : undefined),

@@ -50,10 +50,11 @@ export const memberRests = (
   const name = team.roleOf(log, manager) === 'director' ? 'director' : manager.session;
   return team.openUnder(log, name).flatMap((row) => {
     const { session } = row;
-    const since = restSince(standsOf(log, row));
-    if (since === undefined || stoppedBy(log, session) === 'operator') return [];
     const asks = openQuestion(log, session);
     if (asks === undefined && !waiting.has(session)) return [];
+    // Asked last, as the team of a Lead is looked for among all sessions that ever were.
+    const since = restSince(standsOf(log, row));
+    if (since === undefined || stoppedBy(log, session) === 'operator') return [];
     return [{ of: calledTo(log, row), since, asks }];
   });
 };

@@ -6,6 +6,7 @@ import { type Away, type SessionLog, sessionLog } from '../session/session-log.t
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { sayNoAgent } from '../session/say-no-agent.ts';
+import { TeamWakes } from '../team/team-wakes.ts';
 import { keepTrying } from './keep-trying.ts';
 
 // Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
@@ -39,10 +40,16 @@ export class SessionRunners {
   readonly #untidied = new Map<string, number>();
   // The box was away, and the person is asked before a session goes on.
   #away: Away | undefined;
+  readonly #wakes: TeamWakes;
+  readonly #unwatch: () => void;
   #isClosed = false;
 
   constructor(parts: SessionParts) {
     this.#parts = parts;
+    this.#wakes = new TeamWakes(parts);
+    this.#unwatch = parts.log.watch((change) => {
+      this.#wakes.changed(change);
+    });
     this.#poking = keepTrying((session) => {
       this.#run(session);
     }, parts);
@@ -72,7 +79,7 @@ export class SessionRunners {
   made(session: string): SessionRunner | undefined {
     const here = this.#agentOf(session);
     if (here === undefined || this.#isClosed) return undefined;
-    const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
+    const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session, this.#wakes);
     this.#runners.set(session, runner);
     return runner;
   }
@@ -99,6 +106,7 @@ export class SessionRunners {
   // `away`: the person is asked first.
   takeUp(away?: Away): void {
     this.#away = away;
+    this.#wakes.started();
     for (const session of this.#sessions()) this.#takingUp.now(session);
   }
 
@@ -122,24 +130,24 @@ export class SessionRunners {
     this.#takingUp.again();
     this.#poking.again();
     this.#freeing.again();
+    this.#makeDue();
     for (const runner of this.#runners.values()) {
-      try {
+      this.#tryIt(() => {
         runner.next();
-      } catch (error) {
-        // The others are not to wait for it: one of them may have to be ended.
-        this.#parts.trouble(error);
-      }
+      });
     }
   }
 
   // Those that wait only for a time, once that is over. Oftener than all that `next` does.
   retry(): void {
+    for (const runner of this.#makeDue())
+      this.#tryIt(() => {
+        runner.next();
+      });
     for (const runner of this.#runners.values()) {
-      try {
+      this.#tryIt(() => {
         runner.retry();
-      } catch (error) {
-        this.#parts.trouble(error);
-      }
+      });
     }
   }
 
@@ -160,8 +168,28 @@ export class SessionRunners {
 
   async close(): Promise<void> {
     this.#isClosed = true;
+    this.#unwatch();
     const closing = [...this.#runners.values()].map((one) => one.close());
     await Promise.all([...closing, ...this.#tidied.values()]);
+  }
+
+  // Of the managers that are to be woken now. The runner of one looks at all else that it takes.
+  #makeDue(): SessionRunner[] {
+    try {
+      return this.#wakes.due().flatMap((session) => this.made(session) ?? []);
+    } catch (error) {
+      this.#parts.trouble(error);
+      return [];
+    }
+  }
+
+  // The others are not to wait for it: one of them may have to be ended.
+  #tryIt(step: () => void): void {
+    try {
+      step();
+    } catch (error) {
+      this.#parts.trouble(error);
+    }
   }
 
   async #renewHistory(session: string): Promise<void> {
