@@ -53,7 +53,7 @@ const fold = (one: OpenPage, name: string): HTMLElement => one.button(name);
 
 test('a wake is one row, and draws its reports only once it is open', () => {
   const one = openTeam(wake(['r1', 'r2']), two);
-  const name = 'Flux: 2 reports, 1 needs somebody. From Pictures';
+  const name = 'Flux: 2 reports, 1 needs somebody. From “Pictures”';
   expect(fold(one, name).getAttribute('aria-expanded')).toBe('false');
   expect(messages(one).querySelector('.within')).toBeNull();
   expect(messages(one).textContent).not.toContain('Leave');
@@ -72,9 +72,31 @@ test('a wake is one row, and draws its reports only once it is open', () => {
   expect(messages(one).querySelector('.within')).toBeNull();
 });
 
+test('a wake that may be about members at rest has its words as well as its report', () => {
+  const stopped = { needs: 'none', kind: 'stopped', code: 'stopped' };
+  const one = openTeam(wake(['r1'], 'At rest, nothing asked: Words.'), [madeReport('r1', stopped)]);
+  one.click('Flux: 1 report. From “Pictures”');
+  expect(messages(one).textContent).toContain('Pictures: stopped, needs nobody');
+  expect(messages(one).textContent).toContain('At rest, nothing asked: Words.');
+});
+
+test('a wake whose report comes later is the same row, still open, and has it then', () => {
+  const one = openTeam(wake(['r1']));
+  one.click('Flux: 1 report');
+  expect(messages(one).textContent).toContain('Two reports.');
+  one.box(() => {
+    one.seam.line.entries(asks);
+  });
+  expect(
+    fold(one, 'Flux: 1 report, 1 needs somebody. From “Pictures”').getAttribute('aria-expanded'),
+  ).toBe('true');
+  expect(messages(one).querySelectorAll('.told')).toHaveLength(1);
+  expect(messages(one).textContent).not.toContain('Two reports.');
+});
+
 test('a report opens its session, and one that is not here leaves the words of the message', () => {
   const one = openTeam(wake(['r1', 'r5']), [asks]);
-  one.click('Flux: 2 reports, at least 1 needs somebody. From Pictures');
+  one.click('Flux: 2 reports, at least 1 needs somebody. From “Pictures”');
   expect(messages(one).textContent).toContain('Two reports.');
   one.click('Pictures');
   expect(one.parts.navigation.now().session).toBe(idOf('two'));
@@ -127,7 +149,7 @@ test('a jump to a row that is folded opens it, and it can be closed again', () =
   });
   expect(messages(one).textContent).toContain('Leave two out?');
   expect(document.activeElement?.className).toContain('found-item');
-  one.click('Flux: 1 report, 1 needs somebody. From Pictures');
+  one.click('Flux: 1 report, 1 needs somebody. From “Pictures”');
   expect(messages(one).textContent).not.toContain('Leave two out?');
 });
 

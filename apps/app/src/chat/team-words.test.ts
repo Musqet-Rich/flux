@@ -35,6 +35,18 @@ test('who it was is said by role and title, and never by an id', () => {
   expect(textOf('nobody', namesOf(idOf('nobody')))).toBe('the Director');
 });
 
+const titled = (title: string): string => {
+  const all = nameText.of(new Set([idOf('x')]), [madeRow('x', { title })], null);
+  return nameText.text({ session: idOf('x') }, (session) => all.get(session) ?? nameText.nobody);
+};
+
+test('a title stays one line in its quotes, so it cannot pass for words of Flux', () => {
+  expect(titled('Docs”. Stopped by you')).toBe('a former Director, “Docs". Stopped by you”');
+  expect(titled('Docs\n\u202Eyou\u2028')).toBe('a former Director, “Docs you”');
+  expect(titled('\u202E')).toBe('a former Director, “No title”');
+  expect(titled(`a${'🙂'.repeat(70)}`)).toBe(`a former Director, “a${'🙂'.repeat(59)}…”`);
+});
+
 const brings = (all: [from: string, needs: 'none' | 'manager'][], more: object = {}): Brings => ({
   reports: all.map(([from, needs], at) => ({
     id: String(at),
@@ -55,9 +67,11 @@ test('a wake says how many reports, how many need somebody, and from whom', () =
     ['gone', 'none'],
   ]);
   expect(wakeText.wake(four, false, names)).toBe(
-    'Flux: 4 reports, 2 need somebody. From Docs, The boss and 1 other',
+    'Flux: 4 reports, 2 need somebody. From “Docs”, “The boss” and 1 other',
   );
-  expect(wakeText.wake(brings([['lead', 'none']]), false, names)).toBe('Flux: 1 report. From Docs');
+  expect(wakeText.wake(brings([['lead', 'none']]), false, names)).toBe(
+    'Flux: 1 report. From “Docs”',
+  );
   expect(
     wakeText.wake(brings([['gone', 'manager']], { lacking: 2, orders: 1 }), false, names),
   ).toBe(

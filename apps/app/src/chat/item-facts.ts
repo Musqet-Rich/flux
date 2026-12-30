@@ -1,5 +1,7 @@
 import type { Entry, KnownEntry, QueueItem } from '@flux/protocol';
-import { entryKinds, stamps } from '@flux/protocol';
+import { stamps } from '@flux/protocol';
+
+import { isKnown } from './is-known.ts';
 
 type Of<K extends KnownEntry['kind']> = Extract<KnownEntry, { kind: K }>;
 
@@ -29,7 +31,7 @@ export const itemFacts = (entries: readonly Entry[], beside: readonly KnownEntry
   }
   let last: Of<'msg.agent'> | undefined;
   for (const one of entries) {
-    if (!entryKinds.understands(one)) continue;
+    if (!isKnown(one)) continue;
     if (one.kind === 'queue') keep(items, one);
     if (one.kind === 'msg.agent') last = one;
     if (one.kind === 'report' && last !== undefined && last.body.turn === one.body.turn) {

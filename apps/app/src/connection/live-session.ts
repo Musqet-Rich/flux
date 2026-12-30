@@ -148,8 +148,9 @@ export class LiveSession {
       answered: ({ entries, older, beside = [] }) => {
         this.#dropOlder = undefined;
         this.#olderPage = undefined;
-        this.#beside.page(readEntries(beside));
-        this.#held?.addBefore(this.#mine(readEntries(entries)), older);
+        const own = this.#mine(readEntries(entries));
+        this.#beside.page(readEntries(beside), own);
+        this.#held?.addBefore(own, older);
         this.#show(this.view.now().state);
       },
       failed: ({ code }) => {
@@ -209,8 +210,8 @@ export class LiveSession {
       this.load();
       return;
     }
-    this.#beside.page(readEntries(beside));
     const entries = this.#mine(readEntries(texts));
+    this.#beside.page(readEntries(beside), entries);
     this.#queue = sessionQueue(this.#mine(readEntries(queue)));
     // Those that are over are in it too, so that nothing older brings them back.
     this.#queue.add(entries);

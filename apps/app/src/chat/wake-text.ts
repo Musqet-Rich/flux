@@ -15,7 +15,10 @@ const needText = ({ reports, lacking }: Brings): string | undefined => {
 const whomText = ({ reports }: Brings, names: Names): string | undefined => {
   const sessions = [...new Set(reports.map(({ session }) => session))];
   if (sessions.length === 0) return undefined;
-  const titles = sessions.flatMap((one) => names(one).title ?? []).slice(0, mostNamed);
+  const titles = sessions
+    .flatMap((one) => names(one).title ?? [])
+    .slice(0, mostNamed)
+    .map((title) => `“${title}”`);
   const others = sessions.length - titles.length;
   if (titles.length === 0) {
     return `From ${others === 1 ? 'another session' : `${String(others)} other sessions`}`;

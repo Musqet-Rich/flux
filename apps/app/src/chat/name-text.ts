@@ -13,6 +13,18 @@ export interface Name {
 
 export type Names = (session: string) => Name;
 
+const longest = 120;
+// These end a line, or show what follows turned round.
+const hidden = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]+/gu;
+
+// An agent may have given a title, and here it stands among words of Flux's own: on one line, and it cannot
+// end its quotes.
+const shown = (title: string): string => {
+  const line = titleText(title.replaceAll(hidden, ' ').replaceAll(/[“”]/gu, '"').trim());
+  // Not half of a sign that takes two.
+  return line.length > longest ? `${line.slice(0, longest).replace(/\p{Cs}$/u, '')}…` : line;
+};
+
 const nobody: Name = { title: undefined, role: undefined };
 
 // What the sessions that a chat speaks of are called now. `director`: missing if nobody has said.
@@ -27,7 +39,7 @@ const of = (
       .map((row): [string, Name] => {
         const role = teamRole.of(row, director);
         const isKnown = role !== 'ordinary' || director !== undefined;
-        return [row.session, { title: titleText(row.title), role: isKnown ? role : undefined }];
+        return [row.session, { title: shown(row.title), role: isKnown ? role : undefined }];
       }),
   );
   if (typeof director === 'string' && sessions.has(director) && !names.has(director)) {

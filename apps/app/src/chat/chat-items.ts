@@ -3,6 +3,7 @@ import { entryKinds, ids } from '@flux/protocol';
 
 import type { ChatItem } from './chat-item.ts';
 import { givenItem } from './given-item.ts';
+import { isKnown } from './is-known.ts';
 import type { ItemFacts } from './item-facts.ts';
 import { itemFacts } from './item-facts.ts';
 import type { Fate } from './message-fates.ts';
@@ -81,7 +82,7 @@ const plain = (entry: KnownEntry, key: string): ChatItem | undefined => {
 const nothing = (): undefined => undefined;
 
 const making = (entry: Entry, around: Around): Making => {
-  if (entryKinds.understands(entry)) {
+  if (isKnown(entry)) {
     if (entry.kind === 'msg.user') return ofMessage(entry, around);
     if (entry.kind === 'turn.ended') return ofTurn(entry, around);
     if (entry.kind === 'report') return ofReport(entry, around);
@@ -114,7 +115,7 @@ const givenAgain = (entries: readonly Entry[]): ReadonlySet<Entry> => {
   const last = new Map<string, Entry>();
   const again = new Set<Entry>();
   for (const entry of entries) {
-    if (!entryKinds.understands(entry) || entry.kind !== 'msg.user') continue;
+    if (!isKnown(entry) || entry.kind !== 'msg.user') continue;
     const before = last.get(entry.body.id);
     if (before) again.add(before);
     last.set(entry.body.id, entry);

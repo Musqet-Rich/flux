@@ -70,6 +70,16 @@ test('of what comes live it keeps the reports that a wake names, and who stopped
   expect(held()).toBe(1);
 });
 
+test('a report that comes after the wake that names it is kept, whether that was live or on a page', () => {
+  const { seam, feed, beside } = start();
+  seam.line.pageBeside([wake(5, 'r1')], [wake(4, 'r2')], 9, true);
+  feed.loadOlder();
+  seam.line.pageBeside([wake(2, 'r3')], []);
+  seam.line.entries(wake(10, 'r4'), madeReport('r1'), madeReport('r2'), madeReport('r3'));
+  seam.line.entries(madeReport('r4'), madeReport('r5'));
+  expect(beside()).toEqual(['queue w4', 'report r1', 'report r2', 'report r3', 'report r4']);
+});
+
 test('one that comes while the page is on its way is not lost, and one that is gone goes', () => {
   const { seam, beside } = start();
   seam.line.entries(madeReport('r1'), wake(3, 'r1'));

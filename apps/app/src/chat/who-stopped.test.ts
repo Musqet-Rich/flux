@@ -68,6 +68,26 @@ test.each<[string, Step[], Doer | undefined, Doer | undefined]>([
     undefined,
   ],
   [
+    'both, but the operator had it go on before their own came',
+    [
+      [stop, byLead],
+      ['session.continue', app],
+      [stop, app, refused],
+    ],
+    ofLead,
+    'operator',
+  ],
+  [
+    'both, and what the operator had asked before is no start of it',
+    [
+      ['session.continue', app],
+      [stop, byLead],
+      [stop, app, refused],
+    ],
+    'operator',
+    undefined,
+  ],
+  [
     'the operator for another turn',
     [
       [stop, byLead],
