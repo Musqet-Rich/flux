@@ -2,6 +2,7 @@ import type { OfferedAgent } from '@flux/protocol';
 
 import type { Agent } from './agent/agent.ts';
 import { AgentUnusableError } from './agent/agent-unusable-error.ts';
+import { NoSignInAnswerError } from './agent/no-sign-in-answer-error.ts';
 
 export interface UnusableAgents {
   // Why it cannot be used, for the person. Nothing if it can.
@@ -52,6 +53,8 @@ export const unusableAgents = (
           return answer;
         } catch (error) {
           if (error instanceof AgentUnusableError) found(id, error.message);
+          // It is asked only once it was found in order.
+          if (error instanceof NoSignInAnswerError) found(id);
           throw error;
         }
       },

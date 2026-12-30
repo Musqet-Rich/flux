@@ -33,6 +33,8 @@ test('says what it asks, in its own words if they are known', () => {
 
 test('says what it is doing, how it ended and when it comes back', () => {
   expect(line('starting', { state: null })).toBe('Waiting for its box');
+  // Its box has it, and its first turn is still to come.
+  expect(line('starting', { queued: 1 })).toBe('Starting. 1 message waits');
   expect(line('working')).toBe('Working');
   expect(line('working', { state: madeState({ doing: 'stop' }) })).toBe('Stopping');
   expect(line('moving', { state: madeState({ doing: 'move' }) })).toBe('Moving to another box');

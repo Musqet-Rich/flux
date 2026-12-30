@@ -6,6 +6,7 @@ import { offers } from '../test/choosy-agent.ts';
 import { open } from '../test/running-agent.ts';
 import type { Agent, AgentCheck, AgentOffers } from './agent/agent.ts';
 import { AgentUnusableError } from './agent/agent-unusable-error.ts';
+import { NoSignInAnswerError } from './agent/no-sign-in-answer-error.ts';
 import { scriptedAgent } from './agent/scripted-agent.ts';
 import { type OfferedAgents, offeredAgents } from './offered-agents.ts';
 
@@ -148,6 +149,10 @@ test('one that does not do what Flux needs is not said to be tested, until it do
   expect(list()).toEqual([
     { id: 'claude', own: 'large', pictures: false, trouble: 'made up', models: offers.models },
   ]);
+  // One that does not say who is signed in was looked at first, and is in order.
+  signIn.mockRejectedValueOnce(new NoSignInAnswerError());
+  await expect(here?.signIn(place)).rejects.toThrow('did not say');
+  expect(list()).toEqual(all);
   await here?.signIn(place);
   expect(list()).toEqual(all);
   expect(changed).toHaveBeenCalledTimes(3);
