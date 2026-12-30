@@ -2,11 +2,11 @@ import { readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 import { SettingsUnreadableError } from '../settings-unreadable-error.ts';
-import { askProgram } from './ask-program.ts';
+import { askProgram } from '../ask-program.ts';
 import type { ManagedPlaces } from './managed-places.ts';
-import { parseJson } from './parse-json.ts';
+import { parseJson } from '../parse-json.ts';
 import { readSettings } from './read-settings.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 import { unlessMissing } from './unless-missing.ts';
 
 type Settings = Readonly<Record<string, unknown>>;

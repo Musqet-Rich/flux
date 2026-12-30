@@ -37,6 +37,12 @@ const answer = (log: LogStore, found: SignInFound, change: object): void => {
   log.append([{ kind: 'setting', body: { name: setting, value } }]);
 };
 
+test('an agent that looks after its sign-ins by itself goes on, and no account is said to pay', async () => {
+  const log = await logOf();
+  const found: SignInFound = { pays: 'unknown', isItsOwn: true, others: [] };
+  expect(judge(log, found)).toEqual({ go: true, agreed: { beside: [] }, payer: {}, entries: [] });
+});
+
 test('an answer that is about something else does not count', async () => {
   const log = await logOf();
   answer(log, and(key), { name: 'OTHER' });

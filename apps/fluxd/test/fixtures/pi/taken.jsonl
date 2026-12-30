@@ -1,0 +1,218 @@
+{"dir":"in","line":{"id":"flux-1","type":"get_state"}}
+{"dir":"out","line":{"id":"flux-1","type":"response","command":"get_state","success":true,"data":{"model":{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}},"thinkingLevel":"medium","isStreaming":false,"isCompacting":false,"steeringMode":"one-at-a-time","followUpMode":"one-at-a-time","sessionFile":"/made-up/histories/00000000-0000-4000-8000-000000000001/history/2026-12-30T08-31-43-740Z_00000000-0000-4000-8000-000000000001.jsonl","sessionId":"00000000-0000-4000-8000-000000000001","autoCompactionEnabled":true,"messageCount":0,"pendingMessageCount":0}}}
+{"dir":"in","line":{"id":"flux-2","type":"get_available_models"}}
+{"dir":"out","line":{"id":"flux-2","type":"response","command":"get_available_models","success":true,"data":{"models":[{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}},{"id":"gemma4:latest","name":"gemma4:latest","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}}]}}}
+{"dir":"in","line":{"id":"flux-3","type":"prompt","message":"Run exactly this with the bash tool, once: sleep 3; echo ready. Then answer with only the word done.","streamingBehavior":"steer"}}
+{"dir":"out","line":{"id":"flux-3","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}}
+{"dir":"out","line":{"type":"agent_start"}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"Run exactly this with the bash tool, once: sleep 3; echo ready. Then answer with only the word done."}],"timestamp":1798619504375}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"Run exactly this with the bash tool, once: sleep 3; echo ready. Then answer with only the word done."}],"timestamp":1798619504375}}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The","thinkingSignature":"reasoning"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"pending","timestamp":1798619504717}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"The"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" user"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" wants"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" run"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" a"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" specific"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" command"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" using"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" bash"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tool"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" They"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" want"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" execute"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" `"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"sleep"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" 3"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":";"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" echo"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" ready"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":".`"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" and"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" then"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" reply"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" just"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"done"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\n\nLet"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" use"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" bash"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tool"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" execute"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" this"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" exact"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" command"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","delta":"{\"command\":\"sleep 3; echo ready.\"}"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_end"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user wants me to run a specific command using the bash tool. They want me to execute `sleep 3; echo ready.` and then reply with just \"done\".\n\nLet me use the bash tool to execute this exact command.","thinkingSignature":"reasoning"},{"type":"toolCall","id":"call_061o317b","name":"bash","arguments":{"command":"sleep 3; echo ready."}}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":1594,"output":82,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":1676,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"toolUse","timestamp":1798619504717,"responseId":"chatcmpl-QWIXN2R3WVJBA2ARY3QJ7LKA4K","rawStopReason":"tool_calls","durationMs":4519,"thinkingLevel":"medium"}}}
+{"dir":"out","line":{"type":"tool_execution_start","toolCallId":"call_061o317b","toolName":"bash","args":{"command":"sleep 3; echo ready."}}}
+{"dir":"out","line":{"type":"tool_execution_update","toolCallId":"call_061o317b","toolName":"bash","args":{"command":"sleep 3; echo ready."},"partialResult":{"content":[]}}}
+{"dir":"in","line":{"id":"flux-4","type":"prompt","message":"Use no more tools. Answer with only the word plum, and not with done.","streamingBehavior":"steer"}}
+{"dir":"out","line":{"type":"queue_update","steering":["Use no more tools. Answer with only the word plum, and not with done."],"followUp":[]}}
+{"dir":"out","line":{"id":"flux-4","type":"response","command":"prompt","success":true,"data":{"disposition":"queued"}}}
+{"dir":"in","line":{"id":"flux-5","type":"prompt","message":"Say pear as well.","streamingBehavior":"steer"}}
+{"dir":"out","line":{"type":"queue_update","steering":["Use no more tools. Answer with only the word plum, and not with done.","Say pear as well."],"followUp":[]}}
+{"dir":"out","line":{"id":"flux-5","type":"response","command":"prompt","success":true,"data":{"disposition":"queued"}}}
+{"dir":"out","line":{"type":"tool_execution_update","toolCallId":"call_061o317b","toolName":"bash","args":{"command":"sleep 3; echo ready."},"partialResult":{"content":[{"type":"text","text":"ready.\n"}],"details":{}}}}
+{"dir":"out","line":{"type":"tool_execution_end","toolCallId":"call_061o317b","toolName":"bash","result":{"content":[{"type":"text","text":"ready.\n"}],"structuredContent":{"output":"ready.\n","truncated":false,"exit_code":0,"wall_time_seconds":3.1}},"isError":false,"durationMs":3094}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"toolResult","toolCallId":"call_061o317b","toolName":"bash","content":[{"type":"text","text":"ready.\n"}],"isError":false,"durationMs":3094,"timestamp":1798619512333}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"toolResult","toolCallId":"call_061o317b","toolName":"bash","content":[{"type":"text","text":"ready.\n"}],"isError":false,"durationMs":3094,"timestamp":1798619512333}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user wants me to run a specific command using the bash tool. They want me to execute `sleep 3; echo ready.` and then reply with just \"done\".\n\nLet me use the bash tool to execute this exact command.","thinkingSignature":"reasoning"},{"type":"toolCall","id":"call_061o317b","name":"bash","arguments":{"command":"sleep 3; echo ready."}}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":1594,"output":82,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":1676,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"toolUse","timestamp":1798619504717,"responseId":"chatcmpl-QWIXN2R3WVJBA2ARY3QJ7LKA4K","rawStopReason":"tool_calls","durationMs":4519,"thinkingLevel":"medium"},"toolResults":[{"role":"toolResult","toolCallId":"call_061o317b","toolName":"bash","content":[{"type":"text","text":"ready.\n"}],"isError":false,"durationMs":3094,"timestamp":1798619512333}]}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"queue_update","steering":["Say pear as well."],"followUp":[]}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"Use no more tools. Answer with only the word plum, and not with done."}],"timestamp":1798619509281}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"Use no more tools. Answer with only the word plum, and not with done."}],"timestamp":1798619509281}}}
+{"dir":"in","line":{"id":"flux-6","type":"clear_queue"}}
+{"dir":"out","line":{"type":"queue_update","steering":[],"followUp":[]}}
+{"dir":"out","line":{"id":"flux-6","type":"response","command":"clear_queue","success":true,"data":{"steering":["Say pear as well."],"followUp":[]}}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The","thinkingSignature":"reasoning"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"pending","timestamp":1798619512343}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"The"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" user"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" is"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" asking"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" use"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" a"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" different"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tool"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" -"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" specifically"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"no"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" more"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tools"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" -"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" and"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" answer"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"pl"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"um"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\","}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" not"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"done"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" However"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":","}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" they"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"'re"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" also"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" asking"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" run"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" a"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" command"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" bash"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tool"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\n\nThis"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" is"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" confusing"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" because"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":":"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\n1"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" First"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" they"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" asked"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" use"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" bash"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\n2"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" Then"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" they"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" said"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"Use"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" no"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" more"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tools"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" which"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" seems"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" contradictory"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\n\nI"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" think"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" what"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" they"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" want"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" is"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" simply"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" for"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" acknowledge"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" my"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" action"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" by"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" saying"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"pl"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"um"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" as"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" instructed"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":","}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" without"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" using"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" any"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" additional"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tools"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" or"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" following"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" up"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" standard"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"done"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" acknowledgment"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\n\nLet"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" just"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" answer"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"pl"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"um"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" as"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" they"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" requested"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"pl"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"um"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_end"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_end"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user is asking me to use a different tool - specifically \"no more tools\" - and answer with \"plum\", not \"done\". However, they're also asking me to run a command with the bash tool.\n\nThis is confusing because:\n1. First they asked me to use bash\n2. Then they said \"Use no more tools\" which seems contradictory\n\nI think what they want is simply for me to acknowledge my action by saying \"plum\" as instructed, without using any additional tools or following up with the standard \"done\" acknowledgment.\n\nLet me just answer with \"plum\" as they requested.","thinkingSignature":"reasoning"},{"type":"text","text":"plum"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":73,"output":134,"cacheRead":1590,"cacheWrite":0,"reasoning":0,"totalTokens":1797,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1798619512343,"responseId":"chatcmpl-JJO7WAEAXZYKW27BV5YU5MW6ZV","rawStopReason":"stop","durationMs":2258,"thinkingLevel":"medium"}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user is asking me to use a different tool - specifically \"no more tools\" - and answer with \"plum\", not \"done\". However, they're also asking me to run a command with the bash tool.\n\nThis is confusing because:\n1. First they asked me to use bash\n2. Then they said \"Use no more tools\" which seems contradictory\n\nI think what they want is simply for me to acknowledge my action by saying \"plum\" as instructed, without using any additional tools or following up with the standard \"done\" acknowledgment.\n\nLet me just answer with \"plum\" as they requested.","thinkingSignature":"reasoning"},{"type":"text","text":"plum"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":73,"output":134,"cacheRead":1590,"cacheWrite":0,"reasoning":0,"totalTokens":1797,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1798619512343,"responseId":"chatcmpl-JJO7WAEAXZYKW27BV5YU5MW6ZV","rawStopReason":"stop","durationMs":2258,"thinkingLevel":"medium"},"toolResults":[]}}
+{"dir":"out","line":{"type":"agent_end","messages":[],"willRetry":false}}
+{"dir":"out","line":{"type":"agent_settled","aborted":false}}

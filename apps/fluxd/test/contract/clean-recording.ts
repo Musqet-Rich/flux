@@ -1,7 +1,7 @@
 // Takes out of a recording what is of the place it was made in, before it goes into this public
 // repository. Nothing else is changed, and no recording is ever changed by hand.
-import { list } from '../../src/agent/claude/list.ts';
-import { record } from '../../src/agent/claude/record.ts';
+import { list } from '../../src/agent/list.ts';
+import { record } from '../../src/agent/record.ts';
 
 type Row = Readonly<Record<string, unknown>>;
 

@@ -1,5 +1,5 @@
 import type { AgentTools } from '../agent.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 import { undocumented } from './undocumented.ts';
 
 type Message = Readonly<Record<string, unknown>>;

@@ -5,7 +5,7 @@ import type { HistoryPlace } from '../agent.ts';
 import { HistoryUnreadableError } from '../history-unreadable-error.ts';
 import { claudeFolder } from './claude-folder.ts';
 import { deadLink } from './dead-link.ts';
-import { isMissing } from './is-missing.ts';
+import { isMissing } from '../is-missing.ts';
 import { keptBySession } from './kept-by-session.ts';
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;

@@ -1,6 +1,6 @@
 import { hostname } from 'node:os';
 
-import { askProgram } from './agent/claude/ask-program.ts';
+import { askProgram } from './agent/ask-program.ts';
 import { cutText } from './cut-text.ts';
 import { shownName } from './members/shown-name.ts';
 

@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { record } from '../../src/agent/claude/record.ts';
+import { record } from '../../src/agent/record.ts';
 import { cleanRecording } from './clean-recording.ts';
 import { privateNames } from './private-names.ts';
 import { recordingFiles } from './recording-files.ts';

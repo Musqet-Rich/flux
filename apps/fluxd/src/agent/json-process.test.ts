@@ -3,20 +3,20 @@ import { realpath } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
 
-import { fakeProgram as program } from '../../../test/fake-program.ts';
-import { type Messages, messages } from '../../../test/messages.ts';
-import { tempFolder } from '../../../test/temp-folder.ts';
-import { type ClaudeProcess, claudeProcess, type ClaudeProcessOptions } from './claude-process.ts';
+import { fakeProgram as program } from '../../test/fake-program.ts';
+import { type Messages, messages } from '../../test/messages.ts';
+import { tempFolder } from '../../test/temp-folder.ts';
+import { type JsonProcess, jsonProcess, type JsonProcessOptions } from './json-process.ts';
 
 interface Run extends Messages {
-  readonly process: ClaudeProcess;
+  readonly process: JsonProcess;
   readonly logged: string[];
 }
 
-const run = async (more: Partial<ClaudeProcessOptions> = {}): Promise<Run> => {
+const run = async (more: Partial<JsonProcessOptions> = {}): Promise<Run> => {
   const heard = messages();
   const logged: string[] = [];
-  const process = claudeProcess({
+  const process = jsonProcess({
     program,
     args: [],
     folder: '/',
@@ -155,7 +155,7 @@ test.each([
 });
 
 test('without a free file handle it is gone, and fluxd goes on', () => {
-  const script = fileURLToPath(new URL('../../../test/out-of-handles.ts', import.meta.url));
+  const script = fileURLToPath(new URL('../../test/out-of-handles.ts', import.meta.url));
   const command = 'ulimit -n 64; exec "$0" "$1"';
   const said = execFileSync('sh', ['-c', command, process.execPath, script], {
     encoding: 'utf8',

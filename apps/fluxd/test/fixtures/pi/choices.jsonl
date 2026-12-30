@@ -1,0 +1,27 @@
+{"dir":"in","line":{"id":"flux-1","type":"get_state"}}
+{"dir":"out","line":{"id":"flux-1","type":"response","command":"get_state","success":true,"data":{"model":{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}},"thinkingLevel":"medium","isStreaming":false,"isCompacting":false,"steeringMode":"one-at-a-time","followUpMode":"one-at-a-time","sessionFile":"/made-up/histories/00000000-0000-4000-8000-000000000001/history/2026-12-30T08-29-19-121Z_00000000-0000-4000-8000-000000000001.jsonl","sessionId":"00000000-0000-4000-8000-000000000001","autoCompactionEnabled":true,"messageCount":0,"pendingMessageCount":0}}}
+{"dir":"in","line":{"id":"flux-2","type":"get_available_models"}}
+{"dir":"out","line":{"id":"flux-2","type":"response","command":"get_available_models","success":true,"data":{"models":[{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}},{"id":"gemma4:latest","name":"gemma4:latest","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}}]}}}
+{"dir":"in","line":{"id":"flux-3","type":"set_thinking_level","level":"low"}}
+{"dir":"out","line":{"type":"thinking_level_changed","level":"low"}}
+{"dir":"out","line":{"id":"flux-3","type":"response","command":"set_thinking_level","success":true}}
+{"dir":"in","line":{"id":"flux-4","type":"get_session_stats"}}
+{"dir":"out","line":{"id":"flux-4","type":"response","command":"get_session_stats","success":true,"data":{"sessionFile":"/made-up/histories/00000000-0000-4000-8000-000000000001/history/2026-12-30T08-29-19-121Z_00000000-0000-4000-8000-000000000001.jsonl","sessionId":"00000000-0000-4000-8000-000000000001","userMessages":0,"assistantMessages":0,"toolCalls":0,"toolResults":0,"totalMessages":0,"tokens":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0},"cost":0,"contextUsage":{"tokens":0,"contextWindow":32768,"percent":0}}}}
+{"dir":"in","line":{"id":"flux-5","type":"set_model","provider":"ollama","modelId":"gemma4:latest"}}
+{"dir":"out","line":{"id":"flux-5","type":"response","command":"set_model","success":true,"data":{"id":"gemma4:latest","name":"gemma4:latest","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}}}}
+{"dir":"in","line":{"id":"flux-6","type":"set_thinking_level","level":"high"}}
+{"dir":"out","line":{"type":"thinking_level_changed","level":"high"}}
+{"dir":"out","line":{"id":"flux-6","type":"response","command":"set_thinking_level","success":true}}
+{"dir":"in","line":{"id":"flux-7","type":"set_thinking_level","level":"medium"}}
+{"dir":"out","line":{"type":"thinking_level_changed","level":"medium"}}
+{"dir":"out","line":{"id":"flux-7","type":"response","command":"set_thinking_level","success":true}}
+{"dir":"in","line":{"id":"flux-8","type":"set_model","provider":"ollama","modelId":"nothing"}}
+{"dir":"out","line":{"id":"flux-8","type":"response","command":"set_model","success":false,"error":"Model not found: ollama/nothing"}}
+{"dir":"in","line":{"id":"flux-9","type":"get_session_stats"}}
+{"dir":"out","line":{"id":"flux-9","type":"response","command":"get_session_stats","success":true,"data":{"sessionFile":"/made-up/histories/00000000-0000-4000-8000-000000000001/history/2026-12-30T08-29-19-121Z_00000000-0000-4000-8000-000000000001.jsonl","sessionId":"00000000-0000-4000-8000-000000000001","userMessages":0,"assistantMessages":0,"toolCalls":0,"toolResults":0,"totalMessages":0,"tokens":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0},"cost":0,"contextUsage":{"tokens":0,"contextWindow":32768,"percent":0}}}}
+{"dir":"in","line":{"id":"flux-10","type":"set_model","provider":"ollama","modelId":"qwen3.5:4b"}}
+{"dir":"out","line":{"id":"flux-10","type":"response","command":"set_model","success":true,"data":{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}}}}
+{"dir":"in","line":{"id":"flux-11","type":"compact","customInstructions":"Keep the word walnut."}}
+{"dir":"out","line":{"type":"compaction_start","reason":"manual"}}
+{"dir":"out","line":{"type":"compaction_end","reason":"manual","aborted":false,"willRetry":false,"errorMessage":"Compaction failed: Nothing to compact (session too small)"}}
+{"dir":"out","line":{"id":"flux-11","type":"response","command":"compact","success":false,"error":"Nothing to compact (session too small)"}}

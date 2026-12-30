@@ -1,0 +1,195 @@
+{"dir":"in","line":{"id":"flux-1","type":"get_state"}}
+{"dir":"out","line":{"id":"flux-1","type":"response","command":"get_state","success":true,"data":{"model":{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}},"thinkingLevel":"medium","isStreaming":false,"isCompacting":false,"steeringMode":"one-at-a-time","followUpMode":"one-at-a-time","sessionFile":"/made-up/histories/00000000-0000-4000-8000-000000000001/history/2026-12-30T08-38-37-351Z_00000000-0000-4000-8000-000000000001.jsonl","sessionId":"00000000-0000-4000-8000-000000000001","autoCompactionEnabled":true,"messageCount":0,"pendingMessageCount":0}}}
+{"dir":"in","line":{"id":"flux-2","type":"get_available_models"}}
+{"dir":"out","line":{"id":"flux-2","type":"response","command":"get_available_models","success":true,"data":{"models":[{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}},{"id":"gemma4:latest","name":"gemma4:latest","provider":"ollama","baseUrl":"http://127.0.0.1:11434/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":true,"contextWindow":32768,"maxTokens":4096,"compat":{"supportsDeveloperRole":false}}]}}}
+{"dir":"in","line":{"id":"flux-3","type":"prompt","message":"Call the tool flux_open once, with the title walnut. Then say only the number, with no full stop.","streamingBehavior":"steer"}}
+{"dir":"out","line":{"id":"flux-3","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}}
+{"dir":"out","line":{"type":"agent_start"}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"Call the tool flux_open once, with the title walnut. Then say only the number, with no full stop."}],"timestamp":1798619917463}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"Call the tool flux_open once, with the title walnut. Then say only the number, with no full stop."}],"timestamp":1798619917463}}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The","thinkingSignature":"reasoning"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"pending","timestamp":1798619917488}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"The"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" user"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" wants"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" call"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" flux"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"_open"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" title"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"wal"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"nut"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" and"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" then"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" only"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" return"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" number"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" without"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" a"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" full"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" stop"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" Let"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" make"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" function"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" call"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","delta":"{\"title\":\"walnut\"}"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_end"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user wants me to call flux_open with the title \"walnut\" and then only return the number without a full stop. Let me make the function call.","thinkingSignature":"reasoning"},{"type":"toolCall","id":"call_wpndjjqv","name":"flux_open","arguments":{"title":"walnut"}}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":1670,"output":62,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":1732,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"toolUse","timestamp":1798619917488,"responseId":"chatcmpl-FA4BF56APQZTEI5QXAMWPM5QAY","rawStopReason":"tool_calls","durationMs":3826,"thinkingLevel":"medium"}}}
+{"dir":"out","line":{"type":"tool_execution_start","toolCallId":"call_wpndjjqv","toolName":"flux_open","args":{"title":"walnut"}}}
+{"dir":"out","line":{"type":"extension_ui_request","id":"a41df810-4e17-44e6-92f3-59d95b4849ae","method":"input","title":"flux","placeholder":"{\"tool\":\"flux_open\",\"input\":{\"title\":\"walnut\"}}"}}
+{"dir":"in","line":{"type":"extension_ui_response","id":"a41df810-4e17-44e6-92f3-59d95b4849ae","value":"{\"text\":\"Number 41.\",\"failed\":false}"}}
+{"dir":"out","line":{"type":"tool_execution_end","toolCallId":"call_wpndjjqv","toolName":"flux_open","result":{"content":[{"type":"text","text":"Number 41."}],"details":{}},"isError":false,"durationMs":1}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"toolResult","toolCallId":"call_wpndjjqv","toolName":"flux_open","content":[{"type":"text","text":"Number 41."}],"details":{},"isError":false,"durationMs":1,"timestamp":1798619921318}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"toolResult","toolCallId":"call_wpndjjqv","toolName":"flux_open","content":[{"type":"text","text":"Number 41."}],"details":{},"isError":false,"durationMs":1,"timestamp":1798619921318}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user wants me to call flux_open with the title \"walnut\" and then only return the number without a full stop. Let me make the function call.","thinkingSignature":"reasoning"},{"type":"toolCall","id":"call_wpndjjqv","name":"flux_open","arguments":{"title":"walnut"}}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":1670,"output":62,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":1732,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"toolUse","timestamp":1798619917488,"responseId":"chatcmpl-FA4BF56APQZTEI5QXAMWPM5QAY","rawStopReason":"tool_calls","durationMs":3826,"thinkingLevel":"medium"},"toolResults":[{"role":"toolResult","toolCallId":"call_wpndjjqv","toolName":"flux_open","content":[{"type":"text","text":"Number 41."}],"details":{},"isError":false,"durationMs":1,"timestamp":1798619921318}]}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The","thinkingSignature":"reasoning"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"pending","timestamp":1798619921319}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"The"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" tool"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" returned"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"Number"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" 4"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"1"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":".\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" and"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" I"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" need"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" output"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" just"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" number"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" without"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" any"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" full"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" stop"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" So"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" I"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" should"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" say"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"4"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"1"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" as"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" my"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" response"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"4"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"1"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_end"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_end"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The tool returned \"Number 41.\" and I need to output just the number without any full stop. So I should say \"41\" as my response.","thinkingSignature":"reasoning"},{"type":"text","text":"41"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":20,"output":39,"cacheRead":1733,"cacheWrite":0,"reasoning":0,"totalTokens":1792,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1798619921319,"responseId":"chatcmpl-BPCTURU2IQMH6CLDYMMKCE62N2","rawStopReason":"stop","durationMs":685,"thinkingLevel":"medium"}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The tool returned \"Number 41.\" and I need to output just the number without any full stop. So I should say \"41\" as my response.","thinkingSignature":"reasoning"},{"type":"text","text":"41"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":20,"output":39,"cacheRead":1733,"cacheWrite":0,"reasoning":0,"totalTokens":1792,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1798619921319,"responseId":"chatcmpl-BPCTURU2IQMH6CLDYMMKCE62N2","rawStopReason":"stop","durationMs":685,"thinkingLevel":"medium"},"toolResults":[]}}
+{"dir":"out","line":{"type":"agent_end","messages":[],"willRetry":false}}
+{"dir":"out","line":{"type":"agent_settled","aborted":false}}
+{"dir":"in","line":{"id":"flux-4","type":"prompt","message":"Call the tool flux_open once, with the title pear. It fails, and that is fine. Then say only: over","streamingBehavior":"steer"}}
+{"dir":"out","line":{"id":"flux-4","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}}
+{"dir":"out","line":{"type":"agent_start"}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"Call the tool flux_open once, with the title pear. It fails, and that is fine. Then say only: over"}],"timestamp":1798619922015}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"Call the tool flux_open once, with the title pear. It fails, and that is fine. Then say only: over"}],"timestamp":1798619922015}}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The","thinkingSignature":"reasoning"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"pending","timestamp":1798619922016}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"The"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" user"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" wants"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" call"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" flux"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"_open"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" title"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"pear"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" and"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" then"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" say"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"over"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" if"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" it"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" fails"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" Let"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" me"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" try"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" calling"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" function"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" first"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" see"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" if"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" it"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" works"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" or"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" not"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"."}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","delta":"{\"title\":\"pear\"}"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_end"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user wants me to call flux_open with title \"pear\" and then say \"over\" if it fails. Let me try calling the function first to see if it works or not.","thinkingSignature":"reasoning"},{"type":"toolCall","id":"call_h0e7zikl","name":"flux_open","arguments":{"title":"pear"}}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":86,"output":66,"cacheRead":1666,"cacheWrite":0,"reasoning":0,"totalTokens":1818,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"toolUse","timestamp":1798619922016,"responseId":"chatcmpl-H35ALCMYW6FGFALKPS2EW4VRXP","rawStopReason":"tool_calls","durationMs":1171,"thinkingLevel":"medium"}}}
+{"dir":"out","line":{"type":"tool_execution_start","toolCallId":"call_h0e7zikl","toolName":"flux_open","args":{"title":"pear"}}}
+{"dir":"out","line":{"type":"extension_ui_request","id":"9033e4be-fb3d-4403-8d80-f21349424aa3","method":"input","title":"flux","placeholder":"{\"tool\":\"flux_open\",\"input\":{\"title\":\"pear\"}}"}}
+{"dir":"in","line":{"type":"extension_ui_response","id":"9033e4be-fb3d-4403-8d80-f21349424aa3","value":"{\"text\":\"No more work may be opened.\",\"failed\":true}"}}
+{"dir":"out","line":{"type":"tool_execution_end","toolCallId":"call_h0e7zikl","toolName":"flux_open","result":{"content":[{"type":"text","text":"No more work may be opened."}],"details":{}},"isError":true,"durationMs":1}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"toolResult","toolCallId":"call_h0e7zikl","toolName":"flux_open","content":[{"type":"text","text":"No more work may be opened."}],"details":{},"isError":true,"durationMs":1,"timestamp":1798619923189}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"toolResult","toolCallId":"call_h0e7zikl","toolName":"flux_open","content":[{"type":"text","text":"No more work may be opened."}],"details":{},"isError":true,"durationMs":1,"timestamp":1798619923189}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The user wants me to call flux_open with title \"pear\" and then say \"over\" if it fails. Let me try calling the function first to see if it works or not.","thinkingSignature":"reasoning"},{"type":"toolCall","id":"call_h0e7zikl","name":"flux_open","arguments":{"title":"pear"}}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":86,"output":66,"cacheRead":1666,"cacheWrite":0,"reasoning":0,"totalTokens":1818,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"toolUse","timestamp":1798619922016,"responseId":"chatcmpl-H35ALCMYW6FGFALKPS2EW4VRXP","rawStopReason":"tool_calls","durationMs":1171,"thinkingLevel":"medium"},"toolResults":[{"role":"toolResult","toolCallId":"call_h0e7zikl","toolName":"flux_open","content":[{"type":"text","text":"No more work may be opened."}],"details":{},"isError":true,"durationMs":1,"timestamp":1798619923189}]}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The","thinkingSignature":"reasoning"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"pending","timestamp":1798619923190}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"The"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" call"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" failed"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" as"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" expected"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" with"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" the"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" message"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" \""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"No"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" more"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" work"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" may"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" be"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" opened"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":".\""}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" Now"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" I"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" need"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" to"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" say"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" only"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":":"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":" over"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_start"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"over"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"thinking_end"}}}
+{"dir":"out","line":{"type":"message_update","assistantMessageEvent":{"type":"text_end"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The call failed as expected with the message \"No more work may be opened.\" Now I need to say only: over","thinkingSignature":"reasoning"},{"type":"text","text":"over"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":22,"output":28,"cacheRead":1819,"cacheWrite":0,"reasoning":0,"totalTokens":1869,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1798619923190,"responseId":"chatcmpl-6RIIIT3YDUHQOB4QKZZTEEDNHX","rawStopReason":"stop","durationMs":519,"thinkingLevel":"medium"}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"The call failed as expected with the message \"No more work may be opened.\" Now I need to say only: over","thinkingSignature":"reasoning"},{"type":"text","text":"over"}],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":22,"output":28,"cacheRead":1819,"cacheWrite":0,"reasoning":0,"totalTokens":1869,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1798619923190,"responseId":"chatcmpl-6RIIIT3YDUHQOB4QKZZTEEDNHX","rawStopReason":"stop","durationMs":519,"thinkingLevel":"medium"},"toolResults":[]}}
+{"dir":"out","line":{"type":"agent_end","messages":[],"willRetry":false}}
+{"dir":"out","line":{"type":"agent_settled","aborted":false}}

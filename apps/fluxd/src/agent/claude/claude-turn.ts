@@ -1,5 +1,5 @@
 import type { AgentEvent } from '../agent.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 
 export interface ClaudeTurn {
   // For a compaction Flux asked for.

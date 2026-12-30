@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { AgentGoneError } from '../agent-gone-error.ts';
 import { AgentRefusedError } from '../agent-refused-error.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 
 type Message = Readonly<Record<string, unknown>>;
 

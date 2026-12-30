@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, copyFileSync, globSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { lineSplitter } from '../../src/agent/claude/line-splitter.ts';
+import { lineSplitter } from '../../src/agent/line-splitter.ts';
 import { recordingFiles } from './recording-files.ts';
 
 const { TAP_PROGRAM = '', TAP_FILE = '', ...env } = process.env;

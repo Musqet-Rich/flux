@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"00000000-0000-4000-8000-000000000001","timestamp":"2026-12-30T08:31:43.740Z","cwd":"/made-up/work"}
+{"type":"message","id":"7368652a","parentId":"7075007f","timestamp":"2026-12-30T08:31:44.379Z","message":{"role":"user","content":[{"type":"text","text":"Run exactly this with the bash tool, once: sleep 3; echo ready. Then answer with only the word done."}],"timestamp":1798619504375}}
+{"type":"message","id":"80e37b12","parentId":"1681dadb","timestamp":"2026-12-30T08:31:52.341Z","message":{"role":"user","content":[{"type":"text","text":"Use no more tools. Answer with only the word plum, and not with done."}],"timestamp":1798619509281}}

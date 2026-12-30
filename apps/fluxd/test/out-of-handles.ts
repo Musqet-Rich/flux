@@ -1,7 +1,7 @@
 // Run by a test, with few file handles allowed: takes them all, then starts a program.
 import { openSync, writeSync } from 'node:fs';
 
-import { claudeProcess } from '../src/agent/claude/claude-process.ts';
+import { jsonProcess } from '../src/agent/json-process.ts';
 
 const takeAll = (): void => {
   try {
@@ -12,7 +12,7 @@ const takeAll = (): void => {
 };
 
 takeAll();
-const process = claudeProcess({
+const process = jsonProcess({
   program: '/bin/cat',
   args: [],
   folder: '/',

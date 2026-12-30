@@ -1,7 +1,7 @@
 import type { AgentStart } from '../agent.ts';
 import { SignInChangedError } from '../sign-in-changed-error.ts';
 import type { Box } from './box.ts';
-import { type ClaudeProcess, claudeProcess } from './claude-process.ts';
+import { type JsonProcess, jsonProcess } from '../json-process.ts';
 import { holdSignIn } from './hold-sign-in.ts';
 import { settingsFile } from './settings-file.ts';
 import { undocumented } from './undocumented.ts';
@@ -21,7 +21,7 @@ export interface StartClaude {
 }
 
 export interface StartedClaude {
-  readonly process: ClaudeProcess;
+  readonly process: JsonProcess;
   // To be called once Claude has answered anything: by then it has read its settings.
   readonly settingsRead: () => Promise<void>;
 }
@@ -70,7 +70,7 @@ export const startClaude = async ({
       ? ['--dangerously-skip-permissions']
       : ['--permission-mode', 'default', ...undocumented.askOnStream]),
   ];
-  const process = claudeProcess({ program, args, folder, env: held.env, onMessage, log });
+  const process = jsonProcess({ program, args, folder, env: held.env, onMessage, log });
   // Whatever happens, the file does not outlive the process.
   void process.gone.then(settings.remove);
   return { process, settingsRead: settings.remove };

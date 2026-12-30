@@ -1,12 +1,12 @@
 import type { AgentEvent } from '../agent.ts';
 import type { ClaudeCompaction } from './claude-compaction.ts';
 import { type ClaudeTurn, claudeTurn } from './claude-turn.ts';
-import { list } from './list.ts';
+import { list } from '../list.ts';
 import { messageEvents } from './message-events.ts';
-import { record } from './record.ts';
+import { record } from '../record.ts';
 import { turnEnd } from './turn-end.ts';
 import { undocumented } from './undocumented.ts';
-import { unknownKinds } from './unknown-kinds.ts';
+import { unknownKinds } from '../unknown-kinds.ts';
 import { type UsageMeter, usageMeter } from './usage-meter.ts';
 
 type Message = Readonly<Record<string, unknown>>;
