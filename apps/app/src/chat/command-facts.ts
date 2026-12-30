@@ -45,14 +45,26 @@ const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
   'queue.edit': 'The message was not changed',
   'queue.remove': 'The message was not removed',
   'session.model': 'The model or effort was not changed',
+  'session.compact': 'The context was not compacted',
+  'session.clear': 'The context was not cleared',
   cancel: 'The message was not withdrawn',
   'session.continue': 'It did not go on',
 };
 
-const failureText = ({ name, state }: ListedCommand): string => {
+// The words for `not_possible`, where the box says no more than that and there is more to say.
+const notPossible: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
   // What is not running any more is all that its box cannot stop.
-  if (name === 'task.stop' && state.state === 'refused' && state.code === 'not_possible') {
-    return 'What ran in the background had ended already, so there was nothing to stop.';
+  'task.stop': 'What ran in the background had ended already, so there was nothing to stop.',
+  'session.compact':
+    'Nothing was changed about compacting: it is being done already, or there is nothing to compact.',
+  'session.clear':
+    'The context was not cleared: something of this session still runs, or there is nothing to clear.',
+};
+
+const failureText = ({ name, state }: ListedCommand): string => {
+  const known = notPossible[name];
+  if (known !== undefined && state.state === 'refused' && state.code === 'not_possible') {
+    return known;
   }
   const what = undone[name] ?? 'Something you asked for was not done';
   // The box says only that it does not wait any more.

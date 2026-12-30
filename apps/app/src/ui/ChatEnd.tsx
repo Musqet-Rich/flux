@@ -2,12 +2,16 @@ import type { ReactElement } from 'react';
 
 import type { FoundSession } from '../list/find-session.ts';
 import type { AppParts } from '../page/app-parts.ts';
+import { ClearQuestion } from './ClearQuestion.tsx';
 import { SessionWaits } from './SessionWaits.tsx';
 
 interface Props {
   found: FoundSession;
   parts: Pick<AppParts, 'actions' | 'answers' | 'clock' | 'connection' | 'places'>;
   hasQueue: boolean;
+  // The operator typed what clears the context at a terminal.
+  isClearing: boolean;
+  cleared: () => void;
   // The session no longer has to stay where it was in the list.
   released: () => void;
 }
@@ -17,9 +21,14 @@ const Settle = ({
   parts: { places },
   found,
   released,
-}: Omit<Props, 'hasQueue'>): ReactElement | null => {
+}: Pick<Props, 'parts' | 'found' | 'released'>): ReactElement | null => {
   const { row, standing, stands, canPutAway } = found;
-  if (!canPutAway || (standing !== 'finished' && standing !== 'settled')) return null;
+  if (
+    !canPutAway ||
+    row.state?.doing === 'compact' ||
+    (standing !== 'finished' && standing !== 'settled')
+  )
+    return null;
   const isSettled = standing === 'settled';
   return (
     <div className="fin">
@@ -41,10 +50,39 @@ const Settle = ({
   );
 };
 
+// That compacting was asked for, as long as it waits for the turn.
+const Compacts = ({
+  parts: { actions },
+  found: { row },
+}: Pick<Props, 'parts' | 'found'>): ReactElement | null =>
+  (row.state?.afterTurn?.compact ?? null) === null ? null : (
+    <div className="fin" data-row tabIndex={-1}>
+      <span className="grow">Compacts its context after this turn.</span>
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          actions.compact(row.session, { wanted: false });
+        }}
+      >
+        Do not compact
+      </button>
+    </div>
+  );
+
 // Below the messages: what the session waits for, or what to do once it is over.
-export const ChatEnd = ({ parts, found, hasQueue, released }: Props): ReactElement => (
-  <>
-    <SessionWaits {...{ parts, found, hasQueue }} />
-    <Settle {...{ parts, found, released }} />
-  </>
-);
+export const ChatEnd = (props: Props): ReactElement => {
+  const { parts, found, hasQueue, isClearing, cleared, released } = props;
+  return (
+    <>
+      <SessionWaits {...{ parts, found, hasQueue }} />
+      <Compacts {...{ parts, found }} />
+      {isClearing ? (
+        <section className="why" aria-label="Clear the context" data-row tabIndex={-1}>
+          <ClearQuestion {...{ parts, found }} over={cleared} />
+        </section>
+      ) : null}
+      <Settle {...{ parts, found, released }} />
+    </>
+  );
+};

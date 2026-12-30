@@ -66,7 +66,7 @@ test.each([
   ['away', 'was away', 'Go on'],
   ['held', 'held here', 'Go on'],
   ['worktree_failed', 'worktree', 'Try again'],
-  ['context_full', 'context is full', undefined],
+  ['context_full', 'context is full', 'Try again'],
   ['sign_in', 'needs your yes or no', 'Look again'],
   ['no_answer', 'does not say which account', 'Look again'],
   ['unusable_agent', 'cannot be used. Why is above.', 'Look again'],

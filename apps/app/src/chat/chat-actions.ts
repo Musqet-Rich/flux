@@ -1,4 +1,4 @@
-import type { CommandArgs, CommandName } from '@flux/protocol';
+import type { CommandArgs } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { Connection } from '../connection/connection.ts';
@@ -17,6 +17,10 @@ export interface ChatActions {
   stop: (session: string, turn: string) => void;
   // Its model or effort. What is left out stays, and `null` is back to the default.
   choose: (session: string, choice: CommandArgs['session.model']) => void;
+  // "Compact now", with what the summary must hold on to if anything was said, or taken back.
+  compact: (session: string, ask: CommandArgs['session.compact']) => void;
+  // The agent begins anew. To be asked about first.
+  clear: (session: string) => void;
   // Of a command or subagent that the agent left running.
   stopTask: (session: string, task: string) => void;
   // The folder of its own that Flux made for it.
@@ -61,29 +65,31 @@ const endings = (
   },
 });
 
-// What became of an earlier one says nothing of a new one, and would stay after it.
-const insteadOf = (
-  { commands: all, dismiss }: Pick<Connection, 'commands' | 'dismiss'>,
-  session: string,
-  wanted: CommandName,
-): void => {
-  for (const { id, name, to } of all.now()) {
-    if (name === wanted && to === session) dismiss(id);
-  }
-};
-
 const changing = (
   connection: Pick<Connection, 'command' | 'commands' | 'dismiss'>,
-): Pick<ChatActions, 'choose' | 'removeWorktree'> => ({
-  choose: (session, choice) => {
-    insteadOf(connection, session, 'session.model');
-    connection.command('session.model', session, choice);
-  },
-  removeWorktree: (session) => {
-    insteadOf(connection, session, 'worktree.remove');
-    connection.command('worktree.remove', session, {});
-  },
-});
+): Pick<ChatActions, 'choose' | 'compact' | 'clear' | 'removeWorktree'> => {
+  // What became of an earlier one says nothing of this one, and would stay after it.
+  const again: Connection['command'] = (name, session, args) => {
+    for (const one of connection.commands.now()) {
+      if (one.name === name && one.to === session) connection.dismiss(one.id);
+    }
+    return connection.command(name, session, args);
+  };
+  return {
+    choose: (session, choice) => {
+      again('session.model', session, choice);
+    },
+    compact: (session, ask) => {
+      again('session.compact', session, ask);
+    },
+    clear: (session) => {
+      again('session.clear', session, {});
+    },
+    removeWorktree: (session) => {
+      again('worktree.remove', session, {});
+    },
+  };
+};
 
 // Below what is there already.
 const writeOn = (drafts: Drafts, session: string, text: string): void => {

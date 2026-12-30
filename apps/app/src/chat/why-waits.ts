@@ -14,6 +14,8 @@ export interface WhyWaits {
   accounts?: readonly BoxAccount[];
   // The words on the button that has the box go on, if that helps.
   goOn?: string;
+  // Whether it helps to let the agent begin anew.
+  canClear?: boolean;
 }
 
 // `hasQueue`: a message waits below, or is held there.
@@ -63,7 +65,11 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
   ],
   [
     'context_full',
-    () => ({ text: 'Its context is full, so it cannot go on. Start a new session for the rest.' }),
+    () => ({
+      text: 'Its context is full, so it cannot go on. Clear it, or pick a model with room for more in the details. Then what waits is read.',
+      goOn: 'Try again',
+      canClear: true,
+    }),
   ],
   [
     'sign_in',

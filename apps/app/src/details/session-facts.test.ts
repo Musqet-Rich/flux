@@ -33,19 +33,16 @@ test('the status has the reason with it, and is not said twice', () => {
   );
 });
 
-test('a session in a repo has its repo, branch and context', () => {
+test('a session in a repo has its repo and branch', () => {
   const state = madeState({
     repo: { remote: 'example.com/team/web' },
     branch: 'fix',
     folder: '/work/web-1',
-    context: 84_000,
-    contextCompacted: 9000,
   });
   expect(lines(found({ row: madeRow('one', { state }) }), true)).toEqual([
     'Box: Harbour',
     'Repo: example.com/team/web',
     'Branch: fix',
-    'Context: 84,000 tokens. It was 9,000 tokens after it last made room.',
   ]);
 });
 

@@ -5,7 +5,7 @@ import { useChat } from '../hooks/useChat.ts';
 import { useChatPlace } from '../hooks/useChatPlace.ts';
 import type { FoundSession } from '../list/find-session.ts';
 import { useSeen } from '../hooks/useSeen.ts';
-import { useWatched } from '../hooks/useWatched.ts';
+import { useSending } from '../hooks/useSending.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { ChatBox } from './ChatBox.tsx';
 import { ChatColumn } from './ChatColumn.tsx';
@@ -24,29 +24,19 @@ export interface ChatProps {
 // The messages of one session and the box to write the next in. Another session is another one of
 // these.
 export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): ReactElement => {
-  const { chat, connection, actions, isVisible } = parts;
-  const isTouch = useWatched(parts.isTouch);
+  const { connection } = parts;
   const { row } = found;
   const { session } = row;
   const shown = useChat(parts, found);
   const { view } = shown;
-  const { box, column, field, toEnd, toBox, leftOver } = useChatPlace(chat, view, isTouch);
-  useSeen(parts, row, useWatched(isVisible) && isShown && view.state === 'ready');
+  const { box, column, field, toEnd, toBox, leftOver } = useChatPlace(parts, view);
+  useSeen(parts, row, isShown && view.state === 'ready');
 
   const read = useCallback(
     async (id: string) => connection.detail({ sort: 'text', id }, session),
     [connection, session],
   );
-  const send = (text: string, how = mode): boolean => {
-    const isSent = actions.send(session, text, how);
-    if (isSent) toEnd();
-    return isSent;
-  };
-
-  const answer = (text: string): void => {
-    actions.answer(session, text, mode);
-    toEnd();
-  };
+  const { send, ...sending } = useSending(parts, session, mode, toEnd);
 
   return (
     <>
@@ -55,7 +45,7 @@ export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): Reac
       <section className="msgs" ref={box} aria-label="Messages" tabIndex={0}>
         <div className="col" ref={column} data-rows="chat">
           <RowFocus rows="chat" otherwise={leftOver}>
-            <ChatColumn {...{ parts, shown, found, released, read, answer, toBox }} />
+            <ChatColumn {...{ parts, shown, found, released, read, toBox, ...sending }} />
           </RowFocus>
         </div>
       </section>

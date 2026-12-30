@@ -126,3 +126,23 @@ test('a new choice takes away what became of the last one of that session, and n
   expect(left).toHaveLength(3);
   expect(left.slice(0, 2)).toEqual(others);
 });
+
+test('asked again, what became of the earlier one is not shown any more', () => {
+  const { seam, connection, actions } = chatBench();
+  seam.line.hello();
+  const refuse = (): void => {
+    seam.line.refuse(seam.line.last('command.send'), 'not_possible');
+  };
+  actions.clear(session);
+  refuse();
+  actions.compact(idOf('two'), { wanted: true });
+  refuse();
+  actions.compact(session, { wanted: true, keep: 'the plan' });
+  refuse();
+  actions.compact(session, { wanted: false });
+  expect(connection.commands.now().map(({ name, to, args }) => [name, to, args])).toEqual([
+    ['session.clear', session, {}],
+    ['session.compact', idOf('two'), { wanted: true }],
+    ['session.compact', session, { wanted: false }],
+  ]);
+});
