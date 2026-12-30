@@ -15,7 +15,8 @@ const files = (repo: string, text: string): void => {
 };
 
 // Whatever git takes a command for while it looks at files. Each leaves its name behind. And settings
-// that change what it says.
+// that change what it says. A later git than 2.50 goes on without a filter that hangs up, unless it
+// is required.
 const arm = (repo: string, marks: string, as: string): void => {
   const mark = (name: string): string => `touch ${join(marks, `${as}-${name}`)};`;
   const script = (name: string, path = join(repo, '.git', `trap-${name}`)): string => {
@@ -32,6 +33,7 @@ const arm = (repo: string, marks: string, as: string): void => {
 	required = true
 [filter "other"]
 	process = "${mark('process')} exit 1"
+	required = true
 [color]
 	ui = always
 [diff]
