@@ -84,7 +84,7 @@ const use: FluxTool['use'] = async (place, input) => {
 };
 
 const onCard = (whom: string): string =>
-  `\`flux_update\` renames, stops or closes ${whom}, or brings it back. Close one once its work is done and you need nothing more of it, as only so many can be open.`;
+  `\`flux_update\` renames, stops or closes ${whom}, or brings it back. Close one that you need no more, as only so many can be open.`;
 
 // Changes one session of the team (6-director, 3.4).
 export const updateTool: FluxTool = {

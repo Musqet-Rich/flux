@@ -17,12 +17,14 @@ export interface BusyAgents {
 export const busyAgents = (): BusyAgents => {
   const steps = byText({ go: [say('I begin.'), { do: 'wait', until: never }] });
   const { watched, starts } = watchedAgent(scriptedAgent(steps));
-  const here = { agent: named(watched), ownModel: 'large' };
+  const agent = named(watched);
+  const here = { agent, ownModel: 'large' };
+  const features = { ...agent.features, isSilentOnRequests: true };
   return {
     claude: watched,
     agents: new Map([
       ['claude', here],
-      ['pi', here],
+      ['pi', { ...here, agent: { ...agent, features } }],
     ]),
     starts,
   };

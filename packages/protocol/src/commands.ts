@@ -35,12 +35,15 @@ export interface CommandArgs {
   // The message gets the id of the command. `onlyToKnow`: the agent is only to know of it, and no turn
   // starts for it. A box that does not know this field would start one, so whoever writes it names the
   // feature `only-to-know` in `needs`. `sentTo`: to how many sessions the sender gave it, if that is more
-  // than this one. A box that does not know it leaves it out.
+  // than this one. A box that does not know it leaves it out. `fresh`: the context is cleared first, in one go
+  // with the message, or neither is done. A box that does not know it would only send the message, so whoever
+  // writes it names the feature `fresh` in `needs`. Not together with `onlyToKnow`.
   'session.send': {
     message: Message;
     mode: 'steer' | 'queue';
     onlyToKnow?: boolean | null | undefined;
     sentTo?: number | null | undefined;
+    fresh?: boolean | null | undefined;
   };
   // Names the turn it was pressed for, so that it cannot stop a later one.
   'session.stop': { turn: string };
@@ -82,6 +85,8 @@ export type CommandName = keyof CommandArgs;
 // The `answer` of a `done` result. The other commands have none.
 export interface CommandAnswers {
   'session.open': { session: string };
+  // Only with `fresh`. Not `cleared`: its agent had read nothing yet, so there was nothing to clear.
+  'session.send': { cleared: boolean };
   // Of one that was closed, and had a worktree. `why`: as a sentence, if it stays.
   'session.update': {
     worktree?: { removed: boolean; why?: string | null | undefined } | null | undefined;
@@ -100,6 +105,15 @@ export type RefusedCode =
   // Of `queue.now` and `session.send`: the order is only to be known, so it is never a steer
   // (6-director, 3.2).
   | 'only_to_know'
+  // Of `session.send` with `fresh` and of `session.update` that closes, and then nothing was done
+  // (6-director, 3.2 and 3.4). A turn or something else runs that has to be over first; a message waits.
+  | 'in_turn'
+  | 'messages_wait'
+  // Only of `session.send` with `fresh`. Its worktree has changes without a commit; a pull request of it is
+  // open; or nobody could say whether one is.
+  | 'uncommitted'
+  | 'pull_request_open'
+  | 'pull_request_unknown'
   // Only of `session.open` with `reportsTo` (6-director, 2). The session it is to report to is gone or
   // closed, or there is no Director; that session is no Lead; as many are open under it as may be; or
   // this kind of agent may not hold that role, which counts for `asDirector` too.
@@ -110,9 +124,7 @@ export type RefusedCode =
   // Only of `session.open` with `asDirector`: another was chosen since, or that there is none.
   | 'newer'
   // Only of `session.update` (6-director, 3.4), which can also be refused as `team_full` or `no_manager` if
-  // it brings one back. A turn runs; a message waits; it needs somebody; it is a Lead with open Builders.
-  | 'in_turn'
-  | 'messages_wait'
+  // it brings one back. It needs somebody; it is a Lead with open Builders.
   | 'needs_somebody'
   | 'has_builders';
 
@@ -148,6 +160,7 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
     mode: isOneOf(['steer', 'queue']),
     onlyToKnow: isMaybe(isBoolean),
     sentTo: isMaybe(isCount),
+    fresh: isMaybe(isBoolean),
   }),
   'session.stop': isShape<{ turn: string }>({ turn: ids.isRandom }),
   'session.continue': isRecord,
@@ -183,6 +196,7 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
 
 const answers: { [K in keyof CommandAnswers]: Guard<CommandAnswers[K]> } = {
   'session.open': isShape<CommandAnswers['session.open']>({ session: ids.isSession }),
+  'session.send': isShape<CommandAnswers['session.send']>({ cleared: isBoolean }),
   'session.update': isShape<CommandAnswers['session.update']>({
     worktree: isMaybe(
       isShape<{ removed: boolean; why?: string | null | undefined }>({

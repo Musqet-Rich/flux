@@ -1,9 +1,18 @@
-import type { Agent } from '../agent.ts';
+import type { Agent, AgentFeatures } from '../agent.ts';
 import { SessionRunningError } from '../session-running-error.ts';
 import { checkPi } from './check-pi.ts';
 import { piHistory } from './pi-history.ts';
 import { type PiOptions, runPi } from './run-pi.ts';
 import { testedVersions } from './tested-versions.ts';
+
+// It asks for no permission. Which of its models can be shown a picture is not looked at yet, so it gets
+// them as files.
+const features: AgentFeatures = {
+  steer: true,
+  compact: true,
+  permissionQuestions: false,
+  isSilentOnRequests: true,
+};
 
 // The installed Pi, run directly.
 export const piAgent = (given: Omit<PiOptions, 'signal'>): Agent => {
@@ -16,9 +25,7 @@ export const piAgent = (given: Omit<PiOptions, 'signal'>): Agent => {
   let version: string | undefined;
 
   return {
-    // It asks for no permission. Which of its models can be shown a picture is not looked at yet, so it
-    // gets them as files.
-    features: { steer: true, compact: true, permissionQuestions: false },
+    features,
     check: async (env) => {
       const found = await checkPi({
         ...options,

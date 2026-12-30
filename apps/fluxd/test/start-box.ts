@@ -40,6 +40,7 @@ const ringing = (repos: CommandParts['repos'], ring: () => void): CommandParts['
     ring();
     return looking;
   },
+  isClean: (folder) => repos.isClean(folder),
   isGone: (folder) => repos.isGone(folder),
   finish: (isNamed) => repos.finish(isNamed),
   worktree: (wanted) => {

@@ -7,6 +7,7 @@ import { typeOf } from './members/type-of.ts';
 const all: readonly string[] = [
   attachmentLimits.name,
   'only-to-know',
+  'fresh',
   terminalAsks.name,
   'worktree',
   'changes',

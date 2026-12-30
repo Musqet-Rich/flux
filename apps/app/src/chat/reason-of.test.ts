@@ -16,6 +16,9 @@ test.each([
   'messages_wait',
   'needs_somebody',
   'has_builders',
+  'uncommitted',
+  'pull_request_open',
+  'pull_request_unknown',
   'newer',
 ])('what a manager was refused is said in words: %s', (code) => {
   expect(reasonOf(code)).not.toBe(reasonOf('from_later'));

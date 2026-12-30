@@ -45,6 +45,7 @@ const partsWith = (
   signIn: () => ({ env: {} }),
   reposFolder: '/a',
   repos,
+  github: { ask: () => Promise.resolve('no_program') },
   features: [],
   endLeftovers: () => Promise.resolve(),
   hasCommand: (at) => commandsIn.has(at),

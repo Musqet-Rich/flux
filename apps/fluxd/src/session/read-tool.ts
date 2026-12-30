@@ -62,7 +62,7 @@ const use: FluxTool['use'] = (place, { session, before }) => {
 };
 
 const onCard =
-  '`flux_read` shows your team: how each one stands, and its reports. Look there before you ask one how it gets on. What it shows counts as read by you.';
+  '`flux_read` shows your team: how each one stands, and its reports. Look there before you ask one. What it shows counts as read.';
 
 // Shows a manager its team, or one session of it (6-director, 2). It starts and changes nothing.
 export const readTool: FluxTool = {

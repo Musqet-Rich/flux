@@ -7,10 +7,10 @@ import { doCommand } from './do-command.ts';
 import type { CommandParts } from './may-do.ts';
 import { mayDo } from './may-do.ts';
 import type { Outcome } from './outcome.ts';
-import type { Runners } from './session-commands.ts';
+import { freshLooks } from './fresh-looks.ts';
 import type { SessionRunners } from './session-runners.ts';
 
-const withResult = (id: string, outcome: Outcome): Draft[] => {
+const withResult = (id: string, outcome: Exclude<Outcome, { isLooking: true }>): Draft[] => {
   const kind = 'command.result';
   if ('refused' in outcome) {
     return [{ kind, body: { id, state: 'refused', code: outcome.refused } }];
@@ -29,13 +29,13 @@ type Next = Pick<Extract<Outcome, { entries: unknown }>, 'session' | 'isFreed'>;
 const act = (
   parts: CommandParts,
   command: CommandEntry,
-  { open, runners }: { open: readonly CommandEntry[]; runners: Runners },
+  its: Parameters<typeof doCommand>[2],
 ): Next => {
   const verdict = mayDo(parts, command);
   if (verdict === 'leave') return {};
   const { id } = command.body;
-  const outcome =
-    verdict === 'yes' ? doCommand(parts, command.body, { open, runners }) : { refused: verdict };
+  const outcome = verdict === 'yes' ? doCommand(parts, command.body, its) : { refused: verdict };
+  if ('isLooking' in outcome) return {};
   try {
     writeEntries(parts, withResult(id, outcome));
     if ('refused' in outcome) return {};
@@ -51,25 +51,30 @@ const act = (
 
 const isCancel = ({ body }: CommandEntry): boolean => body.name === 'cancel';
 
-// Does every command that is for this box and has no result yet, each in one go with its result.
+// Does every command that is for this box and has no result yet, each in one go with its result. `again`: one
+// that had to look at something first can be done now.
 export const actOnCommands = (
   parts: CommandParts,
   runners: Pick<SessionRunners, 'of' | 'made' | 'poke' | 'goOn'>,
-): void => {
-  const open = parts.log.openCommands();
-  // A cancel goes first, so one that came together with what it withdraws is in time.
-  const inOrder = open.toSorted((a, b) => Number(isCancel(b)) - Number(isCancel(a)));
-  for (const command of inOrder) {
-    try {
-      const { session, isFreed } = act(parts, command, { open, runners });
-      if (session === undefined) continue;
-      if (isFreed) runners.goOn(session);
-      else runners.poke(session);
-    } catch (error) {
-      // With a full disk the others would fail as well. Anything else is about this one, and must
-      // not keep the box from the commands behind it. It has no result, so it is tried again.
-      if (error instanceof DiskFullError) throw error;
-      parts.trouble(error);
+  again: () => void,
+): (() => void) => {
+  const looks = freshLooks(parts, again);
+  return () => {
+    const open = parts.log.openCommands();
+    // A cancel goes first, so one that came together with what it withdraws is in time.
+    const inOrder = open.toSorted((a, b) => Number(isCancel(b)) - Number(isCancel(a)));
+    for (const command of inOrder) {
+      try {
+        const { session, isFreed } = act(parts, command, { open, runners, looks });
+        if (session === undefined) continue;
+        if (isFreed) runners.goOn(session);
+        else runners.poke(session);
+      } catch (error) {
+        // With a full disk the others would fail as well. Anything else is about this one, and must
+        // not keep the box from the commands behind it. It has no result, so it is tried again.
+        if (error instanceof DiskFullError) throw error;
+        parts.trouble(error);
+      }
     }
-  }
+  };
 };

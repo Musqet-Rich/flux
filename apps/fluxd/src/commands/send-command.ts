@@ -1,21 +1,31 @@
 import type { Command, CommandArgs } from '@flux/protocol';
 
-import type { SessionLog } from '../session/session-log.ts';
+import { sessionLog } from '../session/session-log.ts';
 import type { SessionParts } from '../session/session-parts.ts';
+import { freshCommand } from './fresh-command.ts';
 import { messageEntries } from './message-entries.ts';
 import type { Outcome } from './outcome.ts';
+import type { SessionsHere } from './sessions-here.ts';
 import { whyNotTaken } from './why-not-taken.ts';
 
-// What a message to a session that is there already comes to. `id` and `by`: of the command.
+// What a message to a session that is there already comes to.
 export const sendCommand = (
-  { attachments, newId }: Pick<SessionParts, 'attachments' | 'newId'>,
-  log: SessionLog,
-  { id, by }: Pick<Command, 'id' | 'by'>,
+  parts: SessionParts,
+  command: Pick<Command, 'id' | 'to' | 'by'>,
   args: CommandArgs['session.send'],
+  { runners, looks }: SessionsHere,
 ): Outcome => {
-  const refused = whyNotTaken(args.message);
+  const { id, to, by } = command;
+  const { onlyToKnow, mode, fresh, message } = args;
+  const refused = whyNotTaken(message);
   if (refused !== undefined) return { refused };
-  if (args.onlyToKnow === true && args.mode === 'steer') return { refused: 'only_to_know' };
-  const hasFiles = attachments.hasAll(args.message.attachments);
-  return { entries: messageEntries(log, { id, by, newId, hasFiles }, args), session: log.session };
+  if (onlyToKnow === true && (mode === 'steer' || fresh === true)) {
+    return { refused: 'only_to_know' };
+  }
+  if (fresh === true)
+    return freshCommand(parts, command, args, { runner: runners.made(to), looks });
+  const { attachments, newId } = parts;
+  const hasFiles = attachments.hasAll(message.attachments);
+  const log = sessionLog(parts, to);
+  return { entries: messageEntries(log, { id, by, newId, hasFiles }, args), session: to };
 };

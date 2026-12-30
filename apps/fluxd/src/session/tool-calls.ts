@@ -25,6 +25,9 @@ const placeIn = (
   give: (path) =>
     parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path, () => !isOver()),
   agents: [...parts.agents.keys()],
+  silentOnRequests: [...parts.agents].flatMap(([name, here]) =>
+    here?.agent.features.isSilentOnRequests === true ? [name] : [],
+  ),
   repos: async () => (await parts.repos.list()).repos,
 });
 

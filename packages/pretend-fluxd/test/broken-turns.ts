@@ -83,6 +83,15 @@ const queue: Broken[] = [
     check: 'what is only to be known is shown, edited and removed, and never sent now',
     toBox: command('queue.now', (order) => ({ ...order, name: 'queue.remove' })),
   },
+  {
+    // A box that does not know that it is to clear anything.
+    check:
+      'an order that clears the context first is refused in a turn, and else is all that the agent knows',
+    toBox: command('session.send', (order) => ({
+      ...order,
+      args: { ...order.args, fresh: undefined },
+    })),
+  },
 ];
 
 const steers: Broken[] = [
