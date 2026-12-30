@@ -35,40 +35,69 @@ const full = async (
   if (left() > before) await full({ caller, events }, left);
 };
 
-test('while something waits for the relay, only taking it is a sign of life', async () => {
-  const { caller, room, over, isOver, events } = await hosting();
+type Paused = Pick<Hosting, 'caller' | 'events' | 'room'>;
+
+interface Waiting {
+  waits: () => boolean;
+  // Until all have left here.
+  none: () => Promise<unknown>;
+}
+
+// Sends to a relay that does not read until one has to wait. How much a system takes before that is
+// its own affair: from less than one of these to many.
+const untilOneWaits = async ({ caller, events, room }: Paused): Promise<Waiting> => {
+  const all: Promise<void>[] = [];
   let left = 0;
   const one = async (): Promise<void> => {
     await sent(room, 1, mebibyte);
     left += 1;
   };
-  const send = (count: number): Promise<void[]> => Promise.all(Array.from({ length: count }, one));
+  const more = async (): Promise<void> => {
+    all.push(one());
+    await full({ caller, events }, () => left);
+    if (left === all.length) await more();
+  };
+  await more();
+  return { waits: () => left < all.length, none: () => Promise.all(all) };
+};
+
+// For 75 seconds the relay says something and takes nothing. If the system takes what waited after
+// all, that is a sign of life, and all of it begins anew.
+const onlySpeaks = async ({ caller, events, room }: Paused): Promise<Waiting> => {
+  const unsent = await untilOneWaits({ caller, events, room });
+  seconds(50);
+  caller.say({ type: 'guest_joined', guest: 2 });
+  await events.next();
+  if (!unsent.waits()) return onlySpeaks({ caller, events, room });
+  seconds(25);
+  return unsent;
+};
+
+test('while something waits for the relay, only taking it is a sign of life', async () => {
+  const { caller, room, over, isOver, events } = await hosting();
   caller.socket.pause();
-  const taken = send(40);
+  const taken = await untilOneWaits({ caller, events, room });
   seconds(74);
   caller.socket.resume();
-  await taken;
+  await taken.none();
   seconds(74);
   expect(isOver()).toBe(false);
   // This time it says something and takes nothing.
   caller.say({ type: 'guest_joined', guest: 1 });
   await events.next();
   caller.socket.pause();
-  const unsent = send(40);
-  // What was taken before counts no more.
-  expect(isOver()).toBe(false);
-  await full({ caller, events }, () => left);
-  seconds(50);
-  caller.say({ type: 'guest_joined', guest: 2 });
-  await events.next();
-  seconds(25);
+  const unsent = await onlySpeaks({ caller, events, room });
+  // Asked before it is waited for, or a rule that is broken would only take up the time.
+  expect(isOver()).toBe(true);
   expect((await over)[0]).toBe('lost');
   // Nothing goes on waiting.
-  await unsent;
+  await unsent.none();
 });
 
 test('a relay that takes nothing is cut off before 64 MiB are kept for it', async () => {
   const { caller, room, over, isOver } = await hosting();
+  // What was taken before counts no more: with these the 60 below would be too many.
+  await Promise.all(Array.from({ length: 5 }, () => sent(room, 1, mebibyte)));
   caller.socket.pause();
   let left = 0;
   const send = (): void => {
