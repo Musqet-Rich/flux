@@ -19,7 +19,7 @@ export interface ClaudeHooks {
 export interface ClaudeHooksParts {
   readonly write: (message: object) => void;
   readonly log: (text: string) => void;
-  readonly start: Pick<AgentStart, 'afterCompact'>;
+  readonly start: Pick<AgentStart, 'afterCompact' | 'atEnd'>;
   readonly withinMs?: number;
 }
 
@@ -27,12 +27,20 @@ const { asked: askedIn, answers, most } = undocumented.hooks;
 
 const hooksOf = ({
   afterCompact,
+  atEnd,
 }: ClaudeHooksParts['start']): Partial<Record<HookEvent, Hook>> => ({
   ...(afterCompact && {
     // It is asked at other beginnings too. What is due then goes with the first message.
     SessionStart: ({ source }) => {
       const words = source === 'compact' ? afterCompact(most) : undefined;
       return words === undefined || words.length > most ? undefined : answers.SessionStart(words);
+    },
+  }),
+  ...(atEnd && {
+    // `stop_hook_active` says nothing here: a hook of the person's own sets it as well.
+    Stop: () => {
+      const words = atEnd();
+      return words === undefined ? undefined : answers.Stop(words);
     },
   }),
 });
@@ -75,7 +83,7 @@ export const claudeHooks = (
   };
   const byName = new Map<unknown, Hook>(Object.entries(hooks));
   return {
-    events: (['SessionStart'] as const).filter((event) => byName.has(event)),
+    events: (['SessionStart', 'Stop'] as const).filter((event) => byName.has(event)),
     asked: ({ request_id: request, request: wanted }) => {
       const asked = askedIn(record(wanted));
       if (!asked) return false;

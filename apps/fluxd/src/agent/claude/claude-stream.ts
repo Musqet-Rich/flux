@@ -27,8 +27,9 @@ export interface ClaudeStreamParts {
 
 // Known, and of no use here: the list of background work tells all of it, and the end of a turn
 // tells why retries failed. The hooks that it tells of are the person's own, and what one says to
-// Claude reaches it without Flux. Its notices are for somebody at a terminal. How much Claude has
-// thought so far is a guess, and `usage` has the count that is paid.
+// Claude reaches it without Flux. Its notices are for somebody at a terminal, and so is what it says
+// of its own screen. How much Claude has thought so far is a guess, and `usage` has the count that is
+// paid.
 const ignored = new Set([
   'tool_progress',
   'conversation_reset',
@@ -43,6 +44,7 @@ const ignored = new Set([
   'system:thinking_tokens',
   'system:notification',
   'system:informational',
+  'system:ui_invalidate',
 ]);
 
 // What it calls the two sorts of work that go on in the background.

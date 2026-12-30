@@ -25,6 +25,12 @@ const roleOf = (log: LogStore, row: SessionRow): TeamRole => {
   return typeof row.reportsTo === 'string' ? 'builder' : 'ordinary';
 };
 
+// The same of a session by its id. One that is not there leads nobody.
+const roleNow = (log: LogStore, session: string): TeamRole => {
+  const row = rowOf(log, session);
+  return row ? roleOf(log, row) : 'ordinary';
+};
+
 // The Director, if there is one. It cannot be settled, whatever was marked before it became that.
 const director = (log: LogStore): SessionRow | undefined => {
   const named = settingOf(log, { sort: 'director' });
@@ -58,4 +64,14 @@ const leads = (log: LogStore, manager: SessionRow, row: SessionRow): boolean => 
   return role === 'lead' || role === 'builder';
 };
 
-export const team = { row: rowOf, isThere, isOpen, roleOf, director, managerOf, openUnder, leads };
+export const team = {
+  row: rowOf,
+  isThere,
+  isOpen,
+  roleOf,
+  roleNow,
+  director,
+  managerOf,
+  openUnder,
+  leads,
+};

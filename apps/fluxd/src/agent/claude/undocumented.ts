@@ -113,6 +113,8 @@ export const undocumented = {
       SessionStart: (words: string): object => ({
         hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: words },
       }),
+      // It goes on in the same turn, with these words before it.
+      Stop: (words: string): object => ({ decision: 'block', reason: words }),
     },
   },
 

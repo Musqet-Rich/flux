@@ -27,12 +27,18 @@ export interface End {
   // Who paid, if that is known.
   readonly account: string | null;
   // What the session comes to, if its account says more about it than the turn.
-  readonly state?: Partial<SessionState>;
+  readonly state?: Partial<SessionState> | undefined;
   // Under this id the agent is told to carry on, if the service or the account ended the turn. Not
   // if something waits already, as that goes on by itself.
   readonly carryOn?: string;
   // What waits and has all of its files.
   readonly waiting: readonly QueueItem[];
+  // The id of its report, if one is written.
+  readonly report: string;
+  // Somebody is stopping it, or Flux is.
+  readonly isStopping: boolean;
+  // The agent still holds a message, and opens the next turn with it by itself.
+  readonly goesOn: boolean;
 }
 
 export interface Cut {
@@ -114,9 +120,17 @@ const end = (
   log: SessionLog,
   turn: Turn,
   event: TurnEnded,
-  { read, account, state, carryOn: next, waiting }: End,
+  { read, account, state, carryOn: next, waiting, report: id, isStopping, goesOn }: End,
 ): readonly Draft[] => {
-  const { how, reason, text, run, why, stopped: by } = turnResult(event, turn.said);
+  const report = turn.reportAtEnd({
+    how: event.how,
+    isManaged: log.isManaged(),
+    isStopping,
+    goesOn,
+  });
+  const { how, reason, text, run, why, stopped } = turnResult(event, turn.asks(report));
+  const by = stopped ?? turn.stoppedBy;
+  turn.stoppedBy = goesOn && !isStopping ? by : undefined;
   const isDue = next !== undefined && by !== undefined && waiting.length === 0;
   // What waits goes on, and that work does not. One of our own that waits picks it up.
   const isLeft =
@@ -126,6 +140,7 @@ const end = (
     waiting.every((one) => !fluxItem.isOfItsWork(one));
   const { files, fast } = event;
   return [
+    ...(report ? [log.entry('report', { ...report, id, turn: turn.id })] : []),
     log.entry('turn.ended', {
       turn: turn.id,
       how,

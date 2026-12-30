@@ -5,6 +5,7 @@ import type { GivenFile } from '../files/copy-in.ts';
 import type { Draft } from '../log/log-store.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
+import type { SaidOfTurn } from './turn-report.ts';
 
 // What a tool can see and do of the session whose agent calls it. A turn of that session runs, and
 // this box is its owner.
@@ -22,9 +23,15 @@ export interface ToolPlace {
   // Throws if it cannot be written, or if the turn is being ended by now, and then the agent hears
   // that nothing was done.
   readonly write: (drafts: readonly Draft[]) => void;
+  // Keeps this until the turn ends, in place of one from before. Gives back whether there was one.
+  // Throws as `write` does.
+  readonly report: (report: SaidOfTurn) => boolean;
 }
 
 export interface FluxTool extends Omit<AgentTool, 'about'> {
+  // The roles whose agents are shown it. Left out: every session's. An agent is told of its tools when it
+  // starts, so `use` looks at the role again.
+  readonly roles?: readonly TeamRole[];
   // What the agent is told of it. For the path of the folder that all sessions share.
   readonly about: (sharedFolder: string) => string;
   // The sentence about it on the card of each role that has to know of it. Left out for the others, and for

@@ -19,6 +19,8 @@ export interface CardWorld extends Omit<TeamWorld, 'log'> {
   readonly end: () => void;
   // Both, one after the other.
   readonly say: (text: string, by?: string) => Promise<string>;
+  // What its agent was started with, the last time.
+  readonly started: () => AgentStart | undefined;
   // What the agent is told when it asks right after it compacted. Empty if that is nothing.
   readonly asks: () => string;
   readonly compacted: (after: number) => void;
@@ -97,6 +99,7 @@ export const cardWorld = async (
       end();
       return got;
     },
+    started: () => starts.at(-1),
     asks: () => starts.at(-1)?.afterCompact?.(10_000) ?? '',
     compacted: (after) => {
       hand.tell({ kind: 'compacted', before: 200_000, after });

@@ -9,7 +9,7 @@ export interface ScriptedParts {
   readonly features: AgentFeatures;
   readonly offers: AgentOffers;
   readonly start: AgentStart;
-  readonly options: Pick<ScriptedOptions, 'stop' | 'compact' | 'compactsAtMost'>;
+  readonly options: Pick<ScriptedOptions, 'stop' | 'compact' | 'compactsAtMost' | 'whenAsked'>;
   // The size of its context. It outlives this process as well.
   readonly held: { size: number };
   // Called once, when the process is gone.

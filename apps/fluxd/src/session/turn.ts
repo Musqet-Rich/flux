@@ -1,8 +1,9 @@
-import type { LatestTurn } from '@flux/protocol';
+import type { LatestTurn, SessionState } from '@flux/protocol';
 
 import type { AgentEvent } from '../agent/agent.ts';
 import type { SessionParts } from './session-parts.ts';
 import { toolTitle } from './tool-title.ts';
+import { type AtEnd, type SaidOfTurn, turnReport } from './turn-report.ts';
 
 type Told = Pick<SessionParts, 'live' | 'details'>;
 type OfTool = Extract<AgentEvent, { kind: 'tool-started' | 'tool-ended' }>;
@@ -17,6 +18,18 @@ export class Turn {
   model: string | undefined;
   // The last finished piece of text.
   said = '';
+  // What the session comes to again when it ends, if it says nothing of that itself.
+  before: Pick<SessionState, 'run' | 'why'> | undefined;
+  // After its end: what stopped it, if the agent was not told to carry on, as it still held a message.
+  stoppedBy: string | undefined;
+  #report: SaidOfTurn | undefined;
+  // It was made before the agent read one more message, so it may not say all.
+  #isOld = false;
+  #wasAsked = false;
+  // After its end: none was written, as the agent was to go on with a message that it had not read.
+  #owesReport = true;
+  // Nothing again once it has read one more message, as it works on then.
+  #saidWhenAsked: string | undefined;
   readonly #session: string;
   readonly #told: Told;
   // How much of the piece being written was shown.
@@ -38,6 +51,52 @@ export class Turn {
   takeUp(said: string): void {
     this.said = said;
     this.tools = undefined;
+  }
+
+  // What the agent is asked as the turn is about to end, or nothing. Once in a turn, and not with a
+  // message that it has not read: that one opens the next turn by itself, and it is asked there.
+  atEnd(hasUnread: boolean): string | undefined {
+    if (this.#wasAsked || hasUnread || (this.#report && !this.#isOld)) return undefined;
+    this.#wasAsked = true;
+    this.#saidWhenAsked = this.said;
+    return this.#report ? turnReport.questionAgain : turnReport.question;
+  }
+
+  // A steer reaches the agent with the answer of a tool, and that can be the one it reports with.
+  messageRead(): void {
+    this.#isOld = this.#report !== undefined;
+    this.#saidWhenAsked = undefined;
+  }
+
+  // Begun only to close it, for a message that was read in the one before. It tells what that one still
+  // owes, and else nothing: a report is never written twice.
+  closes(last: Turn | undefined, state: SessionState | undefined): void {
+    this.before = state && { run: state.run, why: state.why };
+    this.#owesReport = false;
+    if (!last) return;
+    // It got that message after the question, if it was asked, so its very last words count.
+    this.said = last.said;
+    this.stoppedBy = last.stoppedBy;
+    this.#owesReport = last.#owesReport;
+  }
+
+  // The last one counts, and is written with the end. Gives back whether there was one.
+  keepReport(report: SaidOfTurn): boolean {
+    const hadOne = this.#report !== undefined;
+    this.#report = report;
+    this.#isOld = false;
+    return hadOne;
+  }
+
+  reportAtEnd(end: AtEnd): SaidOfTurn | undefined {
+    const report = this.#owesReport ? turnReport.atEnd(this.#soFar, end) : undefined;
+    this.#owesReport &&= !report && end.goesOn && end.how === 'finished' && !end.isStopping;
+    return report;
+  }
+
+  // Whether it ended with a question. `report`: what was written of it.
+  asks(report: SaidOfTurn | undefined): boolean {
+    return turnReport.asks(this.#soFar, report);
   }
 
   stream(text: string): void {
@@ -64,6 +123,10 @@ export class Turn {
     for (const id of this.#running.keys()) this.#show(id, 'failed');
     this.#running.clear();
     this.#told.details.over(this.id);
+  }
+
+  get #soFar(): Parameters<typeof turnReport.atEnd>[0] {
+    return { said: this.said, saidWhenAsked: this.#saidWhenAsked, report: this.#report };
   }
 
   #started({ id, tool: name, input, within }: OfTool & { kind: 'tool-started' }): void {

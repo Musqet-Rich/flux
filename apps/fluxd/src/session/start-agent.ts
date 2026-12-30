@@ -24,7 +24,7 @@ export const startAgent = async (
   { agent, ownModel }: AgentHere,
   session: SessionLog,
   agreed: AgreedSignIn,
-  hooks: Pick<AgentStart, 'onEvent' | 'tools' | 'afterCompact'>,
+  hooks: Pick<AgentStart, 'onEvent' | 'tools' | 'afterCompact' | 'atEnd'>,
 ): Promise<StartedAgent> => {
   const { log, reposFolder } = parts;
   const state = session.state();

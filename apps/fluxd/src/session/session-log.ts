@@ -8,6 +8,7 @@ import type {
 import { ids } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
+import { team } from '../team/team.ts';
 import { chatBack } from './chat-back.ts';
 import type { SessionParts } from './session-parts.ts';
 
@@ -17,6 +18,7 @@ type OwnersKind =
   | 'msg.agent'
   | 'msg.file'
   | 'turn.ended'
+  | 'report'
   | 'note'
   | 'session.state';
 
@@ -42,6 +44,8 @@ export interface SessionLog {
   // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
   readonly chat: () => Iterable<KnownEntry>;
   readonly isDeleted: () => boolean;
+  // Whether it reports to somebody, also if that one is not there at the moment (6-director, 2).
+  readonly isManaged: () => boolean;
   // Whether it is to work in a worktree that it does not have. No turn may start before that, as it
   // would run in the folder that holds all the repos, or in the old one after the agent asked.
   readonly needsWorktree: () => boolean;
@@ -96,6 +100,7 @@ export const sessionLog = (
         .map(({ body }) => body.id),
     chat: () => chatBack(log, session),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
+    isManaged: () => ['lead', 'builder'].includes(team.roleNow(log, session)),
     needsWorktree: () => lacksWorktree(state()),
     isOurs: () => owner().box === box,
     isCurrent: () => owner().box === box && owner().term === term,

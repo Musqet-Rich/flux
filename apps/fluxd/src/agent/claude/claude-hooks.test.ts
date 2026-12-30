@@ -91,6 +91,37 @@ test('it is asked for only if there is something that answers', () => {
   expect(claudeHooks({ ...parts, start: { afterCompact: () => 'a' } }).events).toEqual([
     'SessionStart',
   ]);
+  expect(
+    claudeHooks({ ...parts, start: { afterCompact: () => 'a', atEnd: () => 'b' } }).events,
+  ).toEqual(['SessionStart', 'Stop']);
+});
+
+test.each([
+  ['is to do something first', 'made up', { decision: 'block', reason: 'made up' }],
+  ['may end', undefined, {}],
+])('a turn that %s', (_, words, response) => {
+  const wrote: object[] = [];
+  const write = (one: object): void => {
+    wrote.push(one);
+  };
+  const hooks = claudeHooks({ write, log: () => {}, start: { atEnd: () => words } });
+  // It is said of a turn that a hook of the person's own had go on as well.
+  hooks.asked(asks({ hook_event_name: 'Stop', stop_hook_active: true }, 'Stop'));
+  expect(wrote).toEqual([answer(response)]);
+});
+
+const fails = (): never => {
+  throw new Error('made up');
+};
+
+test('a question that fails here lets the turn end', async () => {
+  const wrote: object[] = [];
+  const write = (one: object): void => {
+    wrote.push(one);
+  };
+  claudeHooks({ write, log: () => {}, start: { atEnd: fails } }).asked(asks({}, 'Stop'));
+  await rounds(2);
+  expect(wrote).toEqual([nothing]);
 });
 
 test('a hook that fails does not hold Claude up', async () => {

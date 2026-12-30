@@ -49,6 +49,10 @@ export interface ProcessHooks {
   readonly mayAsk: () => boolean;
   // See `AgentStart`.
   readonly afterCompact: (most: number) => string | undefined;
+  // The same. Only an agent that reports to somebody is started with it, as no session ever comes to do so later.
+  readonly atEnd: () => string | undefined;
+  // See `ToolPlace`.
+  readonly report: Parameters<typeof toolCalls>[3];
   // It is about to be ended. Nothing if that need not wait. Never rejects.
   readonly leaving: (session: AgentSession) => Promise<void> | undefined;
 }
@@ -182,8 +186,9 @@ export class AgentProcess {
   }
 
   // One that is let go of may still run for a while. It is not heard, and can do nothing here.
-  #hooksOf(run: Run): Pick<AgentStart, 'onEvent' | 'tools' | 'afterCompact'> {
-    const { hear, mayAsk, afterCompact } = this.#hooks;
+  #hooksOf(run: Run): Pick<AgentStart, 'onEvent' | 'tools' | 'afterCompact' | 'atEnd'> {
+    const { hear, mayAsk, afterCompact, atEnd, report } = this.#hooks;
+    const isGoing = (): boolean => this.#run === run && mayAsk();
     return {
       onEvent: (event) => {
         if (this.#run !== run) return;
@@ -195,8 +200,11 @@ export class AgentProcess {
         }
         hear(event);
       },
-      tools: toolCalls(this.#parts, this.#log, () => this.#run === run && mayAsk()),
+      tools: toolCalls(this.#parts, this.#log, isGoing, report),
       afterCompact: (most) => (this.#run === run ? afterCompact(most) : undefined),
+      ...(this.#log.isManaged() && {
+        atEnd: () => (isGoing() ? atEnd() : undefined),
+      }),
     };
   }
 

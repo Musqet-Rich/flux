@@ -113,9 +113,14 @@ const makePlaces = async (
   return { work, elsewhere, home, privateFolder, bin, accountFolder };
 };
 
-const ofFlux = ({ tools, afterCompact }: Scenario): Pick<AgentStart, 'tools' | 'afterCompact'> => ({
+const ofFlux = ({
+  tools,
+  afterCompact,
+  atEnd,
+}: Scenario): Pick<AgentStart, 'tools' | 'afterCompact' | 'atEnd'> => ({
   ...(tools && { tools }),
   ...(afterCompact && { afterCompact }),
+  ...(atEnd && { atEnd }),
 });
 
 export const runScenario = async (

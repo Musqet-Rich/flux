@@ -33,6 +33,7 @@ const logOf = (state: Partial<SessionState>, ...queue: readonly QueueItem[]): Se
     now: () => 1000,
     state: () => state,
     queue: () => queue,
+    isManaged: () => false,
     waiting: () => queue.filter(({ status }) => status === 'waiting'),
     entry: (kind: string, body: object) => ({ kind, body }),
     change: (body: object) => ({ kind: 'session.state', body }),
@@ -113,8 +114,9 @@ test('at the end of a turn that ran out it goes next, and the chat says what tha
     answered: [],
     usage: [],
   } as const;
-  const more = { read: [], account: null, carryOn: NEW, waiting: [wake()] };
-  const drafts = turnEntries.end(log, turn(), ended, more);
+  const more = { read: [], account: null, carryOn: NEW, waiting: [wake()], report: 'made-up' };
+  const end = { ...more, isStopping: false, goesOn: false };
+  const drafts = turnEntries.end(log, turn(), ended, end);
   expect(inQueue(drafts)).toEqual([]);
   expect(JSON.stringify(drafts)).toContain('What waits here goes next');
 });
