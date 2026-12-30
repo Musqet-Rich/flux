@@ -5,6 +5,7 @@ export const freshState: SessionState = {
   run: 'finished',
   since: null,
   why: null,
+  awaySince: null,
   doing: 'none',
   afterTurn: null,
   turn: null,

@@ -71,9 +71,12 @@ export class TurnStart {
     return this.#look(isAsked);
   }
 
-  // Also if the context is only to be compacted.
+  // Also if the context is only to be compacted, but not before the person let the session go on after
+  // a long time away.
   #isDue(): boolean {
-    return this.#due() !== undefined || (this.#isReady() && this.#parts.compacting.isAsked);
+    if (this.#due() !== undefined) return true;
+    const { compacting, log } = this.#parts;
+    return this.#isReady() && compacting.isAsked && log.state()?.why !== 'away';
   }
 
   #isReady(): boolean {
@@ -104,6 +107,8 @@ export class TurnStart {
     // An agent that is being ended may take a while, and no other can start until it is gone.
     if (process.ending) await process.ending;
     const [looked] = await Promise.all([gate.look(), compacting.measured()]);
+    const waking = this.#parts.parts.waking();
+    if (waking) await waking;
     if (process.ending) await process.ending;
     this.#isLooking = false;
     if (isBroken() || (!isOver() && dropUnagreed())) {
@@ -180,6 +185,8 @@ export class TurnStart {
       // The turn is to run on what is chosen by now, its first request too.
       const due = settle();
       if (due) await due;
+      const waking = this.#parts.parts.waking();
+      if (waking) await waking;
       // It is gone, or fluxd is ending, or the turn was closed already.
       if (!session || process.session !== session || current.turn !== turn) return;
       if (current.isStopping) {

@@ -59,6 +59,7 @@ const partsWith = (
     drop: () => {},
     watch: () => () => {},
   },
+  waking: () => {},
   trouble: (error) => {
     calls.push(String(error));
   },

@@ -1,32 +1,24 @@
 import type { AgentEvent } from '../agent/agent.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { AgentProcess } from './agent-process.ts';
-import { CurrentTurn } from './current-turn.ts';
+import { type Broken, type CameBack, CurrentTurn } from './current-turn.ts';
 import { ModelChoice } from './model-choice.ts';
-import { type SessionLog, sessionLog } from './session-log.ts';
+import { type Away, type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type RemovalAsked, type StepsBetween, stepsBetween } from './steps-between.ts';
 import { type Step, stopTask } from './stop-task.ts';
 import { TurnStart } from './turn-start.ts';
 
-type Waiting = ReturnType<SessionLog['waiting']>;
-
 interface Cutting {
   readonly text?: string;
   readonly goOn?: boolean | undefined;
   // What was in the queue when it went wrong. At a Stop all was held, so what waits came after it.
-  readonly waited?: Waiting;
-}
-
-interface Broken {
-  // What was in the queue by then.
-  readonly waited: Waiting;
-  // Why, for the person and the agent.
-  readonly text: string;
+  readonly waited?: Readonly<ReturnType<SessionLog['waiting']>>;
 }
 
 const notStored = 'Something of this session could not be stored, so the agent was ended.';
 const wasEnded = 'fluxd was ended during this turn, and the agent with it.';
+const wasAway = 'This computer was away during this turn, so the agent was ended.';
 const noPermission = 'Nobody can be asked for permission here. Ask in the chat, and end your turn.';
 
 // Runs one session: each step is written down, then done, then its result is written
@@ -49,6 +41,8 @@ export class SessionRunner {
   #hasTakenUp = false;
   // Somebody asked for it to go on after a turn went wrong, and that is not closed yet.
   #isWanted = false;
+  // The box was away, and the person has yet to be asked. Until that is written nothing goes on.
+  #away: CameBack | undefined;
   // It writes no more, as fluxd is ending.
   #isOver = false;
   // Every step that waits for the agent. It never rejects.
@@ -118,13 +112,15 @@ export class SessionRunner {
   // Starts the next turn, if one is due and none runs. `again`: somebody just asked for it, so
   // what kept the last one from starting is looked at anew.
   next(again = false): void {
-    if (this.#isOver || !this.#takeUp()) return;
+    if (this.#isOver || this.#parts.waking() || !this.#takeUp()) return;
     if (this.#broken) this.#mend(this.#broken);
     // It looks again when that is over.
     if (this.#between.worktree.removal.underWay) return;
     this.#between.compacting.next();
     if (this.#between.compacting.isUnderWay) return;
     if (!this.#current.isBusy && this.#log.isOurs()) this.#log.renewTerm();
+    if (this.#away) this.#askFirst(this.#away);
+    if (this.#away) return;
     // What became of one is written also if the session is deleted by now.
     if (!this.#current.gate.isPausing) this.#between.worktree.next(again);
     if (this.#log.isDeleted()) {
@@ -133,7 +129,8 @@ export class SessionRunner {
     }
     if (!this.#dropUnagreed()) this.#dropForWorktree();
     this.#alsoWait(this.#choice.apply(this.#process.session, !this.#current.isBusy));
-    this.#tellLate();
+    const word = this.#start.word();
+    if (word !== undefined) this.#tell(word);
     this.#alsoWait(this.#start.steer());
     this.#alsoWait(this.#start.next(again));
   }
@@ -143,6 +140,22 @@ export class SessionRunner {
   goOn(): void {
     this.#isWanted = this.#isCutting || !this.#hasTakenUp;
     this.next(true);
+  }
+
+  // The box was away: what is under way or waits is for the person to let go on.
+  ask(away: Away): void {
+    this.#away = { ...away, waited: this.#log.waiting() };
+    this.next();
+  }
+
+  // Goes on with what waited only for a time, if that is over by now.
+  retry(): void {
+    if (this.#current.isTimeUp) this.next();
+  }
+
+  // Until that is written. A fluxd that ends before has to ask again.
+  get isToAsk(): boolean {
+    return this.#away !== undefined;
   }
 
   // What it takes to stop this turn. Nothing if it does not run any more.
@@ -233,6 +246,24 @@ export class SessionRunner {
     }
   }
 
+  #askFirst(away: CameBack): void {
+    const isLive = this.#log.isOurs() && !this.#log.isDeleted();
+    if (isLive && this.#current.isBusy) {
+      // What closes it already asks as well, and after a Stop there is nothing left to ask.
+      const isClosing = this.#isCutting || this.#current.isStopping;
+      if (!isClosing) this.#alsoWait(this.#cut('cut', { text: wasAway, waited: away.waited }));
+      return;
+    }
+    // Its folder is there in a moment, and what comes of that is to be written first.
+    if (isLive && this.#between.worktree.isRunning) return;
+    try {
+      if (isLive) this.#current.askFirst(away, this.#between.worktree.isDue);
+      this.#away = undefined;
+    } catch (error) {
+      this.#parts.trouble(error);
+    }
+  }
+
   // Between turns, an agent is ended that was started with something the person has taken back, or
   // on an account that is not picked any more, or whose context was cleared. Otherwise its own turns
   // would go on with it. Gives back whether it was, and then the session looks again once it is gone.
@@ -242,8 +273,7 @@ export class SessionRunner {
     if (!isCleared && this.#current.mayGoOn(agreed)) return false;
     if (this.#current.holdsMessages) {
       // It would open a turn with them by itself.
-      const text = 'Who pays was changed, so the agent was ended.';
-      this.#alsoWait(this.#cut('cut', { text }));
+      this.#alsoWait(this.#cut('cut', { text: 'Who pays was changed, so the agent was ended.' }));
       return true;
     }
     this.#dropAgent();
@@ -289,7 +319,7 @@ export class SessionRunner {
   }
 
   #deal(event: AgentEvent): void {
-    const { turn } = this.#current;
+    const { compacting } = this.#between;
     switch (event.kind) {
       case 'permission-asked':
         // It is started so that it never asks. If it does, no answer would leave it waiting.
@@ -299,48 +329,34 @@ export class SessionRunner {
         // What came since the last one ended goes into it, unless it is to be stopped.
         this.#alsoWait(this.#current.opened(event.by) ? this.#halt() : this.#start.steer());
         return;
-      case 'text-part':
-        turn?.stream(event.text);
-        return;
-      case 'text':
-        // A subagent talks to the agent and not to the person.
-        if (event.within === undefined) this.#current.say(event.text);
-        return;
-      case 'tool-ended':
-        this.#toolEnded(event);
-        return;
-      case 'tool-started':
-        turn?.tool(event);
-        return;
       case 'turn-ended':
         this.#turnEnded(event);
         return;
       case 'message':
-        this.#told(event);
-        return;
-      case 'background':
-        this.#current.background(event.work);
-        return;
-      case 'published':
-        this.#current.published(event);
+        this.#current.told(event);
+        // Between turns it may have been the last that the agent held.
+        if (event.state !== 'waiting' && !this.#current.isBusy) this.next();
         return;
       case 'compacted':
-        this.#compacted(event);
-        return;
-      case 'answering':
-        this.#current.answering(event.model);
+        // Whoever asked for it writes what came of it.
+        if (!compacting.isUnderWay) compacting.heard(event.before, event.after);
+        this.#choice.mayFit();
+        this.next();
         return;
       case 'exited':
         this.#exited(event.reason);
+        return;
+      case 'text-part':
+      case 'text':
+      case 'tool-started':
+      case 'tool-ended':
+      case 'background':
+      case 'published':
+      case 'answering':
+        this.#current.hear(event);
         break;
       case 'model':
     }
-  }
-
-  #told(event: Extract<AgentEvent, { kind: 'message' }>): void {
-    this.#current.told(event);
-    // Between turns it may have been the last that the agent held.
-    if (event.state !== 'waiting' && !this.#current.isBusy) this.next();
   }
 
   #turnEnded(event: Extract<AgentEvent, { kind: 'turn-ended' }>): void {
@@ -351,27 +367,13 @@ export class SessionRunner {
     this.next();
   }
 
-  // Also without a turn, as a subagent in the background goes on after the one it began in.
-  #toolEnded(event: Extract<AgentEvent, { kind: 'tool-ended' }>): void {
-    const { id, output, failed } = event;
-    this.#parts.details.ended({ session: this.#log.session, id, output, failed });
-    this.#current.turn?.tool(event);
-  }
-
-  #compacted({ before, after }: Extract<AgentEvent, { kind: 'compacted' }>): void {
-    // Whoever asked for it writes what came of it.
-    if (!this.#between.compacting.isUnderWay) this.#between.compacting.heard(before, after);
-    this.#choice.mayFit();
-    this.next();
-  }
-
   // The process is gone and nobody asked for it.
   #exited(reason: string): void {
-    if (!this.#current.isBusy) {
+    const { isBusy, isStopping } = this.#current;
+    if (!isBusy) {
       this.#current.noBackground();
       return;
     }
-    const { isStopping } = this.#current;
     const text = isStopping ? 'The agent did not stop, so all it had started was ended.' : reason;
     this.#alsoWait(this.#cut(isStopping ? 'stopped' : 'cut', { text }));
   }
@@ -395,10 +397,12 @@ export class SessionRunner {
         history,
         waited,
         goOn: isFree,
+        away: how === 'cut' ? this.#away : undefined,
         ...(text !== undefined && { text }),
       });
       this.#isCutting = false;
       this.#isWanted = false;
+      if (how === 'cut') this.#away = undefined;
       this.next(isFree);
     } catch (error) {
       // What waited before the first try to write this still counts.
@@ -452,11 +456,6 @@ export class SessionRunner {
     } catch (error) {
       this.#parts.trouble(error);
     }
-  }
-
-  #tellLate(): void {
-    const word = this.#start.word();
-    if (word !== undefined) this.#tell(word);
   }
 
   // Not if it is over, broken or not ours by now. Whoever wants to tell it tries again.

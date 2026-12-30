@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { AgentHistory, TurnEnded } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
 import { folderMessage } from './folder-message.ts';
-import type { SessionLog } from './session-log.ts';
+import type { Away, SessionLog } from './session-log.ts';
 import { splitText } from './split-text.ts';
 import type { Turn } from './turn.ts';
 import { turnResult } from './turn-result.ts';
@@ -44,7 +44,9 @@ export interface Cut {
   readonly history: AgentHistory | undefined;
   // Whether what is in the queue waits for somebody to look first, and with it the session.
   readonly hold: boolean;
-  // Under this id the agent is told to carry on.
+  // The person is asked first, as the box was away. That is why it is held.
+  readonly away?: Away | undefined;
+  // Under this id the agent is told to carry on, once what is held may go.
   readonly carryOn?: string | undefined;
 }
 
@@ -56,15 +58,18 @@ const notPickedUp =
 const noteText = (log: SessionLog, text: string): Draft =>
   log.entry('note', { text: text.slice(0, longestNote) });
 
+const works = { run: 'working', why: null } as const;
+
+// `isStuck`: the session needs somebody until the service answers, which this turn only tries.
 const working = (
   log: SessionLog,
   { id, openedBy }: Turn,
   more: Pick<Partial<SessionState>, 'background' | 'foundSignIns'> = {},
+  isStuck = false,
 ): Draft =>
   log.change({
     ...more,
-    run: 'working',
-    why: null,
+    ...(isStuck ? {} : works),
     doing: 'turn',
     // The end of the one before must not be carried over into it.
     turn: { id, openedBy, how: null, ended: null },
@@ -89,9 +94,14 @@ const give = (log: SessionLog, turn: Turn, { item, message }: GivenMessage): Dra
 ];
 
 // `isStart`: no process of the agent runs yet, so none of its background work does either.
-const begin = (log: SessionLog, turn: Turn, given: GivenMessage, isStart: boolean): Draft[] => [
+const begin = (
+  log: SessionLog,
+  turn: Turn,
+  given: GivenMessage,
+  { isStart, isStuck }: { isStart: boolean; isStuck: boolean },
+): Draft[] => [
   ...give(log, turn, given),
-  working(log, turn, { foundSignIns: null, ...(isStart && { background: null }) }),
+  working(log, turn, { foundSignIns: null, ...(isStart && { background: null }) }, isStuck),
 ];
 
 const say = (log: SessionLog, turn: Turn, text: string): Draft[] =>
@@ -160,6 +170,14 @@ const stopped = (log: SessionLog, given: GivenMessage): Draft[] =>
     ? takeOut(log, { ...given.item, message: given.message })
     : [takeBack(log, given, 'held')];
 
+const asksFirst = (log: SessionLog, { since }: Away): Partial<SessionState> => ({
+  run: 'needs_you',
+  why: 'away',
+  // Of this question, also if it needed somebody before for something else.
+  since: log.now(),
+  awaySince: since,
+});
+
 // What waits, until somebody writes.
 const holdAll = (log: SessionLog): Draft[] =>
   log.waiting().map((item) => log.entry('queue', { ...item, status: 'held' }));
@@ -168,6 +186,12 @@ const holdAll = (log: SessionLog): Draft[] =>
 const lostHistory = (log: SessionLog): Draft[] => [
   noteText(log, 'The agent no longer has its history of this session, and starts without it.'),
   log.change({ context: null, contextCompacted: null }),
+];
+
+// Between turns, after the box was away. What was under way, such as a worktree, begins anew.
+const askFirst = (log: SessionLog, away: Away): Draft[] => [
+  ...holdAll(log),
+  log.change({ ...asksFirst(log, away), doing: 'none' }),
 ];
 
 interface SortedOut {
@@ -241,12 +265,20 @@ const waits = (log: SessionLog, change: Partial<SessionState>, trouble?: string)
 const titlesOf = (log: SessionLog): string =>
   (log.state()?.background ?? []).map(({ title }) => title).join(', ');
 
-// From Flux, and before all others: `TurnStart` sees to that. `why`: what stopped the last turn.
-// `isGone`: the agent is, and what it had left running with it.
+interface CarryOn {
+  // What stopped the last turn.
+  readonly why?: string | undefined;
+  // The agent is, and what it had left running with it.
+  readonly isGone: boolean;
+  // Until the person says so.
+  readonly isHeld?: boolean;
+}
+
+// From Flux, and before all others: `TurnStart` sees to that.
 const carryOn = (
   log: SessionLog,
   id: string,
-  { why = 'Your last turn was stopped.', isGone }: { why?: string | undefined; isGone: boolean },
+  { why = 'Your last turn was stopped.', isGone, isHeld = false }: CarryOn,
 ): Draft => {
   const titles = isGone ? titlesOf(log) : '';
   const text = [
@@ -260,7 +292,7 @@ const carryOn = (
     id,
     from: 'flux',
     mode: 'steer',
-    status: 'waiting',
+    status: isHeld ? 'held' : 'waiting',
     turn: null,
     reports: null,
     message: { text },
@@ -286,7 +318,7 @@ const doubted = (log: SessionLog, unsure: readonly GivenMessage[]): Partial<Sess
 // For a turn that the agent did not close itself, once its process is gone. Its history says what
 // it had read (4-session-life, 3.2).
 const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
-  const { how, account, text, given, history, hold } = ending;
+  const { how, account, text, given, history, hold, away } = ending;
   const next = ending.carryOn;
   const { read, unsure, unread } = sortOut(turn, given, history);
   const ours = log.queue().filter(({ from }) => from === 'flux');
@@ -307,10 +339,13 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
     // In place of one that waited already, or it would be told twice.
     ...(next === undefined
       ? []
-      : [...ours.map((one) => drop(log, one)), carryOn(log, next, { why: text, isGone: true })]),
+      : [
+          ...ours.map((one) => drop(log, one)),
+          carryOn(log, next, { why: text, isGone: true, isHeld: hold }),
+        ]),
     over(log, turn, how, {
       ...(hold && how !== 'stopped'
-        ? { run: 'needs_you', why: how }
+        ? { run: 'needs_you', why: how, ...(away && asksFirst(log, away)) }
         : { run: 'finished', why: null }),
       background: null,
       ...doubted(log, unsure),
@@ -325,6 +360,7 @@ export const turnEntries = {
   working,
   give,
   begin,
+  works: (log: SessionLog): Draft => log.change(works),
   say,
   end,
   cut,
@@ -332,6 +368,7 @@ export const turnEntries = {
   drop,
   stopped,
   hold: holdAll,
+  askFirst,
   letGo,
   tryFull,
   holdBack,

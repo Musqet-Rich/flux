@@ -71,6 +71,16 @@ export class WorktreeStep {
     );
   }
 
+  // Would be made without anybody asking for it.
+  get isDue(): boolean {
+    return worktreeDue.isDue(this.#its.log, false);
+  }
+
+  // One is being made.
+  get isRunning(): boolean {
+    return this.#running !== undefined || this.#unwritten !== undefined;
+  }
+
   get isAwaited(): boolean {
     return worktreeDue.isAwaited(this.#its.log);
   }

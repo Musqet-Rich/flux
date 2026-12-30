@@ -34,7 +34,8 @@ export class Steering {
   give(): Promise<void> | undefined {
     const { parts, current, process, fail } = this.#parts;
     const { session } = process;
-    if (!session || !this.#mayGive()) return undefined;
+    // After a sleep, the look that comes in a moment calls it again.
+    if (!session || parts.waking() || !this.#mayGive()) return undefined;
     for (const item of this.#due()) {
       const { id, message = { text: '' } } = item;
       try {

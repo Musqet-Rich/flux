@@ -12,6 +12,27 @@ const daysText = (value: number | 'off' | 'forever'): string => {
   return value === 1 ? '1 day' : `${String(value)} days`;
 };
 
+const awayNames = {
+  'ask-after-24h': 'Ask after 24 hours',
+  'carry-on': 'Always carry on',
+  ask: 'Always ask',
+} as const;
+
+const AfterAway = ({ parts }: { parts: AppParts }): ReactElement => (
+  <ChooseSetting
+    {...{ parts }}
+    sort="away"
+    label="After a long time away"
+    offered={['ask-after-24h', 'carry-on', 'ask']}
+    nameOf={(value) => awayNames[value]}
+  >
+    What a box does with work that was cut off and messages that waited, once it wakes or Flux
+    starts there again. If it asks, a turn that still runs is ended first, the session needs you,
+    and one tap lets it go on. Always ask: also after a short sleep or a crash. This applies the
+    next time a box wakes or starts.
+  </ChooseSetting>
+);
+
 // How all sessions go, unless something else is said for one. Only what a box goes by.
 export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
   <>
@@ -39,6 +60,7 @@ export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
       knows before it goes on. Lower costs less, higher forgets less. A session whose model has room
       for less does it sooner, 33,000 tokens before it is full. Its details say at which size.
     </ChooseSetting>
+    <AfterAway {...{ parts }} />
     <ChooseSetting
       {...{ parts }}
       sort="settle-after"

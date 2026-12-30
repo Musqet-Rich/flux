@@ -2,11 +2,10 @@ import { agentHistory } from '../session/agent-history.ts';
 import { backgroundGone } from '../session/background-gone.ts';
 import { worktreeDue } from '../session/worktree-due.ts';
 import { leftOpen } from '../session/left-open.ts';
-import { type SessionLog, sessionLog } from '../session/session-log.ts';
+import { type Away, type SessionLog, sessionLog } from '../session/session-log.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { sayNoAgent } from '../session/say-no-agent.ts';
-import { finishRemovals } from '../session/finish-removals.ts';
 import { keepTrying } from './keep-trying.ts';
 
 // Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
@@ -38,6 +37,8 @@ export class SessionRunners {
   // Those for which that did not work, to be tried again.
   // With when that was.
   readonly #untidied = new Map<string, number>();
+  // The box was away, and the person is asked before a session goes on.
+  #away: Away | undefined;
   #isClosed = false;
 
   constructor(parts: SessionParts) {
@@ -52,7 +53,14 @@ export class SessionRunners {
     }, parts);
     this.#takingUp = keepTrying((session) => {
       if (!hasMore(sessionLog(parts, session))) return;
-      this.#run(session);
+      const away = this.#away;
+      this.#run(
+        session,
+        away &&
+          ((runner): void => {
+            runner.ask(away);
+          }),
+      );
     }, parts);
   }
 
@@ -87,11 +95,17 @@ export class SessionRunners {
     this.#freeing.now(session);
   }
 
-  // Those that the last fluxd left open are closed, and what waited goes on.
-  takeUp(): void {
-    // First, as one whose folder is not in its place would get a new one.
-    finishRemovals(this.#parts);
+  // After a start or a wake. Those that the last fluxd left open are closed, and what waited goes on.
+  // `away`: the person is asked first.
+  takeUp(away?: Away): void {
+    this.#away = away;
     for (const session of this.#sessions()) this.#takingUp.now(session);
+  }
+
+  // Whether that is written for all of them. Only then a later start may take the box for one that was
+  // here all the time.
+  isTakenUp(): boolean {
+    return !this.#takingUp.isBehind() && [...this.#runners.values()].every((one) => !one.isToAsk);
   }
 
   // Something may have kept one waiting that is gone now, such as a full disk.
@@ -113,6 +127,17 @@ export class SessionRunners {
         runner.next();
       } catch (error) {
         // The others are not to wait for it: one of them may have to be ended.
+        this.#parts.trouble(error);
+      }
+    }
+  }
+
+  // Those that wait only for a time, once that is over. Oftener than all that `next` does.
+  retry(): void {
+    for (const runner of this.#runners.values()) {
+      try {
+        runner.retry();
+      } catch (error) {
         this.#parts.trouble(error);
       }
     }

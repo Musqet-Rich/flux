@@ -60,10 +60,18 @@ test('anything else still says something', () => {
   expect(noAccount(['account', plan], stateOf(plan))?.text).toContain('No account can be used');
 });
 
+test('a box that was away: since when, and what comes if it goes on', () => {
+  const state = madeState({ run: 'needs_you', why: 'away', awaySince: noon });
+  const said = (hasQueue: boolean): string | undefined =>
+    whyWaits(madeRow('one', { state }), boxValues(), noon, hasQueue)?.text;
+  expect(said(true)).toMatch(/was away since \d+ \w+ at 12:00\. Go on\? .*what waits below/u);
+  expect(said(false)).toContain('looks first how far it came');
+});
+
 test.each([
   ['failed', 'failed', 'Try again'],
   ['cut', 'cut off', 'Go on'],
-  ['away', 'was away', 'Go on'],
+  ['away', 'was away. Go on?', 'Go on'],
   ['held', 'held here', 'Go on'],
   ['worktree_failed', 'worktree', 'Try again'],
   ['context_full', 'context is full', 'Try again'],

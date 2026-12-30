@@ -19,7 +19,7 @@ const needs: ReadonlyMap<string, string> = new Map([
   ['question', 'It asks you something.'],
   ['failed', 'Its last turn failed.'],
   ['cut', 'Its work was cut off.'],
-  ['away', 'Its work was cut off while its box was away.'],
+  ['away', 'Its box was away. Is it to go on?'],
   ['held', 'Messages are held until you say so.'],
   ['worktree_failed', 'Its worktree could not be made.'],
   ['context_full', 'Its context is full.'],

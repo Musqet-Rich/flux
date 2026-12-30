@@ -43,13 +43,6 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
     }),
   ],
   [
-    'away',
-    (name, hasQueue) => ({
-      text: `Its work was cut off while ${name} was away. ${goesOn(hasQueue)}`,
-      goOn: 'Go on',
-    }),
-  ],
-  [
     'held',
     () => ({
       text: 'Messages are held here until you say so, as they may be out of date by now.',
@@ -135,6 +128,16 @@ const otherAccount = ({ picked, using, all }: BoxAccounts, name: string): WhyWai
   };
 };
 
+const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
+const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+// The box holds its work and its messages, and with them what it tells the agent about that work.
+const wasAway = (name: string, since: number | null, hasQueue: boolean): WhyWaits => {
+  const when = since === null ? '' : ` since ${date.format(since)} at ${time.format(since)}`;
+  const next = hasQueue ? 'If you let it, it goes on with what waits below.' : goesOn(false);
+  return { text: `${name} was away${when}. Go on? ${next}`, goOn: 'Go on' };
+};
+
 // Why a session waits for the operator, and what to do about it, for its chat. A question of the
 // agent is not among them: it stands above in its own words.
 export const whyWaits = (
@@ -150,6 +153,7 @@ export const whyWaits = (
   if (why === 'no_account') {
     return noAccount(boxAccounts(values, owner), name, now, hasQueue);
   }
+  if (why === 'away') return wasAway(name, state.awaySince ?? null, hasQueue);
   if (why === 'other_account') return otherAccount(boxAccounts(values, owner), name);
   const known = reasons.get(why)?.(name, hasQueue);
   if (known !== undefined) return known;

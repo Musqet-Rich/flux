@@ -15,9 +15,20 @@ export type { Looked };
 const minute = 60_000;
 // Between two looks that nobody asked for, and the least time that an account counts as out.
 const pause = 5 * minute;
+// By so much the tries of two sessions can lie apart (5-accounts, 3.4).
+const spread = minute;
+// So long after its time an account is tried, as two clocks are never quite the same.
+const margin = minute;
 // After this long what was found may be something else by now.
 const fresh = 1000;
 const outWithoutReset = 30 * minute;
+
+// A number from 0 to 1 that goes by the id of a session.
+const inPart = (session: string): number =>
+  Array.from(session, (letter) => letter.codePointAt(0) ?? 0).reduce(
+    (sum, code) => (sum * 31 + code) % 997,
+    0,
+  ) / 997;
 
 export type MayGo = Extract<SignInVerdict, { go: true }>;
 export type MustWait = Exclude<SignInVerdict, MayGo>;
@@ -44,20 +55,38 @@ export class SignInGate {
   readonly #accounts: BoxAccounts;
   // It did not let the last turn start, and there is no need to look before this changes.
   #shut: { readonly answers: number; readonly until: number } | undefined;
+  // Always the same for a session.
+  readonly #betweenTries: number;
+  // The person was told that it does not try again by itself, and has said nothing since.
+  isTryingOver = false;
 
   constructor(parts: SessionParts, here: AgentHere, log: SessionLog) {
     this.#parts = parts;
     this.#here = here;
     this.#log = log;
     this.#accounts = boxAccounts(parts.log, parts.box, parts.now);
+    this.#betweenTries = pause - inPart(log.session) * spread;
   }
 
   // The service failed a moment ago. Each session tries it again by itself, in its own time
   // (5-accounts, 3.4).
   get isPausing(): boolean {
-    const { run, why, since } = this.#log.state() ?? {};
-    const isOut = run === 'waiting_for_account' && why === 'service';
-    return isOut && this.#parts.now() < (since ?? 0) + pause;
+    const passed = this.#parts.now() - (this.#log.state()?.turn?.ended ?? 0);
+    // Below zero if the clock was put back meanwhile.
+    return this.#isOut && passed >= 0 && passed < this.#betweenTries;
+  }
+
+  // A turn that failed for the service was the last, and no try has worked since.
+  get #isOut(): boolean {
+    const { run, why } = this.#log.state() ?? {};
+    const isWaiting = run === 'waiting_for_account' || (run === 'needs_you' && !this.isTryingOver);
+    return isWaiting && why === 'service';
+  }
+
+  // Whether a time that something waited for is over by now.
+  get isTimeUp(): boolean {
+    if (this.#shut) return this.#parts.now() >= this.#shut.until;
+    return this.#isOut && !this.isPausing;
   }
 
   // `again`: somebody asked for it.
@@ -113,7 +142,10 @@ export class SignInGate {
 
   // It let no turn start, and why is written down.
   shut(): void {
-    this.#shut = { answers: this.#answers(), until: this.#parts.now() + pause };
+    const now = this.#parts.now();
+    const isBack = (this.#accounts.outUntil() ?? 0) + margin;
+    const until = isBack > now ? Math.min(isBack, now + pause) : now + pause;
+    this.#shut = { answers: this.#answers(), until };
   }
 
   // What the agent says of a setting that changed before it was ready has only its name. This adds

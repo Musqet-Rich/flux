@@ -1,3 +1,6 @@
+import type { AwakeClock } from '../away/awake-clock.ts';
+import { finishRemovals } from '../session/finish-removals.ts';
+import { settingOf } from '../session/setting-of.ts';
 import { writeEntries } from '../session/write-entries.ts';
 import { EraseSessions } from './erase-sessions.ts';
 import { actOnCommands } from './act-on-commands.ts';
@@ -11,6 +14,15 @@ export interface RunningSessions {
   // minute or so and after a wake: some sessions wait only for a time. Does what is due and returns;
   // what takes time goes on by itself.
   look: () => void;
+  // Tries again what waited only for a time. To be called every few seconds, so that the tries of
+  // several sessions do not all go at once.
+  retry: () => void;
+  // The computer slept. To be called before the next look, which then does as after a start.
+  woke: () => void;
+  // Whether that look has yet to come.
+  isWaking: () => boolean;
+  // Whether all that comes of a start or a wake is written.
+  isTakenUp: () => boolean;
   // Keeps the agents' own histories from being cleaned up. To be called at the start and every few
   // hours. Never rejects.
   renewHistories: () => Promise<void>;
@@ -27,23 +39,50 @@ const later =
     });
   };
 
-// Runs the sessions of this box, and does the commands that are for them.
-export const runSessions = (given: CommandParts): RunningSessions => {
+// What comes first of all, after a start and after a wake.
+const beginning = (
+  parts: CommandParts,
+  runners: SessionRunners,
+  awake: Pick<AwakeClock, 'asks'> | undefined,
+): { begin: () => void; woke: () => void; isDone: () => boolean } => {
+  let isBegun = false;
+  let isUp = false;
+  return {
+    // Boxes do not connect to each other yet, so there is no wait before it (1-log, 3.2).
+    begin: () => {
+      if (isUp) return;
+      if (!isBegun) {
+        // What the last fluxd of this box left behind.
+        const left = interruptedCommands(parts);
+        if (left.length > 0) writeEntries(parts, left);
+        // Before any session runs, as one whose folder is not in its place would get a new one. Never
+        // after a wake, when a removal may be under way.
+        finishRemovals(parts);
+        isBegun = true;
+      }
+      const away = awake?.asks(settingOf(parts.log, { sort: 'away' }));
+      isUp = true;
+      runners.takeUp(away);
+    },
+    woke: () => {
+      isUp = false;
+    },
+    isDone: () => isUp,
+  };
+};
+
+// Runs the sessions of this box, and does the commands that are for them. `awake`: says whether the
+// person is asked before they go on, after a start or a wake.
+export const runSessions = (
+  given: CommandParts,
+  awake?: Pick<AwakeClock, 'asks'>,
+): RunningSessions => {
   const parts = { ...given, live: later(given.live) };
   const runners = new SessionRunners(parts);
   const tidy = tidyWorktrees(parts, runners);
   const erasing = new EraseSessions(parts, runners);
   let isClosed = false;
-  let isBegun = false;
-
-  // First of all, what the last fluxd of this box left behind.
-  const begin = (): void => {
-    if (isBegun) return;
-    const left = interruptedCommands(parts);
-    if (left.length > 0) writeEntries(parts, left);
-    isBegun = true;
-    runners.takeUp();
-  };
+  const start = beginning(parts, runners, awake);
   // What it stops at was not done at all, and the next look tries it again.
   const tryIt = (step: () => void): void => {
     try {
@@ -52,13 +91,13 @@ export const runSessions = (given: CommandParts): RunningSessions => {
       parts.trouble(error);
     }
   };
-  tryIt(begin);
+  tryIt(start.begin);
 
   return {
     look: () => {
       if (isClosed) return;
       tryIt(() => {
-        begin();
+        start.begin();
         actOnCommands(parts, runners);
       });
       runners.next();
@@ -67,6 +106,12 @@ export const runSessions = (given: CommandParts): RunningSessions => {
         erasing.look();
       });
     },
+    retry: () => {
+      if (!isClosed) runners.retry();
+    },
+    woke: start.woke,
+    isWaking: () => !isClosed && !start.isDone(),
+    isTakenUp: () => start.isDone() && runners.isTakenUp(),
     renewHistories: () => runners.renewHistories(),
     close: async () => {
       isClosed = true;

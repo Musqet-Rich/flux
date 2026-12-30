@@ -9,7 +9,7 @@ import type {
 } from '../agent/agent.ts';
 import { LeftRunning } from './left-running.ts';
 import { publishedEntry } from './published-entry.ts';
-import type { SessionLog } from './session-log.ts';
+import type { Away, SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
 import { Turn } from './turn.ts';
@@ -18,12 +18,33 @@ import { writeEntries } from './write-entries.ts';
 
 type Draft = Parameters<typeof writeEntries>[1][number];
 
+// What the agent only tells of, and nothing is done about.
+type Told = Extract<
+  AgentEvent,
+  | { kind: 'text-part' | 'text' | 'tool-started' | 'tool-ended' }
+  | { kind: 'background' | 'published' | 'answering' }
+>;
+
 export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly item: QueueItem;
   // No process of the agent runs yet that could take it.
   readonly isStart: boolean;
   // For the person, about the files of the message.
   readonly note?: string | undefined;
+}
+
+// Something was left open that is to be closed.
+export interface Broken {
+  // What was in the queue by then.
+  readonly waited: readonly QueueItem[];
+  // Why, for the person and the agent.
+  readonly text: string;
+}
+
+// The box was away.
+export interface CameBack extends Away {
+  // What waited when it came back.
+  readonly waited: readonly QueueItem[];
 }
 
 interface Left {
@@ -42,10 +63,14 @@ interface Cutting {
   readonly waited: readonly QueueItem[];
   // Nothing needs to wait for the person.
   readonly goOn: boolean;
+  // The box was away, and the person is asked first.
+  readonly away?: Away | undefined;
 }
 
 // So many turns in a row that may cost money are lost to the service before the person is asked.
 const mostPaid = 3;
+// After so long without the service the person hears of it, and Flux goes on trying.
+const longOut = 2 * 60 * 60_000;
 const stoppedTrying = `The service failed ${String(mostPaid)} turns in a row, and each may have cost money. So Flux does not try again by itself.`;
 
 // The turn of a session that runs, if one does, and the messages the agent was given and has not
@@ -70,8 +95,11 @@ export class CurrentTurn {
   #isSecondTry = false;
   // Turns in a row that may have cost money and that the service ended.
   #paidTries = 0;
-  // The person was told that it does not try again, and has not said a word since.
-  #isTryingOver = false;
+  // Since when every turn was lost to the service. Counted anew after a restart of fluxd, as the
+  // tries are.
+  #outSince: number | undefined;
+  // It needs somebody for as long as the service does not answer.
+  #isStuck = false;
 
   constructor(parts: SessionParts, here: AgentHere, log: SessionLog) {
     this.#parts = parts;
@@ -104,6 +132,11 @@ export class CurrentTurn {
     return this.#given.size > 0;
   }
 
+  // What waits did so only for a time, and that is over by now.
+  get isTimeUp(): boolean {
+    return !this.isBusy && this.gate.isTimeUp && this.#log.waiting().length > 0;
+  }
+
   // A turn runs and goes on, and the agent has all that it was given so far.
   get takesSteers(): boolean {
     const given = [...this.#given.values()];
@@ -131,8 +164,9 @@ export class CurrentTurn {
     if (!message) return undefined;
     const given: GivenMessage = { item, message, sent: false, saidRead: false };
     const turn = this.#open(item.from === 'flux' ? 'carry_on' : 'message');
+    const isStuck = this.#mayStillBeStuck;
     try {
-      const begun = turnEntries.begin(this.#log, turn, given, isStart);
+      const begun = turnEntries.begin(this.#log, turn, given, { isStart, isStuck });
       this.write([...entries, ...begun, ...this.#say(note)]);
     } catch (error) {
       // Not written, so not given. It still waits in the queue.
@@ -140,11 +174,12 @@ export class CurrentTurn {
       throw error;
     }
     this.#given.set(item.id, given);
+    this.#isStuck = isStuck;
     this.#payer = payer;
     // Once it is over, a "carry on" is there only because the person wants it.
-    if (item.from !== 'flux' || this.#isTryingOver) {
+    if (item.from !== 'flux' || this.gate.isTryingOver) {
       this.#paidTries = 0;
-      this.#isTryingOver = false;
+      this.gate.isTryingOver = false;
     }
     this.#isHeld = false;
     return given;
@@ -173,7 +208,9 @@ export class CurrentTurn {
     if (this.#turn) return false;
     const turn = this.#open(by);
     const { run, why = null } = this.#log.state() ?? {};
-    this.write([turnEntries.working(this.#log, turn)]);
+    const isStuck = this.#mayStillBeStuck;
+    this.write([turnEntries.working(this.#log, turn, {}, isStuck)]);
+    this.#isStuck = isStuck;
     if (by === 'agent') this.#leftRunning.opened(turn);
     // Nothing is done any more in the folder that the agent is to leave.
     if (!this.#isHeld && !this.#log.needsWorktree()) return false;
@@ -194,6 +231,9 @@ export class CurrentTurn {
     const turn = this.#turn;
     if (!turn) return;
     turn.model = model;
+    this.#outSince = undefined;
+    if (this.#isStuck) this.write([turnEntries.works(this.#log)]);
+    this.#isStuck = false;
     if (this.#log.state()?.answered?.model === model) return;
     this.write([this.#log.change({ answered: { turn: turn.id, model } })]);
   }
@@ -220,6 +260,9 @@ export class CurrentTurn {
     const { attachments } = this.#parts;
     const waiting = this.#log.queue().filter((one) => attachments.hasAll(one.message?.attachments));
     const isEnough = tries >= mostPaid && waiting.length === 0;
+    const isOut = event.how === 'out' && event.why === 'service';
+    const outSince = isOut ? (this.#outSince ?? this.#parts.now()) : undefined;
+    const isLong = outSince !== undefined && this.#parts.now() - outSince >= longOut;
     // A message that the agent still holds opens a turn by itself.
     const mayCarryOn = !this.isStopping && !isEnough && read.length === this.#given.size;
     const end = {
@@ -227,7 +270,9 @@ export class CurrentTurn {
       waiting,
       account: this.#payer.account ?? null,
       ...(state && { state }),
-      ...(isEnough && { state: { run: 'needs_you' } as const }),
+      ...((isEnough || isLong || (isOut && this.#isStuck)) && {
+        state: { run: 'needs_you' } as const,
+      }),
       ...(mayCarryOn && { carryOn: this.#parts.newId() }),
     };
     this.write([
@@ -239,7 +284,9 @@ export class CurrentTurn {
     for (const id of read) this.#given.delete(id);
     this.#isSecondTry = false;
     this.#paidTries = tries;
-    this.#isTryingOver ||= isEnough;
+    this.#outSince = outSince;
+    this.#isStuck = false;
+    this.gate.isTryingOver ||= isEnough;
     this.#close(turn);
   }
 
@@ -273,16 +320,17 @@ export class CurrentTurn {
   }
 
   // Closes a turn that the agent does not close itself, once its process is gone.
-  cut(how: Cut['how'], { text, history, waited, goOn }: Cutting): void {
+  cut(how: Cut['how'], { text, history, waited, goOn, away }: Cutting): void {
     const turn = this.#turn ?? this.#open('message');
     const given = [...this.#given.values()];
     const account = this.#payer.account ?? null;
     // A message that was not read is given again, but once, or a crash at every start would go on
     // for ever. Work that was cut goes on once Flux says "carry on". If that is cut as well, the
-    // person has to look.
+    // person has to look. If the box was away, that person has to say so in any case.
     const cameOf = turnEntries.cameOf(turn, { given, history });
-    const mayTryAgain = how === 'cut' && cameOf === 'nothing' && !this.#isSecondTry;
-    const mayCarryOn = how === 'cut' && cameOf === 'some' && turn.openedBy !== 'carry_on';
+    const mayTryAgain = !away && how === 'cut' && cameOf === 'nothing' && !this.#isSecondTry;
+    const isEnough = !away && turn.openedBy === 'carry_on';
+    const mayCarryOn = how === 'cut' && cameOf === 'some' && !isEnough;
     const carryOn = mayCarryOn ? this.#parts.newId() : undefined;
     // Whoever wrote meanwhile wants it to go on, but may not know that a message was perhaps not
     // read. After a Stop that person did.
@@ -290,16 +338,49 @@ export class CurrentTurn {
     const hasNew =
       !(how !== 'stopped' && cameOf === 'unsure') &&
       this.#log.waiting().some((item) => isNew(item));
-    const hold = !goOn && !mayTryAgain && !mayCarryOn && !hasNew;
-    this.write([
-      ...turnEntries.cut(this.#log, turn, { how, text, given, history, hold, account, carryOn }),
-      ...this.#stopResult(),
-    ]);
+    const goesOn = mayTryAgain || (mayCarryOn && !away);
+    const hold = !goOn && !goesOn && !hasNew;
+    const ending = { how, text, given, history, hold, account, carryOn, away };
+    this.write([...turnEntries.cut(this.#log, turn, ending), ...this.#stopResult()]);
     this.#isSecondTry = mayTryAgain;
     // This one is ours and not the person's, so it does not start the count again.
-    if (mayCarryOn) this.#isTryingOver = false;
+    if (mayCarryOn) this.gate.isTryingOver = false;
     this.#given.clear();
     this.#close(turn);
+  }
+
+  // What is only written down or shown, and changes nothing about what is done next.
+  hear(event: Told): void {
+    switch (event.kind) {
+      case 'text-part':
+        this.#turn?.stream(event.text);
+        return;
+      case 'text':
+        // A subagent talks to the agent and not to the person.
+        if (event.within === undefined) this.say(event.text);
+        return;
+      case 'tool-started':
+        this.#turn?.tool(event);
+        return;
+      case 'tool-ended':
+        this.#toolEnded(event);
+        return;
+      case 'background':
+        this.background(event.work);
+        return;
+      case 'published':
+        this.published(event);
+        return;
+      case 'answering':
+        this.answering(event.model);
+    }
+  }
+
+  // Also without a turn, as a subagent in the background goes on after the one it began in.
+  #toolEnded(event: Extract<AgentEvent, { kind: 'tool-ended' }>): void {
+    const { id, output, failed } = event;
+    this.#parts.details.ended({ session: this.#log.session, id, output, failed });
+    this.#turn?.tool(event);
   }
 
   // What the agent has left running by now.
@@ -331,6 +412,17 @@ export class CurrentTurn {
     if (drafts.length > 0) this.write(drafts);
   }
 
+  // Between turns, after the box was away. Nothing if there is nothing to go on with. `isDue`:
+  // something else than a message is.
+  askFirst(away: CameBack, isDue: boolean): void {
+    const waiting = this.#log.waiting();
+    const isOld = ({ id, from }: QueueItem): boolean =>
+      from === 'flux' || away.waited.some((one) => one.id === id);
+    if (waiting.length === 0 && !isDue) return;
+    // Whoever wrote since wants it to go on, as after every hold.
+    if (waiting.every((one) => isOld(one))) this.write(turnEntries.askFirst(this.#log, away));
+  }
+
   // For the person.
   note(text: string): void {
     this.write([turnEntries.note(this.#log, text)]);
@@ -338,6 +430,12 @@ export class CurrentTurn {
 
   write(drafts: readonly Draft[]): void {
     writeEntries(this.#parts, drafts);
+  }
+
+  // It needs somebody as the service does not answer, and a turn that only begins says nothing else.
+  get #mayStillBeStuck(): boolean {
+    const { run, why } = this.#log.state() ?? {};
+    return run === 'needs_you' && why === 'service' && !this.gate.isTryingOver;
   }
 
   #say(note: string | undefined): Draft[] {

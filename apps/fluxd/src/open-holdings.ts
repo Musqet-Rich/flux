@@ -1,3 +1,4 @@
+import { awakeClock, type AwakeClock } from './away/awake-clock.ts';
 import { type BesideLog, openBesideLog } from './open-beside-log.ts';
 import { type Github, openGithub } from './pull-requests/open-github.ts';
 import { type Repos, openRepos } from './repos/open-repos.ts';
@@ -16,6 +17,8 @@ export interface Holdings extends BesideLog {
   readonly github: Github;
   // The folder that holds the repos.
   readonly reposFolder: string;
+  // How long this box was away.
+  readonly awake: AwakeClock;
 }
 
 // What a box has beside its log: the details of the tools, the files of messages, its repos and the worktrees of them.
@@ -29,5 +32,6 @@ export const openHoldings = (
     repos: openRepos({ env, folder, box: self, home, reposFolder: top }),
     github: openGithub({ env, home }),
     reposFolder: top,
+    awake: awakeClock(folder, options.now),
   };
 };

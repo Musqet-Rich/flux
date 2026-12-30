@@ -6,7 +6,7 @@ export const shortReasons: ReadonlyMap<string, string> = new Map([
   ['cut', 'Its work was cut off'],
   ['worktree_failed', 'Its worktree could not be made'],
   ['held', 'Messages wait for you to send them'],
-  ['away', 'Its work was cut off while its box was away'],
+  ['away', 'Its box was away, and it asks whether to go on'],
   ['context_full', 'Its context is full'],
   ['sign_in', 'Found another sign-in and needs your answer'],
   ['other_account', 'Its box is signed in to another account'],

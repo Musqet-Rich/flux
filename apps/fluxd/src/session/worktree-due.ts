@@ -7,6 +7,8 @@ import type { SessionLog } from './session-log.ts';
 const isDue = (log: SessionLog, again: boolean): boolean => {
   if (!log.needsWorktree()) return false;
   const { doing, afterTurn, turn, why } = log.state() ?? {};
+  // The person is asked first, as its box was away.
+  if (why === 'away' && log.waiting().length === 0) return false;
   if (doing === 'worktree') return true;
   if (doing !== 'none') return false;
   if (!afterTurn?.worktree) return again;

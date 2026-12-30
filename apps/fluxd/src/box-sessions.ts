@@ -1,14 +1,14 @@
 import { ids } from '@flux/protocol';
-import { randomUUID } from 'node:crypto';
 
 import { accountsAtStart } from './accounts-at-start.ts';
+import type { AwakeClock } from './away/awake-clock.ts';
 import { checkAgents } from './check-agents.ts';
 import type { CommandParts } from './commands/may-do.ts';
-import { runSessions } from './commands/run-sessions.ts';
+import { type RunningSessions, runSessions } from './commands/run-sessions.ts';
 import type { LogStore } from './log/log-store.ts';
 import type { Members } from './members/members.ts';
 import type { Repos } from './repos/open-repos.ts';
-import { troubleSentence } from './trouble-sentence.ts';
+import { type SessionTroubles, sessionTroubles } from './session-troubles.ts';
 
 export interface BoxSessionsOptions extends Pick<
   CommandParts,
@@ -30,6 +30,8 @@ export interface BoxSessionsOptions extends Pick<
   store: LogStore;
   repos: CommandParts['repos'] & Pick<Repos, 'close'>;
   members: Members;
+  // How long this box was away.
+  awake: AwakeClock;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
 }
@@ -37,6 +39,8 @@ export interface BoxSessionsOptions extends Pick<
 const app = 'app:';
 // Some sessions wait only for a time, such as a reset. After a sleep this comes soon as well.
 const minute = 60_000;
+// As `AwakeClock` expects it.
+const betweenBeats = 5000;
 // Claude cleans up histories that nobody used for some weeks.
 const betweenRenewals = 6 * 60 * minute;
 
@@ -53,62 +57,15 @@ const fromMember =
     );
   };
 
-interface Troubles {
-  say: (error: unknown) => void;
-  // The same log, which notices that something was written.
-  log: LogStore;
-  // Does a step. What was said can be said again once one has written something without trouble.
-  during: (step: () => void) => void;
-}
-
-// Every new entry has the sessions look again, so each trouble is said once until a step has gone
-// well.
-const troublesOf = (store: LogStore, warn: (sentence: string) => void): Troubles => {
-  const said = new Set<string>();
-  let isWell = false;
-  let hasTrouble = false;
-  const say = (error: unknown): void => {
-    hasTrouble = true;
-    isWell = false;
-    const sentence = troubleSentence(error);
-    if (!said.has(sentence)) warn(sentence);
-    said.add(sentence);
-  };
-  return {
-    say,
-    log: {
-      ...store,
-      append: (drafts) => {
-        const written = store.append(drafts);
-        isWell = true;
-        return written;
-      },
-    },
-    during: (step) => {
-      hasTrouble = false;
-      try {
-        step();
-      } catch (error) {
-        say(error);
-      }
-      if (isWell && !hasTrouble) said.clear();
-    },
-  };
-};
-
-// The one place where the sessions of this box are started and ended. Gives what ends them, and
-// resolves when their agents are gone.
-export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) => {
-  const { self, store, members, warn, ...parts } = options;
-  const troubles = troublesOf(store, warn);
-  const running = runSessions({
-    ...parts,
-    box: self,
-    log: troubles.log,
-    isFromMember: fromMember(self, members),
-    trouble: troubles.say,
-    newId: randomUUID,
-  });
+// `look`: something may be due. `beat`: to be called all the time, as only that tells of a sleep.
+// `waking`: as `SessionParts` has it, for what was under way when the computer went to sleep.
+const looking = (
+  awake: AwakeClock,
+  running: Pick<RunningSessions, 'look' | 'retry' | 'woke' | 'isWaking' | 'isTakenUp'>,
+  { during }: Pick<SessionTroubles, 'during'>,
+): { look: () => void; beat: () => void; waking: CommandParts['waking'] } => {
+  // At once, or a box that is new and soon started again would count as one that was long away.
+  if (running.isTakenUp()) awake.up();
   let isDue = false;
   // Later, as whoever wrote is in the middle of a step, and once for all that is written in it.
   const look = (): void => {
@@ -116,9 +73,53 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
     isDue = true;
     queueMicrotask(() => {
       isDue = false;
-      troubles.during(running.look);
+      // Whatever called for it may be the first to run after a sleep.
+      if (awake.beat()) running.woke();
+      during(running.look);
     });
   };
+  return {
+    look,
+    waking: (): Promise<void> | undefined => {
+      if (awake.beat()) running.woke();
+      if (!running.isWaking()) return undefined;
+      look();
+      // That look is in the line already, so it comes before whoever waits for this.
+      return Promise.resolve();
+    },
+    beat: () => {
+      if (awake.beat()) {
+        running.woke();
+        look();
+      } else if (running.isTakenUp()) {
+        awake.up();
+        during(running.retry);
+      }
+    },
+  };
+};
+
+// The one place where the sessions of this box are started and ended. Gives what ends them, and
+// resolves when their agents are gone.
+export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) => {
+  const { self, store, members, warn, awake, ...parts } = options;
+  const troubles = sessionTroubles(store, warn);
+  // It runs already at its start, when no sleep can have been.
+  const wakes: { waking?: CommandParts['waking'] } = {};
+  const running = runSessions(
+    {
+      ...parts,
+      box: self,
+      log: troubles.log,
+      isFromMember: fromMember(self, members),
+      trouble: troubles.say,
+      waking: () => wakes.waking?.(),
+      newId: () => crypto.randomUUID(),
+    },
+    awake,
+  );
+  const { look, beat, waking } = looking(awake, running, troubles);
+  wakes.waking = waking;
   const unwatch = store.watch(look);
   // A message may have waited for that file.
   const unwatchFiles = parts.attachments.watch(look);
@@ -131,7 +132,11 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
   const endChecks = checkAgents({ agents: parts.agents, env: parts.signIn().env, warn });
   // After the check has begun, as it waits for that.
   const endLooks = accountsAtStart({ ...parts, box: self, log: store, trouble: troubles.say });
-  const clocks = [setInterval(look, minute), setInterval(renew, betweenRenewals)];
+  const clocks = [
+    setInterval(beat, betweenBeats),
+    setInterval(look, minute),
+    setInterval(renew, betweenRenewals),
+  ];
   return async () => {
     unwatch();
     unwatchFiles();

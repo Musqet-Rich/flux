@@ -17,6 +17,8 @@ export interface BoxAccounts {
   readonly using: () => string | null;
   // Whether it was refused, and may not be tried yet.
   readonly isOut: (account: string) => boolean;
+  // Until when the one that is to pay is used up. Nothing if it is not known to be.
+  readonly outUntil: () => number | undefined;
   // Whether it ran out or was signed out when it was used last.
   readonly wasRefused: (account: string) => boolean;
   // What the box has to write of an account that is signed in here, as far as it is news.
@@ -72,6 +74,10 @@ export const boxAccounts = (log: LogStore, box: string, now: () => number): BoxA
       // Picking it again is a wish to try it now.
       const { value, stamp } = picked(log, box);
       return value !== account || stamp < last.stamp;
+    },
+    outUntil: () => {
+      const account = picked(log, box).value ?? using();
+      return (account === null ? undefined : known(account)?.body.outUntil) ?? undefined;
     },
     wasRefused: (account) => isRefused(known(account)?.body),
     seen: (id, { pays, email, signedInUntil }, isUsed) => [

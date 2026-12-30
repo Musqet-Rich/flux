@@ -26,6 +26,8 @@ export type RunningBox = Box & BoxAsks;
 export interface BoxOptions extends Partial<CommandParts> {
   // Between the store and all that writes to it.
   readonly around?: (store: Box['store']) => Box['store'];
+  // Left out, it was never away.
+  readonly awake?: Parameters<typeof runSessions>[1];
 }
 
 // The same, and it rings once a worktree is asked for.
@@ -49,7 +51,7 @@ const ringing = (repos: CommandParts['repos'], ring: () => void): CommandParts['
 // A box with a real log in this folder, and this agent under the name `claude`. Whoever starts it
 // also closes it and its store.
 export const startBox = (agent: Agent, folder: string, options: BoxOptions = {}): RunningBox => {
-  const { around = (one: Box['store']): Box['store'] => one, ...parts } = options;
+  const { around = (one: Box['store']): Box['store'] => one, awake, ...parts } = options;
   const { now = (): number => 1000, newId = randomUUID } = parts;
   const written = boxLog(folder, now);
   const beside = besideLog(folder, now);
@@ -63,24 +65,28 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
       list.push(one);
       ring();
     };
-  const sessions = runSessions({
-    box: BOX,
-    log: around(written.store),
-    agents: new Map([['claude', { agent: named(agent), ownModel: 'large' }]]),
-    signIn: () => ({ env: {} }),
-    reposFolder: folder,
-    features: [],
-    endLeftovers: () => Promise.resolve(),
-    eraseHistory: () => Promise.resolve(),
-    live: keepIn(live),
-    ...beside,
-    trouble: keepIn(troubles),
-    now,
-    newId,
-    isFromMember: () => true,
-    ...parts,
-    repos: ringing(repos, ring),
-  });
+  const sessions = runSessions(
+    {
+      box: BOX,
+      log: around(written.store),
+      agents: new Map([['claude', { agent: named(agent), ownModel: 'large' }]]),
+      signIn: () => ({ env: {} }),
+      reposFolder: folder,
+      features: [],
+      endLeftovers: () => Promise.resolve(),
+      eraseHistory: () => Promise.resolve(),
+      live: keepIn(live),
+      ...beside,
+      trouble: keepIn(troubles),
+      waking: () => {},
+      now,
+      newId,
+      isFromMember: () => true,
+      ...parts,
+      repos: ringing(repos, ring),
+    },
+    awake,
+  );
   const box = {
     folder,
     sessions,
