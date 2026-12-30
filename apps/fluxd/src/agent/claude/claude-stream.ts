@@ -167,6 +167,11 @@ export class ClaudeStream {
         if (sizes) this.#parts.emit({ kind: 'compacted', ...sizes });
         return;
       }
+      case 'code_change_published': {
+        const published = undocumented.published(message);
+        if (published) this.#parts.emit({ kind: 'published', ...published });
+        return;
+      }
       case 'background_tasks_changed':
         this.#background(message);
         return;

@@ -327,6 +327,9 @@ export type AgentEvent =
     }
   // Always the full list.
   | { readonly kind: 'background'; readonly work: readonly BackgroundWork[] }
+  // It put something new where others see it, such as a pull request, or opened a closed one `again`.
+  // The address is what the agent says.
+  | { readonly kind: 'published'; readonly address: string; readonly again?: boolean }
   | { readonly kind: 'compacted'; readonly before: number; readonly after: number }
   // The last event. `ended`: fluxd asked for it. `died`: anything else.
   | { readonly kind: 'exited'; readonly how: 'ended' | 'died'; readonly reason: string };

@@ -50,6 +50,7 @@ export type Step =
       readonly reply: readonly Step[];
     }
   | { readonly do: 'use'; readonly usage: ModelUsage; readonly fast?: boolean }
+  | { readonly do: 'publish'; readonly address: string; readonly again?: boolean }
   | { readonly do: 'compact'; readonly before: number; readonly after: number }
   | { readonly do: 'end-turn'; readonly as: TurnEnd }
   // `unsaved`: before the history had what was read in this turn, though `read` was given for it.

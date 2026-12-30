@@ -26,7 +26,18 @@ export interface PullRequest {
   head?: string | null | undefined;
   // Whether the session still waits for it.
   waits: boolean;
+  // From here on as last looked at, and missing until then. The words are somebody else's.
+  title?: string | null | undefined;
+  // What tests it as it stands now has come to. `null`: nothing does.
+  checks?: 'running' | 'passed' | 'failed' | null | undefined;
+  review?: 'required' | 'approved' | 'changes' | null | undefined;
+  // Why its owner cannot look at it now, so that the rest may be out of date.
+  trouble?: PullRequestTrouble | null | undefined;
 }
+
+// Its box lacks the program that asks (`no_program`) or is not signed in with it, that sign-in cannot
+// see it or it is gone (`refused`), or for some time no answer came.
+export type PullRequestTrouble = 'no_program' | 'signed_out' | 'refused' | 'no_answer';
 
 // A command or subagent that goes on after the turn. `task.stop` names its id.
 export interface BackgroundWork {
@@ -110,6 +121,10 @@ const isPullRequest = isShape<PullRequest>({
   state: isOneOf(['open', 'merged', 'closed']),
   head: isMaybe(isName),
   waits: isBoolean,
+  title: isMaybe(isText(300)),
+  checks: isMaybe(isOneOf(['running', 'passed', 'failed'])),
+  review: isMaybe(isOneOf(['required', 'approved', 'changes'])),
+  trouble: isMaybe(isOneOf(['no_program', 'signed_out', 'refused', 'no_answer'])),
 });
 
 const isAfterTurn = isShape<NonNullable<SessionState['afterTurn']>>({

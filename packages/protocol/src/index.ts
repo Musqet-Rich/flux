@@ -68,6 +68,7 @@ export type {
   BackgroundWork,
   LatestTurn,
   PullRequest,
+  PullRequestTrouble,
   SessionState,
   WhyCode,
 } from './session-state.ts';

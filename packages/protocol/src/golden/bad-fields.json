@@ -1591,6 +1591,31 @@
       "bad": {
         "why": ["", null]
       }
+    },
+    {
+      "reader": "entry",
+      "of": "session.state",
+      "good": {
+        "run": "finished",
+        "doing": "none",
+        "pullRequests": [
+          {
+            "id": "example.com/team/web#12",
+            "state": "open",
+            "waits": false,
+            "title": "Fix the clock",
+            "checks": "running",
+            "review": "required",
+            "trouble": "refused"
+          }
+        ]
+      },
+      "bad": {
+        "pullRequests.0.title": ["", 5],
+        "pullRequests.0.checks": ["odd", 5],
+        "pullRequests.0.review": ["odd", 5],
+        "pullRequests.0.trouble": ["odd", 5]
+      }
     }
   ]
 }

@@ -263,17 +263,16 @@ export class SessionRunner {
         turn?.tool(event);
         return;
       case 'turn-ended':
-        this.#current.ended(event);
-        this.#process.turnEnded();
-        this.#choice.mayFit();
-        void this.#noteSize();
-        this.next();
+        this.#turnEnded(event);
         return;
       case 'message':
         this.#told(event);
         return;
       case 'background':
         this.#current.background(event.work);
+        return;
+      case 'published':
+        this.#current.published(event);
         return;
       case 'compacted':
         this.#compacted(event.after);
@@ -292,6 +291,14 @@ export class SessionRunner {
     this.#current.told(event);
     // Between turns it may have been the last that the agent held.
     if (event.state !== 'waiting' && !this.#current.isBusy) this.next();
+  }
+
+  #turnEnded(event: Extract<AgentEvent, { kind: 'turn-ended' }>): void {
+    this.#current.ended(event);
+    this.#process.turnEnded();
+    this.#choice.mayFit();
+    void this.#noteSize();
+    this.next();
   }
 
   // Also without a turn, as a subagent in the background goes on after the one it began in.

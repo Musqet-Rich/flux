@@ -1,8 +1,8 @@
-import { A, B } from './message-ids.ts';
+import { A, B, C } from './message-ids.ts';
 import type { Scenario } from './scenario.ts';
 import { scenarioParts } from './scenario-parts.ts';
 
-const { opened, spent, oneTurn } = scenarioParts;
+const { shell, opened, spent, oneTurn } = scenarioParts;
 const name = 'mcp__flux__flux_try';
 // A server of the repo's that is called like that of Flux. Were it taken, there would be no tool.
 const servers = { flux: { command: 'false' } };
@@ -88,4 +88,47 @@ const bySubagent: Scenario = {
   read: [A],
 };
 
-export const toolScenarios: readonly Scenario[] = [byItself, bySubagent];
+// Of a pull request that it opened it tells by itself, with the address. It does so too of one that it
+// only wrote to, which Flux has to leave out. `gh` is made up.
+const publishing: Scenario = {
+  name: 'published',
+  programs: { gh: 'echo https://github.com/team/web/pull/12' },
+  answerTo: ({ marks, result }) => {
+    if (result) return { say: 'done' };
+    if (marks.includes('one')) return shell('gh pr create --title made --body up');
+    return shell(marks.includes('two') ? 'gh pr comment 12 --body made' : 'gh pr reopen 12');
+  },
+  run: async (running) => {
+    await oneTurn(running);
+    running.session.send({ id: B, text: 'MARK-two' });
+    await running.next('turn-ended');
+    running.session.send({ id: C, text: 'MARK-three' });
+    await running.next('turn-ended');
+  },
+  expected: [
+    ...opened,
+    'tool-started Bash',
+    'published https://github.com/team/web/pull/12',
+    'tool-ended: https://github.com/team/web/pull/12',
+    'text: done',
+    `finished [a] ${spent(2)} files=0`,
+    'b waiting',
+    'turn-opened message',
+    'b read',
+    'tool-started Bash',
+    'tool-ended: https://github.com/team/web/pull/12',
+    'text: done',
+    `finished [b] ${spent(2)} files=0`,
+    'c waiting',
+    'turn-opened message',
+    'c read',
+    'tool-started Bash',
+    'published again https://github.com/team/web/pull/12',
+    'tool-ended: https://github.com/team/web/pull/12',
+    'text: done',
+    `finished [c] ${spent(2)} files=0`,
+  ],
+  read: [A, B, C],
+};
+
+export const toolScenarios: readonly Scenario[] = [byItself, bySubagent, publishing];

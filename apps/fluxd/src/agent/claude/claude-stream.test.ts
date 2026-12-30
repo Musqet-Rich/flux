@@ -115,6 +115,23 @@ test('it tells of another model, and of background work as a full list', () => {
   ]);
 });
 
+const published = (action?: string, url: unknown = 'made up'): Record<string, unknown> => {
+  const subtype = 'code_change_published';
+  return { type: 'system', subtype, url, action };
+};
+
+test('only a pull request that it opened, or opened again, counts as published', () => {
+  const claude = pretendClaude();
+  const others = ['commented', 'edited', 'merged', 'closed', 'ready', undefined];
+  claude.say(init, ...others.map((action) => published(action)));
+  claude.say(published('created', 5));
+  claude.say(published('created'), published('reopened'));
+  expect(claude.events.filter(({ kind }) => kind === 'published')).toEqual([
+    { kind: 'published', address: 'made up' },
+    { kind: 'published', address: 'made up', again: true },
+  ]);
+});
+
 test('one that goes on as another session is ended', async () => {
   const claude = pretendClaude();
   claude.say({ ...init, session_id: 'another' }, said('lost'));

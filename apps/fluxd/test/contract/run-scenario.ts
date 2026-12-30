@@ -1,6 +1,6 @@
 // Runs one scenario with whatever program it is given, real or replayed.
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 import type { Agent, AgentStart } from '../../src/agent/agent.ts';
 import { claudeAgent } from '../../src/agent/claude/claude-agent.ts';
@@ -87,19 +87,30 @@ interface Places {
   readonly elsewhere: string;
   readonly home: string;
   readonly privateFolder: string;
+  // Of the programs of the scenario.
+  readonly bin: string;
   // It is there only if there are settings to put in it.
   readonly accountFolder: string;
 }
 
-const makePlaces = async (folder: string, { settings, files = {} }: Scenario): Promise<Places> => {
+const makePlaces = async (
+  folder: string,
+  { settings, files = {}, programs = {} }: Scenario,
+): Promise<Places> => {
   const [work, elsewhere] = [join(folder, 'work'), join(folder, 'elsewhere')];
   const [home, privateFolder] = [join(folder, 'home'), join(folder, 'private')];
-  const accountFolder = join(folder, 'account');
-  await Promise.all([work, elsewhere, home, privateFolder].map((one) => mkdir(one)));
+  const [accountFolder, bin] = [join(folder, 'account'), join(folder, 'bin')];
+  await Promise.all([work, elsewhere, home, privateFolder, bin].map((one) => mkdir(one)));
   const texts = Object.entries(files);
   await Promise.all(texts.map(([name, text]) => writeFile(join(work, name), text)));
+  const scripts = Object.entries(programs);
+  await Promise.all(
+    scripts.map(([name, text]) =>
+      writeFile(join(bin, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 }),
+    ),
+  );
   if (settings !== undefined) await writeSettings(accountFolder, settings);
-  return { work, elsewhere, home, privateFolder, accountFolder };
+  return { work, elsewhere, home, privateFolder, bin, accountFolder };
 };
 
 export const runScenario = async (
@@ -108,7 +119,7 @@ export const runScenario = async (
 ): Promise<Seen> => {
   const { permission = 'allow-all', signsInBy = 'ANTHROPIC_API_KEY', model = 'sonnet' } = scenario;
   const { run, resumed, tools } = scenario;
-  const { work, elsewhere, home, privateFolder, accountFolder } = await makePlaces(
+  const { work, elsewhere, home, privateFolder, bin, accountFolder } = await makePlaces(
     folder,
     scenario,
   );
@@ -121,7 +132,8 @@ export const runScenario = async (
       logged.push(text);
     },
   });
-  const given = { ...environment(home, server, signsInBy), ...env };
+  const own = environment(home, server, signsInBy);
+  const given = { ...own, PATH: `${bin}${delimiter}${own['PATH'] ?? ''}`, ...env };
   const start = {
     session: SESSION,
     folder: work,
