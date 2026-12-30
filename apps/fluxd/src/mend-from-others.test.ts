@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, onTestFinished, test } from 'vitest';
 
 import type { Person } from '../test/people.ts';

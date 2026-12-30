@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { payingBox } from '../../test/paying-box.ts';

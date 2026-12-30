@@ -1,3 +1,4 @@
+// @full-writes
 import { randomUUID } from 'node:crypto';
 import { expect, onTestFinished, test, vi } from 'vitest';
 

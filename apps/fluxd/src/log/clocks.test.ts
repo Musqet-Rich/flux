@@ -1,3 +1,4 @@
+// @full-writes
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { LogWorld } from './test/logs.ts';

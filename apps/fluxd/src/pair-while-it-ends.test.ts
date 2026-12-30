@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { atTerminal } from '../test/at-terminal.ts';

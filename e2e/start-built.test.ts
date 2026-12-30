@@ -141,3 +141,52 @@ await test('the built fluxd runs on the folder it is given, and again as the sam
     return true;
   });
 });
+
+// What a test run has set. The tests of the sources do without the full flush: the build cannot.
+const asInTests = { NODE_ENV: 'test', VITEST: 'true', TEST: 'true' };
+
+await test('the built fluxd waits for the drive at each commit, also in a test', async (t) => {
+  const code = await readFile(built('fluxd'), 'utf8');
+  const asked = code.match(/\w*fullfsync\b.{0,4}/gu);
+  // The order is that of the bundle, and says nothing.
+  assert.deepEqual(asked?.toSorted(), [
+    'checkpoint_fullfsync = 1',
+    'fullfsync = 1',
+    'fullfsync = 1',
+  ]);
+
+  const folder = await realpath(await mkdtemp(join(tmpdir(), 'fluxd-e2e-')));
+  t.after(() => rm(folder, { recursive: true }));
+  const env = {
+    ...process.env,
+    ...asInTests,
+    PATH: path,
+    FLUXD_DATA: join(folder, 'data'),
+    FLUXD_RELAY: 'http://127.0.0.1:9',
+  };
+  const says = new URL('test/say-writes.ts', import.meta.url).href;
+  const fluxd = spawn(process.execPath, ['--import', says, built('fluxd')], {
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  t.after(() => {
+    fluxd.kill('SIGKILL');
+  });
+  const said: string[] = [];
+  fluxd.stdout.setEncoding('utf8').on('data', (text: string) => {
+    said.push(text);
+  });
+  await once(fluxd.stdout, 'data');
+  fluxd.kill('SIGTERM');
+  assert.deepEqual(await once(fluxd, 'close'), [0, null]);
+  const files = said.join('').split('\n');
+  // synchronous (2 is FULL, 3 is EXTRA), fullfsync, checkpoint_fullfsync.
+  assert.deepEqual(
+    new Set(files.filter((line) => line.startsWith('log.db'))),
+    new Set(['log.db only reads', 'log.db 2 1 1']),
+  );
+  assert.deepEqual(
+    new Set(files.filter((line) => line.startsWith('members'))),
+    new Set(['members.db 3 1 0']),
+  );
+});

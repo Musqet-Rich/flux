@@ -1,3 +1,4 @@
+// @full-writes
 import { afterEach, expect, test } from 'vitest';
 
 import { compare } from './test/compare.ts';
