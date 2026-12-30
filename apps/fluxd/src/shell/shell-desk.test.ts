@@ -15,6 +15,9 @@ import { shellLimits } from './shell-limits.ts';
 interface World extends AnswersWorld {
   home: string;
   desk: ShellDesk;
+  // The ids of two apps.
+  phone: string;
+  laptop: string;
 }
 
 const deskWorld = async (limits: Partial<ShellLimits> = {}): Promise<World> => {
@@ -25,14 +28,17 @@ const deskWorld = async (limits: Partial<ShellLimits> = {}): Promise<World> => {
   const env = { PATH: '/usr/bin:/bin', FLUX_SECRET: 'x' };
   const desk = shellDesk({ ...from, env, limits: { ...shellLimits, ...limits } });
   onTestFinished(desk.close);
-  return { ...world, home, desk };
+  const [phone, laptop] = [await person(), await person()];
+  await box.members.add({ key: phone.key, type: 'app', name: undefined });
+  await box.members.add({ key: laptop.key, type: 'app', name: undefined });
+  return { ...world, home, desk, phone: phone.id, laptop: laptop.id };
 };
 
 const ask = async <M extends Method>(
-  { desk }: World,
+  { desk, phone }: World,
   method: M,
   params: Requests[M]['params'],
-  app = 'phone',
+  app = phone,
 ): Promise<Requests[M]['result'] | string | undefined> => {
   const answered = desk.asks(app)[method]?.(params);
   if (answered === undefined) return undefined;
@@ -41,7 +47,7 @@ const ask = async <M extends Method>(
 };
 
 // All that a command says, as an app reads it.
-const whole = async (world: World, id: string, app = 'phone', had = ''): Promise<string> => {
+const whole = async (world: World, id: string, app = world.phone, had = ''): Promise<string> => {
   const said = await ask(world, 'terminal.read', { id, from: had.length }, app);
   if (typeof said !== 'object') throw new TypeError(`refused: ${String(said)}`);
   return said.end ? had + said.text : whole(world, id, app, had + said.text);
@@ -114,7 +120,7 @@ test('an app has one command at a time at each place', async () => {
   expect(await ask(world, 'terminal.run', { id: 'a', command })).toEqual({});
   expect(await ask(world, 'terminal.run', { id: 'b', command })).toBe('busy');
   expect(await ask(world, 'terminal.run', { id: 'c', session, command })).toEqual({});
-  expect(await ask(world, 'terminal.run', { id: 'd', command }, 'laptop')).toEqual({});
+  expect(await ask(world, 'terminal.run', { id: 'd', command }, world.laptop)).toEqual({});
   await ask(world, 'terminal.stop', { id: 'a' });
   await whole(world, 'a');
   expect(await ask(world, 'terminal.run', { id: 'b', command: 'true' })).toEqual({});
@@ -123,8 +129,8 @@ test('an app has one command at a time at each place', async () => {
 test('nobody reads or stops the command of another app', async () => {
   const world = await deskWorld();
   await ask(world, 'terminal.run', { id: 'a', command: 'echo mine' });
-  expect(await ask(world, 'terminal.read', { id: 'a', from: 0 }, 'laptop')).toBe('not_found');
-  expect(await ask(world, 'terminal.stop', { id: 'a' }, 'laptop')).toBe('not_found');
+  expect(await ask(world, 'terminal.read', { id: 'a', from: 0 }, world.laptop)).toBe('not_found');
+  expect(await ask(world, 'terminal.stop', { id: 'a' }, world.laptop)).toBe('not_found');
   expect(await whole(world, 'a')).toBe('mine\n');
 });
 
@@ -152,14 +158,27 @@ test('what was said is forgotten once nobody asks for it, and is not run again',
 
 test('a device that is removed loses its command at once, and no other does', async () => {
   const world = await deskWorld();
-  const { members } = world.box;
-  const [lost, kept] = [await person(), await person()];
-  await members.add({ key: lost.key, type: 'app', name: undefined });
-  await members.add({ key: kept.key, type: 'app', name: undefined });
-  await ask(world, 'terminal.run', { id: 'a', command: 'sleep 1000' }, lost.id);
-  await ask(world, 'terminal.run', { id: 'b', command: 'sleep 1000' }, kept.id);
-  const waits = ask(world, 'terminal.read', { id: 'a', from: 0 }, lost.id);
-  members.remove(lost.id);
+  const { phone, laptop, box } = world;
+  await ask(world, 'terminal.run', { id: 'a', command: 'sleep 1000' });
+  await ask(world, 'terminal.run', { id: 'b', command: 'sleep 1000' }, laptop);
+  const waits = ask(world, 'terminal.read', { id: 'a', from: 0 });
+  box.members.remove(phone);
   expect(await waits).toMatchObject({ end: { signal: 'SIGKILL' } });
-  expect(await ask(world, 'terminal.run', { id: 'c', command: 'ls' }, kept.id)).toBe('busy');
+  expect(await ask(world, 'terminal.run', { id: 'c', command: 'ls' }, laptop)).toBe('busy');
+  // Its line may still be there for a moment.
+  expect(await ask(world, 'terminal.run', { id: 'd', command: 'ls' })).toBe('not_found');
+});
+
+const clocks = (): number =>
+  process.getActiveResourcesInfo().filter((name) => name === 'Timeout').length;
+
+test('once all is closed no clock is left, also of a command before the last', async () => {
+  const world = await deskWorld();
+  const before = clocks();
+  await ask(world, 'terminal.run', { id: 'a', command: 'true' });
+  await whole(world, 'a');
+  await ask(world, 'terminal.run', { id: 'b', command: 'true' });
+  await whole(world, 'b');
+  world.desk.close();
+  expect(clocks()).toBe(before);
 });

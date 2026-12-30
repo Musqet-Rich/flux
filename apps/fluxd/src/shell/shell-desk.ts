@@ -36,8 +36,13 @@ const unknown = refusal('not_found', 'this box does not know that command any mo
 // Where a command would run, or why none can.
 const folderOf = (
   { reposFolder, ...from }: ShellDeskOptions,
+  app: string,
   session: string | undefined,
 ): string | ReturnType<typeof refusal> => {
+  // Its line ends a moment after it was removed, and a question may still have waited there.
+  if (from.members.standing(app) !== 'served') {
+    return refusal('not_found', 'this box does not serve that app');
+  }
   if (session !== undefined && whereIs(from, session) !== 'here') {
     return refusal('not_found', 'that session is not on this box');
   }
@@ -69,17 +74,18 @@ export const shellDesk = (options: ShellDeskOptions): ShellDesk => {
 
   const asks = (app: string): Methods => ({
     'terminal.where': ({ session }) => {
-      const folder = folderOf(options, session);
+      const folder = folderOf(options, app, session);
       return typeof folder === 'string' ? { parts: [{ folder: asWritten(folder, home) }] } : folder;
     },
     'terminal.run': ({ id, session, command }) => {
       if (find(app, id)) return { parts: [{}] };
       const place = `${app} ${session ?? ''}`;
-      if (kept.get(place)?.run.isOver === false) {
-        return refusal('busy', 'the command before this one still runs');
-      }
-      const folder = folderOf(options, session);
+      const last = kept.get(place)?.run;
+      if (last?.isOver === false) return refusal('busy', 'the one before it still runs');
+      const folder = folderOf(options, app, session);
       if (typeof folder !== 'string') return folder;
+      // Otherwise its clock would keep fluxd from ending.
+      last?.close();
       kept.set(place, { app, id, run: new ShellRun({ command, folder, env: around, limits }) });
       return { parts: [{}] };
     },

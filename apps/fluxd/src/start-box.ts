@@ -98,12 +98,13 @@ const startAll = async (
     pairs: (line) => room.pairs(line),
   });
   started(answering.close);
-  started(answering.endCommands);
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
   const { desk, pass: tell, open } = room;
   const here = await runs(folder);
   const agents = info.tellOf(here.agents);
   started(boxSessions({ ...parts, ...here, agents, live }));
+  // Before the agents, which may take a while to end.
+  started(answering.endCommands);
   started(open());
   started(await serveTerminal({ folder, box, store, env, desk, relays: at, tell, fault, now }));
 };
