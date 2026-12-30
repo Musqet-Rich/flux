@@ -1,6 +1,7 @@
 import type {
   KnownEntry,
   QueueItem,
+  RefusedCode,
   Report,
   RowStamps,
   SentRow,
@@ -15,6 +16,7 @@ import { pretendBeside } from './pretend-beside.ts';
 import type { PretendLog } from './pretend-log.ts';
 import { PretendTeam } from './pretend-team.ts';
 import { pretendToKnow, type ToKnow } from './pretend-to-know.ts';
+import { whyNotFresh } from './why-not-fresh.ts';
 
 type QueueEntry = Extract<KnownEntry, { kind: 'queue' }>;
 
@@ -112,6 +114,11 @@ export class PretendSessions {
   // The same, sorted: those that its agent gets with the next message, and those that it never gets.
   sortedToKnow(session: string, now: number, coming = 0): ToKnow {
     return pretendToKnow(this, session, now, coming);
+  }
+
+  // Why its context cannot be cleared for an order.
+  whyNotFresh(session: string): RefusedCode | undefined {
+    return whyNotFresh(this, session);
   }
 
   // When a message was sent.

@@ -27,6 +27,8 @@ export interface ToolPlace {
   readonly newId: () => string;
   // The names of the kinds of agent that this box knows.
   readonly agents: readonly string[];
+  // Those of them that do not say which pull requests they opened.
+  readonly silentOnRequests: readonly string[];
   // The repos that this box knows, looked for anew.
   readonly repos: () => Promise<readonly BoxRepo[]>;
   // Has things done as this session, each once for this call of the tool, by its name and its place among

@@ -2,12 +2,21 @@ import type { CommandResult, SessionRow } from '@flux/protocol';
 
 import { team } from '../team/team.ts';
 import type { ToolPlace } from './flux-tool.ts';
+import { freshWords } from './fresh-words.ts';
 import { isForOperator } from './is-for-operator.ts';
 import { sendTargets } from './send-targets.ts';
 
 // `to know`: it is only to be known, and starts nothing.
 type Mode = 'steer' | 'queue' | 'to know';
 type State = SessionRow['state'];
+
+export interface Sent {
+  readonly id: string;
+  readonly mode: Mode;
+  readonly result: CommandResult | undefined;
+  // Its context was to be cleared first.
+  readonly isFresh?: boolean;
+}
 
 // A session right before it gets an order.
 export interface Target {
@@ -49,13 +58,21 @@ const whenRead = (state: State, mode: Mode, ahead: number): string => {
   return `It gets it as soon as it is ready for it.${othersFirst(ahead)}`;
 };
 
-const whyRefused = ({ store }: ToolPlace, { session }: SessionRow, code: string): string => {
+const whyRefused = (place: ToolPlace, its: SessionRow, code: string): string => {
+  const { store } = place;
+  const { session } = its;
+  const why = freshWords.whyNot(place, its, code);
+  if (why !== undefined) return why;
   if (code === 'not_allowed') return 'You do not lead it any more.';
   const row = team.row(store, session);
   return row && team.isThere(row)
     ? 'This box could not do it. Try it once more, and if that fails too, tell the operator.'
     : 'It was deleted. Open another one for the work.';
 };
+
+const saved = 'saved, and it gets it as soon as this box can.';
+const stillLooks =
+  'not decided yet. Flux still looks whether its context can be cleared. If so it gets the order then, and if not nothing is done.';
 
 const takeBack = (id: string): string => `Until then you can withdraw it as ${id}.`;
 
@@ -78,7 +95,7 @@ const deliveredTo = (
 const lineFor = (
   place: ToolPlace,
   { row, byOperator }: Target,
-  { id, mode, result }: { id: string; mode: Mode; result: CommandResult | undefined },
+  { id, mode, result, isFresh = false }: Sent,
 ): { readonly text: string; readonly isSent: boolean } => {
   const name = sendTargets.nameOf(row);
   if (result?.state === 'refused' || result?.state === 'failed') {
@@ -88,8 +105,8 @@ const lineFor = (
   const again =
     byOperator && mode !== 'to know' ? ' The operator stopped it. This starts it again.' : '';
   const words = result
-    ? deliveredTo(place, row, { id, mode })
-    : `saved, and it gets it as soon as this box can. Do not send it again. ${takeBack(id)}`;
+    ? `${deliveredTo(place, row, { id, mode })}${freshWords.cleared(place, row, result)}`
+    : `${isFresh ? stillLooks : saved} Do not send it again. ${takeBack(id)}`;
   return { text: `${name}: ${words}${again}`, isSent: true };
 };
 

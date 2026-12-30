@@ -3,6 +3,7 @@ import type { Attachments } from '../attachments/attachments.ts';
 import type { Details } from '../details/details.ts';
 import type { LogStore } from '../log/log-store.ts';
 import type { Notes } from '../notes/open-notes.ts';
+import type { Github } from '../pull-requests/open-github.ts';
 import type { Repos } from '../repos/open-repos.ts';
 import type { Live } from './live.ts';
 
@@ -32,8 +33,10 @@ export interface SessionParts {
   // gives the person in the shared one, and removes it.
   readonly repos: Pick<
     Repos,
-    'list' | 'worktree' | 'check' | 'files' | 'leaving' | 'isGone' | 'finish'
+    'list' | 'worktree' | 'check' | 'files' | 'leaving' | 'isClean' | 'isGone' | 'finish'
   >;
+  // What GitHub says of a pull request at this moment.
+  readonly github: Pick<Github, 'ask'>;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
   // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects

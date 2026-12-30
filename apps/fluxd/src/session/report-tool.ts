@@ -53,7 +53,7 @@ const use: FluxTool['use'] = ({ log, isSubagent, report }, input) => {
 };
 
 const onCard =
-  'End every turn with `flux_report`. `kind`: `done` if the task is finished, `progress` if there is more to do, `question` if you need an answer, `blocked` if you cannot go on. `needs`: `manager` or `operator` if that one has to do something, else `none`. After it, close with a short reply for the operator: what is done, and what is still open.';
+  'End every turn with `flux_report`. `kind`: `done` if the task is finished, `progress` if there is more to do, `question` if you need an answer, `blocked` if you cannot go on. `needs`: `manager` or `operator` if that one has to do something, else `none`. After it, close with a short reply for the operator: what is done and what is open.';
 
 // How a session that is managed says what came of a turn (6-director, 2 and 3.3).
 export const reportTool: FluxTool = {

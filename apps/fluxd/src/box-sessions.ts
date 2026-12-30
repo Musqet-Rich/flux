@@ -24,6 +24,7 @@ export interface BoxSessionsOptions extends Pick<
   | 'attachments'
   | 'notes'
   | 'hasCommand'
+  | 'github'
   | 'now'
 > {
   // This box.

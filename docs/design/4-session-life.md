@@ -360,6 +360,7 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 3. **The chat stays on screen, and none of it is given to the agent.** If the new history is lost later, the agent gets the chat only from that note on.
 4. **What waits stays and runs in the new history,** also after "the context is full". What is held stays held. What Flux itself still had to tell the agent of its work is dropped, such as "carry on", and so is a worktree that the agent asked for: both belong to work that it no longer knows. If the session needed its person only because of that work, it does not any more: it is Finished, or its messages are held.
 5. **The old histories stay on the disk** until the session is erased, or the agent's own clean-up takes them. The first is called by the session's own id, and each later one stands in its note, so all are found (1-log, 3.7).
+6. **An order can ask for it** (`fresh`): then the message is in the same write, and more stands in its way (6-director, 3.2).
 
 ## 4. Known limits
 

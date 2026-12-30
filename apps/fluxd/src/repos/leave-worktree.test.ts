@@ -263,3 +263,25 @@ test('the worktrees that stand are told, and nothing else that lies beside them'
   const all = await repos.standing();
   expect(all).toEqual([{ folder, session, changed: expect.any(Number) as number }]);
 });
+
+test('a worktree is clean until something in it has no commit, and what git ignores counts for nothing', async () => {
+  const { repos, folder, put, commit, git } = await world();
+  const isClean = (): Promise<boolean> => repos.isClean(folder);
+  expect(await isClean()).toBe(true);
+  put('.gitignore', '.env\n');
+  expect(await isClean()).toBe(false);
+  git(folder, 'add', '.gitignore');
+  expect(await isClean()).toBe(false);
+  // It is not pushed, and nothing is lost by that.
+  commit();
+  put('.env', 'secret');
+  expect(await isClean()).toBe(true);
+  put('.gitignore', '');
+  expect(await isClean()).toBe(false);
+});
+
+test('one that is gone has nothing without a commit, and of what is no repo nobody can say', async () => {
+  const { repos, data, top } = await world();
+  expect(await repos.isClean(join(data, 'worktrees', 'not-there'))).toBe(true);
+  await expect(repos.isClean(dirname(top))).rejects.toThrow('git could not say');
+});

@@ -2,6 +2,7 @@ import { renameSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
+import { filesInGit } from './files-in-git.ts';
 import type { InTurn } from './in-turn.ts';
 import type { Git } from './open-git.ts';
 import type { OwnWorktrees } from './own-worktrees.ts';
@@ -116,6 +117,13 @@ export const leaveWorktree = {
       },
     };
   },
+
+  // Whether all that is in it has a commit, but for what git ignores. So has one that is gone. Rejects
+  // with RepoError if git cannot say.
+  isClean: async (
+    { git, places }: Pick<LeaveParts, 'git' | 'places'>,
+    folder: string,
+  ): Promise<boolean> => places.isGone(folder) || (await filesInGit(git, folder)).isClean,
 
   // Finishes what a fluxd that is gone had begun. One that the log still names is put back, as nobody
   // was told yet that it is gone: that is done once this returns. The rest takes a while. Never

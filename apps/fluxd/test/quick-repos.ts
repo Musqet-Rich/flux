@@ -7,6 +7,7 @@ export const quickRepos = (folder: string): SessionParts['repos'] => ({
   files: noRepos.files,
   check: () => Promise.resolve(),
   leaving: () => Promise.resolve({ why: 'It is in use.' }),
+  isClean: () => Promise.resolve(true),
   isGone: () => false,
   finish: () => Promise.resolve(),
   worktree: ({ repo }) => Promise.resolve({ folder, repo, branch: 'flux-1', text: 'It is made.' }),
