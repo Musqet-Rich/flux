@@ -53,7 +53,8 @@ test(
     expect(fresh.starting.now()).toMatchObject({
       is: 'refused',
       code: 'not_possible',
-      folder: '/not/there',
+      where: '/not/there',
+      isRepo: false,
     });
     expect([fresh.draft.now(), fresh.folder.now()]).toEqual(['Hello there', '/not/there']);
     expect(connection.sessions.now().sessions).toEqual([]);

@@ -1,4 +1,5 @@
 import type { FrameError, Requests } from '@flux/protocol';
+import { repoName } from '@flux/protocol';
 
 import { changeValue } from '../commands/change-value.ts';
 import { DiskFullError } from '../log/disk-full-error.ts';
@@ -24,6 +25,14 @@ const written = <A extends object>(write: () => A): A | { error: FrameError } =>
   }
 };
 
+// A repo goes by its name. The address of one can hold a password or a token, and what is in the log
+// is on every box for good (4-session-life, 2.1).
+const hasAddress = (args: unknown): boolean => {
+  const repo = typeof args === 'object' && args !== null && 'repo' in args ? args.repo : null;
+  const remote = typeof repo === 'object' && repo !== null && 'remote' in repo ? repo.remote : null;
+  return typeof remote === 'string' && !repoName.isName(remote);
+};
+
 // Takes a command into the log, whoever is to act on it (2-messages-versions, 3.2). One that came
 // before is not written again. Whoever sends it again may have missed the result, so it comes once
 // more, and before the answer.
@@ -31,7 +40,10 @@ const accept = (
   { store }: ReadsFrom,
   { app, show }: Asker,
   { id, to, name, args, needs, until }: Requests['command.send']['params'],
-): Answered<'command.send'> => {
+): Answered<'command.send'> | { error: FrameError } => {
+  if (name === 'session.open' && hasAddress(args)) {
+    return no('bad_request', 'a repo is named by its host and path, never by its address');
+  }
   const result = store.results(id).at(-1);
   if (result !== undefined) show([result.text]);
   else if (store.command(id) === undefined) {

@@ -112,3 +112,22 @@ test('only an app hands in commands and changes values, and not another box', as
   expect(store.command(id)).toBeUndefined();
   expect(store.values('setting')).toEqual([]);
 });
+
+test.each([
+  'https://me:made-up-token@example.com/team/web', // secrets-allow: made up
+  'https://example.com/team/web?token=made-up-token',
+  'git@example.com:team/web',
+])('a session in the repo %s is refused before anything of it is written', async (remote) => {
+  const { store, session, greeted } = await answersWorld();
+  const app = greeted();
+  const open = (repo: object): object =>
+    sent(session, {
+      name: 'session.open',
+      args: { agent: 'claude', title: 'Go', message: { text: 'Go' }, repo },
+    });
+  expect(app.refusal('command.send', open({ remote }))).toBe('bad_request');
+  expect(store.command(id)).toBeUndefined();
+  expect(JSON.stringify(app.frames)).not.toContain('made-up-token');
+  send(app, open({ remote: 'example.com/team/web' }));
+  expect(store.command(id)).toBeDefined();
+});

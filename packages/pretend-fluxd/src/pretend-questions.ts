@@ -5,7 +5,7 @@ import type { Clock } from './clocks.ts';
 import type { AnswersFrom } from './pretend-answers.ts';
 import { pretendAnswers } from './pretend-answers.ts';
 import { pretendChange } from './pretend-change.ts';
-import type { PretendCommands } from './pretend-commands.ts';
+import { PretendCommands } from './pretend-commands.ts';
 import type { PretendLine } from './pretend-line.ts';
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendPresence } from './pretend-presence.ts';
@@ -48,7 +48,7 @@ export class PretendQuestions {
   ask(app: Asking, { id, method, params, to }: Request): void {
     const answered =
       this.#away(to, method, params) ??
-      this.#read(method, params) ??
+      this.#read(method, params, to) ??
       this.#write(app, method, params);
     if ('error' in answered) {
       app.line.tell({ type: 'res', id, ok: false, error: answered.error });
@@ -73,7 +73,7 @@ export class PretendQuestions {
       : no('away', 'that box is asleep or cannot be reached');
   }
 
-  #read(method: string, params: unknown): Answered | undefined {
+  #read(method: string, params: unknown, to?: string): Answered | undefined {
     const { log, sessions, runner, commands, presence, partSize, isBehind } = this.#parts;
     const from: AnswersFrom = {
       log,
@@ -85,6 +85,7 @@ export class PretendQuestions {
     if (!requests.has(method)) return unknown;
     if (!requests.isParams(method, params)) return no('bad_request', 'this makes no sense');
     if (method === 'sessions.list') return pretendAnswers.list(from);
+    if (method === 'box.repos') return pretendAnswers.repos(to);
     if (method === 'values.list') return pretendAnswers.values(from);
     if (method === 'detail.get' && requests.isParams(method, params)) {
       return pretendAnswers.detail(commands.long, runner, params);
@@ -114,6 +115,8 @@ export class PretendQuestions {
       return { parts: [{}] };
     }
     if (method === 'command.send' && requests.isParams(method, params)) {
+      if (PretendCommands.hasAddress(params))
+        return no('bad_request', 'a repo is named by its name');
       const order = commands.long.shorten(params);
       if (!commands.takes(order)) return no('bad_request', 'this does not fit in the log');
       const result = commands.accept(order);

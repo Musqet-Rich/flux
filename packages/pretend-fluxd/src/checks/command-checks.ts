@@ -8,6 +8,8 @@ import { sharedCheck } from './shared-check.ts';
 const isRefused = ({ state, code }: CommandResult): boolean =>
   state === 'refused' && code === 'not_possible';
 
+const word = 'a-made-up-token';
+
 const section = '2-messages-versions, 2.5';
 
 export const commandChecks: readonly SharedCheck[] = [
@@ -121,6 +123,25 @@ export const commandChecks: readonly SharedCheck[] = [
       // One that starts something says `started` before it.
       const ends = results.filter(({ state }) => state !== 'started');
       must(ends.length === 1, 'the result of the other stands');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '4-session-life, 2.1',
+      name: 'a repo that is named by its address is refused, and nothing of it is written',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const repo = { remote: `https://me:${word}@example.invalid/team/web` };
+      const args = { agent: bench.agent, title: 'Not this', message: { text: 'Hello' }, repo };
+      const until = Date.now() + 60_000;
+      const order = { id: crypto.randomUUID(), to: bench.box, name: 'session.open', args, until };
+      const { code } = await app.refusal('command.send', order);
+      must(code === 'bad_request', 'it is a bad request');
+      // Once this is answered, whatever was written has come too.
+      await app.rows();
+      must(!JSON.stringify(app.frames).includes(word), 'the address comes back nowhere');
     },
   ),
 ];

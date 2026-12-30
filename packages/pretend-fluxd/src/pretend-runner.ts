@@ -1,7 +1,6 @@
 import type { QueueItem, SessionState, TopicData } from '@flux/protocol';
 
 import type { Clock } from './clocks.ts';
-import { freshState } from './fresh-state.ts';
 import { network } from './network.ts';
 import { PretendDetails } from './pretend-details.ts';
 import { PretendFiles } from './pretend-files.ts';
@@ -10,6 +9,7 @@ import type { Reply } from './pretend-reply.ts';
 import { pretendReply } from './pretend-reply.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 import { PretendTurn } from './pretend-turn.ts';
+import { PretendWorktrees } from './pretend-worktrees.ts';
 
 export interface RunnerParts {
   sessions: PretendSessions;
@@ -32,11 +32,22 @@ export class PretendRunner {
   readonly files = new PretendFiles(() => {
     for (const { session } of this.#parts.sessions.rows()) this.look(session);
   });
+  readonly worktrees: PretendWorktrees;
   readonly #parts: RunnerParts;
   readonly #turns = new Map<string, PretendTurn>();
 
   constructor(parts: RunnerParts) {
     this.#parts = parts;
+    this.worktrees = new PretendWorktrees({
+      ...parts,
+      pace: 25 * parts.pace,
+      stateOf: (session) => parts.sessions.state(session),
+      state: (session, change) => this.state(session, change),
+      note: (session, text) => ({ ...this.#owned(session), kind: 'note', body: { text } }),
+      made: (session) => {
+        this.next(session);
+      },
+    });
   }
 
   turn(session: string): PretendTurn | undefined {
@@ -45,9 +56,8 @@ export class PretendRunner {
 
   // Changes the state, and keeps the rest of it as it was.
   state(session: string, change: Partial<SessionState>): Draft {
-    const before = this.#parts.sessions.state(session) ?? freshState;
-    const since = change.run === before.run ? before.since : this.#parts.clock.now();
-    const body = { ...before, ...change, since: change.run === undefined ? before.since : since };
+    const { sessions, clock } = this.#parts;
+    const body = sessions.changed(session, change, clock.now());
     return { ...this.#owned(session), kind: 'session.state', body };
   }
 
@@ -126,7 +136,7 @@ export class PretendRunner {
   next(session: string): void {
     const { clock, pace, stream, tool, write } = this.#parts;
     const [first, ...rest] = this.#due(session);
-    if (first === undefined || this.#turns.has(session)) return;
+    if (first === undefined || this.#turns.has(session) || this.worktrees.lacks(session)) return;
     const steers = rest.filter(({ mode }) => mode === 'steer');
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
