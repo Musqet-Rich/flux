@@ -3,7 +3,9 @@ import { expect, test } from 'vitest';
 
 import { boxValues } from '../../test/box-values.ts';
 import { box } from '../../test/hand-line.ts';
+import { madeInfo } from '../../test/made-offers.ts';
 import { madeRow, madeState, noon } from '../../test/made-row.ts';
+import type { Value } from '../connection/value-list.ts';
 import type { WhyWaits } from './why-waits.ts';
 import { whyWaits } from './why-waits.ts';
 
@@ -84,7 +86,7 @@ test.each([
   ['context_full', 'context is full', 'Try again'],
   ['sign_in', 'needs your yes or no', 'Look again'],
   ['no_answer', 'does not say which account', 'Look again'],
-  ['unusable_agent', 'cannot be used. Why is above.', 'Look again'],
+  ['unusable_agent', 'cannot be used. Mend it there', 'Look again'],
   ['service', 'tries again by itself', undefined],
   ['from_later', 'a reason this app does not know', undefined],
   ['constructor', 'a reason this app does not know', undefined],
@@ -105,6 +107,20 @@ test('of an agent that cannot be used it is said what helps, whichever it is', (
     expect(said?.text).toContain('or update it if it is too old. Then tap "Look again"');
     expect(said?.goOn).toBe('Look again');
   }
+});
+
+test('what is wrong with an agent is said as its box has it now', () => {
+  const state = madeState({ run: 'needs_you', why: 'unusable_agent' });
+  const agent = { id: 'claude', models: [], trouble: 'Claude Code 2.0.1 is too old.' };
+  const text = (values: readonly Value[]): string | undefined =>
+    whyWaits(madeRow('one', { state }), values, noon)?.text;
+  expect(text(boxValues(['box.info', madeInfo('Harbour', [agent])]))).toContain(
+    'cannot be used. Claude Code 2.0.1 is too old. Mend it there, or update it',
+  );
+  const other = { ...agent, id: 'pi' };
+  expect(text(boxValues(['box.info', madeInfo('Harbour', [other])]))).not.toContain(
+    'too old. Mend',
+  );
 });
 
 test('a state without a reason says so too', () => {

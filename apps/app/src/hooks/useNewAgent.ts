@@ -15,6 +15,8 @@ export interface NewAgent {
   meant: string;
   // The box has said what it has, and that is nothing Flux can run.
   hasNone: boolean;
+  // Why the one that is meant cannot be used, if its box says so.
+  trouble: string | undefined;
   // What was chosen for another box, and is not here. Not said if there is nothing to start with.
   lost: string | undefined;
   pick: (agent: string) => void;
@@ -41,6 +43,7 @@ export const useNewAgent = (
     info,
     meant,
     hasNone,
+    trouble: all?.find(({ id }) => id === meant)?.trouble ?? undefined,
     lost:
       box !== undefined && meant !== wanted && !hasNone
         ? `${box.name} ${lacks} ${agentName(wanted)}, so it starts with ${agentName(meant)}.`

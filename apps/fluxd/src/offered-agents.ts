@@ -19,7 +19,8 @@ export interface OfferedAgentsOptions {
 export interface OfferedAgents {
   // The same agents, which are listened to.
   agents: Agents;
-  // Those that are installed here. Nothing if it is not known yet what they offer.
+  // Those that are installed here. Nothing if it is not known yet what they offer, nor that they cannot
+  // be used.
   list: () => OfferedAgent[] | undefined;
 }
 
@@ -30,6 +31,20 @@ const testedOf = ({ testedWith }: Agent, { version }: AgentOffers): TestedWith |
 // One can have no models at all for somebody who is not signed in. Then those of its last session stay.
 const asNobody = (offers: AgentOffers, last: AgentOffers | undefined): AgentOffers =>
   offers.models.length > 0 ? offers : { ...offers, models: last?.models ?? [] };
+
+// As it is told of an agent that is here. Nothing if it is not known yet what it offers, nor that it
+// cannot be used.
+const told = (
+  { id, agent, ownModel: own }: AgentHere & { id: string },
+  offers: AgentOffers | undefined,
+  trouble: string | undefined,
+): OfferedAgent[] => {
+  const is = { id, own, pictures: agent.features.pictures !== undefined };
+  if (trouble !== undefined) return [{ ...is, trouble, models: offers?.models ?? [] }];
+  if (!offers) return [];
+  const tested = testedOf(agent, offers);
+  return [{ ...is, ...offers, ...(tested && { tested }) }];
+};
 
 // What the agents of this box let a person choose, as they list it themselves, for its `box.info`.
 export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions): OfferedAgents => {
@@ -44,7 +59,7 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
     offered.set(id, offers);
     if (JSON.stringify(offers) !== before) changed();
   };
-  const unusable = unusableAgents(changed);
+  const unusable = unusableAgents(known, changed);
   const listen = (id: string, agent: Agent): Agent => ({
     ...agent,
     // It lists what somebody gets who is not signed in, and an account can have other models. So a
@@ -70,14 +85,7 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
     ),
     list: () => {
       const here = [...agents].flatMap(([id, one]) => (one ? [{ id, ...one }] : []));
-      const list = here.flatMap(({ id, ownModel: own, agent }) => {
-        const offers = offered.get(id);
-        if (!offers) return [];
-        const is = { id, own, pictures: agent.features.pictures !== undefined };
-        if (unusable.has(id)) return [{ ...is, models: offers.models }];
-        const tested = testedOf(agent, offers);
-        return [{ ...is, ...offers, ...(tested && { tested }) }];
-      });
+      const list = here.flatMap((one) => told(one, offered.get(one.id), unusable.why(one.id)));
       return list.length === 0 && here.length > 0 ? undefined : list;
     },
   };

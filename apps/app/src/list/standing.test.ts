@@ -67,6 +67,18 @@ test('what must not settle by itself does not', () => {
   expect(of({ active: old, place: settled }, { director: idOf('one') })).toBe('finished');
 });
 
+test('one whose first turn is still to come is starting, and not over', () => {
+  const state = madeState({ turn: null });
+  expect(of({ state, queued: 1 })).toBe('starting');
+  expect(of({ state: { ...state, doing: 'worktree' }, queued: 1 })).toBe('working');
+  expect(of({ state, queued: 0 })).toBe('finished');
+  expect(of({ queued: 1 })).toBe('finished');
+  // Held ones wait for the operator.
+  const held = madeState({ turn: null, run: 'needs_you', why: 'held' });
+  expect(of({ state: held, queued: 1 })).toBe('needs_you');
+  expect(of({ state, queued: 1, place: { place: 'settled', turn: null } })).toBe('settled');
+});
+
 test('one with a team may be the Director, so it does not settle while that is not known', () => {
   const leads = new Set([idOf('one')]);
   expect(of({ active: old }, { leads })).toBe('finished');

@@ -54,6 +54,13 @@ const noVersion = (program: string, ended: boolean): string => {
     : 'Pi was found on this box, but it does not start.';
 };
 
+// The apps show it, and every box keeps it. So of Pi's own words it has one line, and no path or address,
+// which can name the person or the computer.
+const shownWords = (words: string): string =>
+  (words.split(/[\r\n]/u)[0] ?? '')
+    .replaceAll(/(?:[a-z][\w+.-]*:\/)?~?\/\S*/giu, '…')
+    .slice(0, 200);
+
 // Whether the installed program does what Flux needs, found by asking it for that.
 export const checkPi = async (check: CheckPi): Promise<AgentCheck> => {
   const { program, privateFolder, signal, log } = check;
@@ -77,7 +84,7 @@ export const checkPi = async (check: CheckPi): Promise<AgentCheck> => {
     const offers = { version, models: [] };
     return { usable: true, version, tested: testedVersions.include(version), offers };
   } catch (error) {
-    const what = error instanceof AgentRefusedError ? `: ${error.message}` : '';
+    const what = error instanceof AgentRefusedError ? `: ${shownWords(error.message)}` : '';
     const name = version === undefined ? 'Pi' : `Pi ${version}`;
     return {
       usable: false,

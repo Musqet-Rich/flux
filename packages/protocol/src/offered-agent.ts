@@ -37,6 +37,9 @@ export interface OfferedAgent {
   // Whether it is shown the pictures that come with a message. If not, it gets them as files like any
   // other. Missing if the box does not say.
   pictures?: boolean | null | undefined;
+  // Why it cannot be used, for a person: it is too old, say, or does not start. Missing if it can, or if
+  // the box does not say.
+  trouble?: string | null | undefined;
   // Empty if it does not say.
   models: OfferedModel[];
 }
@@ -58,5 +61,6 @@ export const offeredAgent: Guard<OfferedAgent> = isShape<OfferedAgent>({
   tested: isMaybe(isShape<TestedWith>({ oldest: isText(64), newest: isText(64), is: isText(64) })),
   own: isMaybe(isName),
   pictures: isMaybe(isBoolean),
+  trouble: isMaybe(isText(2000)),
   models: isList(isModel),
 });

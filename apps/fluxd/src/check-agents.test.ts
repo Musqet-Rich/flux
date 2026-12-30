@@ -56,8 +56,22 @@ test('says what is wrong with an agent, once, and again when it is something els
   await vi.advanceTimersByTimeAsync(6 * hours);
   expect(said).toHaveLength(3);
   await end();
+  check.mockClear();
   await vi.advanceTimersByTimeAsync(12 * hours);
-  expect(check).toHaveBeenCalledTimes(5);
+  expect(check).not.toHaveBeenCalled();
+});
+
+test('one that cannot be used is looked at again every few minutes, until it can be', async () => {
+  const { check, end } = checking(() => Promise.resolve(bad));
+  const minutes = 60_000;
+  await vi.advanceTimersByTimeAsync(10 * minutes);
+  expect(check).toHaveBeenCalledTimes(3);
+  check.mockResolvedValue(good);
+  await vi.advanceTimersByTimeAsync(5 * minutes);
+  expect(check).toHaveBeenCalledTimes(4);
+  await vi.advanceTimersByTimeAsync(5 * hours);
+  expect(check).toHaveBeenCalledTimes(4);
+  await end();
 });
 
 test('a slow check is not started twice, and the end waits for it', async () => {
