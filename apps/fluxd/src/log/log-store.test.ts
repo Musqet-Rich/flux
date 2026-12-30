@@ -1,3 +1,4 @@
+// @full-writes
 import { entry } from '@flux/protocol';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';

@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { type Again, killedSession, type When } from '../../test/killed-session.ts';

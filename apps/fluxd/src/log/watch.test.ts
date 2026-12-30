@@ -1,3 +1,4 @@
+// @full-writes
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { LogStore } from './log-store.ts';

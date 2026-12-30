@@ -1,3 +1,4 @@
+// @full-writes
 import { keyPair, memberId } from '@flux/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 

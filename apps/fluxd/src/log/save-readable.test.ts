@@ -1,3 +1,4 @@
+// @full-writes
 import { entry } from '@flux/protocol';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
