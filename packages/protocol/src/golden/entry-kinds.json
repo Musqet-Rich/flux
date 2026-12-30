@@ -237,6 +237,11 @@
       "key": "[\"choices\",\"boxA-boxA_boxA-boxA_01-s1\",\"t1\"]"
     },
     {
+      "name": "a file for the person",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":95,\"stamp\":1095,\"time\":1798000000095,\"kind\":\"msg.file\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"f1\",\"turn\":\"t1\",\"name\":\"report.md\",\"size\":7,\"note\":\"What I found\"}}",
+      "key": "[\"msg.file\",\"boxA-boxA_boxA-boxA_01-s1\",\"f1\"]"
+    },
+    {
       "name": "a message that was cut, and where the whole of it is",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":92,\"stamp\":1092,\"time\":1798000000092,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m4\",\"from\":\"operator\",\"mode\":\"queue\",\"status\":\"waiting\",\"message\":{\"text\":\"The first part\",\"whole\":\"d1\"}}}",
       "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m4\"]"

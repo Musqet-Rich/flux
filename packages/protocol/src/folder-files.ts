@@ -1,9 +1,10 @@
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
+import { ids } from './ids.ts';
 
-// The files in the folder of a session: the rows of `files.list`, and how much a box sends of each
-// (2-messages-versions, 2.4).
+// The files in the folder of a session, and those that its agent gave the person: the rows of
+// `files.list` and `files.sent`, and how much a box sends of each (2-messages-versions, 2.4).
 
 export interface FolderFile {
   // Without the folder it is in. If it is not UTF-8, each byte that is not plain ASCII is written as
@@ -14,6 +15,17 @@ export interface FolderFile {
   type: 'folder' | 'file' | 'link' | 'other';
   // In bytes, of a file only.
   size?: number | undefined;
+}
+
+export interface SentRow {
+  // Of the attachment that holds it, as it was then.
+  id: string;
+  name: string;
+  // In bytes.
+  size: number;
+  note?: string | undefined;
+  // When it was given.
+  time: number;
 }
 
 // How much a box sends at most. A later one may send more, so these are no part of what makes a
@@ -36,7 +48,16 @@ const isFile: Guard<FolderFile> = isShape<FolderFile>({
   size: isOptional(fields.isCount),
 });
 
-export const folderFiles: { readonly limits: typeof limits; isFile: typeof isFile } = {
-  limits,
-  isFile,
-};
+const isSent: Guard<SentRow> = isShape<SentRow>({
+  id: ids.isRandom,
+  name: fields.isName,
+  size: fields.isCount,
+  note: isOptional(fields.isName),
+  time: fields.isTime,
+});
+
+export const folderFiles: {
+  readonly limits: typeof limits;
+  isFile: typeof isFile;
+  isSent: typeof isSent;
+} = { limits, isFile, isSent };

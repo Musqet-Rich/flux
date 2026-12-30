@@ -38,6 +38,7 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 - **Files that come with a message** are taken in parts and can be fetched again. A message waits until its files are here, and what is behind it waits as well.
 - **What a session has changed** in its files: a file of every kind in the sessions of the repo `lantern` and in any that is opened in a folder, and nothing in those of `fieldnotes`. The others are in no repo. No turn changes any of it.
 - **What is in the folder of a session:** in a repo a file of every kind, and in `odd/` all that is hard to show: a long log, a single long line, one that is not UTF-8, one that is gone when it is opened, one too large, and a folder with more names than a box lists. A session in no repo has two files. No turn changes any of it.
+- **What the agent gave the person:** the session "Speed up the search" has been sent a file of each kind, one of which is gone. A message with the word "give" has the agent send one more.
 - **A worktree** can be removed from _Export rounding_. _Mend the login page_ has one that has to stay, and says why.
 - **It refuses,** with the codes of a real box, what it cannot do: a question for the box that is asleep is `away`, one for a box or session nobody knows is `not_found`, moving a session is `unsupported`.
 

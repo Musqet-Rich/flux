@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { AskError } from '../connection/ask-error.ts';
+import { whyNot } from '../details/why-not.ts';
 
 export interface WhyNot {
   code: string;
@@ -21,11 +21,6 @@ export interface Reading<T> extends Got<T> {
   again: () => void;
   showNewer: () => void;
 }
-
-const whyOf = (error: unknown): WhyNot =>
-  error instanceof AskError
-    ? { code: error.code, text: error.message }
-    : { code: 'unknown', text: '' };
 
 const isSame = (one: unknown, other: unknown): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
@@ -56,7 +51,7 @@ export const useReading = <T>(
           return { isLoading: false, said: before.said, ...(isNews && { newer: said }) };
         });
       } catch (error) {
-        if (isWanted) setGot((before) => ({ ...before, isLoading: false, why: whyOf(error) }));
+        if (isWanted) setGot((before) => ({ ...before, isLoading: false, why: whyNot(error) }));
       }
     };
     void load();

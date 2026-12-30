@@ -134,3 +134,19 @@
   max-width: 100%;
   margin: 0 auto;
 }
+/* A file from the agent: one line of the chat, all of which can be pressed. */
+.sent-file {
+  width: 100%;
+  max-width: 440px;
+  min-height: 46px;
+  padding: 8px 13px;
+  text-align: start;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.sent-file:hover {
+  background: var(--panel2);
+}
+.sent-file .sub {
+  display: block;
+}

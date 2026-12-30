@@ -32,7 +32,8 @@ export const onPretend = async (
     },
   };
   try {
-    await run(through({ open, box, agent: 'claude', long: 'Take a long while', changed, sleeper }));
+    const agent = { agent: 'claude', long: 'Take a long while', give: 'Give me the totals' };
+    await run(through({ open, box, ...agent, changed, sleeper }));
   } finally {
     isOver = true;
   }

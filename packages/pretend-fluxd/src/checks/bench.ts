@@ -11,6 +11,8 @@ export interface Bench {
   agent: string;
   // A message on which the agent writes and uses tools, by turns, until it is stopped.
   long: string;
+  // A message on which it gives the person a file. In a folder of `changed` it is always there.
+  give: string;
   // Gives a folder of the box with a repo in it, in which something has changed since its last commit.
   // There is a folder with a file, a link, and a `node_modules/a.js` that git ignores.
   changed?: (() => Promise<string> | string) | undefined;

@@ -24,6 +24,8 @@ export interface MadeUp {
   usage?: Usage[];
   choices?: string[];
   report?: Pick<Report, 'kind' | 'needs' | 'status'>;
+  // Whether its agent has given the person files.
+  hasSent?: boolean;
   queued?: { status: QueueItem['status']; text: string };
   // `until` is in milliseconds from now.
   place?: Pick<InboxPlace, 'place' | 'until'>;
@@ -111,6 +113,7 @@ const waiting: readonly MadeUp[] = [
     quiet: minute,
     talk: [['Where does the time go?', 'Most of it goes into reading the same file twice.']],
     state: { run: 'finished', branch: 'faster-search' },
+    hasSent: true,
     queued: { status: 'waiting', text: 'Mend that. It may take a long while.' },
   },
   {

@@ -25,6 +25,9 @@ const answer = (
   if (method === 'files.read' && requests.isParams(method, params)) {
     return pretendFolderFiles.read(sessions, params);
   }
+  if (method === 'files.sent' && requests.isParams(method, params)) {
+    return pretendFolderFiles.sent(sessions, params);
+  }
   return undefined;
 };
 
@@ -39,5 +42,5 @@ const away = (sessions: PretendSessions, method: string, params: unknown): Answe
   return { error: { code: 'away', text: 'the box of this session cannot be reached now' } };
 };
 
-// What is asked about the folder of a session. Nothing if it is another question.
+// What is asked about the folder of a session, and what its agent gave the person. Nothing if it is another question.
 export const pretendFolders: { answer: typeof answer; away: typeof away } = { answer, away };
