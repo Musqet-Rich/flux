@@ -6,9 +6,9 @@ import { claudeAgent } from './agent/claude/claude-agent.ts';
 import { type ManagedPlaces, managedPlaces } from './agent/claude/managed-places.ts';
 import { onlyUsable } from './agent/only-usable.ts';
 import type { BoxSessionsOptions } from './box-sessions.ts';
+import { claudeLeft } from './claude-left.ts';
 import { clearStarting } from './clear-starting.ts';
 import { findProgram } from './find-program.ts';
-import { leftovers } from './session/leftovers.ts';
 
 export interface ClaudeHereOptions {
   // The data folder. No other fluxd may have it.
@@ -43,7 +43,9 @@ export const claudeHere = async ({
   env: given,
   warn,
   managed = managedPlaces(),
-}: ClaudeHereOptions): Promise<Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'>> => {
+}: ClaudeHereOptions): Promise<
+  Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers' | 'eraseHistory'>
+> => {
   const env = Object.fromEntries(
     Object.entries(given).flatMap(([name, value]) =>
       value === undefined ? [] : [[name, name === 'PATH' ? withoutRelative(value) : value]],
@@ -75,6 +77,6 @@ export const claudeHere = async ({
     // `default` is Claude's own word for the model it takes if nobody chose one.
     agents: new Map([['claude', agent && { agent, ownModel: 'default' }]]),
     signIn: () => ({ env }),
-    endLeftovers: (session) => leftovers.end(session),
+    ...claudeLeft(env),
   };
 };

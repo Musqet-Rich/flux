@@ -53,5 +53,15 @@ const filesOf = async ({ session, ...place }: HistoryPlace): Promise<readonly st
   return paths.filter((_, at) => there[at] === true);
 };
 
+// All there is of a session, as whole folders and files. What is beside a history comes before it, and
+// can be there without it. Rejects as `of` does.
+const allOf = async (place: HistoryPlace): Promise<readonly string[]> => {
+  const files = await filesOf(place);
+  if (!uuid.test(place.session)) return [];
+  const projects = join(claudeFolder(place), 'projects');
+  const names = await readdir(projects).catch(noneIfMissing);
+  return [...names.map((name) => join(projects, name, place.session)), ...files];
+};
+
 // The files a session has: its histories, and what is kept beside one of them.
-export const historyFiles = { of: filesOf, beside: sideFiles };
+export const historyFiles = { of: filesOf, beside: sideFiles, all: allOf };

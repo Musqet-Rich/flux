@@ -8,6 +8,11 @@ import type { CommandEntry } from './command-entry.ts';
 export interface CommandParts extends SessionParts {
   // Whether the box that accepted it is a member, and the app that sent it was not removed.
   readonly isFromMember: (command: CommandEntry) => boolean;
+  // Deletes what an agent of this box has kept under this id, whether or not that agent is still
+  // installed. `mayGo` is asked right before. Rejects if some of it is still there.
+  readonly eraseHistory: (id: string, mayGo: () => boolean) => Promise<void>;
+  // Deletes what this box keeps of a session beside its log.
+  readonly forget: (session: string) => Promise<void>;
 }
 
 const isAsked = (parts: SessionParts, to: string): boolean =>

@@ -69,6 +69,14 @@ export class SessionRunners {
     return runner;
   }
 
+  // Lets go of one that is at rest, and resolves once its agent is gone. It is made again if it is
+  // wanted after all.
+  async drop(session: string): Promise<void> {
+    const runner = this.of(session);
+    this.#runners.delete(session);
+    await runner?.close();
+  }
+
   // Somebody wants this one to go on.
   poke(session: string): void {
     this.#poking.now(session);

@@ -1,7 +1,6 @@
 import { sessionRows } from '../answers/session-rows.ts';
 import { settledByHand } from '../answers/settled-by-hand.ts';
 import type { SessionParts } from '../session/session-parts.ts';
-import type { RemovalAsked } from '../session/worktree-removal.ts';
 import { settingOf } from '../session/setting-of.ts';
 import type { SessionRunners } from './session-runners.ts';
 
@@ -9,11 +8,9 @@ interface Due {
   readonly session: string;
   // What made it due. One is tried once for each.
   readonly at: number;
-  readonly asked: RemovalAsked;
 }
 
 const minute = 60_000;
-const betweenErasings = 6 * 60 * minute;
 
 const withWorktree = ({ log }: SessionParts): string[] =>
   log
@@ -34,24 +31,18 @@ const settledAt = ({ log, box }: SessionParts, session: string): number | undefi
 };
 
 const allDue = (parts: SessionParts): Due[] => {
-  const { log, now } = parts;
+  const { log } = parts;
   const all = withWorktree(parts);
   if (all.length === 0) return [];
-  const erased = new Set(log.toErase());
-  const isOn = settingOf(log, { sort: 'remove-merged-worktrees' });
+  if (settingOf(log, { sort: 'remove-merged-worktrees' }) !== true) return [];
   return all.flatMap((session): Due[] => {
-    if (erased.has(session)) {
-      const at = Math.floor(now() / betweenErasings);
-      return [{ session, at, asked: { isErased: true } }];
-    }
-    const at = isOn === true ? settledAt(parts, session) : undefined;
-    return at === undefined ? [] : [{ session, at, asked: { isSettled: true } }];
+    const at = settledAt(parts, session);
+    return at === undefined ? [] : [{ session, at }];
   });
 };
 
 // Gives what removes the worktrees that nobody needs any more (4-session-life, 2.3): of sessions that
-// were settled by hand with all their pull requests merged, unless the setting says no, and of those
-// that were deleted for good. One after the other, as each look reads a whole folder. A worktree that
+// were settled by hand with all their pull requests merged, unless the setting says no. One after the other, as each look reads a whole folder. A worktree that
 // has to stay is not tried again until something new makes it due. To be called whenever something may be
 // due: it looks once a minute.
 export const tidyWorktrees = (
@@ -67,7 +58,7 @@ export const tidyWorktrees = (
     if (!one) return;
     const runner = runners.made(one.session);
     // While its agent is at work it is only put off.
-    const step = runner?.removeWorktree(one.asked);
+    const step = runner?.removeWorktree({ isSettled: true });
     if (step) {
       tried.set(one.session, one.at);
       step.after();

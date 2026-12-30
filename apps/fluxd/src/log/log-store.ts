@@ -114,7 +114,7 @@ export const logStore = (options: LogOptions): LogStore => {
   const clock = clocks(file, box, now);
   const holds = holding(file);
   const { run, watch } = steps(known, version);
-  const clean = cleanUp(file, known, clock.toOurs, now, version);
+  const clean = cleanUp(file, known, clock.toOurs, { box, version, now });
   const { append, take } = writing({ file, known, log, version, now });
   return {
     ...clock,
@@ -132,6 +132,7 @@ export const logStore = (options: LogOptions): LogStore => {
     take: (texts, isAllowed) => run(() => take(texts, isAllowed)),
     toErase: () => run(clean.toErase),
     erase: (session) => run(() => clean.erase(session)),
+    histories: (session) => run(() => clean.histories(session)),
     keepSessionsOnly: () => {
       run(clean.keepSessionsOnly);
     },

@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 import { answersWorld } from '../test/answers-world.ts';
 import { rounds } from '../test/rounds.ts';
 import { tempFolder } from '../test/temp-folder.ts';
+import { openBesideLog } from './open-beside-log.ts';
 import { openDetails } from './open-details.ts';
 
 const week = 7 * 24 * 60 * 60 * 1000;
@@ -48,4 +49,20 @@ test('the file is closed only once the step that deletes is over', async () => {
   expect(details.sessions()).toEqual(['one']);
   await closing;
   expect(details.sessions()).toEqual([]);
+});
+
+test('all details of one session can be deleted at once, in small steps', async () => {
+  const { store } = await answersWorld();
+  const options = { store, now: () => 1_000_000, warn: () => {} };
+  const { details, forget, close } = openBesideLog(await tempFolder(), options);
+  // The first look for old ones is over.
+  await rounds();
+  const tool = { turn: 't', name: 'Bash', title: '', input: 'x' };
+  for (const at of Array.from({ length: 12 }).keys()) {
+    details.started({ ...tool, session: 'one', id: `a${String(at)}` });
+  }
+  details.started({ ...tool, session: 'other', id: 'b' });
+  await forget('one');
+  expect(details.sessions()).toEqual(['other']);
+  await close();
 });

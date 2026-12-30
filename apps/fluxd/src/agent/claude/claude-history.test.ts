@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -147,4 +147,51 @@ test('one file in doubt leaves the whole session in doubt', async () => {
     read: new Set(['first', 'last']),
     doubtful: true,
   });
+});
+
+const yes = (): boolean => true;
+
+test('erasing takes every file of that session, wherever it is, and no other', async () => {
+  const accountFolder = await tempFolder();
+  const projects = join(accountFolder, 'projects');
+  const [session, other] = [randomUUID(), randomUUID()];
+  for (const name of ['a', 'b']) {
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await put(join(projects, name, `${session}.jsonl`), '{}\n');
+  }
+  await put(join(projects, 'a', session, 'subagents', 'one.jsonl'), '{}\n');
+  // Its history was deleted by somebody else, and not what was beside it.
+  await put(join(projects, 'c', session, 'tool-results', 'one.txt'), 'x');
+  await put(join(projects, 'a', `${other}.jsonl`), '{}\n');
+  await put(join(projects, 'a', other, 'one.txt'), 'x');
+  await claudeHistory.erase({ session, accountFolder, env: {} }, yes);
+  expect(await readdir(projects)).toEqual(['a', 'b', 'c']);
+  expect((await readdir(join(projects, 'a'))).toSorted()).toEqual(
+    [other, `${other}.jsonl`].toSorted(),
+  );
+  expect(await readdir(join(projects, 'b'))).toEqual([]);
+  expect(await readdir(join(projects, 'c'))).toEqual([]);
+  // There may be nothing left of it, or no folder at all.
+  await claudeHistory.erase({ session, accountFolder, env: {} }, yes);
+  await claudeHistory.erase({ session, accountFolder: join(projects, 'none'), env: {} }, yes);
+});
+
+test('erasing asks once more right before, and a strange id erases nothing', async () => {
+  const accountFolder = await tempFolder();
+  const session = randomUUID();
+  const path = await put(join(accountFolder, 'projects', 'a', `${session}.jsonl`), '{}\n');
+  await claudeHistory.erase({ session, accountFolder, env: {} }, () => false);
+  await claudeHistory.erase({ session: '../a', accountFolder, env: {} }, yes);
+  await claudeHistory.erase({ session: '', accountFolder, env: {} }, yes);
+  expect(await readFile(path, 'utf8')).toBe('{}\n');
+});
+
+test('what cannot be erased is no success', async () => {
+  const accountFolder = await tempFolder();
+  const session = randomUUID();
+  const path = await put(join(accountFolder, 'projects', 'a', `${session}.jsonl`), '{}\n');
+  await chmod(dirname(path), 0o500);
+  const erasing = claudeHistory.erase({ session, accountFolder, env: {} }, yes);
+  await expect(erasing).rejects.toThrow('EACCES');
+  await chmod(dirname(path), 0o700);
 });

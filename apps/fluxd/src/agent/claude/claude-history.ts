@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, rmSync } from 'node:fs';
 import { utimes } from 'node:fs/promises';
 
 import type { AgentHistory, HistoryPlace } from '../agent.ts';
@@ -56,5 +56,15 @@ export const claudeHistory = {
     const beside = await Promise.all(files.map((path) => historyFiles.beside(path)));
     // One that went away meanwhile needs no new date.
     await Promise.allSettled([...files, ...beside.flat()].map((path) => utimes(path, now, now)));
+  },
+
+  // Deletes it, for good. Its process has to be gone. `mayGo` is asked once more when all is found, and
+  // nothing else happens in fluxd between its answer and the end. The history itself goes last, so a
+  // fluxd that is killed in between finds it again. Rejects if some of it cannot be looked at or
+  // deleted. Needs no Claude on this box.
+  erase: async (place: HistoryPlace, mayGo: () => boolean): Promise<void> => {
+    const all = await historyFiles.all(place);
+    if (!mayGo()) return;
+    for (const path of all) rmSync(path, { recursive: true, force: true });
   },
 };
