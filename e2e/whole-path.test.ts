@@ -86,7 +86,7 @@ const answered = (text: string): string[] => [`You: ${text}`, `Agent: re: ${text
 const untilStop = [...answered('one'), ...answered('two')].concat(
   'You: wait until I stop you',
   'Agent: begun: wait until I stop you',
-  'Stopped',
+  'Stopped by you',
 );
 
 // Kills fluxd in the middle of a turn, with one message that its agent has not read, one
