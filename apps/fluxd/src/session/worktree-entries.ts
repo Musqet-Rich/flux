@@ -1,6 +1,7 @@
 import type { Draft } from '../log/log-store.ts';
 import type { WorktreeMade } from '../repos/open-repos.ts';
 import { afterTurn } from './after-turn.ts';
+import { agentHistory } from './agent-history.ts';
 import { backgroundEntry } from './background-entry.ts';
 import { folderMessage } from './folder-message.ts';
 import type { SessionLog } from './session-log.ts';
@@ -31,9 +32,10 @@ const leaves = (log: SessionLog, newId: () => string): Draft[] => {
 // Once an agent has another folder than before: one message says where it is now and how it goes on, in
 // place of all that Flux had to tell it. If it asked for that worktree itself it may go on by itself. If
 // its old one was removed it goes by the message that brought it the new one. Nothing for a session that
-// had no turn yet.
+// had no turn yet, or none since its context was cleared: that agent knows of no other folder.
 const moved = (log: SessionLog, { folder, branch, text }: WorktreeMade, id: string): Draft[] => {
-  const { afterTurn: waits, turn } = log.state() ?? {};
+  const { afterTurn: waits } = log.state() ?? {};
+  const turn = agentHistory.lastTurn(log.state());
   const hasAsked = (waits?.worktree ?? null) !== null;
   if (!hasAsked && !turn) return [];
   const queue = log.queue();

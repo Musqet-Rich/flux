@@ -136,3 +136,14 @@ test('what is held stays held', async () => {
   await box.sessions.close();
   expect(box.queue(session)).toMatchObject([{ id: waits, status: 'held' }]);
 });
+
+test('a message that was about to get its turn in the old history gets it in the new one', async () => {
+  const { box, starts, given, clear } = await clearWorld();
+  const { session } = box.open('hello');
+  await box.turns(session, 1);
+  box.send(session, 'more');
+  expect(clear(session)).toBe('done');
+  await box.turns(session, 2);
+  expect(given).toEqual(['hello', 'more']);
+  expect(starts.map((start) => start.session)[1]).toBe(box.state(session)?.history?.id);
+});

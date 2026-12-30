@@ -5,7 +5,7 @@ import { type ClearWorld, clearWorld } from '../../test/clear-world.ts';
 import { handRepos } from '../../test/hand-repos.ts';
 import { payingBox } from '../../test/paying-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
-import { ask } from '../../test/worktree-world.ts';
+import { ask, worktreeWorld } from '../../test/worktree-world.ts';
 import type { TurnEnd } from '../agent/agent.ts';
 
 // A session whose last work was cut off, by an agent that died twice.
@@ -71,5 +71,23 @@ test('a worktree that the agent asked for is not made any more', async () => {
   box.send(session, 'more');
   await box.turns(session, 2);
   expect(asked).toHaveLength(1);
+  expect(box.queue(session)).toEqual([]);
+});
+
+test('a worktree that is made anew after it brings no word about the work before', async () => {
+  const { box, asked, made, gone } = await worktreeWorld([ask]);
+  const { session } = box.open('go');
+  await box.until(() => asked.length === 1);
+  made('/a/worktree');
+  await box.turns(session, 2);
+  const id = box.command('session.clear', {}, { to: session });
+  expect(box.result(id)?.state).toBe('done');
+  gone.add('/a/worktree');
+  box.send(session, 'more');
+  await box.until(() => asked.length === 2);
+  made('/another/worktree');
+  await box.turns(session, 3);
+  expect(box.bodies('msg.agent', session).at(-1)?.text).toBe('re: more');
+  expect(box.bodies('msg.user', session).at(-1)?.text).toBe('more');
   expect(box.queue(session)).toEqual([]);
 });
