@@ -5,6 +5,7 @@ import type { Seam } from '../connection/seam.ts';
 import { browserStorage } from '../line/browser-storage.ts';
 import { deviceName } from '../pair/device-name.ts';
 import { takeLink } from '../pair/take-link.ts';
+import { openFromNotice } from '../push/open-from-notice.ts';
 import { App } from '../ui/App.tsx';
 import { Start } from '../ui/Start.tsx';
 import { AppStart } from './app-start.ts';
@@ -27,10 +28,11 @@ export const startPage = async (
 ): Promise<ReactElement> => {
   // Before anything is waited for: the address may hold the secret of a pairing.
   const link = takeLink(page);
+  openFromNotice(page);
   const open = openApp(page);
   const pretend = await choose();
   if (pretend !== undefined) {
-    const parts = open(pretend);
+    const parts = open(pretend, true);
     onReturn(page, (hasNewNetwork) => {
       parts.connection.returned({ hasNewNetwork });
     });

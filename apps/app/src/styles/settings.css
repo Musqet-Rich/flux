@@ -107,6 +107,22 @@
   border: 1px solid var(--border);
   border-radius: 9px;
 }
+.set input[type='time'] {
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: var(--fg);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.set input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  margin: 0 4px;
+  accent-color: var(--accent);
+}
 .set .acts {
   display: flex;
   flex-wrap: wrap;

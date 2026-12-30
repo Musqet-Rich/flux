@@ -7,6 +7,7 @@ import { BoxesPage } from './BoxesPage.tsx';
 import { DefaultsPage } from './DefaultsPage.tsx';
 import { DevicesPage } from './DevicesPage.tsx';
 import type { IconName } from './Icon.tsx';
+import { NotificationsPage } from './NotificationsPage.tsx';
 
 export interface SettingsPage {
   // In its address, `#/settings/<id>`: small letters and dashes.
@@ -22,6 +23,7 @@ export const settingsPages: readonly SettingsPage[] = [
   { id: 'boxes', name: 'Boxes', icon: 'box', Page: BoxesPage },
   { id: 'defaults', name: 'Defaults', icon: 'gear', Page: DefaultsPage },
   { id: 'agent-setup', name: 'Agent setup', icon: 'tool', Page: AgentSetupPage },
+  { id: 'notifications', name: 'Notifications', icon: 'bell', Page: NotificationsPage },
   { id: 'appearance', name: 'Appearance', icon: 'sun', Page: AppearancePage },
   { id: 'devices', name: 'Devices', icon: 'phone', Page: DevicesPage },
 ];

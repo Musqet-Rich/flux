@@ -46,3 +46,10 @@ test('a release starts with its key, and a build that pretends with the app', as
   const demo = mount(await startPage(window, () => Promise.resolve(seam)));
   expect(demo.textContent).toContain('Connecting to your boxes.');
 });
+
+test('a build that pretends asks nobody for notifications', async () => {
+  window.location.hash = '#/settings/notifications';
+  const demo = mount(await startPage(window, () => Promise.resolve(new HandSeam())));
+  expect(demo.textContent).toContain('These boxes are made up');
+  expect(demo.textContent).not.toContain('Turn on');
+});

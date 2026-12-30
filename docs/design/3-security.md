@@ -304,6 +304,8 @@ Why two frames: a page can send data out by going to another address. Only the p
 
 A full box sends straight to the browser maker's push service, encrypted for that phone **[V2: ADR 0013]**. **The session's owner sends,** or the box whose account it is about. Another full box sends only for a limited member, which has no push key, or for something about a box that is away, including what that box wrote in its last minute before it went. Nobody sends about a turn already seen, or about anything more than 10 minutes old that it learnt while catching up, except a limited member's session that is still in Needs you. The rings of 6-director, 3.5 and 3.7 have their own rule. What several may send carries one tag, so the phone shows one: session and turn, a waiting report's id, or an account and its reset time. The push service sees when, not what.
 
+A browser gives notifications only to a page that came over https, or from this computer. An iPhone or iPad gives them only to the app on its home screen, which is a member of its own and is paired by itself. _Not tried on a real iPhone or iPad, or with a real push service._
+
 ### 3.9 The public demo
 
 `demo.fluxagent.me` is the app built with the pretend fluxd (2-messages-versions, 2.3): plain files on an address of their own.

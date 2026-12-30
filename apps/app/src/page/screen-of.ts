@@ -1,4 +1,6 @@
 import type { Watched } from '../connection/watched.ts';
+import type { PushBrowser } from '../push/push-browser.ts';
+import { pushBrowser } from '../push/push-browser.ts';
 import type { DeviceLook } from './device-look.ts';
 import { deviceLook } from './device-look.ts';
 import type { KeptText } from './kept-text.ts';
@@ -28,6 +30,7 @@ export interface Screen {
   lastMode: KeptText;
   look: DeviceLook;
   panel: Panel;
+  push: { browser: PushBrowser; wish: KeptText };
 }
 
 export const screenOf = (page: Window): Screen => ({
@@ -40,4 +43,5 @@ export const screenOf = (page: Window): Screen => ({
   lastMode: keptText(page, 'flux.send'),
   look: deviceLook.start(page),
   panel: panel(keptText(page, 'flux.details')),
+  push: { browser: pushBrowser(page), wish: keptText(page, 'flux.push') },
 });

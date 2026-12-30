@@ -103,3 +103,29 @@ test('makes the key anew as soon as a full box is removed, with nothing else goi
   await setImmediate();
   expect(keyNow()).not.toBe(before);
 });
+
+test('says once that a push service refuses, without the address, and again after one got through', async () => {
+  const { service, said, start, begin, state } = await world();
+  const { close } = start();
+  onTestFinished(close);
+  const tell = async (count: number, code: number): Promise<void> => {
+    service.answer((answer) => {
+      answer.writeHead(code).end();
+    });
+    state(begin('A title'), { run: 'needs_you' });
+    await service.until(count);
+  };
+  await tell(1, 403);
+  await vi.waitFor(() => {
+    expect(said).toHaveLength(1);
+  });
+  await tell(2, 403);
+  await tell(3, 201);
+  expect(said).toHaveLength(1);
+  await tell(4, 403);
+  await vi.waitFor(() => {
+    expect(said).toHaveLength(2);
+  });
+  expect(said[0]).toContain('check its date and time');
+  expect(said.join(' ')).not.toContain('push.example.net');
+});

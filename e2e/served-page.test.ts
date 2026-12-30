@@ -70,6 +70,20 @@ await test('the page runs its own files only', { timeout: 30_000 }, async (t) =>
   }
 });
 
+// A browser that kept an old one would go on with it, and one of another type it refuses.
+await test(
+  'the service worker is one script of ours, looked for anew',
+  { timeout: 30_000 },
+  async (t) => {
+    const { address } = await startRelay(t, {});
+    const response = await fetch(`${address}/service-worker.js`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type') ?? '', /^text\/javascript/u);
+    assert.equal(response.headers.get('cache-control'), 'no-cache');
+    assert.doesNotMatch(await response.text(), /\bimport\b|\bimportScripts\b/u);
+  },
+);
+
 // Else an address made by somebody else could be used as a script of ours.
 await test('what is no file of the app is no script', { timeout: 30_000 }, async (t) => {
   const { address } = await startRelay(t, {});

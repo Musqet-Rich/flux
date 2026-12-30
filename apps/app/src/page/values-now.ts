@@ -12,6 +12,7 @@ export type SharedSort =
   | 'keep-details'
   | 'compact-at'
   | 'theme'
+  | 'notifications'
   | 'director'
   | 'model'
   | 'effort'

@@ -5,28 +5,17 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Duplex } from 'node:stream';
 import type { TestContext } from 'node:test';
 
 import { leaveNothing } from './leave-nothing.ts';
-
-// What is read of the answers.
-interface Answer {
-  targetId?: string;
-  sessionId?: string;
-  result?: { value?: string };
-  exceptionDetails?: object;
-}
+import type { Answer, Talk } from './talk.ts';
+import { talk } from './talk.ts';
 
 export interface Browser {
   // Asks a tab something, in the words of the DevTools protocol.
   ask: (method: string, params?: object) => Promise<Answer>;
-}
-
-interface Heard {
-  id?: number;
-  result?: Answer;
-  error?: { message: string };
+  // Waits for the tab to say this, and gives what it says with it once `isIt`.
+  hears: Talk['hears'];
 }
 
 // Where the installed Chrome is. A runner of GitHub has it too.
@@ -69,36 +58,8 @@ export const startBrowser = async (t: TestContext): Promise<Browser> => {
     // Its helpers write for a moment longer.
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
-  const [, , , to, from] = chrome.stdio;
-  assert.ok(to instanceof Duplex && from instanceof Duplex);
-
-  const asked = new Map<number, PromiseWithResolvers<Answer>>();
-  void gone.then(() => {
-    for (const { reject } of asked.values()) reject(new TypeError('the browser is gone'));
-    return null;
-  });
-  let rest = '';
-  from.setEncoding('utf8').on('data', (text: string) => {
-    const all = (rest + text).split('\0');
-    rest = all.pop() ?? '';
-    for (const one of all) {
-      const heard = JSON.parse(one) as Heard;
-      const { id, result, error } = heard;
-      const waits = asked.get(id ?? 0);
-      asked.delete(id ?? 0);
-      if (error === undefined) waits?.resolve(result ?? {});
-      else waits?.reject(new TypeError(error.message));
-    }
-  });
-  let last = 0;
-  const askIn = (tab: object, method: string, params: object = {}): Promise<Answer> => {
-    last += 1;
-    const answer = Promise.withResolvers<Answer>();
-    asked.set(last, answer);
-    to.write(`${JSON.stringify({ id: last, method, params, ...tab })}\0`);
-    return answer.promise;
-  };
+  const { askIn, hears } = talk(chrome.stdio, gone);
   const { targetId } = await askIn({}, 'Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await askIn({}, 'Target.attachToTarget', { targetId, flatten: true });
-  return { ask: (method, params) => askIn({ sessionId }, method, params) };
+  return { ask: (method, params) => askIn({ sessionId }, method, params), hears };
 };
