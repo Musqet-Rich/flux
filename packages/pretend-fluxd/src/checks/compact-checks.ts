@@ -43,4 +43,31 @@ export const compactChecks: readonly SharedCheck[] = [
       must(app.bodies('turn.ended', session).length === 1, 'it is no turn');
     },
   ),
+
+  sharedCheck(
+    {
+      section,
+      name: '"Clear the context" is refused in a turn, and marks its place in the chat',
+      needs,
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const clear = async (session: string): Promise<string> => {
+        const { state, code } = await app.result(await app.command(session, 'session.clear', {}));
+        return code ?? state;
+      };
+      const busy = await app.begin(bench.long);
+      await app.running(busy);
+      must((await clear(busy)) === 'not_possible', 'not while a turn runs');
+      const session = await app.begin('Hello');
+      await app.rest(session, 1);
+      must((await clear(session)) === 'done', 'it is taken');
+      const { state } = await app.row(session);
+      const mark = app.bodies('note', session).at(-1);
+      must(typeof mark?.history === 'string', 'the chat has a line that names the new history');
+      must(state?.history?.id === mark.history, 'and the state names the same one');
+      must((state.context ?? null) === null, 'nothing is in it yet');
+      must((await clear(session)) === 'not_possible', 'so there is nothing to clear');
+    },
+  ),
 ];

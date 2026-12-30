@@ -103,6 +103,10 @@ const compacting: Broken[] = [
     check: '"Compact now" is over with a word of what came of it',
     toBox: command('session.compact', (order) => ({ ...order, name: 'session.model', args: {} })),
   },
+  {
+    check: '"Clear the context" is refused in a turn, and marks its place in the chat',
+    toBox: command('session.clear', (order) => ({ ...order, name: 'session.model', args: {} })),
+  },
 ];
 
 const sleep: Broken[] = [

@@ -40,6 +40,7 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 - **What is in the folder of a session:** in a repo a file of every kind, and in `odd/` all that is hard to show: a long log, a single long line, one that is not UTF-8, one that is gone when it is opened, one too large, and a folder with more names than a box lists. A session in no repo has two files. No turn changes any of it.
 - **"Compact now"** waits for the turn that runs, and takes a few steps. It can be taken back as long as it waits, and Stop ends it.
 - **What the agent gave the person:** the session "Speed up the search" has been sent a file of each kind, one of which is gone. A message with the word "give" has the agent send one more.
+- **"Clear the context"** leaves the chat as it is, with a line where the agent begins anew. It is refused while something runs.
 - **A worktree** can be removed from _Export rounding_. _Mend the login page_ has one that has to stay, and says why.
 - **It refuses,** with the codes of a real box, what it cannot do: a question for the box that is asleep is `away`, one for a box or session nobody knows is `not_found`, moving a session is `unsupported`.
 

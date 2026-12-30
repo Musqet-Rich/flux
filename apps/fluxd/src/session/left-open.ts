@@ -29,6 +29,8 @@ export const leftOpen = (log: SessionLog): LeftOpen => {
   let group: string | undefined;
   let isSettled = false;
   for (const { kind, body } of log.chat()) {
+    // What is before it is in no history that the agent has.
+    if (kind === 'note' && typeof body.history === 'string') break;
     if (kind === 'turn.ended') {
       for (const id of [...body.read, ...(body.unsure ?? [])]) settled.add(id);
       hasHistory ||= body.read.length > 0;

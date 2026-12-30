@@ -76,6 +76,7 @@ export type { RowStamps, SessionRow } from './session-row.ts';
 export type {
   BackgroundWork,
   CompactPoint,
+  HistoryBegun,
   LatestTurn,
   PullRequest,
   PullRequestTrouble,

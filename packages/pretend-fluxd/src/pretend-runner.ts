@@ -1,6 +1,7 @@
 import type { QueueItem, SessionState, TopicData } from '@flux/protocol';
 
 import { network } from './network.ts';
+import { pretendClear } from './pretend-clear.ts';
 import { PretendCompacting, type RunningParts } from './pretend-compacting.ts';
 import { PretendDetails } from './pretend-details.ts';
 import { PretendFiles } from './pretend-files.ts';
@@ -60,6 +61,13 @@ export class PretendRunner {
     const { sessions, clock } = this.#parts;
     const body = sessions.changed(session, change, clock.now());
     return { ...this.#owned(session), kind: 'session.state', body };
+  }
+
+  // Nothing if that is not possible.
+  clear(session: string, id: string): Draft[] | undefined {
+    const state = (change: Partial<SessionState>): Draft => this.state(session, change);
+    const item = (body: QueueItem): Draft => this.item(session, body);
+    return pretendClear(this.#parts.sessions, session, { id, state, item });
   }
 
   // The turns of a box that falls asleep stand still.

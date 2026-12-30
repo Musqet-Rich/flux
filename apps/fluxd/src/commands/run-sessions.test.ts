@@ -88,7 +88,7 @@ test('what this box cannot do is refused, and never met with silence', async () 
     box.command('session.open', opening, { by: `session:${session}` }),
     box.command('session.open', opening, { name: 'made.up' }),
     box.command('session.open', opening, { args: { agent: 3 } }),
-    box.command('session.clear', {}, { to: session }),
+    box.command('session.move', { box: 'made.up', now: false }, { to: session }),
     box.command('session.send', { message: cut, mode: 'queue' }, { to: session }),
   ];
   expect(asked.map((id) => box.result(id)?.code)).toEqual(asked.map(() => 'unsupported'));
