@@ -10,12 +10,16 @@ const between = 60 * 60 * 1000;
 // Erases the sessions that were deleted 7 days ago from this box (1-log, 3.7), one after the other. The
 // log goes last, as it alone says what else there is: a fluxd that is killed in between begins again
 // with that session. Before each part it is asked again whether the session was brought back, as that
-// can come from another box at any time.
+// can come from another box at any time. Nothing goes at the first look that finds a session due, but
+// an hour later: a clock that is wrong for a while, or a fluxd that has just woken, has to be put right
+// by then.
 export class EraseSessions {
   readonly #parts: CommandParts;
   readonly #runners: Runners;
   // Those whose worktree was looked at. One that has to stay is not tried again, however often the rest is.
   readonly #looked = new Set<string>();
+  // Those that were due at the last look.
+  #due: ReadonlySet<string> = new Set();
   #last = -Infinity;
   #running: Promise<void> | undefined;
   #isOver = false;
@@ -29,12 +33,16 @@ export class EraseSessions {
   look(): void {
     const { log, now } = this.#parts;
     const waited = now() - this.#last;
-    // Also if the clock was set back.
+    // Also if the clock was set back, and then what was due by it counts no more.
     if (this.#running || this.#isOver || (waited >= 0 && waited < between)) return;
     this.#last = now();
-    const due = log.toErase();
-    if (due.length === 0) return;
-    this.#running = this.#all(due).finally(() => {
+    const before = waited < 0 ? new Set<string>() : this.#due;
+    this.#due = new Set(log.toErase());
+    // Brought back, or erased.
+    for (const session of this.#looked) if (!this.#due.has(session)) this.#looked.delete(session);
+    const left = [...this.#due].filter((session) => before.has(session));
+    if (left.length === 0) return;
+    this.#running = this.#all(left).finally(() => {
       this.#running = undefined;
     });
   }
@@ -67,7 +75,7 @@ export class EraseSessions {
     // Of a fluxd that is gone, and also if this box has no agent any more.
     if (ids.length > 0) await endLeftovers(session);
     if (!this.#isDue(session)) return;
-    await forget(session);
+    await forget(session, () => this.#isDue(session));
     await Promise.all(ids.map((id) => eraseHistory(id, () => this.#isDue(session))));
     // It looks for itself whether the session was brought back.
     if (!this.#isOver) log.erase(session);

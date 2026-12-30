@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 import { answersWorld } from '../test/answers-world.ts';
 import { rounds } from '../test/rounds.ts';
 import { tempFolder } from '../test/temp-folder.ts';
+import { forgetDetails } from './details/forget-details.ts';
 import { openBesideLog } from './open-beside-log.ts';
 import { openDetails } from './open-details.ts';
 
@@ -62,7 +63,23 @@ test('all details of one session can be deleted at once, in small steps', async 
     details.started({ ...tool, session: 'one', id: `a${String(at)}` });
   }
   details.started({ ...tool, session: 'other', id: 'b' });
-  await forget('one');
+  await forget('one', () => false);
+  expect(details.sessions().toSorted()).toEqual(['one', 'other']);
+  let asked = 0;
+  // Brought back after the first step.
+  await forget('one', () => {
+    asked += 1;
+    return asked === 1;
+  });
+  expect(details.sessions().toSorted()).toEqual(['one', 'other']);
+  await forget('one', () => true);
   expect(details.sessions()).toEqual(['other']);
   await close();
+});
+
+test('details that could not be deleted are no success', async () => {
+  // As with a full disk.
+  const stuck = { forgetSome: () => false, sessions: () => ['one', 'other'] };
+  await expect(forgetDetails(stuck, 'one', () => true)).rejects.toThrow('could not be deleted');
+  await forgetDetails(stuck, 'third', () => true);
 });

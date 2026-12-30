@@ -13,6 +13,7 @@ import { NotErasedError } from './not-erased-error.ts';
 const hour = 60 * 60 * 1000;
 const [one, two] = [sample.of(1), sample.of(2)];
 const folder = '/worktrees/one';
+const week = sample.due - sample.deletedAt;
 
 interface World {
   readonly box: RunningBox;
@@ -20,8 +21,10 @@ interface World {
   readonly did: string[];
   // Deleted at the time that is now.
   readonly add: (session: string, second: string) => void;
-  // Until the next look is over, as far as it gets.
+  // Until the next look is over, as far as it gets. Nothing goes at the first that finds a session due.
   readonly pass: (time: number) => Promise<void>;
+  // Until those that were just deleted are erased, as far as that gets.
+  readonly passWeek: () => Promise<void>;
   readonly holds: (session: string) => boolean;
 }
 
@@ -41,21 +44,25 @@ const world = async (options: BoxOptions = {}, agent = handAgent().agent): Promi
     eraseHistory: (id, mayGo) => does(mayGo() ? 'erase' : 'leave')(id),
     ...options,
   });
+  const pass = async (more: number): Promise<void> => {
+    time += more;
+    box.sessions.look();
+    await rounds();
+  };
   return {
     box,
     did,
     add: (session, second) => {
       box.store.append([...sample.entries(session, second), sample.mark(session, true)]);
     },
-    pass: async (more) => {
-      time += more;
-      box.sessions.look();
-      await rounds();
+    pass,
+    passWeek: async () => {
+      await pass(week);
+      await pass(hour);
     },
     holds: (session) => box.store.values('session.created', session).length > 0,
   };
 };
-const week = sample.due - sample.deletedAt;
 
 test('all that the box has of it goes, the log last, and nothing is written about it any more', async () => {
   const { box, did, add, pass, holds } = await world();
@@ -64,6 +71,8 @@ test('all that the box has of it goes, the log last, and nothing is written abou
   await pass(week / 2);
   expect(did).toEqual([]);
   await pass(week / 2);
+  expect(did).toEqual([]);
+  await pass(hour);
   expect(did).toEqual([`end ${one}`, `forget ${one}`, `erase ${sample.uuid(1)}`, 'erase second']);
   expect([holds(one), holds(two)]).toEqual([false, true]);
   expect(box.store.toErase()).toEqual([]);
@@ -78,10 +87,10 @@ test('all that the box has of it goes, the log last, and nothing is written abou
 
 test('what cannot be deleted keeps the log, is told, and is tried again in an hour', async () => {
   const eraseHistory = vi.fn<CommandParts['eraseHistory']>(() => Promise.reject(new Error('no')));
-  const { box, add, pass, holds } = await world({ eraseHistory });
+  const { box, add, pass, passWeek, holds } = await world({ eraseHistory });
   add(one, 'second');
   add(two, 'other');
-  await pass(week);
+  await passWeek();
   // Each is tried, whatever came of the one before.
   expect(eraseHistory).toHaveBeenCalledTimes(4);
   expect(box.troubles).toEqual([expect.any(NotErasedError), expect.any(NotErasedError)]);
@@ -93,15 +102,31 @@ test('what cannot be deleted keeps the log, is told, and is tried again in an ho
   expect([holds(one), holds(two)]).toEqual([false, false]);
 });
 
+test('nothing goes by a clock that is wrong for less than an hour', async () => {
+  const { did, add, pass, holds } = await world();
+  add(one, 'second');
+  await pass(hour);
+  await pass(4 * week);
+  await pass(hour / 2);
+  await pass(-4 * week);
+  await pass(hour);
+  // And again: what was due by the wrong clock counts no more.
+  await pass(4 * week);
+  expect(did).toEqual([]);
+  expect(holds(one)).toBe(true);
+  await pass(hour);
+  expect(holds(one)).toBe(false);
+});
+
 test('one that is brought back while it is being erased keeps its histories and its log', async () => {
   const forget = vi.fn<CommandParts['forget']>();
-  const { box, did, add, pass, holds } = await world({ forget });
+  const { box, did, add, pass, passWeek, holds } = await world({ forget });
   forget.mockImplementation(() => {
     box.store.append([sample.mark(one, false)]);
     return Promise.resolve();
   });
   add(one, 'second');
-  await pass(week);
+  await passWeek();
   expect(did).toEqual([`end ${one}`, `leave ${sample.uuid(1)}`, 'leave second']);
   expect(holds(one)).toBe(true);
   await pass(hour);
@@ -110,9 +135,11 @@ test('one that is brought back while it is being erased keeps its histories and 
 
 test('one that is brought back while its agent is ended loses nothing', async () => {
   const ending = Promise.withResolvers<void>();
-  const { box, did, add, pass, holds } = await world({ endLeftovers: () => ending.promise });
+  const { box, did, add, passWeek, holds } = await world({
+    endLeftovers: () => ending.promise,
+  });
   add(one, 'second');
-  await pass(week);
+  await passWeek();
   box.store.append([sample.mark(one, false)]);
   ending.resolve();
   await rounds();
@@ -121,10 +148,10 @@ test('one that is brought back while its agent is ended loses nothing', async ()
 });
 
 test('of one that was never on this box only the log is erased', async () => {
-  const { box, did, add, pass, holds } = await world();
+  const { box, did, add, passWeek, holds } = await world();
   const theirs = `${'other-box'.padEnd(22, '_')}-${sample.uuid(1)}`;
   add(theirs, 'second');
-  await pass(week);
+  await passWeek();
   expect(did).toEqual([`forget ${theirs}`]);
   expect(holds(theirs)).toBe(false);
   expect(box.troubles).toEqual([]);
@@ -143,7 +170,7 @@ test('while its agent is still at work it is stopped first, and erased an hour l
   const hand = handAgent({ stop: () => Promise.resolve(), end: () => gone.promise });
   const hands = handRepos();
   const its = await world({ repos: hands.repos }, hand.agent);
-  const { box, did, pass, holds } = its;
+  const { box, did, pass, passWeek, holds } = its;
   const { session, id } = box.open('hello');
   await hand.gave(1);
   hand.tell({ kind: 'turn-opened', by: 'message' });
@@ -151,7 +178,7 @@ test('while its agent is still at work it is stopped first, and erased an hour l
   // Another box deleted it long ago, and this one hears of it only now.
   box.store.append([sample.mark(session, true)]);
   hand.tell(ended([id]));
-  await pass(week);
+  await passWeek();
   expect(did).not.toContain(`forget ${session}`);
   expect(holds(session)).toBe(true);
   gone.resolve();
@@ -169,7 +196,7 @@ test('its worktree goes with it', async () => {
   const its = await world({ repos: hands.repos });
   its.add(one, 'second');
   withWorktree(its);
-  await its.pass(week);
+  await its.passWeek();
   hands.found([]);
   await rounds();
   hands.found([]);
@@ -185,7 +212,7 @@ test('a worktree that has to stay is looked at once, and holds nothing else up',
   const its = await world({ repos: hands.repos, eraseHistory });
   its.add(one, 'second');
   withWorktree(its);
-  await its.pass(week);
+  await its.passWeek();
   hands.found('It has changes.');
   await rounds();
   expect(eraseHistory).toHaveBeenCalledTimes(2);
@@ -201,7 +228,7 @@ test('one that is brought back while its worktree is looked at keeps that too', 
   const its = await world({ repos: hands.repos });
   its.add(one, 'second');
   withWorktree(its);
-  await its.pass(week);
+  await its.passWeek();
   its.box.store.append([sample.mark(one, false)]);
   hands.found([]);
   await rounds();
@@ -211,19 +238,23 @@ test('one that is brought back while its worktree is looked at keeps that too', 
 });
 
 test('a box without its agent erases it all the same', async () => {
-  const { did, add, pass, holds } = await world({ agents: new Map([['claude', undefined]]) });
+  const { did, add, passWeek, holds } = await world({
+    agents: new Map([['claude', undefined]]),
+  });
   add(one, 'second');
-  await pass(week);
+  await passWeek();
   expect(did).toContain('erase second');
   expect(holds(one)).toBe(false);
 });
 
 test('nothing more is deleted once fluxd is ending', async () => {
   const forgetting = Promise.withResolvers<void>();
-  const { box, did, add, pass, holds } = await world({ forget: () => forgetting.promise });
+  const { box, did, add, passWeek, holds } = await world({
+    forget: () => forgetting.promise,
+  });
   add(one, 'second');
   add(two, 'other');
-  await pass(week);
+  await passWeek();
   const closing = box.sessions.close();
   forgetting.resolve();
   await closing;

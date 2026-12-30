@@ -11,8 +11,9 @@ export interface CommandParts extends SessionParts {
   // Deletes what an agent of this box has kept under this id, whether or not that agent is still
   // installed. `mayGo` is asked right before. Rejects if some of it is still there.
   readonly eraseHistory: (id: string, mayGo: () => boolean) => Promise<void>;
-  // Deletes what this box keeps of a session beside its log.
-  readonly forget: (session: string) => Promise<void>;
+  // Deletes what this box keeps of a session beside its log. `mayGo` is asked before each step, and
+  // ends it. Rejects if some of it is still there though it may go.
+  readonly forget: (session: string, mayGo: () => boolean) => Promise<void>;
 }
 
 const isAsked = (parts: SessionParts, to: string): boolean =>

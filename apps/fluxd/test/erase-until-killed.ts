@@ -18,12 +18,13 @@ const killAt = (at: string): void => {
 const details = new Details(join(folder, 'details.db'), console.error);
 const { eraseHistory } = claudeLeft({ HOME: folder });
 let erased = 0;
+let time = deletedSession.due;
 const box = startBox(handAgent().agent, folder, {
-  now: () => deletedSession.due,
-  forget: async (session) => {
+  now: () => time,
+  forget: async (session, mayGo) => {
     details.forgetSome(session);
     killAt('some details');
-    await forgetDetails(details, session);
+    await forgetDetails(details, session, mayGo);
     killAt('details');
   },
   eraseHistory: async (id, mayGo) => {
@@ -40,4 +41,7 @@ const box = startBox(handAgent().agent, folder, {
     },
   }),
 });
+box.sessions.look();
+// Nothing goes at the first look that finds it due.
+time += 60 * 60 * 1000;
 box.sessions.look();
