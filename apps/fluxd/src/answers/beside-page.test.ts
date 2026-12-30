@@ -6,6 +6,7 @@ import { answersWorld } from '../../test/answers-world.ts';
 import { drafts } from '../../test/drafts.ts';
 import type { HandApp } from '../../test/hand-app.ts';
 import { person } from '../../test/people.ts';
+import { spoil } from '../../test/spoil.ts';
 import { logs } from '../log/test/logs.ts';
 
 type Page = Requests['session.page']['result'];
@@ -95,4 +96,20 @@ test('to an app that has it open, the page that is sent again has it too', async
   expect(logs.bodies(liveTo(app))).toEqual(
     expect.arrayContaining([expect.objectContaining({ id: 'r1', status: 'Done.' })]),
   );
+});
+
+test('a wake that is put right makes its own session late, not those of its reports', async () => {
+  const world = await team();
+  const { session, box, store, greeted, reports, wakes } = world;
+  reports('r1');
+  wakes('r1');
+  const good = spoil(world, 'wake-r1');
+  store.page({ session, seen: {} });
+  store.take(good);
+  const olderOf = (of: string): unknown => {
+    const { seen } = store.page({ session: of, seen: {} }) as Page;
+    return pageOf(greeted(), of, { seen, newer: true }).map(({ older }) => older);
+  };
+  expect(olderOf(session)).toEqual([true]);
+  expect(olderOf(`${box.id}-builder`)).toEqual([false]);
 });

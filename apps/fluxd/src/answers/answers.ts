@@ -122,8 +122,12 @@ export class Answers {
   // An entry goes before the row and the queue that follow from it.
   #changed({ logs, sessions, mended }: Change): void {
     const { store } = this.#options;
-    const late = mended.flatMap(({ log, seq }) => store.shown(log, seq - 1, seq));
-    for (const { session } of late) if (session !== undefined) this.#late.add(session);
+    const late = mended.map(({ log, seq }) => store.shown(log, seq - 1, seq));
+    for (const one of late) {
+      // Before a wake go its reports, and those are not late in their own sessions.
+      const session = one.at(-1)?.session;
+      if (session !== undefined) this.#late.add(session);
+    }
     const fresh = [...logs].flatMap((log) => {
       const last = this.#given.get(log);
       const entries = store.shown(log, last ?? 0);
@@ -138,7 +142,7 @@ export class Answers {
       this.#startAgain();
       return;
     }
-    this.#tell([...late, ...fresh].map(({ text }) => text));
+    this.#tell([...late.flat(), ...fresh].map(({ text }) => text));
     for (const row of changedRows(this.#options, sessions)) {
       for (const app of this.#apps) app.row(row);
     }

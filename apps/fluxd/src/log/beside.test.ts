@@ -166,6 +166,19 @@ test('each older page has the commands of its own time, and all of them together
   expect(besides({ before: { log, seq: 40 }, seen })).toEqual(['first']);
 });
 
+test('a command at the very stamp where a page begins is beside one page, and only one', () => {
+  const [a, c] = [logs.writer('a'), logs.writer('c')];
+  logs.give(
+    store,
+    ...Array.from({ length: 51 }, (_one, at) => say(a, 10 + at)),
+    command(c, 'edge', 'session.stop', 11),
+  );
+  const { log } = a;
+  expect(page().entries[0]).toContain('"stamp":11');
+  expect(besides()).toEqual(['edge']);
+  expect(besides({ before: { log, seq: 2 }, seen: { [log]: 51 } })).toEqual([]);
+});
+
 test('of what is new since, only new commands, and older ones with a new result', () => {
   const a = logs.writer('a');
   logs.give(

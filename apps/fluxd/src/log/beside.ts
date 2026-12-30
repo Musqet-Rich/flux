@@ -67,7 +67,9 @@ interface Found {
 const reportsRead = 'reports_read' satisfies FluxItem;
 
 // The reports that these items name, those of the last item first, and each once. One read for all of
-// them, however many: an item does not say of which session a report is.
+// them, however many. An item does not say of which session a report is, so there is an index by the id
+// alone. SQLite takes it only if the ids come first, hence the `CROSS JOIN`: with `IN` it reads every
+// report there is, on each page and at each wake.
 const reportsIn = ({ sql }: LogFile, items: readonly Of<'queue'>[]): Found[] => {
   const ids = new Set(
     items
@@ -77,10 +79,10 @@ const reportsIn = ({ sql }: LogFile, items: readonly Of<'queue'>[]): Found[] => 
   );
   if (ids.size === 0) return [];
   const rows = sql(
-    `SELECT log, seq, id, octet_length(text) AS size FROM (
-       SELECT log, seq, json_extract(key, '$[2]') AS id FROM d_in_force WHERE kind = 'report'
-     ) JOIN entries USING (log, seq)
-     WHERE id IN (SELECT value FROM json_each(?)) ORDER BY log DESC, seq DESC`,
+    `SELECT log, seq, named.value AS id, octet_length(text) AS size
+     FROM json_each(?) AS named CROSS JOIN d_in_force AS report
+       ON report.kind = 'report' AND json_extract(report.key, '$[2]') = named.value
+     JOIN entries USING (log, seq) ORDER BY log DESC, seq DESC`,
   ).all(JSON.stringify([...ids]));
   const byId = new Map(
     rows.map(({ id, log, seq, size }) => [
