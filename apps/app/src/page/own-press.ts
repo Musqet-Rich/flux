@@ -6,16 +6,38 @@ const long = 500;
 const clickIsIn = 300;
 
 interface Press {
-  button: Element;
-  // All that is said where it stands.
+  button: HTMLElement;
+  // What it would do.
   about: string;
+  // Where it stood.
+  place: DOMRect;
   down: PointerEvent;
   // When the finger was up again.
   up?: number;
 }
 
 const isOff = (button: Element): boolean =>
-  button.matches(':disabled, [aria-disabled="true"]') || !button.isConnected;
+  button.matches(':disabled, [aria-disabled="true"], [inert] *') || !button.isConnected;
+
+// Under a window that came up a button stays where it was, and the press is not for it any more.
+const hasMoved = (button: Element, { x, y }: DOMRect): boolean => {
+  const now = button.getBoundingClientRect();
+  return Math.hypot(now.x - x, now.y - y) >= 1;
+};
+
+const isOn = (
+  { left, right, top, bottom }: DOMRect,
+  { clientX: x, clientY: y }: MouseEvent,
+): boolean => x >= left && x <= right && y >= top && y <= bottom;
+
+// All that is said where it stands. A button that has a `data-press`, which says what it does, does not
+// need that, as the words beside it may change all the time.
+const aboutIn = (column: Element, button: HTMLElement): string => {
+  const { press: own } = button.dataset;
+  const row = [...column.children].find((one) => one.contains(button));
+  const about = own === undefined ? row?.textContent : `${own} ${button.textContent}`;
+  return `${button.getAttribute('aria-label') ?? ''} ${about ?? ''}`;
+};
 
 // A press belongs to the button in `column` that the finger went down on. If that one moved before the
 // finger was up, as the chat grows or a turn ends, the browser clicks what is there by then, or
@@ -23,38 +45,44 @@ const isOff = (button: Element): boolean =>
 // finger, as from a keyboard or a screen reader, all is as the browser has it. Gives back how to stop.
 export const ownPress = (column: Element): (() => void) => {
   let press: Press | undefined;
-  const aboutOf = (button: Element): string =>
-    [...column.children].find((one) => one.contains(button))?.textContent ?? '';
   const drop = (): void => {
     press = undefined;
   };
   const down = (event: Event): void => {
     drop();
     if (!(event instanceof PointerEvent) || !event.isPrimary || event.button !== 0) return;
-    const button = event.target instanceof Element ? event.target.closest('button, a') : null;
-    if (button !== null && !isOff(button)) press = { button, about: aboutOf(button), down: event };
+    const button =
+      event.target instanceof Element ? event.target.closest<HTMLElement>('button, a') : null;
+    if (button === null || !column.contains(button) || isOff(button)) return;
+    const place = button.getBoundingClientRect();
+    press = { button, about: aboutIn(column, button), place, down: event };
   };
   const up = (event: PointerEvent): void => {
-    if (press === undefined) return;
-    const { clientX, clientY, timeStamp } = press.down;
+    if (press === undefined || event.pointerId !== press.down.pointerId) return;
+    const { place, down: first } = press;
+    const { clientX, clientY, timeStamp } = first;
     const way = Math.hypot(event.clientX - clientX, event.clientY - clientY);
-    if (way > near || event.timeStamp - timeStamp > long) drop();
+    // It is called off by sliding off it. The browser also takes a finger that came down just beside it.
+    const isOffIt = isOn(place, first) && !isOn(place, event);
+    if (way > near || isOffIt || event.timeStamp - timeStamp > long) drop();
     else press.up = event.timeStamp;
   };
   const clicked = (event: MouseEvent): void => {
     if (!event.isTrusted || press?.up === undefined) return;
-    const { button, about, up: since } = press;
+    const { button, about, place, up: since } = press;
     drop();
     if (event.timeStamp - since > clickIsIn) return;
     if (event.target instanceof Node && button.contains(event.target)) return;
-    if (!(button instanceof HTMLElement) || isOff(button) || aboutOf(button) !== about) return;
+    if (isOff(button) || aboutIn(column, button) !== about) return;
+    if (!hasMoved(button, place)) return;
     event.preventDefault();
     event.stopPropagation();
     button.click();
   };
   const over = new AbortController();
   const heard = { capture: true, signal: over.signal };
-  column.addEventListener('pointerdown', down, heard);
+  // Also beside the chat, as the press before is over then.
+  addEventListener('pointerdown', down, heard);
   addEventListener('pointerup', up, heard);
   addEventListener('click', clicked, heard);
   for (const other of ['pointercancel', 'contextmenu', 'wheel', 'keydown'])

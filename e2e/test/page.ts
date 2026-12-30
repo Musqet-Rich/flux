@@ -145,21 +145,35 @@ const aim = (selector: string, name: string): string => `(() => {
   const at = ${middleOf(selector, name)};
   if (!at) return undefined;
   Object.assign(window, { aimedAt: window.stoodAt.one, touched: undefined });
-  document.addEventListener('touchstart', ({ target }) => (window.touched = target), { capture: true, once: true });
+  document.addEventListener('touchstart', ({ target, timeStamp }) => (window.touched = { target, timeStamp }), { capture: true, once: true });
   return at;
 })()`;
 
+// A button that a finger misses more often than this cannot be used by a person either.
+const tries = 5;
+// In milliseconds. Half a second is a long press, which a busy machine must not make of a tap.
+const isTap = 400;
+
 // As a person does: what moved away before the finger came down is not pressed but looked for again.
 // Once the finger is on it, the press has to count, whatever moves.
-const tap = async (browser: Browser, selector: string, name: string): Promise<void> => {
+const tap = async (
+  browser: Browser,
+  selector: string,
+  name: string,
+  left = tries,
+): Promise<void> => {
+  if (left === 0)
+    throw new TypeError(`"${name}" was missed, or held too long, ${String(tries)} times`);
   const { ask } = browser;
   const at = await until<object>(browser, `"${name}"`, aim(selector, name));
   await ask('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-  const touched = 'window.touched && { isIt: window.aimedAt.contains(window.touched) }';
+  const touched = `window.touched && {
+    isIt: window.aimedAt.contains(window.touched.target) && performance.now() - window.touched.timeStamp < ${isTap},
+  }`;
   const { isIt } = await until<{ isIt: boolean }>(browser, 'the touch', touched);
   const type = isIt ? 'touchEnd' : 'touchCancel';
   await ask('Input.dispatchTouchEvent', { type, touchPoints: [] });
-  if (!isIt) await tap(browser, selector, name);
+  if (!isIt) await tap(browser, selector, name, left - 1);
 };
 
 const click = async (browser: Browser, selector: string, name: string): Promise<void> => {

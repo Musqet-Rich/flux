@@ -8,6 +8,7 @@ interface How {
   // In milliseconds, of the clock of the browser.
   at?: number;
   isPrimary?: boolean;
+  pointerId?: number;
   button?: number;
 }
 
@@ -28,6 +29,8 @@ interface World {
   beside: Element;
   pressed: () => void;
   otherPressed: () => void;
+  // The chat moves everything in it, as far as this.
+  moves: (y: number) => void;
   stop: () => void;
 }
 
@@ -40,14 +43,20 @@ const start = (): World => {
   const [pressed, otherPressed] = [vi.fn<() => void>(), vi.fn<() => void>()];
   button.addEventListener('click', pressed);
   other.addEventListener('click', otherPressed);
+  const moves = (y: number): void => {
+    button.getBoundingClientRect = () => new DOMRect(0, y, 100, 30);
+  };
+  moves(40);
   const stop = ownPress(column);
   onTestFinished(stop);
-  return { button, row, other, beside, pressed, otherPressed, stop };
+  return { button, row, other, beside, pressed, otherPressed, moves, stop };
 };
 
 // A finger goes down on the button and is up again, and the click goes to what is there by then.
-const tap = ({ button }: World, onto: Element, { x = 50, at = 80 }: How = {}): MouseEvent => {
+const tap = ({ button, moves }: World, onto: Element, how: How = {}): MouseEvent => {
+  const { x = 50, at = 80 } = how;
   say(button, 'pointerdown');
+  if (onto !== button) moves(120);
   say(button, 'pointerup', { x, at });
   return say(onto, 'click', { x, at: at + 20 });
 };
@@ -80,6 +89,7 @@ test.each(['pointercancel', 'contextmenu', 'wheel', 'keydown'])(
   (type) => {
     const world = start();
     say(world.button, 'pointerdown');
+    world.moves(120);
     say(world.beside, type);
     say(world.button, 'pointerup', { at: 80 });
     say(world.beside, 'click', { at: 100 });
@@ -122,6 +132,18 @@ const changes: [string, (world: World) => void][] = [
     },
   ],
   [
+    'is called something else',
+    ({ button }) => {
+      button.setAttribute('aria-label', 'Allow always');
+    },
+  ],
+  [
+    'is on a screen that was left',
+    ({ row }) => {
+      row.setAttribute('inert', '');
+    },
+  ],
+  [
     'answers another question',
     ({ row }) => {
       row.prepend('Something else. ');
@@ -133,10 +155,65 @@ test.each(changes)('a button that %s by now is not pressed', (_, change) => {
   const world = start();
   say(world.button, 'pointerdown');
   say(world.button, 'pointerup', { at: 80 });
+  world.moves(120);
   change(world);
   const click = say(world.beside, 'click', { at: 100 });
   expect(world.pressed).not.toHaveBeenCalled();
   expect(click.defaultPrevented).toBe(false);
+});
+
+test('a finger that slides off the button calls the press off, also if the chat moves', () => {
+  const world = start();
+  say(world.button, 'pointerdown', { x: 95 });
+  world.moves(120);
+  say(world.button, 'pointerup', { x: 103, at: 80 });
+  say(world.beside, 'click', { x: 103, at: 100 });
+  expect(world.pressed).not.toHaveBeenCalled();
+});
+
+test('a button that did not move is not pressed, as under a window that came up', () => {
+  const world = start();
+  say(world.button, 'pointerdown');
+  say(world.button, 'pointerup', { at: 80 });
+  const click = say(world.other, 'click', { at: 100 });
+  expect(world.pressed).not.toHaveBeenCalled();
+  expect(world.otherPressed).toHaveBeenCalledTimes(1);
+  expect(click.defaultPrevented).toBe(false);
+});
+
+test.each([
+  ['the same', 'turn 1', 1],
+  ['something else', 'turn 2', 0],
+])('one that says itself what it does, and that is %s, needs no words', (_, now, times) => {
+  const world = start();
+  world.button.dataset['press'] = 'turn 1';
+  say(world.button, 'pointerdown');
+  say(world.button, 'pointerup', { at: 80 });
+  world.moves(120);
+  world.row.prepend('Something else. ');
+  world.button.dataset['press'] = now;
+  say(world.beside, 'click', { at: 100 });
+  expect(world.pressed).toHaveBeenCalledTimes(times);
+});
+
+test('a finger beside the chat ends the press before', () => {
+  const world = start();
+  say(world.button, 'pointerdown');
+  say(world.button, 'pointerup', { at: 80 });
+  world.moves(120);
+  say(document.body, 'pointerdown', { at: 150 });
+  say(document.body, 'pointerup', { at: 200 });
+  say(document.body, 'click', { at: 210 });
+  expect(world.pressed).not.toHaveBeenCalled();
+});
+
+test('another finger that is lifted does not end the press of the first', () => {
+  const world = start();
+  say(world.button, 'pointerdown', { pointerId: 1 });
+  world.moves(120);
+  say(world.beside, 'pointerup', { pointerId: 2, at: 60 });
+  say(world.beside, 'click', { at: 100 });
+  expect(world.pressed).not.toHaveBeenCalled();
 });
 
 test('a button that was off when the finger went down is not pressed', () => {
@@ -144,6 +221,7 @@ test('a button that was off when the finger went down is not pressed', () => {
   world.button.setAttribute('aria-disabled', 'true');
   say(world.button, 'pointerdown');
   world.button.removeAttribute('aria-disabled');
+  world.moves(120);
   say(world.button, 'pointerup', { at: 80 });
   say(world.beside, 'click', { at: 100 });
   expect(world.pressed).not.toHaveBeenCalled();
@@ -152,6 +230,7 @@ test('a button that was off when the finger went down is not pressed', () => {
 test.each([{ isPrimary: false }, { button: 2 }])('neither a second finger nor %o counts', (how) => {
   const world = start();
   say(world.button, 'pointerdown', how);
+  world.moves(120);
   say(world.button, 'pointerup', { at: 80 });
   say(world.beside, 'click', { at: 100 });
   expect(world.pressed).not.toHaveBeenCalled();
@@ -163,6 +242,7 @@ test('without a finger a click stays where it is, as from a keyboard or a screen
   expect(world.otherPressed).toHaveBeenCalledTimes(1);
   // One that is late has nothing to do with the finger that was there before.
   say(world.button, 'pointerdown');
+  world.moves(120);
   say(world.button, 'pointerup', { at: 80 });
   say(world.other, 'click', { at: 381 });
   expect(world.otherPressed).toHaveBeenCalledTimes(2);
@@ -172,6 +252,7 @@ test('without a finger a click stays where it is, as from a keyboard or a screen
 test('a click that the page makes itself stays where it is', () => {
   const world = start();
   say(world.button, 'pointerdown');
+  world.moves(120);
   say(world.button, 'pointerup', { at: 80 });
   world.other.click();
   expect(world.otherPressed).toHaveBeenCalledTimes(1);
