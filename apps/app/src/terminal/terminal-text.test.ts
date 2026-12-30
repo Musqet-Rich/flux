@@ -23,7 +23,10 @@ test.each([
   [{ code: 3, signal: null }, 'Ended with exit code 3.'],
   [{ code: null, signal: 'SIGSEGV' }, 'Ended by SIGSEGV.'],
   [{ code: null, signal: null }, 'It could not be started.'],
-  [{ code: 130, signal: null, why: 'stopped' }, 'Stopped.'],
+  [
+    { code: null, signal: 'SIGTERM', why: 'stopped' },
+    'Ended by the box, as this app was away from it for a minute or more.',
+  ],
   [{ code: null, signal: 'SIGTERM', why: 'late' }, 'Ended by the box, as it ran for 10 minutes.'],
   [
     { code: null, signal: 'SIGTERM', why: 'full' },
@@ -31,6 +34,11 @@ test.each([
   ],
 ] as const)('an end of %o is told in words', (end, words) => {
   expect(run({ end })).toBe(words);
+});
+
+test('only what the operator has stopped is called stopped', () => {
+  const end = { code: 130, signal: null, why: 'stopped' } as const;
+  expect(run({ end, isStopping: true })).toBe('Stopped.');
 });
 
 test('what is not over says how it stands, and nothing while it goes well', () => {

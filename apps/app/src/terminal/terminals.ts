@@ -6,6 +6,7 @@ import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import type { AnsiOutput } from './ansi-output.ts';
 import { ansiOutput } from './ansi-output.ts';
+import { runNow } from './run-now.ts';
 
 export interface TerminalPlace {
   readonly box: string;
@@ -14,7 +15,7 @@ export interface TerminalPlace {
 }
 
 // `asked`: the box has not said yet that it has it. `unsure`: it may have been run. `lost`: the box
-// does not know it any more, so nobody can say how it went on.
+// does not know it any more or is away for long, so nobody can say how it went on.
 export type RunState = 'asked' | 'runs' | 'over' | 'refused' | 'unsure' | 'lost';
 
 export interface TerminalRun {
@@ -53,6 +54,15 @@ export type Terminals = (place: TerminalPlace) => Terminal;
 
 const mostRuns = 20;
 const codeOf = (error: unknown): string => (error instanceof AskError ? error.code : 'failed');
+// As long as a box keeps the output of a command that nobody reads: a minute until it ends it, and one
+// more.
+const keptFor = 120_000;
+const betweenTries = 2000;
+const pause = (time: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, time);
+  });
+
 // The request may have arrived all the same.
 const isUnsure = (code: string): boolean => code === 'no_answer' || code === 'away';
 
@@ -75,6 +85,8 @@ class OneTerminal implements Terminal {
     folder: undefined,
     why: undefined,
   });
+  // When the box last said something of the command that runs.
+  #heard = 0;
 
   constructor({ ask }: Pick<Connection, 'ask'>, { box, session }: TerminalPlace) {
     this.#ask = ask;
@@ -97,13 +109,13 @@ class OneTerminal implements Terminal {
   };
 
   readonly stop = (): void => {
-    const run = this.now().runs.at(-1);
+    const run = runNow(this.now());
     if (run?.state === 'runs' && !run.isStopping) void this.#stop(run.id);
   };
 
   readonly again = (id: string): void => {
     const run = this.now().runs.find((one) => one.id === id);
-    if (run?.state !== 'unsure') return;
+    if (run?.state !== 'unsure' || runNow(this.now())) return;
     this.leave(id);
     this.run(run.command);
   };
@@ -124,6 +136,7 @@ class OneTerminal implements Terminal {
   async #send({ id, command }: TerminalRun): Promise<void> {
     try {
       await this.#ask('terminal.run', { id, command, ...this.#session }, this.#to);
+      this.#heard = Date.now();
       this.#change(id, { state: 'runs' });
     } catch (error) {
       const code = codeOf(error);
@@ -141,6 +154,7 @@ class OneTerminal implements Terminal {
     let next = from;
     try {
       const { text, end } = await this.#ask('terminal.read', { id, from }, this.#to);
+      this.#heard = Date.now();
       next += text.length;
       const output = this.now().runs.find((one) => one.id === id)?.output;
       if (output === undefined) return;
@@ -148,12 +162,21 @@ class OneTerminal implements Terminal {
       this.#change(id, { output: more, state: end ? 'over' : 'runs', end });
       if (end) return;
     } catch (error) {
-      if (codeOf(error) !== 'no_answer') {
+      const code = codeOf(error);
+      if (code === 'away' && this.#mayComeBack(id)) await pause(betweenTries);
+      else if (code !== 'no_answer') {
         this.#lose(id);
         return;
       }
     }
     void this.#follow(id, next);
+  }
+
+  // After a break the app may be at another box, from which this one cannot be reached. The command
+  // goes on there meanwhile.
+  #mayComeBack(id: string): boolean {
+    const isRunning = this.now().runs.find((one) => one.id === id)?.state === 'runs';
+    return isRunning && Date.now() - this.#heard < keptFor;
   }
 
   #lose(id: string): void {

@@ -1,11 +1,12 @@
 import type { ReactElement } from 'react';
 import { useId, useState } from 'react';
 
+import { useRunOrStop } from '../hooks/useRunOrStop.ts';
 import type { TerminalRun } from '../terminal/terminals.ts';
 
 interface Props {
-  // The newest command.
-  last: TerminalRun | undefined;
+  // The command that is under way.
+  now: TerminalRun | undefined;
   // Why nothing can be typed now.
   off: string | undefined;
   run: (command: string) => void;
@@ -23,17 +24,18 @@ const asTyped = {
 } as const;
 
 // The line to type a command in, and the way to stop the one that runs.
-export const TerminalInput = ({ last, off, run, stop }: Props): ReactElement => {
+export const TerminalInput = ({ now, off, run, stop }: Props): ReactElement => {
   const [command, setCommand] = useState('');
   const note = useId();
-  const isBusy = last?.state === 'asked' || last?.state === 'runs';
+  const isBusy = now !== undefined;
   const isOff = off !== undefined;
-  const canStop = last?.state === 'runs' && !last.isStopping;
+  const canStop = now?.state === 'runs' && !now.isStopping;
   const start = (): void => {
     if (isBusy || isOff || command.trim() === '') return;
     run(command);
     setCommand('');
   };
+  const press = useRunOrStop(isBusy, { start, stop });
   return (
     <>
       <form
@@ -60,7 +62,7 @@ export const TerminalInput = ({ last, off, run, stop }: Props): ReactElement => 
           type="button"
           className="btn"
           aria-disabled={isBusy ? !canStop : isOff}
-          onClick={isBusy ? stop : start}
+          onClick={press}
         >
           {isBusy ? 'Stop' : 'Run'}
         </button>

@@ -3,6 +3,7 @@ import { useRef } from 'react';
 
 import { useStayPut } from '../hooks/useStayPut.ts';
 import type { OpenTerminal } from '../hooks/useTerminal.ts';
+import { runNow } from '../terminal/run-now.ts';
 import { TerminalInput } from './TerminalInput.tsx';
 import { TerminalRunItem } from './TerminalRunItem.tsx';
 
@@ -18,6 +19,7 @@ export const Terminal = ({
   const box = useRef<HTMLElement>(null);
   const column = useRef<HTMLDivElement>(null);
   useStayPut(box, column, nothing);
+  const now = runNow({ runs });
   const run = (command: string): void => {
     terminal.run(command);
     // Whoever types wants to see what comes, wherever they were. This box counts from its end.
@@ -40,7 +42,7 @@ export const Terminal = ({
               key={one.id}
               run={one}
               {...{ name }}
-              isOff={off !== undefined}
+              isOff={off !== undefined || now !== undefined}
               again={() => {
                 terminal.again(one.id);
               }}
@@ -51,7 +53,7 @@ export const Terminal = ({
           ))}
         </div>
       </section>
-      <TerminalInput last={runs.at(-1)} off={off} run={run} stop={terminal.stop} />
+      <TerminalInput now={now} off={off} run={run} stop={terminal.stop} />
     </div>
   );
 };

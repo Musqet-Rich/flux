@@ -4,8 +4,12 @@ import { terminalAsks } from '@flux/protocol';
 import type { BoxesView, Value } from '../connection/value-list.ts';
 import type { TerminalRun, TerminalView } from './terminals.ts';
 
-const ended = ({ code, signal, why }: TerminalEnd): string => {
-  if (why === 'stopped') return 'Stopped.';
+const ended = ({ code, signal, why }: TerminalEnd, isStopping: boolean): string => {
+  if (why === 'stopped') {
+    return isStopping
+      ? 'Stopped.'
+      : 'Ended by the box, as this app was away from it for a minute or more.';
+  }
   if (why === 'late') return 'Ended by the box, as it ran for 10 minutes.';
   if (why === 'full') return 'Ended by the box, as it said more than fits here.';
   if (signal !== null) return `Ended by ${signal}.`;
@@ -24,10 +28,9 @@ const refusals: Readonly<Record<string, string>> = {
 // How a command stands, in words. Nothing while it goes on as it should.
 const state = ({ state: now, end, code = '', isStopping }: TerminalRun): string => {
   if (now === 'unsure') return 'Not sure this arrived.';
-  if (now === 'lost')
-    return 'The box does not know this command any more. It may not have finished.';
+  if (now === 'lost') return 'How this went on is not known. It may not have finished.';
   if (now === 'refused') return refusals[code] ?? 'Not run. Something went wrong.';
-  if (end) return ended(end);
+  if (end) return ended(end, isStopping);
   if (isStopping) return 'Stopping.';
   return now === 'asked' ? 'Waiting for the box.' : '';
 };

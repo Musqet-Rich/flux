@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 import type { DetailsPage } from '../../test/details-page.ts';
 import { detailsPage } from '../../test/details-page.ts';
@@ -139,4 +139,21 @@ test('on a box that is too old, or asleep, nothing can be typed', async () => {
   });
   expect(one.text()).toContain('Harbour is asleep or cannot be reached.');
   expect(field(one).disabled).toBe(true);
+});
+
+test('a press on Stop that comes too late does not run what is typed for later', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 1000 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const one = await terminalPage();
+  await runs(one, 'sleep 1');
+  type(one, 'ls');
+  await says(one, { text: '', end: { code: 0, signal: null } });
+  one.click('Run');
+  expect(one.seam.line.asked('terminal.run')).toHaveLength(1);
+  expect(field(one).value).toBe('ls');
+  vi.setSystemTime(2000);
+  one.click('Run');
+  expect(one.seam.line.asked('terminal.run')).toHaveLength(2);
 });

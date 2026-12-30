@@ -169,3 +169,40 @@ test('it keeps the newest commands only', async () => {
   );
   await world.settled();
 });
+
+test('while its box cannot be reached a command is asked for again, as long as the box keeps it', async () => {
+  const world = open();
+  const { seam, terminal, last, settled } = world;
+  const away = async (): Promise<void> => {
+    seam.line.refuse(seam.line.last('terminal.read'), 'away');
+    await settled();
+  };
+  vi.setSystemTime(0);
+  terminal.run('ls');
+  await takes(world);
+  await away();
+  expect(last()).toEqual(['ls', 'runs', '']);
+  expect(seam.line.asked('terminal.read')).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(seam.line.asked('terminal.read')).toHaveLength(2);
+  await says(world, { text: 'one' });
+  expect(last()).toEqual(['ls', 'runs', 'one']);
+  vi.setSystemTime(123_000);
+  await away();
+  expect(last()).toEqual(['ls', 'lost', 'one']);
+});
+
+test('while another one runs none is run again, and that one can still be stopped', async () => {
+  const world = open();
+  const { seam, terminal, settled } = world;
+  terminal.run('one');
+  await breaks(world);
+  seam.line.refuse(seam.line.last('terminal.read'), 'not_found');
+  await settled();
+  terminal.run('two');
+  await takes(world);
+  for (const { id } of terminal.now().runs) terminal.again(id);
+  expect(terminal.now().runs).toMatchObject([{ state: 'unsure' }, { state: 'runs' }]);
+  terminal.stop();
+  expect(seam.line.asked('terminal.stop')).toHaveLength(1);
+});
