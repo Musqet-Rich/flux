@@ -28,9 +28,10 @@ const place = (
   const hasLost = worktree.isGone(state ?? undefined);
   return [
     { name: 'Box', value: box === undefined || isAwake !== false ? box : `${box}, asleep` },
-    { name: 'Repo', value: repo === undefined ? 'None' : repoText(repo) },
-    // In a repo it is a worktree of Flux, which the branch tells.
-    { name: 'Folder', value: repo === undefined ? (folder ?? undefined) : undefined, isCode: true },
+    // In a repo it is a worktree of Flux, which the branch tells. Without one it is all there is to say.
+    repo === undefined && typeof folder === 'string'
+      ? { name: 'Folder', value: folder, isCode: true }
+      : { name: 'Repo', value: repo === undefined ? 'None' : repoText(repo) },
     { name: 'Branch', value: branch ?? undefined, isCode: true },
     { name: 'Worktree', value: hasLost ? 'None now. The next message makes one.' : undefined },
   ];
