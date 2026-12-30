@@ -151,7 +151,7 @@ const add = (desk: Desk, one: Entry): void => {
       ...[entryKinds.has(kind), is.understood, is.onlyOwner].map((yes) => bit(yes)),
       ...[is.counts, is.raises, is.chat, is.message].map((yes) => bit(yes)),
       is.command,
-      bit(is.waits),
+      is.waits,
     );
   desk.changed.kinds.add(kind);
   desk.changed.logs.add(log);

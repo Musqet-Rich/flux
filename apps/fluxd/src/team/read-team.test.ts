@@ -118,10 +118,14 @@ test('a team that is too large for one answer has the rest of it counted', async
   const first = (await read()).text;
   expect(first.length).toBeLessThanOrEqual(40_000);
   expect(first).toMatch(/Not shown for lack of room: 0 reports, \d+ Builders\./u);
-  addAll(names(600).slice(400), 'director');
-  const second = (await read()).text;
-  expect(second.length).toBeLessThanOrEqual(40_000);
-  expect(second).toMatch(/Not shown for lack of room: \d+ more sessions of your team\./u);
+});
+
+test('so has one with more Leads than that', async () => {
+  const { addAll, read } = await readWorld('director');
+  addAll(names(200), 'director');
+  const { text } = await read();
+  expect(text.length).toBeLessThanOrEqual(40_000);
+  expect(text).toMatch(/Not shown for lack of room: \d+ more sessions of your team\./u);
 });
 
 test('what waits for a session and what it left running is told', async () => {

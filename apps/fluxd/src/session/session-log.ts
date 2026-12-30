@@ -30,6 +30,12 @@ export interface Away {
   readonly since: number | null;
 }
 
+// The box was away, and is back.
+export interface CameBack extends Away {
+  // What waited when it came back.
+  readonly waited: readonly QueueItem[];
+}
+
 // One session as the log has it now.
 export interface SessionLog {
   readonly session: string;
@@ -37,6 +43,11 @@ export interface SessionLog {
   readonly created: () => SessionCreated | undefined;
   readonly state: () => SessionState | undefined;
   readonly queue: () => QueueItem[];
+  // The orders that are only to be known and that its agent does not have yet, the oldest first. They
+  // are in no other list here, as they wait for nothing (6-director, 3.2).
+  readonly toKnow: () => QueueItem[];
+  // When a message was sent, by the clock of this box. Without its command here it is as if just now.
+  readonly sentAt: (message: string) => number;
   // The part of the queue that need not wait for the person.
   readonly waiting: () => QueueItem[];
   // The messages that an agent was given last, whatever came of them. Not the reports that it read itself.
@@ -81,16 +92,27 @@ const ownerOf = (log: SessionParts['log'], session: string): { box: string; term
   return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
 };
 
-// Of all that ever stood in its queue.
-const itemsThat = (
-  log: SessionParts['log'],
-  session: string,
-  are: 'given' | 'removed',
-): QueueItem[] =>
-  log
-    .values('queue', session)
-    .map(({ body }) => body)
-    .filter(({ status }) => status === are);
+type Queued = Pick<SessionLog, 'queue' | 'toKnow' | 'sentAt' | 'waiting' | 'given' | 'removed'>;
+
+const queueOf = ({ log, now }: Pick<SessionParts, 'log' | 'now'>, session: string): Queued => {
+  const queue = (): QueueItem[] => log.queue(session).map(({ body }) => body);
+  const withStatus = (which: QueueItem['status']): QueueItem[] =>
+    log
+      .values('queue', session)
+      .map(({ body }) => body)
+      .filter(({ status }) => status === which);
+  return {
+    queue,
+    toKnow: () => log.toKnow(session).map(({ body }) => body),
+    sentAt: (message) => {
+      const sent = log.command(message);
+      return sent ? log.toOurs(ids.boxOf(sent.log), sent.time) : now();
+    },
+    waiting: () => queue().filter(({ status }) => status === 'waiting'),
+    given: () => withStatus('given').filter(({ what }) => what !== reportsRead),
+    removed: () => withStatus('removed').map(({ id }) => id),
+  };
+};
 
 export const sessionLog = (
   { box, log, now }: Pick<SessionParts, 'box' | 'log' | 'now'>,
@@ -98,17 +120,13 @@ export const sessionLog = (
 ): SessionLog => {
   const owner = (): { box: string; term: number } => ownerOf(log, session);
   let { term } = owner();
-  const queue = (): QueueItem[] => log.queue(session).map(({ body }) => body);
   const state = (): SessionState | undefined => log.values('session.state', session)[0]?.body;
   return {
     session,
     now,
     created: () => log.values('session.created', session)[0]?.body,
     state,
-    queue,
-    waiting: () => queue().filter(({ status }) => status === 'waiting'),
-    given: () => itemsThat(log, session, 'given').filter(({ what }) => what !== reportsRead),
-    removed: () => itemsThat(log, session, 'removed').map(({ id }) => id),
+    ...queueOf({ log, now }, session),
     chat: () => chatBack(log, session),
     askedIn: (turn) => askedBefore(log, session, turn),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,

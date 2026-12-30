@@ -46,6 +46,14 @@ const lineFor = (
   return name === undefined ? undefined : `[From ${name}${alsoTo(sentTo)}]`;
 };
 
+// The same of an order that is only to be known. One that has no role any more hears of it as well, and
+// who sent it, or it would take it for the message that comes after it.
+const lineToKnow = (log: LogStore, session: string, sent: Sent): string => {
+  const former = `a session that led you before${quotedTitle(team.row(log, sent.from.slice(asSession.length))?.title)}`;
+  const name = nameOf(log, session, sent) ?? (sent.from === 'operator' ? 'the operator' : former);
+  return `[From ${name}${alsoTo(sent.sentTo)}, only for you to know]`;
+};
+
 // Where a line begins, if it could be taken for one of Flux's.
 const likeOurs = /^(?=[\t\v\f\p{Zs}\p{Cf}]*\[From\b)/gimu;
 
@@ -55,4 +63,4 @@ const likeOurs = /^(?=[\t\v\f\p{Zs}\p{Cf}]*\[From\b)/gimu;
 const withLine = (line: string | undefined, text: string): string =>
   line === undefined ? text : `${line}\n\n${text.replaceAll(likeOurs, '> ')}`;
 
-export const whoSpeaks = { isCommand, nameOf, lineFor, withLine };
+export const whoSpeaks = { isCommand, nameOf, lineFor, lineToKnow, withLine };

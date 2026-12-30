@@ -44,9 +44,9 @@ test('one at work reads it in its turn, or after it if the manager says so', asy
     'It gets it after the turn that runs.',
   );
   expect((await send({ ...later, message: 'Two.' })).text).toMatch(
-    /after the turn that runs\. One other message goes first\.$/u,
+    /after the turn that runs\. One other message goes first\. Until then you can withdraw it as \S+\.$/u,
   );
-  expect((await send({ ...later, message: 'Three.' })).text).toMatch(/ 2 others go first\.$/u);
+  expect((await send({ ...later, message: 'Three.' })).text).toContain(' 2 others go first. Until');
   expect((await send({ to: web, ...go })).text).toContain(
     'It reads it in the turn that runs, or right after that.',
   );
@@ -250,14 +250,15 @@ const isDelivery = (drafts: readonly Draft[]): boolean =>
 
 test('one that cannot be written down now is delivered later, and is not to be sent again', async () => {
   const around = failingLog.without(isDelivery, new TypeError('not now'));
-  const { send, under } = await orderWorld('lead', { around });
+  const { box, send, under } = await orderWorld('lead', { around });
   const web = under('web');
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const sending = send({ to: web, ...go });
   await vi.advanceTimersByTimeAsync(5000);
+  const order = box.bodies('command').find(({ to }) => to === web);
   expect(await sending).toEqual({
     failed: false,
-    text: `"web", id ${web}: saved, and it gets it as soon as this box can. Do not send it again.`,
+    text: `"web", id ${web}: saved, and it gets it as soon as this box can. Do not send it again. Until then you can withdraw it as ${order?.id}.`,
   });
 });
 

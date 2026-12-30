@@ -73,6 +73,19 @@ test('a page has the reports beside it that its wakes name, and no others', () =
   expect(kinds(log, { entries: message })).toEqual(['queue', 'report']);
 });
 
+test('an order that is only to be known says so beside a page that begins with it, and live', () => {
+  const from = `session:${builder}`;
+  const body = { id: 'known', from, mode: 'queue', status: 'given', onlyToKnow: true } as const;
+  const said = { id: 'known', from, turn: 't', text: 'The port is 1.' };
+  const log = logOf({ kind: 'queue', ...own, body }, { kind: 'msg.user', ...own, body: said });
+  const [order, message] = log.ofSession(lead);
+  const page = { session: lead, entries: [message].flat() as PageGiven['entries'], seen: {} };
+  const beside = pretendBeside.ofPage(log, { ...page, from: 0, below: Number.MAX_SAFE_INTEGER });
+  expect(readAll(beside)).toMatchObject([{ body }]);
+  const text = (order as { text: string }).text;
+  expect(pretendBeside.live(log, [text])).toEqual([text]);
+});
+
 test('a Stop is beside the page of its time, and beside what is new only while it is', () => {
   const log = logOf(stop, { kind: 'command.result', body: { id: 'stop', state: 'done' } });
   // Each entry has the next number and a later stamp.

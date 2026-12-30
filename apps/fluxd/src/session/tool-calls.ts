@@ -38,7 +38,12 @@ const ordersOf =
   (orders) =>
     giveOrders(
       from,
-      orders.map((one) => ({ ...one, id: idOfCall(from.log.session, turn ?? '', call, one.to) })),
+      orders.map((one, at) => {
+        // One call may take back several orders to one session.
+        const before = orders.slice(0, at).filter(({ to }) => to === one.to).length;
+        const which = before === 0 ? [] : [String(before)];
+        return { ...one, id: idOfCall(from.log.session, turn ?? '', call, one.to, ...which) };
+      }),
     );
 
 // The tools of Flux, for one process of the agent of a session. `mayAsk`: whether a turn runs that is

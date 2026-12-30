@@ -72,9 +72,15 @@ test.each([
   const world = await aTeam();
   const verdict = (name: Parameters<typeof asked>[1]): string =>
     mayManage(world.log, asked(world[by], name, world[to]));
-  const orders = ['session.open', 'session.send', 'session.stop', 'session.model'] as const;
+  const orders = [
+    'session.open',
+    'session.send',
+    'session.stop',
+    'session.model',
+    'cancel',
+  ] as const;
   expect(orders.map((name) => verdict(name))).toEqual(orders.map(() => order));
-  expect([verdict('cancel'), verdict('session.clear')]).toEqual([notYet, notYet]);
+  expect(verdict('session.clear')).toBe(notYet);
   expect(forNobody.map((name) => verdict(name))).toEqual(forNobody.map(() => 'not_allowed'));
 });
 

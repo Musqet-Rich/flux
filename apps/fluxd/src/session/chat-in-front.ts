@@ -14,6 +14,16 @@ const inFull = 60_000;
 const most = 90_000;
 const beginning = 300;
 
+// Behind who said it.
+const onlyToKnow = ' (only for you to know)';
+const unsureOf = ' (it may not have been acted on)';
+
+interface Next {
+  readonly id: string;
+  readonly text: string;
+  readonly beside?: readonly string[];
+}
+
 interface Line {
   readonly who: string;
   readonly text: string;
@@ -40,10 +50,13 @@ const shorten = (text: string): string =>
 const chatOf = (
   store: Store,
   log: SessionLog,
-  next: string,
+  next: readonly string[],
   nameOf: NameOf | undefined,
 ): readonly string[] | undefined => {
-  const left = new Set([next, ...log.queue().map(({ id }) => id), ...log.removed()]);
+  const still = [...log.queue(), ...log.toKnow()].map(({ id }) => id);
+  const left = new Set([...next, ...still, ...log.removed()]);
+  // Otherwise the agent would take one for an order that it has yet to act on.
+  const toKnow = new Set(log.given().flatMap((one) => (one.onlyToKnow === true ? [one.id] : [])));
   const unsure = new Set<string>();
   const lines: string[] = [];
   let length = 0;
@@ -64,8 +77,9 @@ const chatOf = (
     if (isMessage) left.add(entry.body.id);
     const isUnsure = isMessage && unsure.has(entry.body.id);
     const text = isUnsure || length <= inFull ? line.text : shorten(line.text);
-    const who = isUnsure ? `${line.who} (it may not have been acted on)` : line.who;
-    lines.push(`${who}: ${text}`);
+    const isToKnow = isMessage && toKnow.has(entry.body.id);
+    const mark = isToKnow ? onlyToKnow : isUnsure ? unsureOf : '';
+    lines.push(`${line.who}${mark}: ${text}`);
     length += text.length;
   }
   return wasRead ? lines.toReversed() : undefined;
@@ -76,10 +90,11 @@ const chatOf = (
 export const chatInFront = (
   { attachments }: Pick<SessionParts, 'attachments'>,
   log: SessionLog,
-  { id, text }: { readonly id: string; readonly text: string },
+  // `beside`: the ids of others that it gets with that message.
+  { id, text, beside = [] }: Next,
   nameOf?: NameOf,
 ): string => {
-  const chat = chatOf(attachments, log, id, nameOf);
+  const chat = chatOf(attachments, log, [id, ...beside], nameOf);
   if (!chat) return text;
   return [
     'This is from Flux. You have worked in this session before, but your own history of it is gone. This is the chat so far, from the log of Flux. Whatever you had left running has ended. If a message may not have been acted on, look what was done before you do anything about it.',
