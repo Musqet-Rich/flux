@@ -40,7 +40,7 @@ export class Steering {
     // After a sleep, the look that comes in a moment calls it again.
     if (!session || parts.waking() || !this.#mayGive()) return undefined;
     for (const item of this.#due()) {
-      const { id, from, message = { text: '' } } = item;
+      const { id, from, sentTo, message = { text: '' } } = item;
       try {
         const files = message && this.waiting.take(message);
         if (!files || !current.steer(item, files.note)) return undefined;
@@ -51,7 +51,7 @@ export class Steering {
       }
       try {
         const { text, pictures } = this.waiting.given(message);
-        const line = whoSpeaks.lineFor(parts.log, log.session, { from, text });
+        const line = whoSpeaks.lineFor(parts.log, log.session, { from, sentTo, text });
         const answer = session.send({ id, text: whoSpeaks.withLine(line, text), pictures });
         current.sent(id);
         if (answer !== 'given') return fail(`The agent did not take the message: ${answer}`);

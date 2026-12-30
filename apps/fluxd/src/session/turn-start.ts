@@ -201,10 +201,10 @@ export class TurnStart {
         await this.#takenBack();
         return;
       }
-      const { id, from } = given.item;
+      const { id } = given.item;
       const { text, pictures } = this.#steering.waiting.given(given.message);
       const { hasReadNothing } = process;
-      const words = wordsForAgent(this.#parts.parts, log, { id, from, text, hasReadNothing });
+      const words = wordsForAgent(this.#parts.parts, log, { ...given.item, text, hasReadNothing });
       // Before they are sent: what was not read after all is known by its message.
       if (words.entries.length > 0) current.write(words.entries);
       void process.tellOfTools();

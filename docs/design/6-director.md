@@ -56,7 +56,7 @@ A report has at most 4,000 characters, its status and its next together. A longe
 - A manager keeps notes in a file of its own, `notes/<session>.md` in the data folder of fluxd. The card names it. After compacting it is told to read it again.
 - The chat gets a line only when an ordinary session becomes the Director or the other way round.
 
-**Who speaks** is the first line of every message to a session with a role, also of a steer: `[From the operator]`, `[From the Director, "title"]`, `[From your Lead, "title"]`, `[From a former Director, "title"]` for an order of one that was replaced since, or `[From Flux]`. fluxd writes it from what the queue says of the sender, never from the text, and a title cannot leave its line or its quotes. An agent may run messages that waited together into one text, so a line like it in a message gets `>` in front, and every one without that is Flux's. The card says so. The chat shows the message as it was written. A command of the operator's, such as `/review`, goes without the line, as it would be none any more. An order that begins with `/` has it, and is read as plain text.
+**Who speaks** is the first line of every message to a session with a role, also of a steer: `[From the operator]`, `[From the Director, "title"]`, `[From your Lead, "title"]`, `[From a former Director, "title"]` for an order of one that was replaced since, or `[From Flux]`. An order that went to several says so there: `[From the Director, "title", to you and 2 other sessions]`, and the card says not to pass such a one on. fluxd writes it from what the queue says of the sender, never from the text, and a title cannot leave its line or its quotes. An agent may run messages that waited together into one text, so a line like it in a message gets `>` in front, and every one without that is Flux's. The card says so. The chat shows the message as it was written. A command of the operator's, such as `/review`, goes without the line, as it would be none any more. An order that begins with `/` has it, and is read as plain text.
 
 **An agent is told only of the tools for its role,** when its process starts. If the session gets or loses a role, the process is started anew before the next turn, with its history. While work of it goes on in the background that waits, as it would end with the process; the one that runs is then told that its tools are others now, right before its next turn, if the agent can take that. Claude Code then has the new ones, and keeps those that are gone. Each call looks at the role again, so a former Director that still has a tool can do nothing with it.
 
@@ -67,6 +67,13 @@ A report has at most 4,000 characters, its status and its next together. A longe
 - **A model or effort** that the agent does not list.
 
 A subagent cannot open one, as the session would report to somebody else. The answer has the new session's id, where it works, and how many of the places are taken.
+
+**`flux_send` takes** the order, and to whom it goes: one session, several, or "all". "All" is every open session right below the caller, so for the Director its Leads. It leaves out each one that the operator stopped and that nobody has had go on since: the answer says so, and that naming it by its id starts it again. It can also name a Builder of a Lead. Its own id is left out, and each gets the order once. The answer has a line for each:
+
+- **Delivered,** and when it is read: in the turn that runs, in one that begins with it, or behind how many others. One that waits for the operator, as at a sign-in, or for the service is said to do so. If the operator had stopped that session, the line says so, and that the order starts it again.
+- **Not sent,** and what to do instead: the session is not of this team, was deleted or is settled, or its kind of agent is not on this box. That one is refused does not keep the others from it.
+
+A subagent cannot give orders, as the main agent has to know what its team was told. Files cannot go with an order; it names their paths.
 
 **`flux_read` answers** in at most 40,000 characters, as Claude Code takes a tool answer of 45,000 whole and one of 60,000 not (tried with 2.1.358). What does not fit is counted and said, never cut in silence.
 
@@ -103,12 +110,12 @@ A session checks that it is still the Director before each turn, and the target 
 
 If it fails here:
 
-- **The manager's box dies before 1 is on disk:** nothing was sent. **After it:** the order is sent, and the "carry on" message lists the orders saved in the cut turn, so that they are not repeated. The id of a command comes from the session, the turn and the agent's own id of that call, so a call that the agent makes twice is one order.
+- **The manager's box dies before 1 is on disk:** nothing was sent. **After it:** the order is sent, and the "carry on" message lists the orders saved in the cut turn, so that they are not repeated: the last 20 by name. One that was refused stands apart, as it did not arrive and may be given again. The id of a command comes from the session, the turn and the agent's own id of that call, so a call that the agent makes twice is one order.
 - **The target's box sleeps:** the order waits. On waking the box does all waiting commands before starting a turn, so an order and its withdrawal cancel out. Friday's order does not run on Monday.
 - **The target's box dies during 3:** all or none of it is on disk. The same id is done once.
 - **The target moved or was taken over:** the command names the session, so the new owner acts on it.
 
-`flux_open` is the same with a box as its target, and the result carries the new session's id. The manager's box checks the limit on open sessions first, counting opens not yet answered. A missing repo is cloned by its name (4-session-life, 2.1). If the result is not there within a few seconds, the answer is that it is asked for and not to be asked for again. An order to several sessions is one command each.
+`flux_open` is the same with a box as its target, and the result carries the new session's id. The manager's box checks the limit on open sessions first, counting opens not yet answered. A missing repo is cloned by its name (4-session-life, 2.1). If the result is not there within a few seconds, the answer is that it is asked for and not to be asked for again. An order to several sessions is one command each, and all of them are on the disk before the first is done, or none is.
 
 ### 3.3 Reports and wakes
 

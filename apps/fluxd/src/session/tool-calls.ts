@@ -2,7 +2,7 @@ import type { AgentTools } from '../agent/agent.ts';
 import { team } from '../team/team.ts';
 import type { ToolPlace } from './flux-tool.ts';
 import { fluxTools } from './flux-tools.ts';
-import { giveOrder } from './give-order.ts';
+import { giveOrders } from './give-orders.ts';
 import { idOfCall } from './id-of-call.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -15,7 +15,7 @@ const placeIn = (
   parts: SessionParts,
   log: SessionLog,
   isOver: () => boolean,
-): Omit<ToolPlace, 'reportsRead' | 'isSubagent' | 'order' | 'write' | 'report'> => ({
+): Omit<ToolPlace, 'reportsRead' | 'isSubagent' | 'orders' | 'write' | 'report'> => ({
   box: parts.box,
   log,
   store: parts.log,
@@ -27,6 +27,19 @@ const placeIn = (
   agents: [...parts.agents.keys()],
   repos: async () => (await parts.repos.list()).repos,
 });
+
+// Those of one call of a tool in this turn.
+const ordersOf =
+  (
+    from: Parameters<typeof giveOrders>[0],
+    turn: string | undefined,
+    call: string,
+  ): ToolPlace['orders'] =>
+  (orders) =>
+    giveOrders(
+      from,
+      orders.map((one) => ({ ...one, id: idOfCall(from.log.session, turn ?? '', call, one.to) })),
+    );
 
 // The tools of Flux, for one process of the agent of a session. `mayAsk`: whether a turn runs that is
 // to go on. What it writes would else count for nothing, or come as a surprise. `report`: see `ToolPlace`.
@@ -61,8 +74,7 @@ export const toolCalls = (
       ...placeIn(parts, log, isOver),
       reportsRead: reportsRead(),
       isSubagent,
-      order: (order) =>
-        giveOrder({ store: parts.log, log, write }, idOfCall(log.session, turn ?? '', id), order),
+      orders: ordersOf({ store: parts.log, log, write }, turn, id),
       write,
       report: (said) => {
         mustGoOn();

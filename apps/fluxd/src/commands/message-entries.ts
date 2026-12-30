@@ -36,7 +36,7 @@ const carryOns = (log: SessionLog): Draft[] => {
 export const messageEntries = (
   log: SessionLog,
   { id, by, newId, hasFiles = true }: Sent,
-  { message, mode }: CommandArgs['session.send'],
+  { message, mode, sentTo }: CommandArgs['session.send'],
 ): Draft[] => {
   const isPerson = !by.startsWith('session:');
   const givenUp = worktreeEntries.givenUp(log, newId, hasFiles);
@@ -56,6 +56,7 @@ export const messageEntries = (
       status: 'waiting',
       turn: null,
       reports: null,
+      ...(!isPerson && { sentTo }),
       message,
     }),
   ];

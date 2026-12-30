@@ -10,6 +10,7 @@ interface Next {
   readonly id: string;
   // As in the queue.
   readonly from: string;
+  readonly sentTo?: number | null | undefined;
   // As the person wrote it, with what is said of its files.
   readonly text: string;
   // Nothing of this session is in the history that the agent goes on with.
@@ -30,12 +31,12 @@ const next = 'The message for you now:';
 export const wordsForAgent = (
   parts: Pick<SessionParts, 'log' | 'attachments' | 'notes'>,
   session: SessionLog,
-  { id, from, text, hasReadNothing }: Next,
+  { id, from, sentTo, text, hasReadNothing }: Next,
 ): Words => {
   const nameOf = (sender: string): string | undefined =>
     whoSpeaks.nameOf(parts.log, session.session, { from: sender });
   const whole = hasReadNothing ? chatInFront(parts, session, { id, text }, nameOf) : text;
-  const line = whoSpeaks.lineFor(parts.log, session.session, { from, text: whole });
+  const line = whoSpeaks.lineFor(parts.log, session.session, { from, sentTo, text: whole });
   const isAlone = line === undefined && whoSpeaks.isCommand(whole);
   const inFront: string[] = [];
   const entries: Draft[] = [];

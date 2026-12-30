@@ -12,6 +12,12 @@ export interface Order<K extends CommandName> {
   readonly needs?: readonly string[] | undefined;
 }
 
+// What came of an order.
+export interface Came {
+  readonly id: string;
+  readonly result: CommandResult | undefined;
+}
+
 interface Giving {
   readonly store: LogStore;
   // Of the manager.
@@ -52,20 +58,31 @@ const resultOf = async (
   return result;
 };
 
-// Has something done as this session: the command goes into the log, like one of an app, and is judged
-// and done like that (6-director, 3.2). It is on the disk before anything comes of it, so after a crash
-// it is done once or was never given. With an id that is there already it is not given again. Resolves
-// with what came of it, or with nothing if that takes longer: it is done all the same.
-export const giveOrder = async <K extends CommandName>(
+interface Given<K extends CommandName> extends Order<K> {
+  readonly id: string;
+}
+
+// Has things done as this session: each is a command in the log, like one of an app, and is judged and
+// done like that (6-director, 3.2). They are on the disk, all or none, before anything comes of one, so
+// after a crash each is done once or was never given. One with an id that is there already is not given
+// again. Resolves with what came of each, or with nothing for one that takes longer: it is done all the
+// same.
+export const giveOrders = <K extends CommandName>(
   { store, log, write, within = 5000 }: Giving,
-  id: string,
-  { to, name, args, needs }: Order<K>,
-): Promise<CommandResult | undefined> => {
-  if (store.command(id) === undefined) {
-    const by = `session:${log.session}`;
-    const until = log.now() + commands.lifetime(name, 'session');
-    const body = { id, to, name, args, needs: needs ?? null, by, term: log.term(), until };
-    write([{ kind: 'command', body }]);
-  }
-  return resultOf(store, id, within);
+  orders: readonly Given<K>[],
+): Promise<Came[]> => {
+  const by = `session:${log.session}`;
+  const drafts = orders
+    .filter(({ id }) => store.command(id) === undefined)
+    .map(({ needs, ...order }): Draft => {
+      const until = log.now() + commands.lifetime(order.name, 'session');
+      return {
+        kind: 'command',
+        body: { ...order, needs: needs ?? null, by, term: log.term(), until },
+      };
+    });
+  if (drafts.length > 0) write(drafts);
+  return Promise.all(
+    orders.map(async ({ id }) => ({ id, result: await resultOf(store, id, within) })),
+  );
 };
