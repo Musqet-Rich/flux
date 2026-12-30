@@ -58,6 +58,7 @@ const partsWith = (
     take: () => true,
     watch: () => () => {},
   },
+  notes: { path: () => '' },
   waking: () => {},
   trouble: (error) => {
     calls.push(String(error));

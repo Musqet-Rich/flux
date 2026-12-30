@@ -256,7 +256,8 @@
           "message": "m1",
           "turn": "t1",
           "compacted": 5
-        }
+        },
+        "card": { "now": "h2", "before": "h1", "message": "m1", "turn": "t1", "role": "lead" }
       },
       "bad": {
         "run": ["odd", null],
@@ -330,7 +331,15 @@
         "instructions.message": ["a b", null],
         "instructions.turn": ["a b", null],
         "instructions.compacted": [-1],
-        "instructions.unsure": ["yes"]
+        "instructions.unsure": ["yes"],
+        "card": ["You are a Lead"],
+        "card.now": ["You are a Lead"],
+        "card.before": ["You are a Lead"],
+        "card.message": ["a b", null],
+        "card.turn": ["a b", null],
+        "card.compacted": [-1],
+        "card.unsure": ["yes"],
+        "card.role": ["", 5]
       }
     },
     {

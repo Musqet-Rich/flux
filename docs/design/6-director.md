@@ -49,6 +49,15 @@ A report has at most 4,000 characters. A longer one is refused, and the tool say
 | `flux_send_file`                           | every session  | new: gives the person a file from the shared files folder of the box, and copies it there if it is elsewhere (4-session-life, 2.1)                                                                                            |
 | `flux_account`                             | Director       | new: sets a box's current and next subscription (5-accounts, 3.2)                                                                                                                                                             |
 
+**The card of a role.** Flux tells the agent of a Director, a Lead or a Builder what it is, under whom, how a turn ends, and what it is to leave alone. An ordinary session gets none, and what it is sent stays as it was.
+
+- It goes in front of a message by the rules of the agent instructions (4-session-life, 3.8): once, again when it changes, and again when it is not in the context any more. It also changes with the title of the manager, or when there is none. A session whose role was taken away is told once that it is an ordinary one now.
+- The sentence about a tool stands with the tool in the code, so the card never names one that is not there.
+- A manager keeps notes in a file of its own, `notes/<session>.md` in the data folder of fluxd. The card names it. After compacting it is told to read it again.
+- The chat gets a line only when an ordinary session becomes the Director or the other way round.
+
+**Who speaks** is the first line of every message to a session with a role, also of a steer: `[From the operator]`, `[From the Director, "title"]`, `[From your Lead, "title"]`, `[From a former Director, "title"]` for an order of one that was replaced since, or `[From Flux]`. fluxd writes it from what the queue says of the sender, never from the text, and a title cannot leave its line or its quotes. An agent may run messages that waited together into one text, so a line like it in a message gets `>` in front, and every one without that is Flux's. The card says so. The chat shows the message as it was written. A command of the operator's, such as `/review`, goes without the line, as it would be none any more. An order that begins with `/` has it, and is read as plain text.
+
 ## 3. Flows
 
 ### 3.1 Making and replacing the Director
@@ -93,7 +102,7 @@ If it fails here:
 
 **At rest.** A session is at rest if it has no turn, nothing in its queue or in the background, no pull request and no account that it waits for, and no open session of its own that is not at rest. If it has been so for 30 minutes, and a report of it was not given, or its `question` or `blocked` was given and no order came since, its manager is woken once for all such sessions: "at rest, nothing asked", or "still waiting for your answer". Not while the manager itself waits for the operator, not for a session that the operator stopped, and not again until something else has opened a turn of the manager. The log shows which wake was such a one: it names no order, and no report that wakes.
 
-**The operator's words and reports never share a turn.** If reports wait when the operator writes to a manager, that turn gets one line from Flux: "3 reports wait, see `flux_read`". The first line of each message to a managed session says who speaks.
+**The operator's words and reports never share a turn.** If reports wait when the operator writes to a manager, that turn gets one line from Flux: "3 reports wait, see `flux_read`". The first line of each message to a session with a role says who speaks (2).
 
 **What goes first** when several things wait: "carry on", the operator, orders, wakes. Whether something is a steer counts only among those of the same sender.
 

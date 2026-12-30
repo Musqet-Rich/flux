@@ -238,8 +238,13 @@ test('a command that begins a new history does not keep them from the message af
     ...sessionLog({ box: ids.boxOf(session), log: box.store, now: () => 0 }, session),
     chat: () => [],
   };
-  const parts = { log: box.store, attachments: box.attachments };
-  const first = wordsForAgent(parts, log, { id: 'c1', text: '/review', hasReadNothing: true });
+  const parts = { log: box.store, attachments: box.attachments, notes: { path: () => '' } };
+  const first = wordsForAgent(parts, log, {
+    id: 'c1',
+    from: 'operator',
+    text: '/review',
+    hasReadNothing: true,
+  });
   expect(first.text).toBe('/review');
   box.store.append(first.entries);
   expect(await say('three')).toContain('Be brief.');

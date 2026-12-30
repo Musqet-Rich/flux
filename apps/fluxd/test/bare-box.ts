@@ -8,5 +8,6 @@ export const bareBox = {
   repos: noRepos,
   search: noSearch,
   hasCommand: (): boolean => false,
+  notes: { path: (session: string): string => `/notes/${session}.md` },
   forget: (): Promise<void> => Promise.resolve(),
 };

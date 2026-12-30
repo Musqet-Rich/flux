@@ -1,6 +1,6 @@
 // The same as in broken-versions.ts, for turns, the queue and what comes live. Not a test itself.
 import { network } from '../src/network.ts';
-import type { Broken } from './spoil.ts';
+import type { Broken, Fields } from './spoil.ts';
 import { spoil } from './spoil.ts';
 
 const { params, results, rows, texts, isLive, command, later } = spoil;
@@ -274,6 +274,25 @@ const search: Broken[] = [
     toApp: results((result) =>
       Array.isArray(result['hits'])
         ? { ...result, hits: result['hits'].flatMap((hit: object) => [hit, hit]) }
+        : result,
+    ),
+  },
+  {
+    check: 'a message given twice is found once, where it was given last',
+    toApp: results((result) => ('hits' in result ? { ...result, hits: [] } : result)),
+  },
+  {
+    // It leads to another place of the same log.
+    check: 'a message given twice is found once, where it was given last',
+    toApp: results((result) =>
+      Array.isArray(result['hits'])
+        ? {
+            ...result,
+            hits: result['hits'].map((hit: Fields) => ({
+              ...hit,
+              place: { ...hit.place, seq: 1 },
+            })),
+          }
         : result,
     ),
   },

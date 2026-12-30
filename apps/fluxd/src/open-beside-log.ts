@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { forgetDetails } from './details/forget-details.ts';
+import { type Notes, openNotes } from './notes/open-notes.ts';
 import type { BoxAttachments } from './open-attachments.ts';
 import { openAttachments } from './open-attachments.ts';
 import type { BoxDetails } from './open-details.ts';
@@ -17,6 +18,7 @@ export type BesideLog = Pick<BoxDetails, 'details' | 'close'> &
     // messages are not: they go once the log has no such session any more, as others may have them too.
     readonly forget: (session: string, mayGo: () => boolean) => Promise<void>;
     readonly search: Search;
+    readonly notes: Pick<Notes, 'path'>;
   };
 
 const forgetWords = async (
@@ -38,6 +40,7 @@ export const openBesideLog = (
 ): BesideLog => {
   const { details, close } = openDetails(folder, options);
   const files = openAttachments(folder, options);
+  const notes = openNotes(folder);
   const { store, warn } = options;
   const search = openSearch({ path: join(folder, 'search.db'), store, warn });
   return {
@@ -47,8 +50,10 @@ export const openBesideLog = (
       // The words first, as they can be had again from the log if this fails, and details cannot.
       await forgetWords(search, session, mayGo);
       await forgetDetails(details, session, mayGo);
+      if (mayGo()) await notes.forget(session);
     },
     search,
+    notes,
     close: () => {
       search.close();
       files.close();
