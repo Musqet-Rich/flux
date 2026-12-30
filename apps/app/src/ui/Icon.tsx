@@ -12,6 +12,8 @@ const drawings = {
   panel: 'M4 5h16v14H4zM14.5 5v14',
   big: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
   small: 'M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6',
+  box: 'M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01',
+  phone: 'M7 3h10v18H7zM11 18h2',
   cross: 'M6 6l12 12M18 6L6 18',
   warning: 'M12 3.5L2.5 20h19zM12 10v4.5M12 17.2h.01',
   clip: 'M19 11l-7.5 7.5a4.5 4.5 0 0 1-6.4-6.4L13 4.3a3 3 0 0 1 4.2 4.2L9.5 16.2a1.5 1.5 0 0 1-2.1-2.1L14 7.5',

@@ -27,6 +27,8 @@ interface Options {
   settings?: Place['settings'];
   // Whether the details of the session are.
   isDetails?: true | undefined;
+  // Who is in the network. Without it the box is a pretend one.
+  network?: ConstructorParameters<typeof HandSeam>[0];
   // The list that the box does not give by itself.
   leaves?: string;
   // What the box can do.
@@ -83,23 +85,28 @@ export const drawPage = (
     lastMode = null,
     settings,
     isDetails,
+    network,
     leaves = 'sessions.list',
     features = [attachmentLimits.name],
   }: Options = {},
 ): DrawnPage => {
-  const seam = new HandSeam();
+  const seam = new HandSeam(network);
   seam.leaves = leaves;
   const place = watched<Place>({ session: open, isChat: open !== undefined, isDetails, settings });
-  const parts = appParts(new Connection(seam, { version: '3.0.0' }), {
-    navigation: handNavigation(place),
-    isPhone: fixed(isPhone),
-    isRoomy: fixed(isRoomy),
-    isTouch: fixed(isTouch),
-    isVisible: fixed(isVisible),
-    visible: fixed(null),
-    lastMode: { now: () => lastMode, set: none },
-    ...plainDevice(),
-  });
+  const parts = appParts(
+    new Connection(seam, { version: '3.0.0' }),
+    {
+      navigation: handNavigation(place),
+      isPhone: fixed(isPhone),
+      isRoomy: fixed(isRoomy),
+      isTouch: fixed(isTouch),
+      isVisible: fixed(isVisible),
+      visible: fixed(null),
+      lastMode: { now: () => lastMode, set: none },
+      ...plainDevice(),
+    },
+    seam,
+  );
   seam.line.hello({ features });
   seam.line.answer(seam.line.last('sessions.list'), { sessions });
   return { seam, parts, draw: () => renderToStaticMarkup(<App parts={parts} />) };

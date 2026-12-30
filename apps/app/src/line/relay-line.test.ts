@@ -79,7 +79,13 @@ test('without the relay no other box is tried', async () => {
   expect(relay.sockets.all).toHaveLength(1);
 });
 
-const work = [ask('work', 'command.send'), ask('read'), ask('change', 'value.set'), ask('more')];
+const work = [
+  ask('work', 'command.send'),
+  ask('read'),
+  ask('change', 'value.set'),
+  ask('pair', 'pairing.open'),
+  ask('more'),
+];
 
 test('work waits for the list of a second box, and reads do not', async () => {
   const { one, two, open } = await three();
@@ -97,8 +103,8 @@ test('work waits for the list of a second box, and reads do not', async () => {
   expect(idsOf(one.end.got.all)).toEqual(['read', 'more']);
 
   tell();
-  await one.end.got.wait(isReq('change'));
-  expect(idsOf(one.end.got.all)).toEqual(['read', 'more', 'work', 'change']);
+  await one.end.got.wait(isReq('pair'));
+  expect(idsOf(one.end.got.all)).toEqual(['read', 'more', 'work', 'change', 'pair']);
   // That is all the second one was for. It has our list too.
   await second.got.count(2);
   await vi.waitFor(() => {

@@ -1,4 +1,4 @@
-import type { Answer, Question, Who } from '../connection/seam.ts';
+import type { Answer, Question, Removal, Removed, Who } from '../connection/seam.ts';
 import { isRecord } from './is-record.ts';
 import type { Kept, Vouch } from './kept-home.ts';
 import { memberQuestions } from './member-questions.ts';
@@ -54,6 +54,48 @@ const answered = (kept: Kept, self: string, { is, member }: Answer, time: number
 const waiting = ({ vouched = [] }: Kept): string[] =>
   vouched.flatMap(({ id, through }) => (through === undefined ? [id] : []));
 
+const questions = (kept: Kept, self: string): Question[] =>
+  memberQuestions.open(kept.records, vouchedOf(kept, self), waiting(kept));
+
+const whoIs = (kept: Kept, self: string, id: string): Who =>
+  memberQuestions.whoIs(kept.records, vouchedOf(kept, self), id);
+
+// Several members at once. Of those that stay, one that came in only through a removed one is
+// vouched for, so that it is added anew (3-security, 3.3).
+const removedAll = (
+  kept: Kept,
+  self: string,
+  { members, keep: stay }: Removal,
+  time: number,
+): Kept => {
+  const without = members.reduce(
+    (now, member) => answered(now, self, { is: 'remove', member }, time),
+    kept,
+  );
+  const left = questions(without, self).flatMap((one) =>
+    one.is === 'new' && one.isLeft && stay.includes(one.member.id) ? [one.member.id] : [],
+  );
+  return left.reduce((now, id) => vouch(now, { id }), without);
+};
+
+// Whom the operator has removed here. `known`: those that a box in reach has answered for. One that
+// has told of the removal itself has it as well, but for the removed one.
+const removedBy = (kept: Kept, self: string, known: ReadonlySet<string>): Removed[] => {
+  const all = memberWords.read(kept.records);
+  const here = memberWords.removedHere(all, vouchedOf(kept, self));
+  return [...here].map((id) => ({
+    member: whoIs(kept, self, id),
+    isKnown:
+      known.has(id) ||
+      all.some(
+        ({ record, by }) =>
+          record.kind === 'remove' &&
+          record.id === id &&
+          by.some((box) => box !== self && !here.has(box)),
+      ),
+  }));
+};
+
 // Writes that down through this box, if the operator has vouched for it itself.
 const keptThrough = (kept: Kept, self: string, through: string, time: number): Kept => {
   const vouched = vouchedOf(kept, self);
@@ -73,17 +115,13 @@ const mayWork = (kept: Kept, self: string): ((box: string) => boolean) => {
   return (box) => !isOpen || memberWords.isVouchedFor(vouched, box);
 };
 
-const questions = (kept: Kept, self: string): Question[] =>
-  memberQuestions.open(kept.records, vouchedOf(kept, self), waiting(kept));
-
-const whoIs = (kept: Kept, self: string, id: string): Who =>
-  memberQuestions.whoIs(kept.records, vouchedOf(kept, self), id);
-
 export const operatorWords: {
   vouchedOf: typeof vouchedOf;
   answered: typeof answered;
+  removedAll: typeof removedAll;
+  removedBy: typeof removedBy;
   keptThrough: typeof keptThrough;
   mayWork: typeof mayWork;
   questions: typeof questions;
   whoIs: typeof whoIs;
-} = { vouchedOf, answered, keptThrough, mayWork, questions, whoIs };
+} = { vouchedOf, answered, removedAll, removedBy, keptThrough, mayWork, questions, whoIs };

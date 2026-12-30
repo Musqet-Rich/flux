@@ -13,6 +13,8 @@ export interface Question<M extends Method> {
   to?: string | undefined;
   // For what must not get lost, commands and changed values: silence means ask again, not give up.
   insist?: boolean | undefined;
+  // For what belongs to one line: it fails with `away` once that ends, or if there is none.
+  once?: boolean | undefined;
   // Each time it goes out, the first time too.
   sent?: (() => void) | undefined;
   // `leftOut`: the rows of a list that made no sense, and are not in it.
@@ -23,6 +25,7 @@ export interface Question<M extends Method> {
 interface Open {
   frame: Frame;
   insist: boolean;
+  once: boolean;
   sent: (() => void) | undefined;
   parts: unknown[];
   timer?: ReturnType<typeof setTimeout> | undefined;
@@ -35,6 +38,7 @@ const isTooBig = (frame: Frame): boolean =>
   new TextEncoder().encode(JSON.stringify(frame)).length > limits.message;
 
 const closed = (): AskError => AskError.own('closed', 'the connection was closed');
+const away = (): AskError => AskError.own('away', 'there is no line to a box');
 
 // Every question that has no answer yet.
 export class Asker {
@@ -52,9 +56,13 @@ export class Asker {
 
   // Gives back how to stop asking. Then neither `answered` nor `failed` is called.
   ask<M extends Method>(question: Question<M>): () => void {
-    const { method, params, to, insist = false, sent, answered, failed } = question;
+    const { method, params, to, insist = false, once = false, sent, answered, failed } = question;
     if (this.#isClosed) {
       failed(closed());
+      return () => {};
+    }
+    if (once && this.#send === undefined) {
+      failed(away());
       return () => {};
     }
     const id = crypto.randomUUID();
@@ -72,6 +80,7 @@ export class Asker {
     const open: Open = {
       frame,
       insist,
+      once,
       sent,
       parts: [],
       finish: (parts) => {
@@ -102,6 +111,13 @@ export class Asker {
     return promise;
   }
 
+  // The same for what belongs to the line that is up.
+  once<M extends Method>(method: M, params: Requests[M]['params']): Promise<Requests[M]['result']> {
+    const { promise, resolve, reject } = Promise.withResolvers<Requests[M]['result']>();
+    this.ask({ method, params, once: true, answered: resolve, failed: reject });
+    return promise;
+  }
+
   // An answer to nothing that is open is left alone: to a question dropped, or a second one.
   answer(frame: Extract<Frame, { type: 'res' }>): void {
     const open = this.#open.get(frame.id);
@@ -129,6 +145,11 @@ export class Asker {
   lost(): void {
     this.#send = undefined;
     for (const { timer } of this.#open.values()) clearTimeout(timer);
+    const over = [...this.#open].filter(([, { once }]) => once);
+    for (const [id, { fail }] of over) {
+      this.#open.delete(id);
+      fail(away());
+    }
   }
 
   close(): void {

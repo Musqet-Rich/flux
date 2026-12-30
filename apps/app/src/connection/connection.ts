@@ -9,7 +9,7 @@ import type { SessionFeed } from './live-session.ts';
 import type { SessionsView } from './session-list.ts';
 import { SessionList } from './session-list.ts';
 import { readEntries } from './read-entries.ts';
-import type { Line, LineEvents, Member, MemberAction, Seam } from './seam.ts';
+import type { Line, LineEvents, Member, Membership, Seam } from './seam.ts';
 import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
 import type { BoxesView, ValuesView } from './value-list.ts';
@@ -36,6 +36,7 @@ export interface ConnectionOptions {
 }
 
 type Read = 'search' | 'session.cost';
+type Once = 'pairing.open' | 'pairing.answer' | 'pairing.cancel';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 
 const patience = 15_000;
@@ -68,15 +69,15 @@ export class Connection implements Watched<LineState> {
   #upSince = 0;
   #short = 0;
 
-  // Who is in the network, and how to add or remove one. Both missing if there is no such thing, as
-  // with a pretend box.
+  // Who is in the network, and how to remove one. Both missing if there is no such thing, as with a
+  // pretend box.
   readonly members: Watched<readonly Member[]> | undefined;
-  readonly changeMembers: ((action: MemberAction) => Promise<void>) | undefined;
+  readonly membership: Membership | undefined;
 
   constructor(seam: Seam, { version }: ConnectionOptions) {
     this.#seam = seam;
     this.members = seam.members;
-    this.changeMembers = seam.changeMembers;
+    this.membership = seam.membership;
     this.#hello = () => ({
       type: 'hello',
       version,
@@ -111,6 +112,13 @@ export class Connection implements Watched<LineState> {
     params: Requests[M]['params'],
     to?: string,
   ): Promise<Requests[M]['result']> => this.#asker.read(method, params, to);
+
+  // Asks what belongs to the line it is asked on. It is never asked again: without a line, or once
+  // that line ends, it fails with `away`.
+  readonly askOnce = <M extends Once>(
+    method: M,
+    params: Requests[M]['params'],
+  ): Promise<Requests[M]['result']> => this.#asker.once(method, params);
 
   // The whole of a detail, such as a text that was too long for an entry.
   readonly detail = (
