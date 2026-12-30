@@ -131,6 +131,24 @@ test('a message opens its session there, however far back it is, with the focus 
   expect(document.activeElement?.textContent).toContain('piece 5');
 });
 
+test('a second search that leads to the same message goes there again', () => {
+  const one = openPage(sessions, { open: idOf('Other') });
+  one.box(() => {
+    one.seam.line.page([made({ seq: 5, session: idOf('Other') })], 60);
+  });
+  const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+  one.box(() => {
+    one.parts.sought.to({ log, seq: 5 });
+  });
+  expect(shown).toHaveBeenCalledTimes(1);
+  // The operator scrolled away meanwhile.
+  one.box(() => {
+    one.parts.sought.to({ log, seq: 5 });
+  });
+  expect(shown).toHaveBeenCalledTimes(2);
+  shown.mockRestore();
+});
+
 test('a message that is gone is said to be, until that is read', () => {
   const one = openPage(sessions, { open: idOf('Other') });
   one.box(() => {

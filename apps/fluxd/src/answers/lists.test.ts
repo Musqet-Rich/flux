@@ -224,6 +224,16 @@ test('its line says that it is left out until something happens in it', async ()
   );
 });
 
+test('one that was deleted is in the list, so that it can be brought back, however old it is', async () => {
+  const { app, append, old, session } = await longAgo();
+  append({ kind: 'session.deleted', session: old, body: { deleted: true } });
+  const deleted: unknown = expect.any(Number);
+  expect(app.live('session').at(-1)).toMatchObject({ session: old, deleted });
+  expect(app.live('session').at(-1)).not.toHaveProperty('unlisted');
+  const listed = app.parts('sessions.list', {}).flatMap(({ sessions }) => sessions);
+  expect(listed.map((row) => row.session).toSorted()).toEqual([old, session].toSorted());
+});
+
 test('the line of one that was deleted is not sent, also if that comes while the page is sent', async () => {
   const { app: opener, append, old, open, world } = await longAgo();
   const slow = world.app({ isHeld: true });

@@ -4,10 +4,11 @@ import type { SessionRow } from '@flux/protocol';
 const settledFor = 30 * 24 * 60 * 60 * 1000;
 
 // The row as an app is given it: it says so if the list leaves its session out. One in which
-// something happened since, or waits, is in the list however long ago it was settled.
+// something happened since, or waits, is in the list however long ago it was settled, and so is one that
+// was deleted and can still be brought back.
 export const longSettled = (row: SessionRow, now: number): SessionRow => {
-  const { place, active, queued } = row;
+  const { place, active, queued, deleted } = row;
   const since = now - settledFor;
   const isOld = place?.place === 'settled' && (place.at ?? Infinity) < since && active < since;
-  return isOld && queued === 0 ? { ...row, unlisted: true } : row;
+  return isOld && queued === 0 && typeof deleted !== 'number' ? { ...row, unlisted: true } : row;
 };

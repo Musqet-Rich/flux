@@ -178,6 +178,24 @@ test('what the index had not read yet of one that is forgotten is not put in lat
   expect(await world.found('zebrafish')).toHaveLength(2);
 });
 
+test('one that is brought back while it is forgotten is found again', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.sayAll(
+    one,
+    Array.from({ length: 100 }, (_, at) => `zebrafish${String(at)} and more`),
+  );
+  world.work();
+  world.deleted(one);
+  world.work();
+  const forgetting = world.forget(one);
+  world.deleted(one, false);
+  world.work();
+  await forgetting;
+  world.work();
+  expect(await world.found('zebrafish7')).toHaveLength(11);
+});
+
 test('forgetting makes a damaged index anew, without that session', async () => {
   const world = await searchWorld();
   world.created(one, 'x');

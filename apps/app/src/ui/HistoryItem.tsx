@@ -3,6 +3,7 @@ import { memo } from 'react';
 
 import type { ChatItem } from '../chat/chat-items.ts';
 import { commandFacts } from '../chat/command-facts.ts';
+import type { Goal } from '../chat/sought.ts';
 import { useSoughtItem } from '../hooks/useSoughtItem.ts';
 import type { ReadWhole } from '../hooks/useWholeText.ts';
 import type { ChatFileParts } from './ChatMessage.tsx';
@@ -16,15 +17,15 @@ export interface HistoryItemProps {
   parts: ChatFileParts;
   // It was to be withdrawn, and could not be any more.
   isLate: boolean;
-  // The operator looked for it.
-  isSought: boolean;
+  // If the operator looked for it.
+  goal: Goal | undefined;
 }
 
-const Drawn = ({ item, isLate, isSought, ...rest }: HistoryItemProps): ReactElement => (
+const Drawn = ({ item, isLate, goal, ...rest }: HistoryItemProps): ReactElement => (
   <div
-    ref={useSoughtItem(isSought)}
-    className={isSought ? 'item found-item' : 'item'}
-    tabIndex={isSought ? -1 : undefined}
+    ref={useSoughtItem(goal)}
+    className={goal ? 'item found-item' : 'item'}
+    tabIndex={goal ? -1 : undefined}
   >
     <ItemGuard of={item} instead={<p className="fact muted">This message cannot be shown.</p>}>
       <ChatMessage item={item} {...rest} />

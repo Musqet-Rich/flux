@@ -93,7 +93,11 @@ export class IndexKeeper {
       const index = this.#open();
       const isMore = takeOutSome(this.#options.store, index, session);
       if (isMore === undefined) this.#anew();
-      return isMore !== false || index.shrinkSome();
+      if (isMore === true) return true;
+      // It may have been brought back meanwhile, and then its words have to be put in again.
+      this.#isCleaningDue = true;
+      if (this.#cancel === undefined) this.#plan(0);
+      return isMore === undefined || index.shrinkSome();
     } catch (error) {
       this.damaged(error);
       return true;

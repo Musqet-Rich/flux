@@ -8,7 +8,7 @@ import type { HistoryItemProps } from './HistoryItem.tsx';
 import { HistoryItem } from './HistoryItem.tsx';
 import { SoughtLine } from './SoughtLine.tsx';
 
-interface Props extends Omit<HistoryItemProps, 'item' | 'isLate' | 'isSought'> {
+interface Props extends Omit<HistoryItemProps, 'item' | 'isLate' | 'goal'> {
   items: readonly ChatItem[];
   late: ReadonlySet<string>;
   sought: Sought;
@@ -34,7 +34,7 @@ const All = ({ items, late, sought, ...rest }: Props): ReactElement => {
           item={item}
           {...rest}
           isLate={item.kind === 'said' && late.has(item.id)}
-          isSought={item === found}
+          goal={item === found ? goal : undefined}
         />
       ))}
       <SoughtLine goal={goal} isShown={found !== undefined} drop={sought.drop} />
