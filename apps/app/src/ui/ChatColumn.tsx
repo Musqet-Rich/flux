@@ -48,17 +48,19 @@ const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement |
 export const ChatColumn = (props: Props): ReactElement => {
   const { parts, shown, found, released, read, answer, toBox, isClearing, cleared } = props;
   const { actions } = parts;
-  const { view, text, items, running, out, late, choices } = shown;
+  const { view, text, items, names, running, out, late, choices } = shown;
   const { row, line } = found;
   const { session, owner: box } = row;
   const turn = running?.stops;
   // Until the messages are here the list knows it, or the chat would say what is not true.
   const isLoaded = view.state === 'ready' || view.state === 'catching_up';
-  const hasQueue = isLoaded ? view.queue.length > 0 : row.queued > 0;
+  const hasQueue = isLoaded
+    ? view.queue.some(({ onlyToKnow }) => onlyToKnow !== true)
+    : row.queued > 0;
   return (
     <>
       <Older shown={shown} parts={parts} />
-      <ChatHistory {...{ items, late, session, read, parts }} sought={parts.sought} />
+      <ChatHistory {...{ items, names, late, session, read, parts }} sought={parts.sought} />
       <output className={text === undefined ? undefined : 'fact muted'}>{text}</output>
       <RunningTurn
         {...{ view, running, line }}

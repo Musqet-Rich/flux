@@ -28,7 +28,7 @@ test('shows what was said, by whom, in the order of the box', () => {
     { kind: 'said', id: 'm1', from: 'operator', words: { text: 'text of m1' }, files: attachments },
     { kind: 'answer', words: { text: 'cut', whole: 'long-1' } },
     { kind: 'said', from: 'flux', files: [] },
-    { kind: 'said', from: 'session' },
+    { kind: 'said', from: { session: 'box-box-box-box-box-01-two' } },
   ]);
   expect(new Set(items.map(({ key }) => key)).size).toBe(4);
 });
@@ -75,7 +75,7 @@ test('one of an unknown kind says so, one that makes no sense is left out, and t
     'Something newer happened here. Reload this page, or update Flux on your box.',
     'Moved.',
     'A chart',
-    'Reported a question: Which one?',
+    'report',
     'answer',
   ]);
 });

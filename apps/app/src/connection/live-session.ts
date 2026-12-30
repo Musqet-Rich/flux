@@ -1,4 +1,12 @@
-import type { Entry, Hole, Place, QueueItem, Requests, TopicData } from '@flux/protocol';
+import type {
+  Entry,
+  Hole,
+  KnownEntry,
+  Place,
+  QueueItem,
+  Requests,
+  TopicData,
+} from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
 import { AskError } from './ask-error.ts';
@@ -6,6 +14,8 @@ import type { Asker } from './asker.ts';
 import type { LiveTurn, ToolCall } from './live-turn.ts';
 import { liveTurn } from './live-turn.ts';
 import { readEntries } from './read-entries.ts';
+import type { SessionBeside } from './session-beside.ts';
+import { sessionBeside } from './session-beside.ts';
 import type { SessionEntries } from './session-entries.ts';
 import { sessionEntries } from './session-entries.ts';
 import type { SessionQueue } from './session-queue.ts';
@@ -24,6 +34,8 @@ export interface SessionView extends LiveTurn {
   // What waits or is held, in the order it will run, as the box gives it. Part of it may have been written before the
   // first of `entries`.
   queue: readonly QueueItem[];
+  // What the chat needs beside them, in no order (`SessionBeside`).
+  beside: readonly KnownEntry[];
   // Whether there are more before the first one.
   older: boolean;
   // While they are asked for, or after that did not work: then `loadOlder` tries again.
@@ -53,9 +65,11 @@ export class LiveSession {
     state: 'loading',
     entries: [],
     queue: [],
+    beside: [],
     older: false,
     tools: [],
   });
+  #beside: SessionBeside;
   #held: SessionEntries | undefined;
   #queue: SessionQueue | undefined;
   readonly #askedFor = new Set<string>();
@@ -74,6 +88,7 @@ export class LiveSession {
   constructor(asker: Asker, session: string) {
     this.#asker = asker;
     this.session = session;
+    this.#beside = sessionBeside(session);
   }
 
   // The line is up. Also used to ask again.
@@ -130,10 +145,12 @@ export class LiveSession {
         before: { log, seq },
         ...(until && { until: { log: until.log, seq: until.seq } }),
       },
-      answered: ({ entries, older }) => {
+      answered: ({ entries, older, beside = [] }) => {
         this.#dropOlder = undefined;
         this.#olderPage = undefined;
-        this.#held?.addBefore(this.#mine(readEntries(entries)), older);
+        const own = this.#mine(readEntries(entries));
+        this.#beside.page(readEntries(beside), own);
+        this.#held?.addBefore(own, older);
         this.#show(this.view.now().state);
       },
       failed: ({ code }) => {
@@ -150,7 +167,12 @@ export class LiveSession {
   // Entries of every session come by, as they arrive.
   entries(entries: readonly (Entry | Hole)[]): void {
     const own = this.#mine(entries);
-    if (own.length === 0) return;
+    const before = this.#beside.list();
+    this.#beside.live(entries);
+    if (own.length === 0) {
+      if (this.#beside.list() !== before) this.#show(this.view.now().state, this.view.now().code);
+      return;
+    }
     this.#whenLoaded(() => {
       this.#take(own);
     });
@@ -177,7 +199,7 @@ export class LiveSession {
     });
   }
 
-  #loaded({ entries: texts, queue, seen, older }: Page): void {
+  #loaded({ entries: texts, queue, seen, older, beside = [] }: Page): void {
     if (queue === undefined) {
       this.#failed(AskError.own('bad_answer', 'a page came without its queue'));
       return;
@@ -189,6 +211,7 @@ export class LiveSession {
       return;
     }
     const entries = this.#mine(readEntries(texts));
+    this.#beside.page(readEntries(beside), entries);
     this.#queue = sessionQueue(this.#mine(readEntries(queue)));
     // Those that are over are in it too, so that nothing older brings them back.
     this.#queue.add(entries);
@@ -280,6 +303,7 @@ export class LiveSession {
       ...(code === undefined ? {} : { code }),
       entries: this.#held?.list() ?? [],
       queue: this.#queue?.list() ?? [],
+      beside: this.#beside.list(),
       older: this.#held?.older() ?? false,
       ...(this.#olderPage === undefined ? {} : { olderPage: this.#olderPage }),
       ...this.#live,
@@ -289,6 +313,7 @@ export class LiveSession {
   #drop(): void {
     this.#held = undefined;
     this.#queue = undefined;
+    this.#beside = sessionBeside(this.session);
     this.#seen = {};
     this.#behindSince = undefined;
     this.#dropOlder?.();

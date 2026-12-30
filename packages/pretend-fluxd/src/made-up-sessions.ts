@@ -3,6 +3,7 @@ import type { SessionState } from '@flux/protocol';
 import { freshState } from './fresh-state.ts';
 import { madeUpSent } from './made-up-sent.ts';
 import { madeUpBuilders } from './made-up-builders.ts';
+import type { Step } from './made-up-steps.ts';
 import type { MadeUp } from './made-up-team.ts';
 import { madeUpTeam } from './made-up-team.ts';
 import { network } from './network.ts';
@@ -44,6 +45,17 @@ const talk = ({ name, box, ...one }: MadeUp, end: number): Draft[] => {
         },
       },
     ];
+  });
+};
+
+// The commands are in no session: they only name one.
+const isCommand = ({ kind }: Step): boolean => kind === 'command' || kind === 'command.result';
+
+const stepsBefore = (one: MadeUp, end: number): Draft[] => {
+  const { before = [], box } = one;
+  return before.flatMap((step, at): Draft[] => {
+    const time = end - (before.length - at) * minute;
+    return [{ ...step, box, time, ...(!isCommand(step) && { session: idOf(one), term: 1 }) }];
   });
 };
 
@@ -126,10 +138,11 @@ const write = (one: MadeUp, now: number): Draft[] => {
   return [
     {
       ...base,
-      time: start,
+      time: start - (one.before ?? []).length * minute,
       kind: 'session.created',
       body: { agent: 'claude', repo, reportsTo, title, message: { text: one.talk[0]?.[0] ?? '' } },
     },
+    ...stepsBefore(one, start),
     ...talk(one, end),
     ...left(one, end),
     { ...base, term: 1, time: end, kind: 'session.state', body: state },

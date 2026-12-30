@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import type { Words } from '../chat/chat-items.ts';
+import type { Words } from '../chat/chat-item.ts';
 import { reasonOf } from '../chat/reason-of.ts';
 import type { ReadWhole } from '../hooks/useWholeText.ts';
 import { useWholeText } from '../hooks/useWholeText.ts';

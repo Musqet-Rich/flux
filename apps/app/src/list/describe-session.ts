@@ -32,22 +32,35 @@ const forManager = new Map([
   ['held', 'Messages wait for its manager'],
 ]);
 
+// What a turn ended with that is in Needs you as somebody has to answer it. A report that asks nothing is
+// not called a question, and no question of the last reply stands in its place. Only where the agent wrote
+// none, and Flux did with `stopped`, that question is what counts (4-session-life, 2.2).
+const askedWords = (
+  { state, asks, reportKind, reportStatus }: SessionRow,
+  reason: string | undefined,
+): string | undefined => {
+  if (state?.why !== 'question') return reason;
+  const [question, status] = [asks?.trim(), reportStatus?.trim()].map((one) =>
+    one === '' ? undefined : one,
+  );
+  if (reportKind === 'done' || reportKind === 'progress' || reportKind === 'blocked') return status;
+  return question ?? status ?? reason;
+};
+
 interface Words {
   now: number;
   // It waits for its manager and not for the operator.
   isForManager: boolean;
 }
 
-const mainWords = (
-  { state, place, asks }: SessionRow,
-  standing: Standing,
-  { now, isForManager }: Words,
-): string => {
+const needs = (isForManager: boolean): string => (isForManager ? 'Needs its manager' : 'Needs you');
+
+const mainWords = (row: SessionRow, standing: Standing, { now, isForManager }: Words): string => {
+  const { state, place } = row;
   const doing = doings.get(state?.doing ?? '');
   // A code from a later version is not one we have words for.
   const words = isForManager ? forManager : shortReasons;
   const reason = words.get(state?.why ?? '') ?? shortReasons.get(state?.why ?? '');
-  const question = state?.why === 'question' ? asks?.trim() : '';
   switch (standing) {
     case 'starting':
       return 'Waiting for its box';
@@ -62,12 +75,7 @@ const mainWords = (
     case 'settled':
       return 'Settled';
     case 'needs_you':
-      return (
-        doing ??
-        (question === '' ? undefined : question) ??
-        reason ??
-        (isForManager ? 'Needs its manager' : 'Needs you')
-      );
+      return doing ?? askedWords(row, reason) ?? needs(isForManager);
     case 'finished':
       return doing ?? ends.get(state?.turn?.how ?? '') ?? 'Finished';
     default:
@@ -75,14 +83,18 @@ const mainWords = (
   }
 };
 
-const names: Readonly<Record<Exclude<Standing, 'finished'>, string>> = {
+const names: Readonly<Record<Exclude<Standing, 'finished' | 'needs_you'>, string>> = {
   starting: 'Starting',
   working: 'Working',
   waiting: 'Waiting for account',
   moving: 'Moving',
   snoozed: 'Snoozed',
   settled: 'Settled',
-  needs_you: 'Needs you',
+};
+
+const standsAs = (standing: Standing, main: string, isForManager: boolean): string => {
+  if (standing === 'finished') return main;
+  return standing === 'needs_you' ? needs(isForManager) : names[standing];
 };
 
 // A session in a few words: what its row says below the title, and for its own screen the standing
@@ -97,7 +109,7 @@ export const describeSession = (
   const main = mainWords(row, standing, { now, isForManager });
   return {
     line: row.queued === 0 ? main : `${main}. ${waiting}`,
-    standing: standing === 'finished' ? main : names[standing],
+    standing: standsAs(standing, main, isForManager),
     repo: repoName(row.state?.repo ?? row.repo),
   };
 };

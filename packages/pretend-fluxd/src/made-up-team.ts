@@ -1,5 +1,6 @@
 import type { InboxPlace, QueueItem, Report, SessionState, TurnHow, Usage } from '@flux/protocol';
 
+import type { Step } from './made-up-steps.ts';
 import { network } from './network.ts';
 
 const minute = 60_000;
@@ -15,6 +16,8 @@ export interface MadeUp {
   repo?: string;
   // Milliseconds since the last thing in it.
   quiet: number;
+  // What stands in it before that, a minute each.
+  before?: readonly Step[];
   // What was said and answered, a turn each.
   talk: readonly (readonly [string, string])[];
   state: Pick<SessionState, 'run'> & Partial<SessionState>;
