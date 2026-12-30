@@ -32,6 +32,15 @@ const Lines = ({ said }: { said: Requests['diff.file']['result'] }): ReactElemen
   </>
 );
 
+const News = ({ show }: { show: () => void }): ReactElement => (
+  <span className="reading news">
+    <span className="grow small">This file has changed since you opened it.</span>
+    <button type="button" className="btn" onClick={show}>
+      Show the newest
+    </button>
+  </span>
+);
+
 // What a session has changed in one file. While it is read it stays as it is: if it has changed
 // again, only that is said.
 export const FileChange = ({ parts, session, file, when, back }: Props): ReactElement => {
@@ -39,9 +48,9 @@ export const FileChange = ({ parts, session, file, when, back }: Props): ReactEl
   const { path, was } = file;
   const title = useRef<HTMLHeadingElement>(null);
   const isAlone = back !== undefined;
-  // The row that was pressed is gone, and had the focus.
+  // The row that was pressed is gone, and had the focus. A tab that was chosen still has it.
   useEffect(() => {
-    if (isAlone) title.current?.focus();
+    if (isAlone && document.activeElement === document.body) title.current?.focus();
   }, [isAlone]);
   const ask = useCallback(
     () => connection.ask('diff.file', { session, path, was }, session),
@@ -69,12 +78,13 @@ export const FileChange = ({ parts, session, file, when, back }: Props): ReactEl
         </ReadingState>
         <output>
           {newer === undefined ? null : (
-            <span className="reading news">
-              <span className="grow small">This file has changed since you opened it.</span>
-              <button type="button" className="btn" onClick={showNewer}>
-                Show the newest
-              </button>
-            </span>
+            <News
+              show={() => {
+                // The button goes, and has the focus.
+                title.current?.focus();
+                showNewer();
+              }}
+            />
           )}
         </output>
       </div>

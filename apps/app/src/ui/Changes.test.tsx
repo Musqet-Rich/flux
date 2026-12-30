@@ -37,6 +37,7 @@ const row = ({ page }: DetailsPage, path: string): HTMLElement => {
   return found;
 };
 const press = (one: DetailsPage, path: string): void => {
+  row(one, path).focus();
   one.box(() => {
     row(one, path).click();
   });
@@ -215,4 +216,23 @@ test('another session does not show the file of this one', async () => {
   });
   expect(one.page.querySelector('.path')).toBeNull();
   expect(one.seam.line.last('diff.list').params).toEqual({ session: idOf('two') });
+});
+
+test('a file that is still open beside the chat leaves the focus where it is', async () => {
+  const one = await atFile({ isPhone: false, isRoomy: true });
+  expect(document.activeElement).toBe(one.page.querySelector('.path'));
+  one.click('Overview');
+  one.button('Changes').focus();
+  one.click('Changes');
+  expect(one.page.querySelector('.path')?.textContent).toBe('src/a.ts');
+  expect(document.activeElement).toBe(one.button('Changes'));
+});
+
+test('Show the newest gives the focus to the title, as the button is gone', async () => {
+  const one = await atFile();
+  one.goesOn({ turn: { id: 'turn-2', openedBy: 'message' } });
+  await answers(one, 'diff.file', now('newest'));
+  one.button('Show the newest').focus();
+  one.click('Show the newest');
+  expect(document.activeElement).toBe(one.page.querySelector('.path'));
 });
