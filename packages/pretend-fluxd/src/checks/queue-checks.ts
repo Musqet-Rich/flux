@@ -103,4 +103,65 @@ export const queueChecks: readonly SharedCheck[] = [
       );
     },
   ),
+
+  sharedCheck(
+    {
+      section: '6-director, 3.2',
+      name: 'what is only to be known starts nothing, and goes in front of the next message',
+      needs,
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const session = await app.begin(bench.long);
+      const turn = await app.atWork(session);
+      const toKnow = { message: { text: 'To know' }, mode: 'queue', onlyToKnow: true };
+      const id = await app.done(session, 'session.send', toKnow);
+      must((await app.row(session)).queued === 0, 'it is not counted as waiting');
+      await stop(app, session, turn);
+      const item = app.bodies('queue', session).findLast((one) => one.id === id);
+      must(item?.status === 'waiting', 'a stop does not hold it');
+      await app.say(session, 'Go on');
+      await app.rest(session, 2);
+      must(given(app, session).join() === `${bench.long},To know,Go on`, 'it goes in front');
+      const [first, next] = app.bodies('msg.user', session).slice(1);
+      must(first?.turn === next?.turn, 'both are given in one turn');
+      const read = app.bodies('turn.ended', session).at(-1)?.read ?? [];
+      must(read.includes(id), 'the turn says that it was read');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '6-director, 3.2',
+      name: 'what is only to be known is shown, edited and removed, and never sent now',
+      needs,
+    },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('One');
+      await app.rest(session, 1);
+      const args = { message: { text: 'To know' }, onlyToKnow: true };
+      const send = async (): Promise<string> =>
+        app.done(session, 'session.send', { ...args, mode: 'queue' });
+      const [edited, removed] = [await send(), await send()];
+      const { queue = [] } = await app.page(session);
+      const shown = queue.flatMap(({ kind, body }) =>
+        kind === 'queue' && body.onlyToKnow === true ? [body.id] : [],
+      );
+      must(shown.join() === `${edited},${removed}`, 'a page has them, marked as what they are');
+      await app.done(session, 'queue.remove', { message: removed });
+      await app.wait('the live queue with the one that is left', () =>
+        app.live('queue').at(-1)?.ids.join() === edited ? true : undefined,
+      );
+      await app.done(session, 'queue.edit', { message: edited, edited: { text: 'Better' } });
+      const now = await app.result(await app.command(session, 'queue.now', { message: edited }));
+      must(now.code === 'only_to_know', 'it cannot be sent now');
+      const steer = await app.command(session, 'session.send', { ...args, mode: 'steer' });
+      must((await app.result(steer)).code === 'only_to_know', 'it is never a steer');
+      must(app.bodies('turn.ended', session).length === 1, 'nothing of this begins a turn');
+      await app.say(session, 'Two');
+      await app.rest(session, 2);
+      must(given(app, session).join() === 'One,Better,Two', 'the edit is what is given');
+    },
+  ),
 ];

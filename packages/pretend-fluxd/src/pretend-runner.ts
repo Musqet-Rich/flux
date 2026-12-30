@@ -105,6 +105,25 @@ export class PretendRunner {
     ];
   }
 
+  // An order that is only to be known. It starts nothing, and what is held stays held (6-director, 3.2).
+  letKnow(session: string, { id, message }: Pick<Told, 'id' | 'message'>): Draft[] {
+    const { sessions, clock } = this.#parts;
+    const { old } = sessions.sortedToKnow(session, clock.now(), 1);
+    return [
+      ...this.#dropped(session, old),
+      this.item(session, {
+        id,
+        from: 'operator',
+        mode: 'queue',
+        status: 'waiting',
+        turn: null,
+        reports: null,
+        onlyToKnow: true,
+        message: message ?? null,
+      }),
+    ];
+  }
+
   // "Send now". It becomes a steer and keeps its place, so an older steer still goes before it (3.3).
   // On a held message it lets go of all that was held (3.4).
   sendNow(session: string, item: QueueItem): Draft[] {
@@ -154,18 +173,8 @@ export class PretendRunner {
     const steers = rest.filter(({ mode }) => mode === 'steer');
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
-    const openedBy = fluxItem.isOfItsWork(first) ? 'carry_on' : 'message';
-    write([
-      ...this.#given(session, first, id),
-      this.state(session, {
-        run: 'working',
-        why: null,
-        doing: 'turn',
-        foundSignIns: null,
-        turn: { id, openedBy, ended: null, how: null },
-      }),
-      ...steers.flatMap((item) => this.#given(session, item, id)),
-    ]);
+    const { entries, read } = this.#opening(session, id, first, steers);
+    write(entries);
     const turn = new PretendTurn({
       session,
       id,
@@ -190,7 +199,7 @@ export class PretendRunner {
         },
       },
     });
-    turn.read.push(first.id);
+    turn.read.push(...read);
     for (const item of steers) turn.steer(item);
     this.#turns.set(session, turn);
   }
@@ -229,6 +238,39 @@ export class PretendRunner {
     if (this.#parts.sessions.isDeleted(session)) this.#parts.write(this.stop(session));
   }
 
+  // The entries that begin a turn, and the ids of what its agent reads first. Nothing goes in front of a
+  // command of the operator's.
+  #opening(
+    session: string,
+    id: string,
+    first: QueueItem,
+    steers: readonly QueueItem[],
+  ): { entries: Draft[]; read: string[] } {
+    const { sessions, clock } = this.#parts;
+    const isCommand = /^\s*\/[\w:-]+(?:\s|$)/u.test(first.message?.text ?? '');
+    const { due, old } = isCommand
+      ? { due: [], old: [] }
+      : sessions.sortedToKnow(session, clock.now());
+    const openedBy = fluxItem.isOfItsWork(first) ? 'carry_on' : 'message';
+    const entries = [
+      ...this.#dropped(session, old),
+      ...[...due, first].flatMap((item) => this.#given(session, item, id)),
+      this.state(session, {
+        run: 'working',
+        why: null,
+        doing: 'turn',
+        foundSignIns: null,
+        turn: { id, openedBy, ended: null, how: null },
+      }),
+      ...steers.flatMap((item) => this.#given(session, item, id)),
+    ];
+    return { entries, read: [...due, first].map((item) => item.id) };
+  }
+
+  #dropped(session: string, items: readonly QueueItem[]): Draft[] {
+    return items.map((item) => this.item(session, { ...item, status: 'removed', message: null }));
+  }
+
   #freed(session: string): Draft[] {
     return this.#queued(session, 'held').map((item) =>
       this.item(session, { ...item, status: 'waiting' }),
@@ -242,7 +284,8 @@ export class PretendRunner {
   }
 
   #queued(session: string, status: QueueItem['status']): QueueItem[] {
-    return this.#parts.sessions.queue(session).filter((item) => item.status === status);
+    const waiting = this.#parts.sessions.waiting(session).map(({ body }) => body);
+    return waiting.filter((item) => item.status === status);
   }
 
   // Up to the first whose files are not all here (4-session-life, 3.2). A real box lets the others past

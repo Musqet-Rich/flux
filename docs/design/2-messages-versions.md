@@ -207,12 +207,12 @@ A `command` entry, in the log of the box that accepted it:
 
 A `command.result` entry, in the log of the box that acted on it:
 
-| State     | Meaning                                                                                                                                                                                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `started` | begun; it touches files or processes                                                                                                                                                                                       |
-| `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no: before the command was started, or before the agent was given the order |
-| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`; for `session.open` also those below                                                                                       |
-| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                                                                                                       |
+| State     | Meaning                                                                                                                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `started` | begun; it touches files or processes                                                                                                                                                                                           |
+| `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no: before the command was started, or before the agent was given the order     |
+| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`; `only_to_know` for a steer or a "Send now" of what is only to be known (6-director, 3.2); for `session.open` also those below |
+| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                                                                                                           |
 
 `until` by type: `stop`, 2 minutes. Anything else that acts on a box or worktree, 10 minutes. A manager's order, 24 hours (6-director). An update, and the operator's message (steer or queue), new session or `session.model`, 7 days; the app shows "waiting for (box)" with a cancel button.
 

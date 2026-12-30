@@ -194,10 +194,16 @@ export class PretendCommands {
     };
   }
 
-  #send(id: string, session: string, { message, mode }: CommandArgs['session.send']): Outcome {
+  #send(id: string, session: string, args: CommandArgs['session.send']): Outcome {
+    const { message, mode, onlyToKnow } = args;
     const why = whyNotTaken(message, this.long);
     if (why !== undefined) return refused(why);
     const { runner } = this.#parts;
+    if (onlyToKnow === true) {
+      return mode === 'steer'
+        ? refused('only_to_know')
+        : { state: 'done', drafts: runner.letKnow(session, { id, message }) };
+    }
     return {
       state: 'done',
       drafts: runner.tell(session, { id, mode, message }),
@@ -308,6 +314,7 @@ export class PretendCommands {
     if (name === 'queue.now' && commands.understands(name, args)) {
       const item = find(args.message);
       if (item === undefined) return refused('not_possible');
+      if (item.onlyToKnow === true) return refused('only_to_know');
       return {
         state: 'done',
         drafts: runner.sendNow(session, item),

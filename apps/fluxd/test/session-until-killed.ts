@@ -2,13 +2,15 @@ import type { Script } from '../src/agent/script.ts';
 import type { LogStore } from '../src/log/log-store.ts';
 import { byText } from './by-text.ts';
 import { fileAgent } from './file-agent.ts';
+import { letKnow } from './let-know.ts';
 import { startBox } from './start-box.ts';
 
 // A program that runs one session of one message, or goes on with the one of its last run, and is
 // killed at one of its writes: `session-until-killed.ts <folder> <which write> <before | after>`.
 // If it does not come to that write, it is killed once its session has nothing more to do. With
 // `queue` behind it, three more messages come while the first runs: one is edited, one removed, and
-// the last is sent now. With `instructions`, there are some for all agents.
+// the last is sent now. With `to-know`, one comes that is only to be known, and then a message. With
+// `instructions`, there are some for all agents.
 const [folder = '', which = '', when = '', more = ''] = process.argv.slice(2);
 
 const kill = (): void => {
@@ -52,6 +54,10 @@ if (more === 'queue') {
   box.command('queue.edit', { message: one, edited: { text: 'better' } }, to);
   box.command('queue.remove', { message: two }, to);
   box.command('queue.now', { message: three }, to);
+}
+if (more === 'to-know') {
+  letKnow(box, session, 'note');
+  box.send(session, 'two');
 }
 box.sessions.look();
 await box.until(

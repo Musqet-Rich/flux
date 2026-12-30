@@ -110,7 +110,8 @@ class Box {
   };
 
   #queueOf(session: string): string[] {
-    return this.#sessions.waiting(session).map(({ body }) => body.id);
+    const left = [...this.#sessions.waiting(session), ...this.#sessions.toKnow(session)];
+    return left.map(({ body }) => body.id);
   }
 
   // The entries, and the new row of each session they are about.

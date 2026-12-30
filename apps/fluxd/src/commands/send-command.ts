@@ -15,6 +15,7 @@ export const sendCommand = (
 ): Outcome => {
   const refused = whyNotTaken(args.message);
   if (refused !== undefined) return { refused };
+  if (args.onlyToKnow === true && args.mode === 'steer') return { refused: 'only_to_know' };
   const hasFiles = attachments.hasAll(args.message.attachments);
   return { entries: messageEntries(log, { id, by, newId, hasFiles }, args), session: log.session };
 };

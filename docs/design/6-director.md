@@ -72,6 +72,9 @@ A subagent cannot open one, as the session would report to somebody else. The an
 
 - **Delivered,** and when it is read: in the turn that runs, in one that begins with it, or behind how many others. One that waits for the operator, as at a sign-in, or for the service is said to do so. If the operator had stopped that session, the line says so, and that the order starts it again.
 - **Not sent,** and what to do instead: the session is not of this team, was deleted or is settled, or its kind of agent is not on this box. That one is refused does not keep the others from it.
+- **Saved,** for one that is only to be known.
+
+Where an order waits, the line names its id, and with that the tool withdraws it, one or several in a call. The answer to that says for each whether its agent never got it, or that it is too late and that another order is what helps. An id that is no order to a session of the team is not found, whatever else it is.
 
 A subagent cannot give orders, as the main agent has to know what its team was told. Files cannot go with an order; it names their paths.
 
@@ -104,7 +107,13 @@ A session checks that it is still the Director before each turn, and the target 
 3. It writes the queue item and the result in one go. The order runs as a turn, or steers a running one: managers steer by default, whatever the operator has set for their own sends (4-session-life, 3.3).
 4. If the order was refused, failed or not done in time, that goes into the manager's next wake, and causes one.
 
-**An order that is only to be known** starts no turn and is never a steer. It goes in front of the next message that opens a turn, and until then it counts nowhere as something that waits. The newest 20 are kept, for 24 hours. The command names the feature `only-to-know` (2-messages-versions, 2.6), as a box without it would start a turn.
+**An order that is only to be known** starts no turn and is never a steer. It goes in front of the next message that opens a turn, and until then it counts nowhere as something that waits. The newest 20 are kept, for 24 hours. The command names the feature `only-to-know` (2-messages-versions, 2.6), as a box without it would start a turn. Further:
+
+- **In front of the message** each has a line of its own, `[From your Lead, "title", only for you to know]`, also in a session that has no role by then. None goes in front of a command of the operator's, which would be none any more: they wait for the message after it.
+- **They share what becomes of that message.** If it was read, so were they. If it comes back unread, as at a Stop, they wait again, but not held.
+- **In the chat for an agent without its history** each is marked `(only for you to know)`, also if nobody knows whether it was read, so that it is not acted on.
+- **A Stop does not hold them, and one that comes lets go of nothing that is held.** So a session that the operator stopped stays stopped, and "all" has it too.
+- **The operator sees them** beside the queue, by `onlyToKnow` in the item, and can edit and remove them. "Send now" is refused as `only_to_know`. The number of waiting messages in the list of sessions does not have them.
 
 **Withdrawing an order** is the command `cancel` (2-messages-versions, 2.5). It works until the agent was given the order, also while that is in the queue. After that the answer is that it came too late, also for a steer that the agent has not read yet. One that comes back unread, as at a Stop, can be withdrawn again. A session can withdraw only orders, and only as the manager that the target has now (step 2). So a new Director can withdraw what the former one sent, and no session what the operator sent.
 

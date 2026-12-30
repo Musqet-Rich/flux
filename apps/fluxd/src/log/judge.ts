@@ -16,7 +16,7 @@ export interface Judged {
   chat: boolean;
   message: boolean;
   command: string | null;
-  waits: boolean;
+  waits: 0 | 1 | 2;
 }
 
 export interface Court {
@@ -35,10 +35,13 @@ const isAllowed = (file: LogFile, one: Entry, writer: string): boolean => {
   return commandBox(file, one.body.id) === writer;
 };
 
-const isWaiting = (one: Entry): boolean =>
-  entryKinds.understands(one) &&
-  one.kind === 'queue' &&
-  (one.body.status === 'waiting' || one.body.status === 'held');
+// An order that is only to be known is in no count of what waits (6-director, 3.2).
+const waits = (one: Entry): Judged['waits'] => {
+  if (!entryKinds.understands(one) || one.kind !== 'queue') return 0;
+  const { status, onlyToKnow } = one.body;
+  if (status !== 'waiting' && status !== 'held') return 0;
+  return onlyToKnow === true ? 2 : 1;
+};
 
 export const judge = (
   { file, box, isFull, owned }: Court,
@@ -71,6 +74,6 @@ export const judge = (
     chat: entryKinds.has(kind) ? understood && (!isValue || kind === 'session.owner') : true,
     message: understood && (kind === 'msg.user' || kind === 'msg.agent'),
     command: !full && understood && one.kind === 'command.result' ? one.body.id : null,
-    waits: isWaiting(one),
+    waits: waits(one),
   };
 };

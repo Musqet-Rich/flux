@@ -19,6 +19,7 @@ const most = 100;
 // It may be a whole text that was put into the wrong field.
 const longest = 80;
 const shortOf = (id: string): string => (id.length > longest ? `${id.slice(0, longest)}…` : id);
+const shown = (id: string): string => quotedName(shortOf(id));
 
 const badTo =
   'Say in "to" who gets it: the id of a session, a list of ids, or "all" for every open session that reports to you.';
@@ -57,12 +58,15 @@ const everybody = (
   place: ToolPlace,
   reportsTo: string,
   named: readonly string[],
+  starts: boolean,
 ): { readonly ids: readonly string[]; readonly words: readonly string[] } => {
   const open = team.openUnder(place.store, reportsTo);
   if (open.length === 0) {
     return { ids: [], words: ['No open session reports to you, so "all" is nobody.'] };
   }
-  const left = open.filter(({ session }) => !named.includes(session) && isStopped(place, session));
+  const left = open.filter(
+    ({ session }) => starts && !named.includes(session) && isStopped(place, session),
+  );
   return {
     ids: open.filter((row) => !left.includes(row)).map(({ session }) => session),
     words: left.map(
@@ -72,16 +76,22 @@ const everybody = (
   };
 };
 
-// Whom an order goes to. A text says what is wrong with all of it. For one that is not there it says the
-// same as for one of another team, as a session is told nothing about those.
-const read = (place: ToolPlace, manager: SessionRow, to: unknown): SendTargets | string => {
+// Whom an order goes to. `starts`: it has a session begin a turn. A text says what is wrong with all of
+// it. For one that is not there it says the same as for one of another team, as a session is told nothing
+// about those.
+const read = (
+  place: ToolPlace,
+  manager: SessionRow,
+  to: unknown,
+  starts = true,
+): SendTargets | string => {
   const { store } = place;
   const asked = idsIn(to);
   if (!asked) return badTo;
   const isDirector = team.roleOf(store, manager) === 'director';
   const named = asked.filter((one) => one !== everyone);
   const all = asked.includes(everyone)
-    ? everybody(place, isDirector ? 'director' : manager.session, named)
+    ? everybody(place, isDirector ? 'director' : manager.session, named, starts)
     : { ids: [], words: [] };
   const ids = new Set([...all.ids, ...named]);
   const words = [
@@ -95,7 +105,7 @@ const read = (place: ToolPlace, manager: SessionRow, to: unknown): SendTargets |
   for (const id of ids) {
     const row = team.row(store, id);
     if (!row || !team.leads(store, manager, row)) {
-      words.push(`${quotedName(shortOf(id))}: not sent. No session of your team has that id.`);
+      words.push(`${shown(id)}: not sent. No session of your team has that id.`);
       continue;
     }
     const why = whyNot(place, row);
@@ -105,4 +115,4 @@ const read = (place: ToolPlace, manager: SessionRow, to: unknown): SendTargets |
   return { rows, words };
 };
 
-export const sendTargets = { read, nameOf, isStopped };
+export const sendTargets = { read, nameOf, shown, isStopped };

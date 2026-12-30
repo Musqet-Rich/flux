@@ -8,7 +8,7 @@
 // - `chat`: shown in the session in its place, whether or not it counts.
 // - `message`: one of the messages that a page is so many of.
 // - `command`: of a result that a limited member gave, the command.
-// - `waits`: a message that waits in the queue or is held.
+// - `waits`: 1 for a message that waits in the queue or is held, 2 for one that is only to be known.
 // - `ended`: of a result, any but `started`; of a command, that it has such a one that counts.
 export const factTables = `
   CREATE TABLE d_facts (
@@ -33,6 +33,7 @@ export const factTables = `
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_in_force_kind ON d_in_force (kind, session);
   CREATE INDEX d_in_force_waits ON d_in_force (session) WHERE waits = 1;
+  CREATE INDEX d_in_force_to_know ON d_in_force (session) WHERE waits = 2;
   CREATE TABLE d_commands (
     id TEXT NOT NULL, stamp INTEGER NOT NULL, log TEXT NOT NULL, seq INTEGER NOT NULL,
     box TEXT NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (id, stamp, log, seq)

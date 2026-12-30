@@ -84,6 +84,9 @@ export type RefusedCode =
   | 'cancelled'
   | 'not_allowed'
   | 'not_possible'
+  // Of `queue.now` and `session.send`: the order is only to be known, so it is never a steer
+  // (6-director, 3.2).
+  | 'only_to_know'
   // Only of `session.open` with `reportsTo` (6-director, 2). The session it is to report to is gone or
   // closed, or there is no Director; that session is no Lead; as many are open under it as may be; or
   // this kind of agent may not hold that role.

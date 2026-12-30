@@ -17,7 +17,7 @@ const edit = (log: SessionLog, item: QueueItem, { text, attachments = null }: Me
 
 const remove = (log: SessionLog, item: QueueItem): Draft[] => [
   log.entry('queue', { ...item, status: 'removed', message: null }),
-  ...(log.queue().length === 1 ? waitsForNothing(log) : []),
+  ...(item.onlyToKnow !== true && log.queue().length === 1 ? waitsForNothing(log) : []),
 ];
 
 // It keeps its place, which goes by its first entry, so an older steer still goes before it. Like a
@@ -30,7 +30,8 @@ const now = (log: SessionLog, item: QueueItem): Draft[] => [
 // What a command about a message in the queue comes to. One that the agent was given is not in it
 // any more, unless it comes back unread.
 const toQueue = (log: SessionLog, name: string, args: unknown): Outcome => {
-  const find = (id: string): QueueItem | undefined => log.queue().find((one) => one.id === id);
+  const find = (id: string): QueueItem | undefined =>
+    [...log.queue(), ...log.toKnow()].find((one) => one.id === id);
   if (name === 'queue.edit' && commands.understands(name, args)) {
     const refused = whyNotTaken(args.edited);
     if (refused !== undefined) return { refused };
@@ -43,6 +44,7 @@ const toQueue = (log: SessionLog, name: string, args: unknown): Outcome => {
   }
   if (name === 'queue.now' && commands.understands(name, args)) {
     const item = find(args.message);
+    if (item?.onlyToKnow === true) return { refused: 'only_to_know' };
     return item
       ? { entries: now(log, item), session: log.session, isFreed: true }
       : { refused: 'not_possible' };
@@ -50,4 +52,4 @@ const toQueue = (log: SessionLog, name: string, args: unknown): Outcome => {
   return { refused: 'unsupported' };
 };
 
-export const queueCommands = { names, toQueue };
+export const queueCommands = { names, toQueue, remove };

@@ -15,6 +15,7 @@ const app = idOf('pretend-app');
 // What it can do beyond 3.0 (2-messages-versions, 2.6).
 const features = [
   attachmentLimits.name,
+  'only-to-know',
   'changes',
   'worktree',
   'files',
