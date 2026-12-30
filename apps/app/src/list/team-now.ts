@@ -3,7 +3,7 @@ import { teamRole } from '@flux/protocol';
 
 import type { ValuesView } from '../connection/value-list.ts';
 import { valuesNow } from '../page/values-now.ts';
-import { placeHolds } from './place-holds.ts';
+import { openUnder } from './open-under.ts';
 
 export interface OpenLead {
   row: SessionRow;
@@ -24,26 +24,19 @@ export interface TeamNow {
   limit: number | null;
 }
 
-const isThere = ({ deleted }: SessionRow): boolean => typeof deleted !== 'number';
-
-// One in a team never settles by itself, so the time does not matter here.
-const isOpen = (row: SessionRow): boolean => row.place?.place !== 'settled' || !placeHolds(row, 0);
-
 export const teamNow = (all: readonly SessionRow[], view: ValuesView): TeamNow => {
   const named = valuesNow.director(view);
-  const rows = all.filter((row) => isThere(row));
+  const rows = all.filter((row) => openUnder.isThere(row));
   // One of a kind that may not hold a role does not have it, whatever the setting says.
   const holds = (row: SessionRow, role: 'director' | 'lead'): boolean =>
     teamRole.of(row, named) === role && teamRole.mayHold(row.agent, role);
-  const openUnder = (session: string): number =>
-    rows.filter((row) => row.reportsTo === session && isOpen(row)).length;
   return {
     isKnown: named !== undefined,
     director: rows.find((row) => holds(row, 'director')),
     stamp: valuesNow.stamp(view.values, 'director'),
     leads: rows
-      .filter((row) => holds(row, 'lead') && isOpen(row))
-      .map((row) => ({ row, open: openUnder(row.session) })),
+      .filter((row) => holds(row, 'lead') && openUnder.isOpen(row))
+      .map((row) => ({ row, open: openUnder.under(rows, row.session).length })),
     limit: valuesNow.setting(view.values, 'team-limit'),
   };
 };

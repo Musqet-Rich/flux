@@ -107,6 +107,7 @@
   border: 1px solid var(--border);
   border-radius: 9px;
 }
+.set input[type='text'][inputmode='numeric'],
 .set input[type='time'] {
   min-height: 44px;
   padding: 0 10px;

@@ -4,6 +4,7 @@ import type { AppParts } from '../page/app-parts.ts';
 import { AllModelDefaults } from './AllModelDefaults.tsx';
 import { ChooseSetting } from './ChooseSetting.tsx';
 import { MergedWorktrees } from './MergedWorktrees.tsx';
+import { TeamLimit } from './TeamLimit.tsx';
 
 const tokens = new Intl.NumberFormat('en-GB');
 
@@ -86,6 +87,7 @@ export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
       work to do never settles by itself. Nor does the Director, or a session that reports to
       another. With Never, sessions stay in the list until you settle them.
     </ChooseSetting>
+    <TeamLimit {...{ parts }} />
     <MergedWorktrees {...{ parts }} />
     <KeepDetails {...{ parts }} />
   </>

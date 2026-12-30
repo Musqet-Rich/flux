@@ -30,6 +30,7 @@ test('each session of the list is inside a guard of its own', () => {
   const about = {
     standing: 'finished',
     canPutAway: true,
+    canMove: true,
     isDone: true,
     needsYou: false,
     key: 0,

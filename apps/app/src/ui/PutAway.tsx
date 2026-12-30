@@ -41,7 +41,7 @@ export const PutAway = ({ parts: { places }, found, released }: Props): ReactEle
         type="button"
         className="btn"
         onClick={() => {
-          setIsAsked(true);
+          if (!places.askTeam('delete', row)) setIsAsked(true);
         }}
       >
         Delete…

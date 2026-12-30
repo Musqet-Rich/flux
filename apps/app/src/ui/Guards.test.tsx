@@ -80,6 +80,7 @@ test('a session that cannot be drawn leaves its team', () => {
   const one = {
     standing: 'finished',
     canPutAway: false,
+    canMove: false,
     isDone: true,
     needsYou: false,
     key: 0,

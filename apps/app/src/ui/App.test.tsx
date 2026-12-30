@@ -77,15 +77,14 @@ test('a team is folded to a line that says who needs the operator', () => {
   expect(draw(rows, { open: idOf('builder') })).toContain('>builder</b>');
 });
 
-test('only a session of the operator can be put away, and not the Director', () => {
+test('all but the Director have a menu, also while there is none', () => {
   const rows = [madeRow('boss'), madeRow('lead', { reportsTo: 'director' }), madeRow('alone')];
   const page = drawPage(rows, { open: idOf('lead') });
   const withMenu = (): string[] =>
     [...page.draw().matchAll(/More for \w+/gu)].map(([label]) => label);
-  // Somebody is the Director, and nobody has said who.
-  expect(withMenu()).toEqual([]);
+  expect(withMenu()).toHaveLength(3);
   page.seam.line.entries(madeValue(1, 'setting', { name: 'director', value: idOf('boss') }));
-  expect(withMenu()).toEqual(['More for alone']);
+  expect(withMenu().toSorted()).toEqual(['More for alone', 'More for lead']);
   expect(page.draw()).toContain('Team of 1');
 });
 

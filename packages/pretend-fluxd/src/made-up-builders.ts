@@ -49,7 +49,7 @@ export const madeUpBuilders: readonly MadeUp[] = [
     talk: [['Where are totals rounded?', 'In three places. One is enough.']],
     state: { run: 'finished' },
     report: { kind: 'done', needs: 'manager', status: 'It rounds in three places.' },
-    place: { place: 'settled' },
+    place: { place: 'settled', by: exporting },
     isSeen: true,
   },
   {

@@ -10,6 +10,6 @@ export const mayBeDirector = (
   { director, leads }: Pick<Judge, 'director' | 'leads'>,
 ): boolean => {
   if (typeof director === 'string') return session === director;
-  if (typeof reportsTo === 'string') return false;
-  return leads.has('director') || (director === undefined && leads.has(session));
+  if (director === null || typeof reportsTo === 'string') return false;
+  return leads.has('director') || leads.has(session);
 };
