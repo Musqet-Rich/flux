@@ -23,6 +23,8 @@ export interface GivenMessage {
   // The orders in front of it that are only to be known. The agent gets all as one message, so what
   // became of this one became of them.
   readonly toKnow?: readonly ToKnow[];
+  // What Flux says in front of an order: the reports and orders that its item names.
+  readonly beside?: string | undefined;
   // Whether the agent was handed it, so that only the agent can say what became of it.
   sent: boolean;
   // The agent said that it read it. Its history outranks this, if it has one.
@@ -169,7 +171,7 @@ const end = (
     ...(text === undefined ? [] : [noteText(log, text)]),
     ...(mayPickUp && !isLeft ? [carryOn(log, next, { why: by, isGone: false })] : []),
     ...(isLeft ? [noteText(log, notPickedUp)] : []),
-    ...(how === 'finished' ? turn.reportsGiven(log) : []),
+    ...(how === 'finished' ? turn.toldOf(log) : []),
     over(log, turn, how, { run, why, ...state }),
   ];
 };
@@ -180,14 +182,23 @@ const keepToKnow = (log: SessionLog, { toKnow = [] }: GivenMessage): Draft[] =>
     log.entry('queue', { ...item, status: 'waiting', turn: null, message }),
   );
 
+// Nothing is named by it any more, so its reports and orders wait again.
+const unnamed = { reports: null, orders: null } as const;
+
 // To the front of the queue. It keeps its place, which goes by its first entry, and is a steer from
-// now on, so that no later one gets before it.
-const takeBack = (log: SessionLog, given: GivenMessage, status: 'waiting' | 'held'): Draft[] => {
+// now on, so that no later one gets before it. A wake never waits: it is out of the queue, and what goes
+// into the next one is worked out then (6-director, 3.3). `failed`: the turn, if that is why.
+const takeBack = (
+  log: SessionLog,
+  given: GivenMessage,
+  status: 'waiting' | 'held',
+  failed: string | null = null,
+): Draft[] => {
   const { item, message } = given;
-  return [
-    ...keepToKnow(log, given),
-    log.entry('queue', { ...item, mode: 'steer', status, turn: null, message }),
-  ];
+  const back = fluxItem.isWake(item)
+    ? ({ ...item, status: 'removed', turn: failed, message: null } as const)
+    : ({ ...item, ...unnamed, mode: 'steer', status, turn: null, message } as const);
+  return [...keepToKnow(log, given), log.entry('queue', back)];
 };
 
 // Out of the queue, unread.
@@ -365,7 +376,9 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
     ...unread.flatMap((one) =>
-      how === 'stopped' ? stopped(log, one) : takeBack(log, one, hold ? 'held' : 'waiting'),
+      how === 'stopped'
+        ? stopped(log, one)
+        : takeBack(log, one, hold ? 'held' : 'waiting', how === 'failed' ? turn.id : null),
     ),
     ...(hold ? holdAll(log) : []),
     // In place of one that waited already, or it would be told twice.

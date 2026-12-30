@@ -1,6 +1,8 @@
+import type { CommandResult } from '@flux/protocol';
+
 import type { AgentTools } from '../agent/agent.ts';
 import { team } from '../team/team.ts';
-import type { ToolPlace } from './flux-tool.ts';
+import type { ToldInTurn, ToolPlace } from './flux-tool.ts';
 import { fluxTools } from './flux-tools.ts';
 import { giveOrders } from './give-orders.ts';
 import { idOfCall } from './id-of-call.ts';
@@ -32,15 +34,19 @@ const placeIn = (
   repos: async () => (await parts.repos.list()).repos,
 });
 
+const cameToNothing = (result: CommandResult | undefined): boolean =>
+  result?.state === 'refused' || result?.state === 'failed';
+
 // Those of one call of a tool in this turn.
 const ordersOf =
   (
     from: Parameters<typeof giveOrders>[0],
     turn: string | undefined,
     call: string,
+    told: ToldInTurn,
   ): ToolPlace['orders'] =>
-  (orders, within) =>
-    giveOrders(
+  async (orders, within) => {
+    const came = await giveOrders(
       { ...from, ...(within !== undefined && { within }) },
       orders.map((one, at) => {
         const { to, name } = one;
@@ -50,14 +56,19 @@ const ordersOf =
         return { ...one, id: idOfCall(from.log.session, turn ?? '', call, to, ...which) };
       }),
     );
+    // The answer of every tool says so, and what is still open then comes with a wake.
+    for (const { id, result } of came) if (cameToNothing(result)) told.orders.add(id);
+    return came;
+  };
 
 // The tools of Flux, for one process of the agent of a session. `mayAsk`: whether a turn runs that is
-// to go on. What it writes would else count for nothing, or come as a surprise. `report`: see `ToolPlace`.
+// to go on. What it writes would else count for nothing, or come as a surprise. `told`: of the turn that runs.
+// `report`: see `ToolPlace`.
 export const toolCalls = (
   parts: SessionParts,
   log: SessionLog,
   mayAsk: () => boolean,
-  reportsRead: () => Set<string>,
+  told: () => ToldInTurn,
   report: ToolPlace['report'] = () => false,
 ): AgentTools => ({
   get list() {
@@ -71,6 +82,7 @@ export const toolCalls = (
       !mayAsk() || turnNow() !== turn || log.isDeleted() || !log.isCurrent();
     if (isOver()) return notNow;
     let isLate = false;
+    const heard = told();
     // The tool may have waited for something.
     const mustGoOn = (): void => {
       isLate = isOver();
@@ -82,9 +94,9 @@ export const toolCalls = (
     };
     const place: ToolPlace = {
       ...placeIn(parts, log, isOver),
-      reportsRead: reportsRead(),
+      reportsRead: heard.reports,
       isSubagent,
-      orders: ordersOf({ store: parts.log, log, write }, turn, id),
+      orders: ordersOf({ store: parts.log, log, write }, turn, id, heard),
       write,
       report: (said) => {
         mustGoOn();

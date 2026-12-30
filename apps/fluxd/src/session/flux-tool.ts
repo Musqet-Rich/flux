@@ -8,6 +8,13 @@ import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import type { SaidOfTurn } from './turn-report.ts';
 
+// What an agent has heard in a turn by its own tools, by the ids: the reports that it read, and the orders
+// of it that came to nothing. They count as given to it once the turn has finished.
+export interface ToldInTurn {
+  readonly reports: Set<string>;
+  readonly orders: Set<string>;
+}
+
 // What a tool can see and do of the session whose agent calls it. A turn of that session runs, and
 // this box is its owner.
 export interface ToolPlace {

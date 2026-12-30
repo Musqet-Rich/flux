@@ -1,0 +1,102 @@
+import { expect, test } from 'vitest';
+
+import { BOX } from '../../test/box-log.ts';
+import { type CountedLog, countedLog } from '../../test/counted-log.ts';
+import { type GivingWorld, givingWorld, minute, second } from '../../test/giving-world.ts';
+import { rounds } from '../../test/rounds.ts';
+
+// Who is to be woken costs a look through a team, so it is asked only when something may have changed it.
+
+const names = ['web', 'relay', 'docs', 'login', 'phone', 'notes', 'search'];
+const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+// So many looks of five seconds each.
+const looks = async (world: GivingWorld, left: number): Promise<void> => {
+  if (left === 0) return;
+  world.pass(5 * second);
+  await rounds(1);
+  await looks(world, left - 1);
+};
+
+// Until all are told who is at rest, and nobody is woken for it any more.
+const comeToRest = async (world: GivingWorld, left = 15): Promise<void> => {
+  if (left === 0) return;
+  world.pass(5 * minute);
+  await rounds(30);
+  await comeToRest(world, left - 1);
+};
+
+const over = { id: 'its-turn', openedBy: 'message', how: 'finished', ended: 1000 } as const;
+
+interface BigTeam {
+  readonly world: GivingWorld;
+  readonly counted: CountedLog;
+  readonly leads: readonly string[];
+}
+
+// A Director, 8 Leads and 64 Builders, each with a finished turn and a report that only informs.
+const bigTeam = async (): Promise<BigTeam> => {
+  const counted = countedLog();
+  const world = await givingWorld({}, { around: counted.around });
+  const { boss, lead, addAll } = world;
+  addAll(names, 'director');
+  const all = [lead, ...names.map((name) => `${BOX}-${name}`)];
+  for (const one of all)
+    addAll(
+      letters.map((letter) => `${letter}-${one.slice(BOX.length)}`),
+      one,
+    );
+  const builders = all.flatMap((one) =>
+    letters.map((letter) => `${BOX}-${letter}-${one.slice(BOX.length)}`),
+  );
+  const atRest = { run: 'finished', doing: 'none', turn: over } as const;
+  world.box().store.append([
+    ...[boss, ...all, ...builders].map(
+      (session) => ({ kind: 'session.state', session, term: 1, body: atRest }) as const,
+    ),
+    ...builders.map((session, at) => {
+      const body = { id: `r${String(at)}`, kind: 'progress', needs: 'none', status: 'At it.' };
+      return { kind: 'report', session, term: 1, body } as const;
+    }),
+  ]);
+  await comeToRest(world);
+  counted.calls();
+  return { world, counted, leads: all };
+};
+
+// The managers of whom it was asked whether they are to be woken.
+const asked = (calls: readonly string[]): string[] => [
+  ...new Set(calls.flatMap((one) => /^reportsNotGiven (.*)$/u.exec(one)?.[1] ?? [])),
+];
+
+test('a quiet team of 1, 8 and 64 writes nothing in an hour, and hardly reads', async () => {
+  const { world, counted, leads: all } = await bigTeam();
+  // Each Lead was told once of its Builders at rest.
+  expect(all.map((one) => world.wakes(one).length)).toEqual(all.map(() => 1));
+  await looks(world, 720);
+  // At each look the runner of each manager sees what state it is in. That is all.
+  const calls = counted.calls();
+  expect(calls).toHaveLength(720 * 9);
+  expect(new Set(calls)).toEqual(
+    new Set([world.boss, ...all].map((one) => `values session.state ${one}`)),
+  );
+});
+
+test('it asks again only of those above a session that something came of', async () => {
+  const { world, counted } = await bigTeam();
+  const { builder } = world;
+  world
+    .box()
+    .store.append([
+      { kind: 'note', session: builder, term: 1, body: { text: 'It says something.' } },
+    ]);
+  await looks(world, 1);
+  expect(asked(counted.calls())).toEqual([]);
+  world.report('news', { kind: 'progress' }, builder);
+  await looks(world, 1);
+  expect(new Set(asked(counted.calls()))).toEqual(new Set([world.boss, world.lead]));
+  // Who leads whom may be another now.
+  world.add('new', world.lead);
+  await looks(world, 1);
+  expect(asked(counted.calls())).toHaveLength(9);
+});

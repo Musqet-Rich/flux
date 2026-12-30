@@ -6,7 +6,7 @@ import { type Away, type CameBack, type SessionLog, sessionLog } from './session
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type RemovalAsked, type StepsBetween, stepsBetween } from './steps-between.ts';
 import { type Step, stopTask } from './stop-task.ts';
-import { TurnStart } from './turn-start.ts';
+import { TurnStart, type Wakes } from './turn-start.ts';
 import { type WordsAfterCompact, wordsAfterCompact } from './words-after-compact.ts';
 
 interface Cutting {
@@ -57,7 +57,7 @@ export class SessionRunner {
   // Every step that waits for the agent. It never rejects.
   #step: Promise<void> = Promise.resolve();
 
-  constructor(parts: SessionParts, here: AgentHere, session: string) {
+  constructor(parts: SessionParts, here: AgentHere, session: string, wakes: Wakes) {
     this.#parts = parts;
     this.#log = sessionLog(parts, session);
     this.#current = new CurrentTurn(parts, here, this.#log);
@@ -67,7 +67,7 @@ export class SessionRunner {
         this.#events.hear(event);
       },
       mayAsk: () => this.#canStop(),
-      reportsRead: () => this.#current.turn?.reportsRead ?? new Set(),
+      told: () => this.#current.turn?.told ?? { reports: new Set(), orders: new Set() },
       afterCompact: this.#afterCompact.give,
       atEnd: () => this.#current.atEnd(),
       report: (report) => this.#current.turn?.keepReport(report) === true,
@@ -86,6 +86,7 @@ export class SessionRunner {
       current: this.#current,
       process: this.#process,
       compacting: this.#between.compacting,
+      wakes,
       features: here.agent.features,
       started: (started) => {
         this.#choice.started(started);

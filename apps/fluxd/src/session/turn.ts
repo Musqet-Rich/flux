@@ -2,13 +2,14 @@ import type { LatestTurn, SessionState } from '@flux/protocol';
 
 import type { AgentEvent } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
+import type { ToldInTurn } from './flux-tool.ts';
 import { reportsRead } from './reports-read.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import { toolTitle } from './tool-title.ts';
 import { type AtEnd, type SaidOfTurn, turnReport } from './turn-report.ts';
 
-type Told = Pick<SessionParts, 'live' | 'details'>;
+type Tells = Pick<SessionParts, 'live' | 'details'>;
 type OfTool = Extract<AgentEvent, { kind: 'tool-started' | 'tool-ended' }>;
 
 type Before = Pick<SessionState, 'run' | 'why'>;
@@ -41,10 +42,9 @@ export class Turn {
   #owesReport = true;
   // Nothing again once it has read one more message, as it works on then.
   #saidWhenAsked: string | undefined;
-  // The reports that its agent has read by a tool. They count as given once it has finished.
-  readonly reportsRead = new Set<string>();
+  readonly told: ToldInTurn = { reports: new Set(), orders: new Set() };
   readonly #session: string;
-  readonly #told: Told;
+  readonly #tells: Tells;
   // How much of the piece being written was shown.
   #shown = 0;
   readonly #running = new Map<string, { readonly name: string; readonly title: string }>();
@@ -52,13 +52,13 @@ export class Turn {
   constructor(
     session: string,
     { id, openedBy }: Pick<LatestTurn, 'id' | 'openedBy'>,
-    { live, details }: Told,
+    { live, details }: Tells,
     before?: Before,
   ) {
     this.id = id;
     this.openedBy = openedBy;
     this.#session = session;
-    this.#told = { live, details };
+    this.#tells = { live, details };
     this.#before = before && { run: before.run, why: before.why };
   }
 
@@ -126,7 +126,7 @@ export class Turn {
   }
 
   stream(text: string): void {
-    this.#told.live({
+    this.#tells.live({
       topic: 'stream',
       data: { session: this.#session, turn: this.id, at: this.#shown, text },
     });
@@ -145,15 +145,15 @@ export class Turn {
   }
 
   // For the write that ends it as finished.
-  reportsGiven(log: SessionLog): Draft[] {
-    return reportsRead(log, this.id, this.reportsRead);
+  toldOf(log: SessionLog): Draft[] {
+    return reportsRead(log, this.id, this.told);
   }
 
   // Tools that were still running will never say how they ended.
   over(): void {
     for (const id of this.#running.keys()) this.#show(id, 'failed');
     this.#running.clear();
-    this.#told.details.over(this.id);
+    this.#tells.details.over(this.id);
   }
 
   get #soFar(): Parameters<typeof turnReport.atEnd>[0] {
@@ -168,7 +168,7 @@ export class Turn {
   #started({ id, tool: name, input, within }: OfTool & { kind: 'tool-started' }): void {
     this.tools = (this.tools ?? 0) + 1;
     const title = toolTitle(name, input);
-    this.#told.details.started({ session: this.#session, turn: this.id, id, name, title, input });
+    this.#tells.details.started({ session: this.#session, turn: this.id, id, name, title, input });
     if (within !== undefined) return;
     this.#running.set(id, { name, title });
     this.#show(id, 'running');
@@ -182,7 +182,7 @@ export class Turn {
   #show(id: string, state: 'running' | 'done' | 'failed'): void {
     const tool = this.#running.get(id);
     if (tool === undefined) return;
-    this.#told.live({
+    this.#tells.live({
       topic: 'tool',
       data: { session: this.#session, turn: this.id, id, ...tool, state },
     });

@@ -161,7 +161,7 @@ test('a Stop before it was read holds it', () => {
   const item = { ...wake('given'), message: null };
   const given = [{ item, message: { text }, sent: false, saidRead: false }];
   expect(inQueue(turnEntries.cut(logOf({}), turn(), { ...cut, how: 'stopped', given }))).toEqual([
-    { ...wake('held'), mode: 'steer', turn: null },
+    { ...wake('held'), mode: 'steer', turn: null, reports: null, orders: null },
   ]);
 });
 
