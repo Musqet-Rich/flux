@@ -31,6 +31,19 @@ test('each button asks its session for one thing', () => {
   ]);
 });
 
+test('removing a worktree again drops what became of the last try, of this session only', () => {
+  const { seam, connection, actions } = chatBench();
+  seam.line.hello();
+  for (const one of [session, idOf('two'), session]) {
+    actions.removeWorktree(one);
+    seam.line.refuse(seam.line.last('command.send'), 'not_allowed');
+  }
+  expect(connection.commands.now().map(({ to, name }) => [to, name])).toEqual([
+    [idOf('two'), 'worktree.remove'],
+    [session, 'worktree.remove'],
+  ]);
+});
+
 test('nothing but spaces is not a message', () => {
   const { connection, actions } = chatBench();
   expect(actions.send(session, ' \n ', 'steer')).toBe(false);

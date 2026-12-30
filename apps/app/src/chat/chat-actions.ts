@@ -1,4 +1,4 @@
-import type { CommandArgs } from '@flux/protocol';
+import type { CommandArgs, CommandName } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { Connection } from '../connection/connection.ts';
@@ -19,6 +19,8 @@ export interface ChatActions {
   choose: (session: string, choice: CommandArgs['session.model']) => void;
   // Of a command or subagent that the agent left running.
   stopTask: (session: string, task: string) => void;
+  // The folder of its own that Flux made for it.
+  removeWorktree: (session: string) => void;
   // Has its box look again at what holds the session up.
   goOn: (session: string) => void;
   // Of a message in the queue.
@@ -59,15 +61,27 @@ const endings = (
   },
 });
 
-const choosing = (
+// What became of an earlier one says nothing of a new one, and would stay after it.
+const insteadOf = (
+  { commands: all, dismiss }: Pick<Connection, 'commands' | 'dismiss'>,
+  session: string,
+  wanted: CommandName,
+): void => {
+  for (const { id, name, to } of all.now()) {
+    if (name === wanted && to === session) dismiss(id);
+  }
+};
+
+const changing = (
   connection: Pick<Connection, 'command' | 'commands' | 'dismiss'>,
-): Pick<ChatActions, 'choose'> => ({
+): Pick<ChatActions, 'choose' | 'removeWorktree'> => ({
   choose: (session, choice) => {
-    // What became of an earlier one says nothing of this one, and would stay after it.
-    for (const { id, name, to } of connection.commands.now()) {
-      if (name === 'session.model' && to === session) connection.dismiss(id);
-    }
+    insteadOf(connection, session, 'session.model');
     connection.command('session.model', session, choice);
+  },
+  removeWorktree: (session) => {
+    insteadOf(connection, session, 'worktree.remove');
+    connection.command('worktree.remove', session, {});
   },
 });
 
@@ -116,7 +130,7 @@ export const chatActions = (
   sendNow: (session, message) => {
     connection.command('queue.now', session, { message });
   },
-  ...choosing(connection),
+  ...changing(connection),
   ...endings(connection, deliveries, attached),
   writeAgain: (session, { id, text, files }) => {
     writeOn(drafts, session, text);

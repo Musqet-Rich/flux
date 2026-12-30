@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, SyntheticEvent } from 'react';
 import { useLayoutEffect, useRef } from 'react';
 
 import { useDetails } from '../hooks/useDetails.ts';
@@ -6,6 +6,9 @@ import { useWatched } from '../hooks/useWatched.ts';
 import { useWindow } from '../hooks/useWindow.ts';
 import type { DetailsProps } from './Details.tsx';
 import { Details } from './Details.tsx';
+
+// React also hands on what happens to a window that was opened from in here.
+const isOwn = ({ target, currentTarget }: SyntheticEvent): boolean => target === currentTarget;
 
 // The details over the chat, where there is no room beside it.
 export const DetailsWindow = (props: DetailsProps): ReactElement => {
@@ -24,10 +27,13 @@ export const DetailsWindow = (props: DetailsProps): ReactElement => {
       style={visible ?? undefined}
       aria-label="Details"
       onCancel={(event) => {
+        if (!isOwn(event)) return;
         event.preventDefault();
         close();
       }}
-      onClose={close}
+      onClose={(event) => {
+        if (isOwn(event)) close();
+      }}
     >
       <Details {...props} {...{ title, close }} />
     </dialog>
