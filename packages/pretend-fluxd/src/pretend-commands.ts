@@ -1,5 +1,5 @@
 import type { Command, CommandArgs, CommandResult, QueueItem, Requests } from '@flux/protocol';
-import { commands, features, ids } from '@flux/protocol';
+import { branchName, commands, features, ids, repoName } from '@flux/protocol';
 
 import type { Clock } from './clocks.ts';
 import { LongTexts } from './long-texts.ts';
@@ -45,6 +45,18 @@ export class PretendCommands {
   constructor(parts: CommandParts) {
     this.#parts = parts;
     this.terminal = new PretendTerminal(parts);
+  }
+
+  // Whether it names a repo or a branch by what could hold a password.
+  static mayHoldAddress({ name, args }: Order): boolean {
+    if (name !== 'session.open' || !commands.understands(name, args)) return false;
+    const { repo, branch } = args;
+    const { remote, folder } = repo ?? {};
+    return (
+      (typeof remote === 'string' && !repoName.isName(remote)) ||
+      (typeof folder === 'string' && !folder.startsWith('/')) ||
+      (typeof branch === 'string' && !branchName.isName(branch))
+    );
   }
 
   // Whether it fits in the log.
@@ -139,6 +151,8 @@ export class PretendCommands {
     const { runner } = this.#parts;
     const { agent, title, message, repo = null, reportsTo = null } = args;
     const { branch = null, model = null, effort = null } = args;
+    const hasWorktree = typeof repo?.remote === 'string' || args.worktree === true;
+    const state = { repo, branch, model, effort };
     const session = `${box}-${crypto.randomUUID()}`;
     return {
       state: 'done',
@@ -150,11 +164,12 @@ export class PretendCommands {
           session,
           body: { agent, title, message, repo, reportsTo },
         },
-        runner.state(session, { repo, branch, model, effort }),
+        hasWorktree ? runner.worktrees.begun(session, state) : runner.state(session, state),
         ...runner.tell(session, { id, mode: 'queue', message }),
       ],
       after: () => {
-        runner.next(session);
+        if (hasWorktree) runner.worktrees.make(session);
+        else runner.next(session);
       },
     };
   }
@@ -186,6 +201,15 @@ export class PretendCommands {
   #continue(id: string, session: string): Outcome {
     const { runner } = this.#parts;
     if (runner.turn(session)) return refused('not_possible');
+    if (runner.worktrees.lacks(session) && this.#parts.sessions.state(session)?.repo) {
+      return {
+        state: 'done',
+        drafts: [runner.worktrees.begun(session)],
+        after: () => {
+          runner.worktrees.make(session);
+        },
+      };
+    }
     return {
       state: 'done',
       drafts: runner.carryOn(session, id),

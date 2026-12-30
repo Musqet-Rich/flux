@@ -42,8 +42,8 @@ const ask = async <M extends Method>(
 ): Promise<Requests[M]['result'] | string | undefined> => {
   const answered = desk.asks(app)[method]?.(params);
   if (answered === undefined) return undefined;
-  if ('error' in answered) return answered.error.code;
-  return ('later' in answered ? await answered.later : answered).parts[0];
+  const all = 'later' in answered ? await answered.later : answered;
+  return 'error' in all ? all.error.code : all.parts[0];
 };
 
 // All that a command says, as an app reads it.

@@ -1,6 +1,7 @@
 import type { KnownEntry, QueueItem, RowStamps, SessionRow, SessionState } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
+import { freshState } from './fresh-state.ts';
 import type { PretendLog } from './pretend-log.ts';
 
 type QueueEntry = Extract<KnownEntry, { kind: 'queue' }>;
@@ -31,6 +32,13 @@ export class PretendSessions {
     return this.#log.inForce('session.state', session)[0]?.body;
   }
 
+  // Its state with a change to it. `since` moves only with `run`.
+  changed(session: string, change: Partial<SessionState>, now: number): SessionState {
+    const before = this.state(session) ?? freshState;
+    const isSame = change.run === undefined || change.run === before.run;
+    return { ...before, ...change, since: isSame ? before.since : now };
+  }
+
   queue(session: string): QueueItem[] {
     return this.queueEntries(session).map(({ body }) => body);
   }
@@ -50,6 +58,13 @@ export class PretendSessions {
     return this.queueEntries(session).filter(
       ({ body: { status } }) => status === 'waiting' || status === 'held',
     );
+  }
+
+  // The pretend agent asks at the end of what it says.
+  #question(session: string): string | undefined {
+    const said = this.#log.ofSession(session).findLast(({ kind }) => kind === 'msg.agent');
+    if (said?.kind !== 'msg.agent') return undefined;
+    return said.body.text.split(/(?<=[.?]) /u).findLast((one) => one.endsWith('?'));
   }
 
   rows(): SessionRow[] {
@@ -87,6 +102,8 @@ export class PretendSessions {
       else if (body.name === 'order') row.order = body.value;
       else row.seen = body.value;
     }
+    const asks = row.state?.why === 'question' ? this.#question(session) : undefined;
+    if (asks !== undefined) row.asks = asks;
     if (Object.keys(stamps).length > 0) row.stamps = stamps;
     return [row];
   }

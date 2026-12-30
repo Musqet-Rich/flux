@@ -33,6 +33,9 @@ export interface Reads {
   // last thing happened that the chat shows, or when the session was opened: what the operator
   // marks does not count, nor what the owner tidies up. Nothing if neither is here.
   activity: (session: string) => { queued: number; active: number | undefined };
+  // The last that the agent wrote in it, as far as it is in the log: of a very long text the end is
+  // not.
+  lastWords: (session: string) => string | undefined;
   // Every command that has no result yet, or only `started`, oldest first, so that those of one log
   // are in order. Only a result takes one off this list: whoever is to act on it answers one that
   // came too late with `expired` (2-messages-versions, 3.2). So those for other boxes are in it too,
@@ -136,6 +139,15 @@ const activity = (
   };
 };
 
+const lastWords = ({ sql }: LogFile, session: string): string | undefined => {
+  const last = sql(
+    `SELECT log, seq, text FROM d_facts JOIN entries USING (log, seq)
+     WHERE session = ? AND message = 1 AND counts = 1 AND kind = 'msg.agent'
+     ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT 1`,
+  );
+  return known(last.all(session)).find(isOf('msg.agent'))?.body.text;
+};
+
 export const reads = (
   file: LogFile,
   { inForce }: Facts,
@@ -148,6 +160,7 @@ export const reads = (
   queue: (session) => run(() => queue(file, session)),
   turns: (session) => run(() => turns(file, session)),
   activity: (session) => run(() => activity(file, toOurs, session)),
+  lastWords: (session) => run(() => lastWords(file, session)),
   openCommands: () => run(() => openCommands(file)),
   command: (id) => run(() => command(file, id)),
   results: (id) => run(() => results(file, id)),

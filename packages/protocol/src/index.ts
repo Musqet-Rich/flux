@@ -1,8 +1,11 @@
 export { attachmentLimits } from './attachment-limits.ts';
+export { branchName } from './branch-name.ts';
 export { carryOver } from './carry-over.ts';
 export type { ChannelMessage } from './channel-message.ts';
 export { channelMessage } from './channel-message.ts';
 export type { BoxPresence } from './box-presence.ts';
+export type { ChangedFile, ChangedPiece } from './changed-files.ts';
+export { changedFiles } from './changed-files.ts';
 export type { CommandAnswers, CommandArgs, CommandName, RefusedCode } from './commands.ts';
 export { commands } from './commands.ts';
 export type { DoorMessage } from './door-message.ts';
@@ -12,6 +15,8 @@ export type { EntryBodies, EntryKind, KnownEntry } from './entry-kinds.ts';
 export { entryKinds } from './entry-kinds.ts';
 export { features } from './features.ts';
 export type { Attachment, Place, Repo } from './fields.ts';
+export type { FolderFile } from './folder-files.ts';
+export { folderFiles } from './folder-files.ts';
 export type { ErrorCode, Frame, FrameError } from './frame.ts';
 export type { GuestFrame } from './guest-frame.ts';
 export { guestFrame } from './guest-frame.ts';
@@ -71,6 +76,7 @@ export type {
   BackgroundWork,
   LatestTurn,
   PullRequest,
+  PullRequestTrouble,
   SessionState,
   WhyCode,
 } from './session-state.ts';

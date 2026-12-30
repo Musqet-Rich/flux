@@ -68,16 +68,20 @@ export class TestApp {
   }
 
   // Asks and gives back every part of the answer.
-  parts(method: string, params: unknown): Answer[] {
+  parts(method: string, params: unknown, to?: string): Answer[] {
     this.#count += 1;
     const id = `question-${String(this.#count)}`;
-    this.line.send({ type: 'req', id, method, params });
+    this.line.send({ type: 'req', id, method, params, to });
     this.clock.pass(0);
     return this.frames.filter((one): one is Answer => one.type === 'res' && one.id === id);
   }
 
-  results<M extends Method>(method: M, params: Requests[M]['params']): Requests[M]['result'][] {
-    return this.parts(method, params).map((answer) => {
+  results<M extends Method>(
+    method: M,
+    params: Requests[M]['params'],
+    to?: string,
+  ): Requests[M]['result'][] {
+    return this.parts(method, params, to).map((answer) => {
       if (!answer.ok || !requests.isResult(method, answer.result)) {
         throw new Error(`no answer to ${method}`);
       }
@@ -86,13 +90,17 @@ export class TestApp {
   }
 
   // For an answer in one part.
-  ask<M extends Method>(method: M, params: Requests[M]['params']): Requests[M]['result'] {
-    return first(this.results(method, params));
+  ask<M extends Method>(
+    method: M,
+    params: Requests[M]['params'],
+    to?: string,
+  ): Requests[M]['result'] {
+    return first(this.results(method, params, to));
   }
 
   // The code of a refusal.
-  code(method: string, params: unknown): string | undefined {
-    const answer = first(this.parts(method, params));
+  code(method: string, params: unknown, to?: string): string | undefined {
+    const answer = first(this.parts(method, params, to));
     return answer.ok ? undefined : answer.error.code;
   }
 

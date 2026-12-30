@@ -1,21 +1,19 @@
 import type { ReactElement } from 'react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import type { InboxItem } from '../list/inbox.ts';
-import type { InboxPlaces } from '../list/inbox-places.ts';
-import { menuChoices } from '../list/menu-choices.ts';
+import type { MenuChoice } from '../list/menu-choices.ts';
 
 export interface OpenMenu {
   item: InboxItem;
   // The button it belongs to.
   button: HTMLElement;
+  // As they were when it was opened.
+  choices: readonly MenuChoice[];
 }
 
 interface Props {
   menu: OpenMenu;
-  places: InboxPlaces;
-  // Something was chosen, and it has been asked for.
-  chosen: () => void;
   closed: () => void;
 }
 
@@ -34,10 +32,9 @@ const show = (menu: HTMLElement, button: HTMLElement): void => {
 
 // The choices for one session. The browser closes it at Escape or a tap beside it, and gives the
 // focus back to the button.
-export const SessionMenu = ({ menu, places, chosen, closed }: Props): ReactElement => {
-  const { item, button } = menu;
+export const SessionMenu = ({ menu, closed }: Props): ReactElement => {
+  const { item, button, choices } = menu;
   const element = useRef<HTMLFieldSetElement>(null);
-  const [choices] = useState(() => menuChoices(item, places, Date.now()));
 
   useLayoutEffect(() => {
     if (element.current !== null) show(element.current, button);
@@ -60,7 +57,6 @@ export const SessionMenu = ({ menu, places, chosen, closed }: Props): ReactEleme
           onClick={() => {
             element.current?.hidePopover();
             choose();
-            chosen();
           }}
         >
           {label}

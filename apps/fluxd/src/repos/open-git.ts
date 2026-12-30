@@ -3,7 +3,9 @@ import { dirname } from 'node:path';
 import { findProgram } from '../find-program.ts';
 import { type Ran, runProgram, type RunOptions } from './run-program.ts';
 
-export interface GitRun extends Partial<Pick<RunOptions, 'within' | 'quietFor'>> {
+export interface GitRun extends Partial<
+  Pick<RunOptions, 'within' | 'quietFor' | 'enough' | 'isBytes' | 'input'>
+> {
   // More for its environment.
   readonly mark?: Readonly<Record<string, string>>;
 }
@@ -76,14 +78,14 @@ export const openGit = ({ env: given }: GitOptions): Git => {
   const { signal } = ending;
   const missing: Ran = { how: 'missing', code: null, output: '', said: '' };
   return {
-    run: (folder, args, { mark = {}, within = short, quietFor } = {}) => {
+    run: (folder, args, { mark = {}, within = short, ...how } = {}) => {
       const program = findProgram('git', env['PATH']);
       if (program === undefined) return Promise.resolve(missing);
       return runProgram(program, [...settings, ...args], {
         folder,
         env: { ...env, ...unasked, GIT_CEILING_DIRECTORIES: dirname(folder), ...mark },
         within,
-        ...(quietFor !== undefined && { quietFor }),
+        ...how,
         signal,
       });
     },

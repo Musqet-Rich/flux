@@ -1,21 +1,28 @@
 import type { ReactElement } from 'react';
 
 import { countGroups } from '../list/count-groups.ts';
+import type { DeletedSession } from '../list/deleted-sessions.ts';
 import type { Inbox } from '../list/inbox.ts';
+import type { InboxPlaces } from '../list/inbox-places.ts';
+import type { DropMark } from '../page/drop-mark.ts';
+import { DeletedGroup } from './DeletedGroup.tsx';
 import { FocusKeeper } from './FocusKeeper.tsx';
 import { SessionGroup } from './SessionGroup.tsx';
 import type { ListActions } from './SessionItem.tsx';
 
 interface Props {
   inbox: Inbox;
+  deleted: readonly DeletedSession[];
+  restore: InboxPlaces['restore'];
   now: number;
   current: string | undefined;
   director: string | undefined;
   actions: ListActions;
+  mark?: DropMark | null | undefined;
 }
 
-// The four parts of the list.
-export const SessionGroups = ({ inbox, ...shared }: Props): ReactElement => {
+// The four parts of the list, and what was deleted.
+export const SessionGroups = ({ inbox, deleted, restore, ...shared }: Props): ReactElement => {
   const { needs, working, snoozed, settled } = inbox;
   const counts = countGroups(inbox);
   return (
@@ -33,6 +40,7 @@ export const SessionGroups = ({ inbox, ...shared }: Props): ReactElement => {
         <SessionGroup title="Snoozed" items={snoozed} count={counts.snoozed} isFolded {...shared} />
       )}
       <SessionGroup title="Settled" items={settled} count={counts.settled} isFolded {...shared} />
+      {deleted.length === 0 ? null : <DeletedGroup {...{ deleted, restore }} />}
     </FocusKeeper>
   );
 };

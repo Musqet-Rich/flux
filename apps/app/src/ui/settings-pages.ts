@@ -2,7 +2,9 @@ import type { ComponentType } from 'react';
 
 import type { AppParts } from '../page/app-parts.ts';
 import { AppearancePage } from './AppearancePage.tsx';
+import { BoxesPage } from './BoxesPage.tsx';
 import { DefaultsPage } from './DefaultsPage.tsx';
+import { DevicesPage } from './DevicesPage.tsx';
 import type { IconName } from './Icon.tsx';
 
 export interface SettingsPage {
@@ -16,6 +18,8 @@ export interface SettingsPage {
 // Every page of the settings, in the order of the menu. One that is added here is all there: in the
 // menu, at its address and on a phone.
 export const settingsPages: readonly SettingsPage[] = [
+  { id: 'boxes', name: 'Boxes', icon: 'box', Page: BoxesPage },
   { id: 'defaults', name: 'Defaults', icon: 'gear', Page: DefaultsPage },
   { id: 'appearance', name: 'Appearance', icon: 'sun', Page: AppearancePage },
+  { id: 'devices', name: 'Devices', icon: 'phone', Page: DevicesPage },
 ];

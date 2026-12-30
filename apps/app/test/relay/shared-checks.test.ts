@@ -22,6 +22,7 @@ const benchOn = async (): Promise<Bench> => {
     box: boxId('harbour'),
     agent: 'claude',
     long: 'Take a long while',
+    changed: () => '/code/lantern',
     patience: 25_000,
     sleeper: {
       box: attic,

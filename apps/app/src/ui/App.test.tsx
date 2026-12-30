@@ -37,11 +37,11 @@ test('marks the open session, and shows it with its standing and repo', () => {
   expect(draw([], { open: idOf('one') })).toContain('This session is not in your list.');
 });
 
-test('what was deleted is not shown, also not by its address', () => {
+test('what was deleted is only under "Recently deleted", and its address says so', () => {
   const rows = [madeRow('gone', { deleted: noon })];
   const page = draw(rows, { open: idOf('gone') });
-  expect(page).toContain('No sessions yet.');
-  expect(page).toContain('This session is not in your list.');
+  expect(page).toMatch(/aria-expanded="false".*?Recently deleted <span>1</u);
+  expect(page).toContain('This session was deleted.');
   expect(page).not.toContain('>gone<');
 });
 
@@ -77,11 +77,11 @@ test('only a session of the operator can be put away, and not the Director', () 
   const rows = [madeRow('boss'), madeRow('lead', { reportsTo: 'director' }), madeRow('alone')];
   const page = drawPage(rows, { open: idOf('lead') });
   const withMenu = (): string[] =>
-    [...page.draw().matchAll(/Snooze or settle \w+/gu)].map(([label]) => label);
+    [...page.draw().matchAll(/More for \w+/gu)].map(([label]) => label);
   // Somebody is the Director, and nobody has said who.
   expect(withMenu()).toEqual([]);
   page.seam.line.entries(madeValue(1, 'setting', { name: 'director', value: idOf('boss') }));
-  expect(withMenu()).toEqual(['Snooze or settle alone']);
+  expect(withMenu()).toEqual(['More for alone']);
   expect(page.draw()).toContain('Team of 1');
 });
 

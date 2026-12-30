@@ -26,8 +26,8 @@ export interface Seam {
   trouble?: Watched<Trouble> | undefined;
   // What the operator is asked about the members. Missing in the pretend one.
   questions?: Questions | undefined;
-  // Missing if there is nothing to add or remove. Pairing and its screens are below.
-  changeMembers?: ((action: MemberAction) => Promise<void>) | undefined;
+  // This app among the members, and how it removes others. Missing in the pretend one.
+  membership?: Membership | undefined;
 }
 
 export interface Line {
@@ -58,7 +58,26 @@ export interface Member {
   heard?: number | undefined;
 }
 
-export type MemberAction = { do: 'add'; type: MemberType } | { do: 'remove'; member: string };
+export interface Membership {
+  // The id of this app.
+  self: string;
+  // Whom the operator has removed on this app.
+  removed: Watched<readonly Removed[]>;
+  // Counts at once, and is told to the box in reach. Of those to `keep`, one that was added only
+  // through a removed one is added anew in the same step (3-security, 3.3).
+  remove: (removal: Removal) => void;
+}
+
+export interface Removal {
+  members: readonly string[];
+  keep: readonly string[];
+}
+
+export interface Removed {
+  member: Who;
+  // A full box, and not the one that is removed, has it on its list. Until then it is not removed.
+  isKnown: boolean;
+}
 
 export interface Who {
   id: string;

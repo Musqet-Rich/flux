@@ -26,8 +26,13 @@ test('shows something else in place of what broke, until there is a new one to d
 // Drawing on a server, as the other tests do, knows no guards, so this looks at how it is built.
 test('each session of the list is inside a guard of its own', () => {
   const nobody = undefined;
-  const item = { row: madeRow('one'), standing: 'finished', canPutAway: true, team: [] } as const;
-  const actions = { open: vi.fn<() => void>(), menu: vi.fn<() => void>() };
+  const about = { standing: 'finished', canPutAway: true, isDone: true, key: 0 } as const;
+  const item = { ...about, row: madeRow('one'), team: [] };
+  const actions = {
+    open: vi.fn<() => void>(),
+    menu: vi.fn<() => void>(),
+    move: vi.fn<() => void>(),
+  };
   const li = SessionItem({ item, now: noon, current: nobody, director: nobody, actions });
   const { children } = li.props as { children: ReactNode[] };
   const [first, ...rest] = children;

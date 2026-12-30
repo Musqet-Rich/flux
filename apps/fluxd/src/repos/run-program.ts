@@ -1,5 +1,5 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import type { Readable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 
 import { errorCode } from '../error-code.ts';
 
@@ -10,6 +10,12 @@ export interface RunOptions {
   readonly within: number;
   // The same since it last said something.
   readonly quietFor?: number;
+  // Once it has said this much, it is ended, and that is no failure.
+  readonly enough?: number;
+  // Its output is given byte by byte, each as the letter with its number, as it may not be UTF-8.
+  readonly isBytes?: boolean;
+  // All that it can read, byte by byte as well. Then its input ends.
+  readonly input?: string;
   readonly signal: AbortSignal;
 }
 
@@ -18,6 +24,8 @@ export interface Ran {
   readonly how: 'done' | 'failed' | 'late' | 'ended' | 'missing';
   readonly code: number | null;
   readonly output: string;
+  // There was more than `enough`.
+  readonly isCut?: boolean;
   // What it said beside that. It can hold a password.
   readonly said: string;
 }
@@ -34,13 +42,13 @@ const begin = (
   program: string,
   args: readonly string[],
   { folder, env }: RunOptions,
-): ChildProcessByStdio<null, Readable, Readable> | undefined => {
+): ChildProcessByStdio<Writable, Readable, Readable> | undefined => {
   try {
     return spawn(program, args, {
       cwd: folder,
       env,
       detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
   } catch {
     return undefined;
@@ -55,10 +63,16 @@ class Running {
   readonly #timers = new Map<string, NodeJS.Timeout>();
   #output = '';
   #said = '';
-  #stopped: 'late' | 'ended' | undefined;
+  #stopped: 'late' | 'ended' | 'enough' | undefined;
+  readonly #enough: number;
+  readonly #letters: 'latin1' | 'utf8';
+  readonly #input: string;
 
-  constructor(child: Child) {
+  constructor(child: Child, { enough = Infinity, isBytes = false, input = '' }: RunOptions) {
     this.#child = child;
+    this.#enough = enough;
+    this.#letters = isBytes ? 'latin1' : 'utf8';
+    this.#input = input;
   }
 
   // One clock of each name: a later one takes its place.
@@ -68,8 +82,12 @@ class Running {
   }
 
   listen(heard: () => void): void {
-    this.#child.stdout.setEncoding('utf8').on('data', (text: string) => {
+    // It may end before it has read all of it, or read nothing.
+    this.#child.stdin.on('error', () => {});
+    this.#child.stdin.end(this.#input, 'latin1');
+    this.#child.stdout.setEncoding(this.#letters).on('data', (text: string) => {
       if (this.#output.length < mostOutput) this.#output += text;
+      if (this.#output.length > this.#enough) this.stop('enough');
       heard();
     });
     this.#child.stderr.setEncoding('utf8').on('data', (text: string) => {
@@ -79,7 +97,7 @@ class Running {
   }
 
   // With all that it has started, and by force if that takes too long.
-  stop(how: 'late' | 'ended'): void {
+  stop(how: 'late' | 'ended' | 'enough'): void {
     this.#stopped ??= how;
     this.#kill('SIGTERM');
     this.after('kill', killAfter, () => {
@@ -93,7 +111,9 @@ class Running {
     if (this.#stopped !== undefined) this.#kill('SIGKILL');
     this.#child.stdout.destroy();
     this.#child.stderr.destroy();
-    return { how: this.#stopped ?? how, code, output: this.#output, said: this.#said };
+    const ran = { code, output: this.#output, said: this.#said };
+    if (this.#stopped !== 'enough') return { ...ran, how: this.#stopped ?? how };
+    return { ...ran, how: 'done', output: ran.output.slice(0, this.#enough), isCut: true };
   }
 
   #kill(signal: NodeJS.Signals): void {
@@ -105,7 +125,8 @@ class Running {
   }
 }
 
-// Runs a program that nobody can answer: it has no terminal and no input, so whatever would ask for
+// Runs a program that nobody can answer: it has no terminal, and its input ends at once
+// or after what it is given, so whatever would ask for
 // a password or a yes fails instead. No shell sees what it is given. Never rejects, and ends all that
 // it started if it takes too long.
 export const runProgram = (
@@ -117,7 +138,7 @@ export const runProgram = (
   const child = begin(program, args, options);
   if (!child) return Promise.resolve({ how: 'failed', code: null, output: '', said: '' });
   const { promise, resolve } = Promise.withResolvers<Ran>();
-  const running = new Running(child);
+  const running = new Running(child, options);
   const abort = (): void => {
     running.stop('ended');
   };

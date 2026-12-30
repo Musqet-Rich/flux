@@ -3,6 +3,8 @@ import type { Bench, PretendOptions, SharedCheck } from '../src/index.ts';
 import { clocks, pretendFluxd } from '../src/index.ts';
 import { network } from '../src/network.ts';
 
+const changed = (): string => '/code/lantern';
+
 // Runs a check against a pretend fluxd of its own, which stands still once it is over. `through`
 // may put something between the two.
 export const onPretend = async (
@@ -30,7 +32,7 @@ export const onPretend = async (
     },
   };
   try {
-    await run(through({ open, box, agent: 'claude', long: 'Take a long while', sleeper }));
+    await run(through({ open, box, agent: 'claude', long: 'Take a long while', changed, sleeper }));
   } finally {
     isOver = true;
   }

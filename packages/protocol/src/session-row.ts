@@ -41,6 +41,9 @@ export interface SessionRow {
   active: number;
   // When it was deleted, if it still can be brought back.
   deleted?: number | null | undefined;
+  // The question that it ended its turn with, on one line, while its `why` is `question`. Missing if
+  // the box has no words for it, or is an older one.
+  asks?: string | null | undefined;
   // Left out only if nothing in it has ever been set. A change without a stamp is then right.
   stamps?: RowStamps | undefined;
 }
@@ -66,6 +69,7 @@ export const sessionRow: Guard<SessionRow> = isShape<SessionRow>({
   queued: isCount,
   active: isTime,
   deleted: isMaybe(isTime),
+  asks: isMaybe(isWords),
   stamps: isOptional(
     isShape<RowStamps>({
       title: isOptional(isCount),

@@ -1,8 +1,11 @@
 import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } from '@flux/protocol';
 
 import type { LongTexts } from './long-texts.ts';
+import { madeUpRepos } from './made-up-repos.ts';
+import { network } from './network.ts';
 import type { PretendDetails } from './pretend-details.ts';
 import type { PretendFiles } from './pretend-files.ts';
+import { pretendFolders } from './pretend-folders.ts';
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
@@ -42,6 +45,11 @@ const textOf = ({ text }: Pick<Entry, 'text'>): string => text;
 
 const list = ({ sessions, partSize }: AnswersFrom): Answered<'sessions.list'> => ({
   parts: inParts(sessions.rows(), partSize).map((rows) => ({ sessions: rows })),
+});
+
+// Of the box that is asked, or of the one the line is to.
+const repos = (box = network.harbour): Answered<'box.repos'> => ({
+  parts: [{ repos: [...madeUpRepos.on(box)] }],
 });
 
 // Everything in force that is not about a session, but for what notifications are signed with and
@@ -168,9 +176,11 @@ const detail = (
 
 export const pretendAnswers: {
   list: typeof list;
+  repos: typeof repos;
   values: typeof values;
   page: typeof page;
   cost: typeof cost;
   search: typeof search;
   detail: typeof detail;
-} = { list, values, page, cost, search, detail };
+  folders: typeof pretendFolders;
+} = { list, repos, values, page, cost, search, detail, folders: pretendFolders };

@@ -112,3 +112,31 @@ test('only an app hands in commands and changes values, and not another box', as
   expect(store.command(id)).toBeUndefined();
   expect(store.values('setting')).toEqual([]);
 });
+
+const web = { remote: 'example.com/team/web' };
+const withToken = 'https://me:made-up-token@example.com/team/web'; // secrets-allow: made up
+
+test.each([
+  { repo: { remote: withToken } },
+  { repo: { remote: 'https://example.com/team/web?token=made-up-token' } },
+  { repo: { remote: 'git@example.com:team/web' } },
+  { repo: { remote: 'me/made-up-token%40example.com/team/web' } },
+  // In the wrong field.
+  { repo: { box: 'b'.repeat(22), folder: withToken } },
+  { repo: web, branch: withToken },
+  { repo: web, branch: 'me:made-up-token@example.com/team/web' },
+  { repo: web, branch: '--upload-pack=made-up-token' },
+])('a session with %j is refused before anything of it is written', async (place) => {
+  const { store, session, greeted } = await answersWorld();
+  const app = greeted();
+  const open = (more: object): object =>
+    sent(session, {
+      name: 'session.open',
+      args: { agent: 'claude', title: 'Go', message: { text: 'Go' }, ...more },
+    });
+  expect(app.refusal('command.send', open(place))).toBe('bad_request');
+  expect(store.command(id)).toBeUndefined();
+  expect(JSON.stringify(app.frames)).not.toContain('made-up-token');
+  send(app, open({ repo: web, branch: 'mend/cart' }));
+  expect(store.command(id)).toBeDefined();
+});

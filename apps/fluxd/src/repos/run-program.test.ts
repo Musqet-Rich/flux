@@ -25,6 +25,16 @@ test('nothing can be typed for it, and it has no terminal', async () => {
   expect((await runProgram('/bin/sh', ['-c', script], how)).output).toBe('');
 });
 
+test('it can be given something to read, byte by byte, and need not read it', async () => {
+  const given = { ...how, isBytes: true, input: 'a\0\u00E9' };
+  expect((await runProgram('/bin/cat', [], given)).output).toBe('a\0\u00E9');
+  const long = { ...how, input: 'a'.repeat(1_000_000) };
+  expect(await runProgram('/bin/sh', ['-c', 'echo done'], long)).toMatchObject({
+    how: 'done',
+    output: 'done\n',
+  });
+});
+
 test.each([
   ['takes too long', { within: 200 }],
   ['says nothing for too long', { quietFor: 200 }],
@@ -70,4 +80,17 @@ test('what it had started is ended too if only that does not listen', async () =
   await vi.waitFor(() => {
     expect(() => process.kill(Number(ran.output), 0)).toThrow('ESRCH');
   });
+});
+
+test('one that has said enough is ended, and that is no failure', async () => {
+  const script = 'while :; do echo 12345678; done';
+  const ran = await runProgram('/bin/sh', ['-c', script], { ...how, enough: 20 });
+  expect(ran).toMatchObject({ how: 'done', output: '12345678\n12345678\n12', isCut: true });
+  const all = await runProgram('/bin/sh', ['-c', 'printf 12'], { ...how, enough: 2 });
+  expect(all).toEqual({ how: 'done', code: 0, output: '12', said: '' });
+});
+
+test('what is not UTF-8 is given byte by byte if that is asked for', async () => {
+  const ran = await runProgram('/usr/bin/printf', [String.raw`a\351`], { ...how, isBytes: true });
+  expect(ran.output).toBe('a\u00E9');
 });

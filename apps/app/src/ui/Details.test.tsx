@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { detailsPage } from '../../test/details-page.ts';
 import type { DetailsPage } from '../../test/details-page.ts';
@@ -131,6 +131,23 @@ test('it can be settled from here, and brought back', () => {
   expect(one.seam.line.last('value.set').params).toMatchObject({
     body: { name: 'place', value: { place: 'normal' } },
   });
+});
+
+test('it can be deleted from here, and then its place says where to find it', () => {
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const one = detailsPage();
+  one.click('Delete…');
+  now.mockReturnValue(1000);
+  one.click('Delete');
+  expect(one.seam.line.last('value.set').params).toMatchObject({
+    kind: 'session.deleted',
+    session: idOf('one'),
+    body: { deleted: true },
+  });
+  one.goesOn({}, { deleted: one.parts.clock.now() });
+  expect(one.details()).toBeNull();
+  expect(one.page.querySelector('main')?.textContent).toContain('This session was deleted.');
+  now.mockRestore();
 });
 
 test('the cost is asked when the fold is opened, and again when a turn is over', async () => {

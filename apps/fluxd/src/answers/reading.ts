@@ -14,7 +14,7 @@ import { valuesAnswer } from './values-answer.ts';
 export type Answered<M extends Method = Method> =
   | { parts: Requests[M]['result'][] }
   | { error: FrameError }
-  | { later: Promise<{ parts: Requests[M]['result'][] }> };
+  | { later: Promise<{ parts: Requests[M]['result'][] } | { error: FrameError }> };
 
 // One for each method this box can answer. What is asked is well made by then.
 export type Methods = { [M in Method]?: (params: Requests[M]['params']) => Answered<M> };
@@ -26,16 +26,20 @@ export interface ReadsFrom {
   members: Members;
   details: Pick<Holdings['details'], 'piece'>;
   attachments: Pick<Holdings['attachments'], 'piece' | 'put'>;
-  repos: Pick<Holdings['repos'], 'list'>;
+  repos: Pick<Holdings['repos'], 'list' | 'changes' | 'change' | 'files'>;
   now: () => number;
 }
 
 // For so long a session that was settled by hand stays in the list (1-log, 3.3).
 const settledFor = 30 * 24 * 60 * 60 * 1000;
 
+// For so long a deleted one can be brought back (1-log, 3.7).
+const deletedFor = 7 * 24 * 60 * 60 * 1000;
+
 const list = ({ store, now }: ReadsFrom): Answered<'sessions.list'> => {
   const since = now() - settledFor;
-  const rows = sessionRows(store).filter(({ place, active, queued }) => {
+  const rows = sessionRows(store).filter(({ place, active, queued, deleted }) => {
+    if (typeof deleted === 'number') return deleted + deletedFor > now();
     const isOld = place?.place === 'settled' && (place.at ?? Infinity) < since && active < since;
     return !isOld || queued > 0;
   });

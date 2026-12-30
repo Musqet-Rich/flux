@@ -5,7 +5,7 @@ import type { Clock } from './clocks.ts';
 import type { AnswersFrom } from './pretend-answers.ts';
 import { pretendAnswers } from './pretend-answers.ts';
 import { pretendChange } from './pretend-change.ts';
-import type { PretendCommands } from './pretend-commands.ts';
+import { PretendCommands } from './pretend-commands.ts';
 import type { PretendLine } from './pretend-line.ts';
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendPresence } from './pretend-presence.ts';
@@ -47,12 +47,12 @@ export class PretendQuestions {
 
   ask(app: Asking, request: Request): void {
     const { method, params, to } = request;
-    const away = this.#away(to);
+    const away = this.#away(to, method, params);
     const answer = (answered: Answered): void => {
       this.#answer(app, request, answered);
     };
     if (!away && this.#parts.commands.terminal.ask(method, params, answer)) return;
-    answer(away ?? this.#read(method, params) ?? this.#write(app, method, params));
+    answer(away ?? this.#read(method, params, to) ?? this.#write(app, method, params));
   }
 
   #answer(app: Asking, { id, method, params }: Request, answered: Answered): void {
@@ -69,9 +69,9 @@ export class PretendQuestions {
   }
 
   // One that is not for this box is passed on, if the other can be reached.
-  #away(to: string | undefined): Answered | undefined {
+  #away(to: string | undefined, method: string, params: unknown): Answered | undefined {
     const { sessions, presence } = this.#parts;
-    if (to === undefined) return undefined;
+    if (to === undefined) return pretendAnswers.folders.away(sessions, method, params);
     const box = sessions.has(to) ? sessions.owner(to).box : to;
     if (!presence.has(box)) return no('not_found', 'nobody here knows that box or session');
     return presence.isAwake(box)
@@ -79,7 +79,7 @@ export class PretendQuestions {
       : no('away', 'that box is asleep or cannot be reached');
   }
 
-  #read(method: string, params: unknown): Answered | undefined {
+  #read(method: string, params: unknown, to?: string): Answered | undefined {
     const { log, sessions, runner, commands, presence, partSize, isBehind } = this.#parts;
     const from: AnswersFrom = {
       log,
@@ -91,6 +91,7 @@ export class PretendQuestions {
     if (!requests.has(method)) return unknown;
     if (!requests.isParams(method, params)) return no('bad_request', 'this makes no sense');
     if (method === 'sessions.list') return pretendAnswers.list(from);
+    if (method === 'box.repos') return pretendAnswers.repos(to);
     if (method === 'values.list') return pretendAnswers.values(from);
     if (method === 'detail.get' && requests.isParams(method, params)) {
       return pretendAnswers.detail(commands.long, runner, params);
@@ -104,7 +105,7 @@ export class PretendQuestions {
     if (method === 'session.cost' && requests.isParams(method, params)) {
       return pretendAnswers.cost(from, params);
     }
-    return undefined;
+    return pretendAnswers.folders.answer(sessions, method, params);
   }
 
   #write({ line, opened }: Asking, method: string, params: unknown): Answered {
@@ -114,6 +115,8 @@ export class PretendQuestions {
       return { parts: [{}] };
     }
     if (method === 'command.send' && requests.isParams(method, params)) {
+      if (PretendCommands.mayHoldAddress(params))
+        return no('bad_request', 'a repo and a branch go by their names');
       const order = commands.long.shorten(params);
       if (!commands.takes(order)) return no('bad_request', 'this does not fit in the log');
       const result = commands.accept(order);

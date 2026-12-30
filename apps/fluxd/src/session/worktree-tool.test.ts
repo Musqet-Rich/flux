@@ -77,6 +77,17 @@ test.each([
   ['a branch that is no text', { repo: REPO, branch: 7 }, 'The branch could not be read'],
   ['an empty branch', { repo: REPO, branch: '' }, 'The branch could not be read'],
   ['a branch of two lines', { repo: REPO, branch: 'a\nhunter2' }, 'The branch could not be read'],
+  [
+    'an address as the branch',
+    { repo: REPO, branch: 'https://someone:hunter2@example.invalid/web' },
+    'The branch could not be read',
+  ],
+  [
+    'an address without its scheme as the branch',
+    { repo: REPO, branch: '//hunter2@example.invalid/web' },
+    'The branch could not be read',
+  ],
+  ['a branch that git allows nobody', { repo: REPO, branch: 'hunter2..web' }, 'The branch could'],
   ['no fields', 'hunter2', 'The input has to be an object'],
   ['a list', ['hunter2'], 'The input has to be an object'],
 ])('it refuses %s, and does not repeat it', async (_, input, words) => {

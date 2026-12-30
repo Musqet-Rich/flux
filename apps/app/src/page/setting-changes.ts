@@ -20,7 +20,8 @@ export interface SettingChanges {
   // By the name of the setting. It outlives the window it was done in.
   standing: Watched<ReadonlyMap<string, SettingChange>>;
   // `null` is back to the default. Of two in a row the later one counts, also if the first has not
-  // arrived yet. `of`: the agent, for its model or effort.
+  // arrived yet. `of`: the agent, for its model or effort, or the box, for its
+  // name.
   change: <K extends SharedSort>(sort: K, value: SettingValues[K] | null, of?: string) => void;
 }
 

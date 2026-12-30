@@ -50,6 +50,10 @@ const lists: Broken[] = [
     toApp: rows((row) => ({ ...row, deleted: null })),
   },
   {
+    check: 'the line of a session that asks has its question, until it is answered',
+    toApp: rows((row) => ({ ...row, asks: 'Is this the one?' })),
+  },
+  {
     check: 'the values in force come once each, and nothing about sessions or push',
     toApp: entries((all) => [...all, ...all]),
   },
@@ -128,6 +132,24 @@ const orders: Broken[] = [
   },
 ];
 
+const repos: Broken[] = [
+  {
+    check: 'a box says which repos it has, each by a name that holds no address',
+    toApp: results((result) =>
+      result['repos'] === undefined
+        ? result
+        : { repos: [{ repo: { remote: 'https://example.invalid/a' }, folder: '/a' }] },
+    ),
+  },
+  {
+    check: 'a repo that is named by its address is refused, and nothing of it is written',
+    toApp: () => (message) =>
+      message.error
+        ? { ...message, error: { ...message.error, text: 'a-made-up-token' } }
+        : message,
+  },
+];
+
 const pages: Broken[] = [
   {
     check: 'the pages of a session, newest first, leave nothing out',
@@ -162,6 +184,7 @@ export const brokenVersions: readonly Broken[] = [
   ...lists,
   ...values,
   ...orders,
+  ...repos,
   ...pages,
   ...brokenTurns,
   ...brokenTerminals,

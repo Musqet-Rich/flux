@@ -22,5 +22,12 @@ export const relaySeam = (home: Home): Seam => {
       },
     },
     trouble,
+    membership: {
+      self: home.id,
+      removed: home.removals,
+      remove: (removal) => {
+        home.remove(removal);
+      },
+    },
   };
 };

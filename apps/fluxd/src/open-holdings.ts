@@ -1,4 +1,5 @@
 import { type BesideLog, openBesideLog } from './open-beside-log.ts';
+import { type Github, openGithub } from './pull-requests/open-github.ts';
 import { type Repos, openRepos } from './repos/open-repos.ts';
 import { reposFolder } from './repos-folder.ts';
 
@@ -11,6 +12,8 @@ type Options = Parameters<typeof openBesideLog>[1] & {
 export interface Holdings extends BesideLog {
   // Ended by whoever runs the sessions, together with these.
   readonly repos: Repos;
+  // Ended by whoever watches the pull requests.
+  readonly github: Github;
   // The folder that holds the repos.
   readonly reposFolder: string;
 }
@@ -24,6 +27,7 @@ export const openHoldings = (
   return {
     ...openBesideLog(folder, options),
     repos: openRepos({ env, folder, box: self, home, reposFolder: top }),
+    github: openGithub({ env, home }),
     reposFolder: top,
   };
 };

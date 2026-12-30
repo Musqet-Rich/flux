@@ -3,6 +3,7 @@ import type { FoundSession } from '../list/find-session.ts';
 import { findSession } from '../list/find-session.ts';
 import type { Inbox } from '../list/inbox.ts';
 import { inbox } from '../list/inbox.ts';
+import type { ShownSessions } from '../list/shown-sessions.ts';
 import { shownSessions } from '../list/shown-sessions.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { LineText } from '../page/line-text.ts';
@@ -13,6 +14,7 @@ import { useWatched } from './useWatched.ts';
 
 export interface InboxView {
   inbox: Inbox;
+  deleted: ShownSessions['deleted'];
   state: SessionsView['state'];
   now: number;
   director: string | undefined;
@@ -27,21 +29,24 @@ export interface InboxView {
 // The list as it is now, and what to say of the line. `held` is the session that stays where it was
 // in the list for as long as it is on screen.
 export const useInbox = (
-  parts: Pick<AppParts, 'connection' | 'clock' | 'trouble'>,
+  parts: Pick<AppParts, 'connection' | 'clock' | 'trouble' | 'places'>,
   session: string | undefined,
   held: string | undefined,
 ): InboxView => {
-  const view = shownSessions(useWatched(parts.connection.sessions));
   const now = useWatched(parts.clock);
+  const put = useWatched(parts.places.order.put);
+  const view = shownSessions(useWatched(parts.connection.sessions), put, now);
   const inForce = useWatched(parts.connection.values);
   const { values } = inForce;
-  const { text, missing } = useLineText(parts, view, values);
+  const isDeleted = view.deleted.some(({ row }) => row.session === session);
+  const { text, missing } = useLineText(parts, view, values, isDeleted);
   const settleAfter = valuesNow.setting(values, 'settle-after') ?? 'off';
   const director = valuesNow.director(inForce);
   const judge = { now, settleAfter, director, leads: view.leads };
   const found = findSession(session, view.sessions, values, judge);
   const { hold, release } = useHold(held, found);
   return {
+    deleted: view.deleted,
     inbox: inbox(view.sessions, { ...judge, hold }),
     state: view.state,
     now,

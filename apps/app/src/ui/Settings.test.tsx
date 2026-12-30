@@ -22,7 +22,7 @@ test('the settings open from below the list, over the chat, and close again', ()
   one.click('Settings');
   expect(has(one, 'dialog').hasAttribute('open')).toBe(true);
   // With room for a menu there is a page beside it.
-  expect(has(one, 'dialog [aria-current="page"]').textContent).toBe('Defaults');
+  expect(has(one, 'dialog [aria-current="page"]').textContent).toBe('Boxes');
   expect(document.activeElement?.textContent).toBe('Settings');
   one.click('Appearance');
   expect(has(one, 'dialog h3').textContent).toBe('Appearance');
@@ -69,7 +69,7 @@ test('nothing behind them can be reached, and one that the browser closes is clo
 test('an address of a later version is the menu on a phone, and the first page elsewhere', () => {
   const settings = { page: 'from-later' };
   expect(openPage([], { settings, isPhone: true }).page.querySelector('dialog nav')).not.toBeNull();
-  expect(has(openPage([], { settings }), 'dialog h3').textContent).toBe('Defaults');
+  expect(has(openPage([], { settings }), 'dialog h3').textContent).toBe('Boxes');
 });
 
 test('a default says which it is, is saved at once, and says so', async () => {

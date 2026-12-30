@@ -1,4 +1,4 @@
-import { entryKinds } from '@flux/protocol';
+import { entryKinds, repoName } from '@flux/protocol';
 
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
@@ -42,6 +42,25 @@ export const listChecks: readonly SharedCheck[] = [
   ),
 
   sharedCheck(
+    {
+      section: '1-log, 3.3',
+      name: 'the line of a session that asks has its question, until it is answered',
+    },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('Any question?');
+      await app.rest(session, 1);
+      const { state, asks } = await app.row(session);
+      must(state?.why === 'question', 'it waits for an answer');
+      must(typeof asks === 'string' && /^[^\n]{1,199}\?$/u.test(asks), 'its line has the question');
+      await app.say(session, 'Go on');
+      await app.rest(session, 2);
+      const later = await app.row(session);
+      must((later.asks ?? undefined) === undefined, 'it asks no more');
+    },
+  ),
+
+  sharedCheck(
     { section, name: 'the values in force come once each, and nothing about sessions or push' },
     async ({ connect }) => {
       const app = await connect();
@@ -74,6 +93,28 @@ export const listChecks: readonly SharedCheck[] = [
       must(info.body.version === hello.version, 'it has the version that the hello gave');
       const isSame = info.body.features.toSorted().join() === hello.features.toSorted().join();
       must(isSame, 'it has the features that the hello gave');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '2-messages-versions, 2.4',
+      name: 'a box says which repos it has, each by a name that holds no address',
+    },
+    async ({ connect }) => {
+      const app = await connect();
+      const repos = (await app.ask('box.repos', {})).flatMap((part) => part.repos);
+      const remotes = repos.flatMap(({ repo: { remote } }) =>
+        typeof remote === 'string' ? [remote] : [],
+      );
+      must(
+        remotes.every((remote) => repoName.isName(remote)),
+        'a remote is only host and path',
+      );
+      must(
+        repos.every(({ folder }) => folder.startsWith('/')),
+        'each has the folder that it is in',
+      );
     },
   ),
 ];

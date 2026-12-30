@@ -33,6 +33,10 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 `doing` is the step in progress: `none`, `turn`, `compact`, `stop`, `worktree`, `move` or `take`. `afterTurn` holds what waits for the turn to end: a move, a worktree, or both. New values of `doing` need gate 2 (2-messages-versions, 2.6). The owner watches the pull requests the session waits for. A new owner compares them with the state last seen, and wakes the session if something changed.
 
+**A pull request** belongs to a session once its agent has opened it. Claude says so by itself, with the address, and only GitHub counts (`github.com/team/web#12`) **[proved]**. It says the same after it wrote to one, changed, merged or closed it, and that adds none: it may be somebody else's. A session keeps 50: over that the oldest go, those first that are not open any more. Beside its state (`open`, `merged`, `closed`), its last commit and whether the session waits for it, each has what was last seen: `title`, `checks` (`running`, `passed`, `failed`, `unknown` if the sign-in may not read that, or `null` if nothing tests it), `review` (`required`, `approved`, `changes` or `null`) and `trouble`, why the owner cannot look at it now. Until the first look these are missing. `trouble` leaves the rest as it was: `no_program` (the box has no `gh`), `signed_out`, `refused` (gone, or not for this sign-in, which GitHub does not tell apart) and `no_answer`, else `null`. `troubleSince` says since when, so that an app can show how old the rest is.
+
+**How they are watched.** The owner asks through the person's own `gh`, whose sign-in Flux never reads: once a minute, one question for the open ones of all its sessions, at most 25 at a time **[V2]**. Those of deleted sessions and of sessions settled by hand are left out. Only what is new is written, so a restart tells nothing twice. If it goes wrong, the next look comes after 2 minutes, then 4, up to 30 **[V2]**; after at most 5 if `gh` is missing or signed out, as somebody may be putting that right; and after at least 15 if GitHub says that it was asked too much **[V2]**. The budget there is the person's own: with fewer than 200 questions left for the hour, Flux waits for the next one **[V2]**. One that is refused is asked for every half hour. `no_answer` is written after five failures in a row, about half an hour; the others at once.
+
 **In every value of 4 to 6** a field that no longer applies is written as `null`, never left out, because leaving it out means "I do not know it" (2-messages-versions, 2.1). Examples are the folder of a removed worktree, `afterTurn` with nothing waiting, and no next account.
 
 `turn.ended.how`: `finished`, `stopped` (by a person or manager), `failed` (the agent gave an error), `cut` (the process, fluxd or the box went down), `out` (the account ran out, or the service cannot be reached).
@@ -63,6 +67,8 @@ Two marks work while the owner sleeps: `place` (normal, settled, or snoozed unti
 5. Otherwise Needs you or Finished.
 
 **Never settles by itself:** the Director, Leads and Builders; a session in Needs you; one with an unseen result, a message in its queue, or background work.
+
+**The order** in a part of the list: those that ask something before those that are done, then the one that came to stand so last first. The operator can put a session elsewhere among those of its part. That is the mark `order`, a number on the same scale: a session without one is at minus its `since`, and the lowest is on top. A session goes halfway between its two neighbours, or 1000 beyond the last one, so a move is one entry. If there is no number between the two, the next one gets a new number too, and so on, the furthest written first. **It counts only until the session comes to stand so anew:** with a `since` later than the `stamp` of its `order` it goes by `since` again, or a new question could be hidden by where the session was put last week. The Director, sessions in a team, and settled and snoozed ones cannot be moved.
 
 The Director cannot be settled or snoozed. Settling by hand takes effect once no turn runs and none needs anyone; the owner then stops the agent and what it started, and stops watching its pull requests. A new message reopens it.
 
@@ -350,6 +356,7 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 22. **A long job that goes on after its account was used up, or the service failed, is a "carry on" turn** (5-accounts, 3.4). If its agent dies in that turn, the session goes to Needs you and not on by itself (3.2).
 23. **Where an organisation decides which MCP servers Claude Code may use, the tools of Flux can be missing,** and an older Claude Code may not start with them at all. Not tried, only read in the program: the newest says that it ignores them.
 24. **While a worktree is being made there is no turn, so nothing to stop.** Stop answers `not_possible`, and the agent goes on once the worktree is there, or the session needs the person. Mostly that is a matter of seconds, but a clone or a very large checkout can take many minutes.
+25. **A pull request that was opened without `gh`, or by a script that does not show its address, is not known to the session,** as Claude says nothing of it. If the same command also shows another pull request after it, Claude names that one instead, so it counts as the session's own and the opened one is missing **[proved]**. Nor is one known whose opening fluxd could not write down, on a full disk.
 
 ## 5. Left out on purpose
 

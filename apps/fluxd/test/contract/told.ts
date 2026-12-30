@@ -39,6 +39,8 @@ const asText = (event: AgentEvent, calls: ReadonlySet<string>): string => {
       return `${below(event)}tool-ended${event.failed ? ' failed' : ''}: ${event.output.split(/\n| with ID| \(| It is model/u)[0] ?? ''}`;
     case 'background':
       return `background [${event.work.map(({ description }) => description).join(', ')}]`;
+    case 'published':
+      return `published${event.again === true ? ' again' : ''} ${event.address}`;
     case 'exited':
       return `exited ${event.how} ${event.reason}`;
     case 'turn-ended':

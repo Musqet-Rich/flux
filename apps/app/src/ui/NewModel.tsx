@@ -14,7 +14,7 @@ interface Props {
 
 // What a new session runs on. With the default it goes on following that.
 export const NewModel = ({ model, box, isStill }: Props): ReactElement => {
-  const { options, isKnown, choice, pick } = model;
+  const { options, isKnown, choice, lost, pick } = model;
   const { meant } = options;
   if (!isKnown) {
     return <p className="note">{modelText.unknownText(box)} It starts with the default.</p>;
@@ -48,6 +48,7 @@ export const NewModel = ({ model, box, isStill }: Props): ReactElement => {
       <output className="note">
         <Notes
           of={[
+            lost,
             meant.model?.about ?? undefined,
             hasEfforts || meant.model === undefined ? undefined : modelText.noEfforts(meant.model),
             modelText.lackText(meant, box),

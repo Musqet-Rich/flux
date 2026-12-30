@@ -20,6 +20,17 @@ test('says why it needs someone, and just that it does for a reason we do not kn
   expect(line('needs_you', needs(null))).toBe('Needs you');
 });
 
+test('says what it asks, in its own words if they are known', () => {
+  const asks = needs('question');
+  expect(line('needs_you', { ...asks, asks: 'Shall I <b>go on</b>?' })).toBe(
+    'Shall I <b>go on</b>?',
+  );
+  expect(line('needs_you', { ...asks, asks: ' ' })).toBe('Has a question for you');
+  expect(line('needs_you', { ...asks, asks: null })).toBe('Has a question for you');
+  // It asked before, and now something else is wrong.
+  expect(line('needs_you', { ...needs('failed'), asks: 'Old?' })).toBe('Its last turn failed');
+});
+
 test('says what it is doing, how it ended and when it comes back', () => {
   expect(line('starting', { state: null })).toBe('Waiting for its box');
   expect(line('working')).toBe('Working');

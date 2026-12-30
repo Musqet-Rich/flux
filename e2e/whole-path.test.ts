@@ -88,7 +88,9 @@ const startSession = async (page: Page, folder: string, text: string): Promise<v
   await page.write('Message', text);
   await page.write('Folder, if it matters', folder);
   await page.shows('Starts in that folder.');
-  assert.equal((await page.texts('select option', 1)).length, 1);
+  // This box alone, and none of its folders is a repo.
+  const [, ...repos] = await page.texts('select option', 3);
+  assert.deepEqual(repos, ['No repo', 'Another one, by its address']);
   await page.press('Start');
   await page.shows(`re: ${text}`);
   assert.deepEqual(await page.texts('.row b', 1), [text]);

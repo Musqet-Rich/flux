@@ -1,8 +1,10 @@
 import type { ReactElement } from 'react';
+import { useState } from 'react';
 
 import type { FoundSession } from '../list/find-session.ts';
 import { menuChoices } from '../list/menu-choices.ts';
 import type { AppParts } from '../page/app-parts.ts';
+import { DeleteAsked } from './DeleteAsked.tsx';
 
 interface Props {
   parts: Pick<AppParts, 'places'>;
@@ -14,10 +16,11 @@ interface Props {
 const away = ['Bring back to inbox'];
 const here = ['Settle', 'Snooze until tomorrow'];
 
-// Out of the inbox or back to it: of what the menu in the list offers, what is wanted most.
+// Out of the inbox or back to it, and deleted: of what the menu in the list offers, what is wanted most.
 export const PutAway = ({ parts: { places }, found, released }: Props): ReactElement | null => {
+  const [isAsked, setIsAsked] = useState(false);
   if (!found.canPutAway) return null;
-  const { standing } = found;
+  const { row, standing } = found;
   return (
     <div className="acts" data-row tabIndex={-1}>
       {(standing === 'settled' || standing === 'snoozed' ? away : here).map((name) => (
@@ -34,6 +37,26 @@ export const PutAway = ({ parts: { places }, found, released }: Props): ReactEle
           {name}
         </button>
       ))}
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          setIsAsked(true);
+        }}
+      >
+        Delete…
+      </button>
+      {isAsked ? (
+        <DeleteAsked
+          title={row.title}
+          remove={() => {
+            places.remove(row);
+          }}
+          close={() => {
+            setIsAsked(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 };

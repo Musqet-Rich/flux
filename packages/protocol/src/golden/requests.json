@@ -482,6 +482,167 @@
       "result": {}
     },
     {
+      "name": "what a session has changed",
+      "method": "diff.list",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "result": {
+        "since": "origin/main",
+        "filtered": true,
+        "files": [
+          {
+            "path": "src/a b.ts",
+            "kind": "changed",
+            "added": 3,
+            "removed": 1
+          },
+          {
+            "path": "new.png",
+            "kind": "added",
+            "binary": true
+          },
+          {
+            "path": "src/new.ts",
+            "kind": "renamed",
+            "was": "src/old.ts",
+            "added": 0,
+            "removed": 0
+          },
+          {
+            "path": "caf\\xE9.txt",
+            "kind": "deleted",
+            "added": 0,
+            "removed": 7
+          },
+          {
+            "path": "latest",
+            "kind": "added",
+            "type": "link",
+            "added": 1,
+            "removed": 0
+          },
+          {
+            "path": "vendor/lib",
+            "kind": "changed",
+            "type": "repo",
+            "added": 1,
+            "removed": 1
+          },
+          {
+            "path": "huge.sql",
+            "kind": "added"
+          }
+        ],
+        "cut": true
+      }
+    },
+    {
+      "name": "nothing changed",
+      "method": "diff.list",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "result": {
+        "files": []
+      }
+    },
+    {
+      "name": "the lines of a changed file",
+      "method": "diff.file",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "path": "src/new.ts",
+        "was": "src/old.ts"
+      },
+      "result": {
+        "file": {
+          "path": "src/new.ts",
+          "kind": "renamed",
+          "was": "src/old.ts"
+        },
+        "pieces": [
+          {
+            "before": 10,
+            "after": 10,
+            "lines": [" one", "-two", "+2", "\\ No newline at end of file"],
+            "long": [2]
+          }
+        ],
+        "cut": true
+      }
+    },
+    {
+      "name": "a changed file with no lines",
+      "method": "diff.file",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "path": "new.png"
+      },
+      "result": {
+        "file": {
+          "path": "new.png",
+          "kind": "added",
+          "binary": true
+        },
+        "pieces": []
+      }
+    },
+    {
+      "name": "the folder of a session",
+      "method": "files.list",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "result": {
+        "files": [
+          {
+            "name": "src",
+            "type": "folder"
+          },
+          {
+            "name": "caf\\xE9.txt",
+            "type": "file",
+            "size": 0
+          },
+          {
+            "name": "latest",
+            "type": "link"
+          },
+          {
+            "name": "pipe",
+            "type": "other"
+          }
+        ],
+        "cut": true
+      }
+    },
+    {
+      "name": "an empty folder in it",
+      "method": "files.list",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "path": "src/a b"
+      },
+      "result": {
+        "files": []
+      }
+    },
+    {
+      "name": "a part of a file",
+      "method": "files.read",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "path": "src/a.ts",
+        "from": 3
+      },
+      "result": {
+        "data": "b25l",
+        "size": 6,
+        "version": "1a-2b-3c"
+      }
+    },
+    {
       "name": "where a command of a session would run",
       "method": "terminal.where",
       "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },

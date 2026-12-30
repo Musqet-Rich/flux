@@ -68,8 +68,12 @@ test('a message of the queue that cannot be drawn leaves the others', () => {
 
 test('a session that cannot be drawn leaves its team', () => {
   const noDirector = undefined;
-  const actions = { open: vi.fn<() => void>(), menu: vi.fn<() => void>() };
-  const one = { standing: 'finished', canPutAway: false } as const;
+  const actions = {
+    open: vi.fn<() => void>(),
+    menu: vi.fn<() => void>(),
+    move: vi.fn<() => void>(),
+  };
+  const one = { standing: 'finished', canPutAway: false, isDone: true, key: 0 } as const;
   const member = { ...one, row: madeRow('builder'), team: [] };
   const item = { ...one, row: broken(madeRow('lead'), 'title'), team: [member] };
   const page = mount(
