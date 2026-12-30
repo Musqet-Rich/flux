@@ -31,8 +31,9 @@ name: ci
 #                 head SHA.
 #   whole-path    drives the built app in the runner's own Chrome, through the
 #                 built relay and fluxd to a scripted agent
-#                 (e2e/whole-path.test.ts). A job of its own, so that it holds up
-#                 no other. Same trigger rule as check.
+#                 (e2e/whole-path.test.ts and the e2e/journey-*.test.ts, each
+#                 with a relay, a fluxd and a Chrome of its own). A job of its
+#                 own, so that it holds up no other. Same trigger rule as check.
 #
 # There is no release workflow on this branch, on purpose (ADR 0065): GitHub runs a tag's
 # workflows from the tagged commit, so a tag on a v3 commit publishes nothing.

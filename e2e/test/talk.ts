@@ -13,6 +13,10 @@ export interface Answer {
 export interface Said {
   registrations?: { registrationId: string; scopeURL: string }[];
   backgroundServiceEvent?: { eventName: string; instanceId: string };
+  // Of the field that asks for a file.
+  backendNodeId?: number;
+  // Of a download.
+  state?: string;
 }
 
 interface Heard {

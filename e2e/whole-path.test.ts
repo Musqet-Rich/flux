@@ -11,6 +11,7 @@ import type { Page } from './test/page.ts';
 import { openPage } from './test/page.ts';
 import type { Program } from './test/program.ts';
 import { program } from './test/program.ts';
+import { steps } from './test/steps.ts';
 
 // The whole path: a real browser with the built app, the built relay, the built fluxd, and a
 // scripted agent in place of Claude Code. No account and no sign-in, nothing outside this machine,
@@ -18,43 +19,7 @@ import { program } from './test/program.ts';
 
 type Env = Record<string, string>;
 
-const question = 'Are they the same? (yes/no) ';
-
-// Types `fluxd pair` and gives the link, and what says yes if the box shows these digits.
-const pair = async (
-  t: TestContext,
-  env: Env,
-): Promise<{ link: string; confirm: (digits: string) => Promise<string> }> => {
-  const terminal = program.typed(t, env, 'pair');
-  const [link = ''] = /https?:\S+#\S+/u.exec(await terminal.until('Ctrl-C ends it.')) ?? [];
-  const confirm = async (digits: string): Promise<string> => {
-    const screen = await terminal.until(question);
-    assert.ok(/^\d{6}$/u.test(digits) && screen.includes(`  ${digits}`), 'other digits');
-    terminal.type('yes');
-    const [, id = ''] = /Its id is ([\w-]+)/u.exec(await terminal.until('Its id is')) ?? [];
-    await terminal.ended;
-    return id;
-  };
-  return { link, confirm };
-};
-
-// Writes a message in the open session and sends it.
-const send = async (page: Page, text: string): Promise<void> => {
-  await page.write('Message', text);
-  await page.press('Send');
-};
-
-// The messages, answers and lines of the chat, each with who said it, once it has this many. How far
-// the agent is with a message is left out, as it changes meanwhile.
-const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
-  const shown = await page.texts('.me:not(.words), .ag, .fact', atLeast);
-  return shown.map((text) =>
-    text
-      .trim()
-      .replace(/^(You|Agent|Flux):\s*/u, '$1: ')
-      .replace(/\s*(Given to|Read by) the agent$/u, ''),
-  );
-};
+const { letIn, send, chatOf } = steps;
 
 // It has these, and no others.
 const hasChat = async (page: Page, expected: readonly string[]): Promise<void> => {
@@ -69,22 +34,6 @@ const remove = async (t: TestContext, env: Env, member: string): Promise<void> =
   await terminal.ended;
 };
 
-// Lets the page in by its link, and gives the id it has as a member. One that was removed takes
-// the link in its field, as an app on a home screen has to.
-const letIn = async (t: TestContext, env: Env, page: Page, isAnew = false): Promise<string> => {
-  const { link, confirm } = await pair(t, env);
-  if (isAnew) {
-    await page.write('Pairing link', link);
-    await page.press('Pair');
-    await page.press('Pair it anew');
-  } else await page.open(link);
-  await page.shows('Compare these six digits');
-  const [digits = ''] = await page.texts('.digits [aria-hidden]', 1);
-  const member = await confirm(digits);
-  await page.shows(isAnew ? 'Finished' : 'No sessions yet.');
-  return member;
-};
-
 // Starts a session on the screen for it, and is taken to it.
 const startSession = async (page: Page, folder: string, text: string): Promise<void> => {
   await page.press('New');
@@ -93,9 +42,19 @@ const startSession = async (page: Page, folder: string, text: string): Promise<v
   await page.write('Message', text);
   await page.write('Folder, if it matters', folder);
   await page.shows('Starts in that folder.');
-  // This box alone, and none of its folders is a repo.
-  const [, ...repos] = await page.texts('select option', 3);
-  assert.deepEqual(repos, ['No repo', 'Another one, by its address']);
+  // This box alone, and none of its folders is a repo. Then the models that the agent offers.
+  const [, ...choices] = await page.texts('select option', 10);
+  assert.deepEqual(choices, [
+    'No repo',
+    'Another one, by its address',
+    "Default: the agent's own",
+    'Default (recommended)',
+    'Small',
+    "Default: the agent's own",
+    'Low',
+    'Medium',
+    'High',
+  ]);
   await page.press('Start');
   await page.shows(`re: ${text}`);
   assert.deepEqual(await page.texts('.row b', 1), [text]);
