@@ -3,8 +3,19 @@ import { expect, test } from 'vitest';
 import { type AtEnd, type SaidOfTurn, turnReport } from './turn-report.ts';
 
 const own: SaidOfTurn = { kind: 'done', needs: 'none', status: 'All of it.', next: null };
-const turn = { said: 'The last words.', saidWhenAsked: undefined, report: undefined };
-const end: AtEnd = { how: 'finished', isManaged: true, isStopping: false, goesOn: false };
+const turn = {
+  said: 'The last words.',
+  saidWhenAsked: undefined,
+  report: undefined,
+  hasCompacted: false,
+};
+const end: AtEnd = {
+  how: 'finished',
+  isManaged: true,
+  isStopping: false,
+  goesOn: false,
+  isOwnOrder: false,
+};
 const missing = { kind: 'stopped', needs: 'none', code: 'no_report' };
 
 test.each<[string, Partial<typeof turn> | object, Partial<AtEnd>, object | undefined]>([

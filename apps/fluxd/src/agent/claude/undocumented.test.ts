@@ -19,6 +19,16 @@ test('hooks are named in the first request, and only if there are any', () => {
   });
 });
 
+// As recorded with `/cost` and `/compact`. Every turn in which a model was asked has one at least.
+test.each([
+  [{ num_turns: 0, duration_api_ms: 0 }, true],
+  [{ num_turns: 1, duration_api_ms: 0 }, false],
+  [{ num_turns: 0, duration_api_ms: 5 }, false],
+  [{}, false],
+])('whether a model was asked for an answer: %o', (result, expected) => {
+  expect(undocumented.askedNoModel(result)).toBe(expected);
+});
+
 test('a message is to be read at the next step, not after the turn', () => {
   expect(undocumented.userMessage('a', 'hello')).toEqual({
     type: 'user',

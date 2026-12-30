@@ -15,7 +15,7 @@ const endAsText = (event: AgentEvent & { kind: 'turn-ended' }): string => {
   const how = 'why' in event ? `${event.how} ${event.why}` : event.how;
   const used = event.usage.map((one) => usageAsText(one)).join('');
   const until = 'resetsAt' in event ? ` until ${event.resetsAt}` : '';
-  return `${how} [${event.answered.map((id) => letters.of(id)).join(' ')}]${used} files=${event.files}${until}`;
+  return `${how} [${event.answered.map((id) => letters.of(id)).join(' ')}]${used} files=${event.files}${until}${event.isOwnOrder === true ? ' by itself' : ''}`;
 };
 
 // The first words of an output are enough, and the rest can differ each time. `calls`: the tool

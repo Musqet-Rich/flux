@@ -11,6 +11,10 @@ import { type AtEnd, type SaidOfTurn, turnReport } from './turn-report.ts';
 type Told = Pick<SessionParts, 'live' | 'details'>;
 type OfTool = Extract<AgentEvent, { kind: 'tool-started' | 'tool-ended' }>;
 
+type Before = Pick<SessionState, 'run' | 'why'>;
+
+const ofItsWork = new Set<unknown>(['question', 'failed', 'cut']);
+
 // A turn that runs: what is shown of it live, and what its end will tell.
 export class Turn {
   readonly id: string;
@@ -21,10 +25,14 @@ export class Turn {
   model: string | undefined;
   // The last finished piece of text.
   said = '';
-  // What the session comes to again when it ends, if it says nothing of that itself.
-  before: Pick<SessionState, 'run' | 'why'> | undefined;
-  // After its end: what stopped it, if the agent was not told to carry on, as it still held a message.
-  stoppedBy: string | undefined;
+  // Its context was compacted while it ran.
+  hasCompacted = false;
+  // After its end: what of the service or the account ended it, if the agent was not told to carry on, as it still held a message.
+  endedBy: string | undefined;
+  // How the session stood before it, if that is known.
+  readonly #before: Before | undefined;
+  // It says nothing itself of what the session comes to.
+  #isOnlyClosing = false;
   #report: SaidOfTurn | undefined;
   // It was made before the agent read one more message, so it may not say all.
   #isOld = false;
@@ -45,11 +53,13 @@ export class Turn {
     session: string,
     { id, openedBy }: Pick<LatestTurn, 'id' | 'openedBy'>,
     { live, details }: Told,
+    before?: Before,
   ) {
     this.id = id;
     this.openedBy = openedBy;
     this.#session = session;
     this.#told = { live, details };
+    this.#before = before && { run: before.run, why: before.why };
   }
 
   // Of one that another fluxd began, only what it wrote is known. `said`: the last of that.
@@ -75,13 +85,13 @@ export class Turn {
 
   // Begun only to close it, for a message that was read in the one before. It tells what that one still
   // owes, and else nothing: a report is never written twice.
-  closes(last: Turn | undefined, state: SessionState | undefined): void {
-    this.before = state && { run: state.run, why: state.why };
+  closes(last: Turn | undefined): void {
+    this.#isOnlyClosing = true;
     this.#owesReport = false;
     if (!last) return;
     // It got that message after the question, if it was asked, so its very last words count.
     this.said = last.said;
-    this.stoppedBy = last.stoppedBy;
+    this.endedBy = last.endedBy;
     this.#owesReport = last.#owesReport;
   }
 
@@ -93,9 +103,20 @@ export class Turn {
     return hadOne;
   }
 
+  // What the session comes to again when it ends, if the turn itself says nothing of that. After an order
+  // that the program answered it still needs somebody for what the agent did before. What kept a turn
+  // from starting is over, as this one did.
+  leaves(isOwnOrder: boolean): Before | undefined {
+    if (this.#isOnlyClosing) return this.#before;
+    if (!isOwnOrder) return undefined;
+    const isOpen = this.#before?.run === 'needs_you' && ofItsWork.has(this.#before.why);
+    return isOpen ? this.#before : { run: 'finished', why: null };
+  }
+
   reportAtEnd(end: AtEnd): SaidOfTurn | undefined {
     const report = this.#owesReport ? turnReport.atEnd(this.#soFar, end) : undefined;
-    this.#owesReport &&= !report && end.goesOn && end.how === 'finished' && !end.isStopping;
+    this.#owesReport &&=
+      !report && end.goesOn && end.how === 'finished' && !end.isStopping && !end.isOwnOrder;
     return report;
   }
 
@@ -136,7 +157,12 @@ export class Turn {
   }
 
   get #soFar(): Parameters<typeof turnReport.atEnd>[0] {
-    return { said: this.said, saidWhenAsked: this.#saidWhenAsked, report: this.#report };
+    return {
+      said: this.said,
+      saidWhenAsked: this.#saidWhenAsked,
+      report: this.#report,
+      hasCompacted: this.hasCompacted,
+    };
   }
 
   #started({ id, tool: name, input, within }: OfTool & { kind: 'tool-started' }): void {
