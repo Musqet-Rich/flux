@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { test } from 'node:test';
 
 import type { World } from './test/begin.ts';
@@ -89,11 +89,12 @@ await test('a day of work with one agent', { timeout: 120_000 }, async (t) => {
   const folders = new Set((await box.read()).map(({ folder }) => folder));
   assert.equal(folders.size, 1);
   const [folder = ''] = folders;
-  assert.ok(folder.startsWith(box.folder), folder);
+  // The clone that it was made from lies elsewhere in the folder of this test.
+  assert.ok(folder.startsWith(join(box.folder, 'data', 'worktrees', sep)), folder);
   assert.equal(await readFile(join(folder, 'made.txt'), 'utf8'), 'one\ntwo\n');
 
   t.diagnostic('fluxd is started again, and all of it is there');
-  const before = await chatOf(page, 14);
+  const before = await chatOf(page, 17);
   await world.restart();
   // A picture is fetched when it comes in sight.
   await page.reach('.pic');

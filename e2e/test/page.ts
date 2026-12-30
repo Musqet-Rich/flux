@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { Browser } from './browser.ts';
+import type { Said } from './talk.ts';
 
 export interface Page {
   open: (address: string) => Promise<void>;
@@ -164,21 +166,38 @@ const slip = async (browser: Browser, button: string, onto: string): Promise<voi
   await evaluate(browser, slideOn);
 };
 
+// Presses this button, and gives what the browser says of it. The press has to be in time too: a
+// browser that never takes it says nothing. Else the page tells how far it came.
+const answerTo = async (
+  browser: Browser,
+  button: string,
+  { answer, what }: { answer: Promise<Said>; what: string },
+): Promise<Said> => {
+  const pressed = async (): Promise<Said> => {
+    await click(browser, 'button', button);
+    return answer;
+  };
+  const said = await Promise.race([pressed(), sleep(patience, undefined, { ref: false })]);
+  if (said) return said;
+  const shown = await evaluate<string>(browser, 'document.body.innerText');
+  throw new TypeError(`never ${what}. The page shows:\n${shown}`);
+};
+
 const give = async (browser: Browser, button: string, path: string): Promise<void> => {
   const { ask, hears } = browser;
   await ask('Page.enable');
   await ask('Page.setInterceptFileChooserDialog', { enabled: true });
-  const asked = hears('Page.fileChooserOpened', () => true);
-  await click(browser, 'button', button);
-  const { backendNodeId } = await asked;
+  const answer = hears('Page.fileChooserOpened', () => true);
+  const what = `asked for a file by "${button}"`;
+  const { backendNodeId } = await answerTo(browser, button, { answer, what });
   assert.ok(backendNodeId !== undefined, 'no field asked for a file');
   await ask('DOM.setFileInputFiles', { files: [path], backendNodeId });
 };
 
 const download = async (browser: Browser, button: string, name: string): Promise<string> => {
-  const done = browser.hears('Browser.downloadProgress', ({ state }) => state === 'completed');
-  await click(browser, 'button', button);
-  await done;
+  const answer = browser.hears('Browser.downloadProgress', ({ state }) => state === 'completed');
+  // What the page says tells how far it came: not pressed, on its way, or given to the browser.
+  await answerTo(browser, button, { answer, what: `downloaded: ${name}` });
   const path = join(browser.downloads, name);
   const text = await readFile(path, 'utf8');
   // Or the next one would get another name.

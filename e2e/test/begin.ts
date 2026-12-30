@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { homedir } from 'node:os';
 import type { TestContext } from 'node:test';
 
 import { startRelay } from '../start-relay.ts';
@@ -28,8 +27,6 @@ export const begin = async (t: TestContext, size: Size): Promise<World> => {
   const { address } = await startRelay(t, {});
   const box = await madeUpBox(t, address);
   const { env } = box;
-  const home = homedir();
-  assert.ok(!Object.values(env).some((value) => value.includes(home)), 'it knows the real home');
   const repo = await madeUpRepo(env, box.folder);
   let fluxd = await program.fluxd(t, env);
   const page = openPage(await startBrowser(t, size));

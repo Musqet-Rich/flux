@@ -58,7 +58,8 @@ await test('a day of work with a phone', { timeout: 120_000 }, async (t) => {
   await page.shows('re: blue');
 
   t.diagnostic('fluxd is started again, and all of it is there');
-  const before = await chatOf(page, 11);
+  // All of them: the list says the last answer too, maybe before the chat does.
+  const before = await chatOf(page, 15);
   await world.restart();
   // A picture is fetched when it comes in sight.
   await page.reach('.pic');

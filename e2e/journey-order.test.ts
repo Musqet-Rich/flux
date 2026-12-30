@@ -77,6 +77,9 @@ await test('sessions are put in order, and put away', { timeout: 120_000 }, asyn
   await page.press('the first job');
   await page.shows('re: the first job');
   await compact(page);
+  const told = (await world.box.read()).map(({ text }) => text);
+  const isTold = told.some((text) => text.startsWith('/compact') && text.endsWith('the plan'));
+  assert.ok(isTold, 'the agent was not told what it must not forget');
   await clear(page);
 
   t.diagnostic('the worktree is removed');

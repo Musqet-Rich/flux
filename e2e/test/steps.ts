@@ -66,7 +66,7 @@ const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
   );
 };
 
-// Starts a session in a repo that the box has not cloned yet, and is taken to it.
+// Starts a session in a repo by its address, which the box clones the first time, and is taken to it.
 const startInRepo = async (page: Page, repo: string, text: string): Promise<void> => {
   await page.press('New');
   await page.write('Message', text);
@@ -84,7 +84,8 @@ const remove = async (page: Page, title: string): Promise<void> => {
   await page.press(`More for ${title}`);
   await page.press('Delete…');
   await page.decide('Delete');
-  await page.shows('Recently deleted');
+  // Said once the box has done it. The question names "Recently deleted" too.
+  await page.shows('Deleted');
 };
 
 export const steps = { letIn, send, chatOf, startInRepo, remove };
