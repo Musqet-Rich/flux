@@ -313,7 +313,8 @@ Default model and effort are set per agent. A session follows them unless one wa
 **Agent instructions** go in front of the next message that starts a turn, once for each session and each change of the text. They go again when the agent does not have them any more: after compacting, as nobody knows how much of them is left, and with a new history. When the text is emptied, an agent that had it is told once that the earlier instructions do not hold any more. The chat gets one quiet line for it, a `note`, and the message itself is written as the person sent it.
 
 - **Never twice, unless nobody can tell.** Before the message goes to the agent, one write puts into the state a mark of the text (a hash, not the text), the message and the turn. After a crash the message tells the rest: if it was read, so were the instructions; if it goes back to the queue, they go along with it again. If nobody can tell whether it was read, they go again with the next message, as the same instructions twice do no harm and none at all would. Neither adds a second line to the chat. With a new history the mark starts anew too, or the agent would pass for one that has them.
-- **Not with a steer,** nor with a turn that the agent opens by itself. If it compacts within a turn, they come with the next message that starts one.
+- **Not with a steer,** nor with a turn that the agent opens by itself. If it compacts within a turn, it gets them another way, see the next point.
+- **At once after compacting, in the middle of a turn too.** Claude asks fluxd by its hook `SessionStart`, over the stream they have anyway, and waits for the answer before its next request **[proved]**. It gets the text as it is now, and that counts as given. The hook takes 10,000 characters **[proved]**: a longer text comes with the next message that starts a turn, and so does word that the instructions were taken back. The same goes if fluxd has no answer within 5 seconds, and for an agent without such a hook. The chat gets a line only if the text is new.
 - **Not with a command of the agent,** such as `/review`, which counts as one only at the start of a message. They go with the message after it.
 
 They are all that Flux adds. The person's own `CLAUDE.md`, skills and settings files are neither read, shown nor changed for it. On two pages at once the newest text wins, and the page whose text lost says so and keeps it.
@@ -342,7 +343,7 @@ While it is under way the state says `doing: compact` and all else of it stays, 
 | Compacting fails                                                                | History is kept **[proved]**. A note, the turn runs, and it tries again when the next is due. Only `compact_result` tells; `result` says success **[proved]**                                                                                                                    |
 | fluxd dies during it                                                            | The table in 3.2, and a note. The history is the old or the compacted one **[assumed]**. One that a person asked for is not repeated unless the size asks for it                                                                                                                 |
 
-Not tested: a real model's summary, and the 20,000. A manager is told to read its notes again after compacting **[V2]**.
+Not tested: a real model's summary, and the 20,000. A manager is told to read its notes again after compacting, by the hook that brings the agent instructions back (3.8), so also in the middle of a turn. This comes with the role card (6-director).
 
 ### 3.10 Clearing the context
 

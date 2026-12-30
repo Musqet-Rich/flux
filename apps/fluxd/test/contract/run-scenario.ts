@@ -113,12 +113,17 @@ const makePlaces = async (
   return { work, elsewhere, home, privateFolder, bin, accountFolder };
 };
 
+const ofFlux = ({ tools, afterCompact }: Scenario): Pick<AgentStart, 'tools' | 'afterCompact'> => ({
+  ...(tools && { tools }),
+  ...(afterCompact && { afterCompact }),
+});
+
 export const runScenario = async (
   scenario: Scenario,
   { program, folder, server, recording, env = {}, giveUp }: RunScenario,
 ): Promise<Seen> => {
   const { permission = 'allow-all', signsInBy = 'ANTHROPIC_API_KEY', model = 'sonnet' } = scenario;
-  const { run, resumed, tools } = scenario;
+  const { run, resumed } = scenario;
   const { work, elsewhere, home, privateFolder, bin, accountFolder } = await makePlaces(
     folder,
     scenario,
@@ -143,7 +148,7 @@ export const runScenario = async (
     permission,
     agreed: madeUpSignIn.agreedTo(signsInBy, server),
     env: given,
-    ...(tools && { tools }),
+    ...ofFlux(scenario),
   } as const;
   const process = { agent, giveUp, recording };
   const first = await oneProcess({ ...process, start, doing: run });

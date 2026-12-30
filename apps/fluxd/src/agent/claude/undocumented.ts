@@ -88,6 +88,34 @@ export const undocumented = {
     always: { _meta: { 'anthropic/alwaysLoad': true } },
   },
 
+  // Moments at which it asks fluxd, on the same stream and as `control_request`, and waits for the answer.
+  // Unlike a hook in a settings file this needs no other program, and a person's or a repo's
+  // `disableAllHooks` does not turn it off.
+  hooks: {
+    // The moment is also the id that it is asked by.
+    named: (events: readonly string[]): object =>
+      Object.fromEntries(
+        events.map((event) => [
+          event,
+          // In seconds, and longer than fluxd takes at most.
+          [{ matcher: null, hookCallbackIds: [event], timeout: 30 }],
+        ]),
+      ),
+    // Nothing if this is another request.
+    asked: (request: Message): { readonly event: unknown; readonly input: Message } | undefined =>
+      request['subtype'] === 'hook_callback'
+        ? { event: request['callback_id'], input: record(request['input']) }
+        : undefined,
+    // In UTF-16 units, as `length` counts: an emoji is two. Of a longer text the model gets the
+    // beginning, and the path of a file.
+    most: 10_000,
+    answers: {
+      SessionStart: (words: string): object => ({
+        hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: words },
+      }),
+    },
+  },
+
   // Which messages a row of a history shows as read. Messages that waited together open one turn
   // and leave one row: the last one's id is the row's, the others are in `mergedSendUuids`. A
   // message read in the middle of a turn is an attachment. A `queue-operation` row also names
@@ -115,8 +143,12 @@ export const undocumented = {
   }),
 
   requests: {
-    // Has to be the first.
-    initialize: (): ControlRequest => ({ subtype: 'initialize' }),
+    // Has to be the first. A version that knows nothing of hooks should leave
+    // them out: not tried with one older than 2.1.355.
+    initialize: (hooks: readonly string[] = []): ControlRequest => ({
+      subtype: 'initialize',
+      ...(hooks.length > 0 && { hooks: undocumented.hooks.named(hooks) }),
+    }),
     interrupt: (): ControlRequest => ({ subtype: 'interrupt' }),
     cancel: (id: string): ControlRequest => ({ subtype: 'cancel_async_message', message_uuid: id }),
     setModel: (model: string): ControlRequest => ({ subtype: 'set_model', model }),

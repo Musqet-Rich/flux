@@ -5,6 +5,7 @@ import type { ModelChoice } from './model-choice.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import { settingOf } from './setting-of.ts';
+import type { WordsAfterCompact } from './words-after-compact.ts';
 import { type RemovalAsked, WorktreeStep } from './worktree-step.ts';
 
 export type { RemovalAsked };
@@ -14,6 +15,7 @@ export interface StepsBetweenParts {
   readonly log: SessionLog;
   readonly current: CurrentTurn;
   readonly process: AgentProcess;
+  readonly afterCompact: WordsAfterCompact;
   readonly choice: ModelChoice;
   readonly canCompact: boolean;
   // Whether what a fluxd that is gone left open was looked for.
@@ -44,6 +46,7 @@ export const stepsBetween = (its: StepsBetweenParts): StepsBetween => {
     log,
     current,
     process,
+    afterCompact: its.afterCompact,
     setting: () => (canCompact ? settingOf(parts.log, { sort: 'compact-at' }) : null) ?? undefined,
     isTooLarge: () => choice.isTooLarge,
     trouble: parts.trouble,

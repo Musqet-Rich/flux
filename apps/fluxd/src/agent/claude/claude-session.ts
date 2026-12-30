@@ -33,7 +33,7 @@ export interface ClaudeSessionParts {
   readonly log: (text: string) => void;
   readonly stopWithinMs: number;
   // What it was started with.
-  readonly start: Pick<AgentStart, 'model' | 'tools'>;
+  readonly start: Pick<AgentStart, 'model' | 'tools' | 'afterCompact'>;
   // The window that Flux set. It hides a larger one of the model.
   readonly givenWindow: number | undefined;
   readonly margin: CompactMargin;
@@ -68,7 +68,7 @@ export class ClaudeSession implements AgentSession {
     this.#emit = emit;
     this.#model = parts.start.model;
     this.#control = controlRequests(process.write);
-    this.#questions = claudeQuestions(process.write, emit, parts.start.tools);
+    this.#questions = claudeQuestions(process.write, emit, parts.start, log);
     this.#stream = new ClaudeStream({
       id,
       resumed: parts.read !== undefined,
@@ -95,7 +95,7 @@ export class ClaudeSession implements AgentSession {
 
   // Resolves when Claude is ready for a message. `settingsRead`: see `StartedClaude`.
   async ready(settingsRead: () => Promise<void>): Promise<void> {
-    await this.#control.ask(requests.initialize(), (answer) => {
+    await this.#control.ask(requests.initialize(this.#questions.hooks), (answer) => {
       this.offers = undocumented.offersIn(answer);
     });
     await settingsRead();

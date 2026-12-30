@@ -12,7 +12,8 @@ export type Answer =
   | { readonly say: string; readonly afterMs?: number; readonly thinks?: string }
   // Begins to answer and never ends.
   | { readonly begin: string }
-  | { readonly tool: string; readonly input: object }
+  // `size`: how many tokens it says that it was sent.
+  | { readonly tool: string; readonly input: object; readonly size?: number }
   | { readonly status: number; readonly error: string; readonly headers?: Record<string, string> };
 
 export interface PretendServer {
@@ -27,6 +28,8 @@ export interface Said {
   // Whether the result of a tool is in it, and whether it tells of background work that ended.
   readonly result: boolean;
   readonly notice: boolean;
+  // Whether it is asked to sum up all that was said, to compact it.
+  readonly summary: boolean;
   // The tools it can use, by name.
   readonly tools: readonly unknown[];
   // Of the pictures that are shown with it, as `image/png 70`: what each is said to be, and its bytes.
@@ -50,6 +53,7 @@ const newIn = (body: Readonly<Record<string, unknown>>): Said => {
     result: fresh.some((part) => record(part)['type'] === 'tool_result'),
     pictures: fresh.flatMap((part) => pictureIn(part)),
     notice: text.includes('<task-id>'),
+    summary: text.includes('Your task is to create a detailed summary'),
     tools: list(body['tools']).map((tool) => record(tool)['name']),
   };
 };
@@ -74,13 +78,15 @@ const stream = (response: ServerResponse, model: unknown, id: number, answer: An
   const delta = isTool
     ? { type: 'input_json_delta', partial_json: JSON.stringify(answer.input) }
     : { type: 'text_delta', text };
+  const size = 'size' in answer ? answer.size : undefined;
+  const used = { ...usage, ...(size !== undefined && { input_tokens: size }) };
   const message = {
     id: `msg_${id}`,
     type: 'message',
     role: 'assistant',
     model,
     content: [],
-    usage,
+    usage: used,
   };
   response.setHeader('content-type', 'text/event-stream');
   send('message_start', { message: { ...message, stop_reason: null, stop_sequence: null } });
@@ -101,7 +107,7 @@ const stream = (response: ServerResponse, model: unknown, id: number, answer: An
   block(thinks === undefined ? 0 : 1, isTool ? tool : { type: 'text', text: '' }, delta);
   if ('begin' in answer) return;
   const stop_reason = isTool ? 'tool_use' : 'end_turn';
-  send('message_delta', { delta: { stop_reason, stop_sequence: null }, usage });
+  send('message_delta', { delta: { stop_reason, stop_sequence: null }, usage: used });
   send('message_stop', {});
   response.end();
 };

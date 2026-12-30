@@ -41,10 +41,10 @@ export const turnEnd = (
     const reason = 'Claude would have used a different account.';
     return { how: 'failed', why: 'other-sign-in', reason };
   }
-  if (result['is_error'] === false) return { how: 'finished' };
-  // Claude calls a turn that was stopped an error too.
+  // Claude calls a turn that was stopped an error, or a success if a `Stop` hook had it go on.
   const aborted = String(result['terminal_reason']).startsWith('aborted');
   if (stopping && aborted) return { how: 'stopped' };
+  if (result['is_error'] === false) return { how: 'finished' };
   const reason = reasonOf(result);
   const why = whyOf(result, limit !== undefined);
   if (why === 'other') return { how: 'failed', why, reason };
