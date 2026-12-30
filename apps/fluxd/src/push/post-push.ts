@@ -93,6 +93,11 @@ export const postPush = (
   asked.on('error', () => {
     resolve({ came: 'later' });
   });
+  // Some ends come with neither an answer nor an error, such as a 101. Without this it would be waited
+  // for without end, and fluxd could not stop.
+  asked.on('close', () => {
+    resolve({ came: 'later' });
+  });
   asked.end(body);
   return promise;
 };

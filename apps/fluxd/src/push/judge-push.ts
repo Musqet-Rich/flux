@@ -6,7 +6,7 @@ import { isQuiet } from './is-quiet.ts';
 export interface JudgeOptions {
   // This box.
   self: string;
-  // Since when the session is as it was when it was noticed.
+  // Since when the session is as it is. A mark from before that is about something else.
   since: number;
   setting: Notifications;
   now: number;
@@ -62,7 +62,7 @@ export const judgePush = (
   { self, since, setting, now }: JudgeOptions,
 ): 'nothing' | 'wait' | PushNotice => {
   const { session, state, owner, deleted, reportsTo } = row;
-  if (!state || state.since !== since || owner !== self) return 'nothing';
+  if (!state || owner !== self) return 'nothing';
   if (typeof deleted === 'number' || typeof reportsTo === 'string') return 'nothing';
   if (isSeen(row, state, since)) return 'nothing';
   const sort = sortsOf(row, state).find((one) => setting[one] === true);

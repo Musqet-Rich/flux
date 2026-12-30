@@ -42,6 +42,8 @@ test('two with the same text have nothing in common', () => {
   const [one, two] = [1, 2].map(() => encryptPush({ ...browser, text: Buffer.from('same') }));
   expect(one?.subarray(0, 16)).not.toEqual(two?.subarray(0, 16));
   expect(one?.subarray(21)).not.toEqual(two?.subarray(21));
+  // The key of the sender too, which comes after the 21 bytes and is 65 long.
+  expect(one?.subarray(21, 86)).not.toEqual(two?.subarray(21, 86));
 });
 
 test('takes what fits into one record, and no more', () => {

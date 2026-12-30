@@ -75,7 +75,6 @@ test.each([
   ['of another box', row({}, { owner: 'another-box'.padEnd(22, '_') })],
   ['that is deleted', row({}, { deleted: since })],
   ['that reports to another', row({}, { reportsTo: `${self}-two` })],
-  ['that has gone on since', row({ since: since + 1 })],
   ['with no state', row({}, { state: null })],
   ['whose turn was seen since', row({}, { seen: TURN, stamps: { seen: since } })],
 ])('nothing about one %s', (_, of) => {

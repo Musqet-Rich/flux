@@ -1,4 +1,4 @@
-import type { KnownEntry } from '@flux/protocol';
+import type { KnownEntry, SessionState } from '@flux/protocol';
 
 import { sessionRows } from '../answers/session-rows.ts';
 import type { LogStore } from '../log/log-store.ts';
@@ -30,6 +30,25 @@ const untilSeen = 5000;
 // What is older when this box learns of it is no news any more (3-security, 3.8).
 const news = 10 * minute;
 
+// `since` moves only with `run`. A session that needs its person can come to need something else
+// without a turn in between, as when a sign-in changed, and that is news too.
+const reasonOf = ({ since, why }: SessionState): string => `${String(since)} ${why ?? ''}`;
+
+const seeOne = (
+  { file, now }: Pick<PushDeskOptions, 'file' | 'now'>,
+  { session, body, stamp }: Extract<KnownEntry, { kind: 'session.state' }>,
+): void => {
+  const { run, since } = body;
+  if (session === undefined || typeof since !== 'number') return;
+  if (run !== 'needs_you' && run !== 'finished') return;
+  const [reason, before] = [reasonOf(body), file.reason(session)];
+  if (before === reason) return;
+  // Who saw what it needed before has not seen this.
+  const from = before?.startsWith(`${String(since)} `) === true ? stamp : since;
+  const isNews = now() - from <= news;
+  file.notice({ session, since: from }, isNews ? now() + untilSeen : null, reason);
+};
+
 // Notices what the sessions of this box need, and tells the apps that signed up (3-security, 3.8).
 // Everything is judged again right before it is sent, so nothing goes out about what is over.
 export const pushDesk = ({ self, store, ...options }: PushDeskOptions): PushDesk => {
@@ -39,17 +58,9 @@ export const pushDesk = ({ self, store, ...options }: PushDeskOptions): PushDesk
   const judge = ({ session, since }: Noticed): ReturnType<typeof judgePush> => {
     const [row] = sessionRows(store, session);
     const setting = settingOf(store, { sort: 'notifications' });
-    if (row === undefined || setting === null) return 'nothing';
+    if (!row?.state || setting === null) return 'nothing';
+    if (reasonOf(row.state) !== file.reason(session)) return 'nothing';
     return judgePush(row, { self, since, setting, now: now() });
-  };
-
-  const seeOne = ({ session, body }: Extract<KnownEntry, { kind: 'session.state' }>): void => {
-    const { run, since } = body;
-    if (session === undefined || typeof since !== 'number') return;
-    if (run !== 'needs_you' && run !== 'finished') return;
-    if (file.since(session) === since) return;
-    const isNews = now() - since <= news;
-    file.notice({ session, since }, isNews ? now() + untilSeen : null);
   };
 
   return {
@@ -58,7 +69,7 @@ export const pushDesk = ({ self, store, ...options }: PushDeskOptions): PushDesk
         sessions === undefined
           ? store.values('session.state')
           : [...sessions].flatMap((session) => store.values('session.state', session));
-      for (const state of states) seeOne(state);
+      for (const state of states) seeOne(options, state);
     },
     work: () => {
       targets.renew();

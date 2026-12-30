@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { request } from 'node:http';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 import { pushService, toService } from '../../test/push-service.ts';
 import type { PostParts } from './post-push.ts';
@@ -70,6 +70,29 @@ test('does not wait for an answer without end', async () => {
     answer.writeHead(201).write('and so on');
   });
   expect(await postPush(one, never, toService(service.port))).toEqual({ came: 'sent' });
+});
+
+test('an answer that changes to another protocol is no answer, and is not waited for', async () => {
+  const service = await pushService();
+  service.answer((answer) => {
+    answer.writeHead(101, { Connection: 'Upgrade', Upgrade: 'other' }).end();
+  });
+  expect(await postPush(one, never, toService(service.port))).toEqual({ came: 'later' });
+});
+
+test('is given up after ten seconds', async () => {
+  const service = await pushService();
+  service.answer(() => {});
+  const time = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(time.signal);
+  onTestFinished(() => {
+    timeout.mockRestore();
+  });
+  const outcome = postPush(one, never, toService(service.port));
+  await service.until(1);
+  time.abort();
+  expect(await outcome).toEqual({ came: 'later' });
+  expect(timeout).toHaveBeenCalledWith(10_000);
 });
 
 test('is given up when fluxd ends', async () => {

@@ -19,8 +19,8 @@ const fresh = async (): Promise<PushFile> => open(join(await tempFolder(), 'push
 test('goes from noticed to judged to sent, each when it is due', async () => {
   const file = await fresh();
   expect(file.next()).toBeUndefined();
-  file.notice(one, 100);
-  expect([file.since('one'), file.since('two'), file.next()]).toEqual([5, undefined, 100]);
+  file.notice(one, 100, 'why');
+  expect([file.reason('one'), file.reason('two'), file.next()]).toEqual(['why', undefined, 100]);
   expect([file.toJudge(99), file.toJudge(100)]).toEqual([[], [one]]);
   file.wait(one, 200);
   expect([file.toJudge(199), file.toJudge(200)]).toEqual([[], [one]]);
@@ -39,15 +39,15 @@ test('goes from noticed to judged to sent, each when it is due', async () => {
   expect(file.next()).toBe(400);
   file.over(first);
   expect(file.next()).toBeUndefined();
-  expect(file.since('one')).toBe(5);
+  expect(file.reason('one')).toBe('why');
 });
 
 test('what comes later takes the place of all that was under way', async () => {
   const file = await fresh();
-  file.notice(one, 100);
+  file.notice(one, 100, 'why');
   file.settle(one, ['a'], 100);
   const later = { session: 'one', since: 6 };
-  file.notice(later, 200);
+  file.notice(later, 200, 'why');
   expect(file.toSend(200)).toEqual([]);
   // The end of a try for the earlier one finds nothing.
   file.again({ ...one, app: 'a', tries: 1 }, 100);
@@ -57,7 +57,7 @@ test('what comes later takes the place of all that was under way', async () => {
 
 test('with a clock that was set back, nothing waits until it is as late again', async () => {
   const file = await fresh();
-  file.notice(one, 10 * hour);
+  file.notice(one, 10 * hour, 'why');
   expect(file.toJudge(9 * hour)).toEqual([]);
   expect(file.toJudge(hour)).toEqual([one]);
 });
@@ -65,7 +65,7 @@ test('with a clock that was set back, nothing waits until it is as late again', 
 test('is there after a restart, for its owner only', async () => {
   const path = join(await tempFolder(), 'push.db');
   const file = pushFile(path);
-  file.notice(one, 100);
+  file.notice(one, 100, 'why');
   file.addRemoved(['x', 'x', 'y']);
   file.close();
   const next = open(path);
@@ -78,12 +78,12 @@ test('a damaged file is made anew', async () => {
   const path = join(await tempFolder(), 'push.db');
   writeFileSync(path, 'no database, but long enough to be taken for one. '.repeat(100));
   const file = open(path);
-  file.notice(one, 100);
+  file.notice(one, 100, 'why');
   expect(file.toJudge(100)).toEqual([one]);
 });
 
 test('with no place for a file it goes on without one', async () => {
   const file = open(join(await tempFolder(), 'nowhere', 'push.db'));
-  file.notice(one, 100);
+  file.notice(one, 100, 'why');
   expect(file.toJudge(100)).toEqual([one]);
 });

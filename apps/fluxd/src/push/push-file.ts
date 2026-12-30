@@ -21,9 +21,10 @@ export interface Send extends Noticed {
 }
 
 export interface PushFile {
-  since: (session: string) => number | undefined;
+  // What was noticed last: that it is as it is, and why.
+  reason: (session: string) => string | undefined;
   // `due`: when to judge it, or nothing if there is nothing to judge.
-  notice: (one: Noticed, due: number | null) => void;
+  notice: (one: Noticed, due: number | null, reason: string) => void;
   // To be judged by now.
   toJudge: (now: number) => Noticed[];
   // Judge it again then.
@@ -59,17 +60,22 @@ const setDue = (db: DatabaseSync, { session, since }: Noticed, due: number | nul
   db.prepare(`UPDATE noticed SET due = ? WHERE ${at}`).run(due, session, since);
 };
 
-type Judging = Pick<PushFile, 'since' | 'notice' | 'toJudge' | 'wait' | 'settle'>;
+type Judging = Pick<PushFile, 'reason' | 'notice' | 'toJudge' | 'wait' | 'settle'>;
 
 const judging = (db: DatabaseSync): Judging => ({
-  since: (session) => {
-    const row = db.prepare('SELECT since FROM noticed WHERE session = ?').get(session);
-    return row && Number(row['since']);
+  reason: (session) => {
+    const row = db.prepare('SELECT reason FROM noticed WHERE session = ?').get(session);
+    return row && String(row['reason']);
   },
-  notice: ({ session, since }, due) => {
+  notice: ({ session, since }, due, reason) => {
     inOneStep(db, () => {
       db.prepare('DELETE FROM sends WHERE session = ?').run(session);
-      db.prepare('INSERT OR REPLACE INTO noticed VALUES (?, ?, ?)').run(session, since, due);
+      db.prepare('INSERT OR REPLACE INTO noticed VALUES (?, ?, ?, ?)').run(
+        session,
+        since,
+        due,
+        reason,
+      );
     });
   },
   toJudge: (now) =>

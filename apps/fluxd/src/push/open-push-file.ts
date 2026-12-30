@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 // A step may only add to these, as in the other files (2-messages-versions, 3.4).
 const tables = `
   CREATE TABLE IF NOT EXISTS noticed (
-    session TEXT PRIMARY KEY, since INTEGER NOT NULL, due INTEGER) STRICT;
+    session TEXT PRIMARY KEY, since INTEGER NOT NULL, due INTEGER, reason TEXT NOT NULL) STRICT;
   CREATE TABLE IF NOT EXISTS sends (
     session TEXT NOT NULL, app TEXT NOT NULL, since INTEGER NOT NULL, tries INTEGER NOT NULL,
     due INTEGER NOT NULL, PRIMARY KEY (session, app)) STRICT;

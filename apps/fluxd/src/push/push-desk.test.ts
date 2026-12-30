@@ -196,3 +196,49 @@ test('a restart sends nothing twice, and does what was still to do', async () =>
   const titles = world.got(phone).map(({ title }) => title);
   expect(titles.toSorted()).toEqual(['Not noticed', 'Noticed', 'Sent']);
 });
+
+test('a try that quiet hours hold back is made when they are over', async () => {
+  const world = await pushWorld();
+  await world.phone();
+  world.answer({ came: 'later' });
+  world.at().state(world.at().begin('One'), needsYou);
+  await world.round();
+  world.set({ 'needs-you': true, 'muted-until': world.now() + 30 * minute });
+  await world.round(29 * minute);
+  expect(world.posts).toHaveLength(1);
+  await world.round();
+  expect(world.posts).toHaveLength(2);
+});
+
+test('is given up as well if fluxd was killed during each try', async () => {
+  const world = await pushWorld();
+  const { id: app } = await world.phone();
+  const session = world.at().begin('One');
+  const one = { session, since: world.now() };
+  world.at().state(session, needsYou);
+  const { file, desk } = world.at();
+  desk.see();
+  file.settle(one, [app], world.now());
+  for (let tries = 0; tries < 4; tries += 1) file.begin({ ...one, app, tries }, world.now());
+  await world.round();
+  expect(world.posts).toEqual([]);
+  expect(file.next()).toBeUndefined();
+});
+
+test('something else that it needs is told, also if what it needed before was seen', async () => {
+  const world = await pushWorld();
+  const phone = await world.phone();
+  const session = world.at().begin('One');
+  const since = world.now();
+  world.at().state(session, { ...needsYou, since });
+  await world.round();
+  world.at().store.append([{ kind: 'session.mark', session, body: { name: 'seen', value: TURN } }]);
+  // The answer cannot be given to the agent, and no turn came in between.
+  world.at().state(session, { run: 'needs_you', why: 'sign_in', since });
+  await world.round();
+  await world.round();
+  expect(world.got(phone).map(({ text }) => text)).toEqual([
+    'It asks you something.',
+    'A sign-in needs your yes or no.',
+  ]);
+});
