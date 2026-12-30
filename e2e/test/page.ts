@@ -140,8 +140,31 @@ const pressAt = async ({ ask, isTouched }: Browser, at: object): Promise<void> =
   await ask('Input.dispatchMouseEvent', { type: 'mouseReleased', ...mouse });
 };
 
+// Where to touch, and from then on what is touched.
+const aim = (selector: string, name: string): string => `(() => {
+  const at = ${middleOf(selector, name)};
+  if (!at) return undefined;
+  Object.assign(window, { aimedAt: window.stoodAt.one, touched: undefined });
+  document.addEventListener('touchstart', ({ target }) => (window.touched = target), { capture: true, once: true });
+  return at;
+})()`;
+
+// As a person does: what moved away before the finger came down is not pressed but looked for again.
+// Once the finger is on it, the press has to count, whatever moves.
+const tap = async (browser: Browser, selector: string, name: string): Promise<void> => {
+  const { ask } = browser;
+  const at = await until<object>(browser, `"${name}"`, aim(selector, name));
+  await ask('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  const touched = 'window.touched && { isIt: window.aimedAt.contains(window.touched) }';
+  const { isIt } = await until<{ isIt: boolean }>(browser, 'the touch', touched);
+  const type = isIt ? 'touchEnd' : 'touchCancel';
+  await ask('Input.dispatchTouchEvent', { type, touchPoints: [] });
+  if (!isIt) await tap(browser, selector, name);
+};
+
 const click = async (browser: Browser, selector: string, name: string): Promise<void> => {
-  await pressAt(browser, await until<object>(browser, `"${name}"`, middleOf(selector, name)));
+  if (browser.isTouched) await tap(browser, selector, name);
+  else await pressAt(browser, await until<object>(browser, `"${name}"`, middleOf(selector, name)));
 };
 
 // Half of the way, for as long as it takes to look and to press.
