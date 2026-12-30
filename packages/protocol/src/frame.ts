@@ -38,8 +38,9 @@ export type Frame =
 // is `away` too if that box goes away after the request was passed on, so it may have been done. An
 // app whose own time for an answer runs out takes that the same way. A `to` that will never come,
 // as it is no member, or a session that nobody knows or that is on a box that is no member, is
-// `not_found`. `disk_full`: nothing was stored. `already_open` and `not_a_full_box` are only for `pairing.open`, and
-// `too_much` only for `attachment.put`: more of this app waits than the box keeps.
+// `not_found`. `disk_full`: nothing was stored. `already_open` and `not_a_full_box` are only for `pairing.open`,
+// `too_much` only for `attachment.put`: more of this app waits than the box keeps. `no_folder`, `no_repo` and
+// `too_slow` are for `diff.*`.
 export type ErrorCode =
   | 'unsupported'
   | 'behind'
@@ -51,7 +52,10 @@ export type ErrorCode =
   | 'disk_full'
   | 'already_open'
   | 'not_a_full_box'
-  | 'too_much';
+  | 'too_much'
+  | 'no_folder'
+  | 'no_repo'
+  | 'too_slow';
 
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 

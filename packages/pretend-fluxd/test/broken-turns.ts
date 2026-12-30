@@ -39,6 +39,12 @@ const turns: Broken[] = [
     check: 'a turn begins with its message and ends with what it has read',
     toApp: texts(/"read":\["[^\]]+\]/u, '"read":[]'),
   },
+  {
+    check: 'a session has cost what its turns say, and a price that is not known is said',
+    toApp: results((result) =>
+      result['dollars'] === undefined ? result : { ...result, dollars: 0 },
+    ),
+  },
 ];
 
 const queue: Broken[] = [
@@ -188,6 +194,20 @@ const files: Broken[] = [
   },
 ];
 
+const changes: Broken[] = [
+  {
+    check: 'the files that a session has changed are listed, and the lines of each',
+    toApp: results((result) => ('pieces' in result ? { ...result, pieces: [] } : result)),
+  },
+  {
+    check: 'only a changed file of a session in a repo can be read',
+    toApp: () => (message) =>
+      message.error?.['code'] === 'no_repo'
+        ? { ...message, error: { code: 'failed', text: '' } }
+        : message,
+  },
+];
+
 export const brokenTurns: readonly Broken[] = [
   ...turns,
   ...queue,
@@ -196,4 +216,5 @@ export const brokenTurns: readonly Broken[] = [
   ...live,
   ...details,
   ...files,
+  ...changes,
 ];

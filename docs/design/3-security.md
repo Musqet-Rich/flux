@@ -225,7 +225,7 @@ And these rules hold:
    - What is ticked is removed too. **What is left unticked is kept.** If it was added only through the removed member, it gets its new `add` (2.4) in the same step.
 3. Each box that hears of it, at once: closes connections to that member, takes nothing more from it, and starts none of its commands (1-log, 3.8). "3 of 4 boxes know" stays on screen until all do.
 4. The removed member is told so and shows it. It stops nothing by itself.
-5. The connected box makes a new push key. The app doing the removal signs up at once, every other one when next opened. After a removal at a terminal, that prints "open Flux on each device". **Until then only the removed box can write to that one's lock screen** (section 4). **(b)**
+5. If a full box was removed, the connected box makes a new push key. A phone or a limited box never had it, so its removal changes nothing for the others, and nothing more is sent to it. After a new key, the app doing the removal signs up at once, every other one when next opened. After a removal at a terminal, that prints "open Flux on each device". **Until then only the removed box can write to that one's lock screen** (section 4). **(b)**
 
 **After a theft** the app says that removal does not undo what was done before it, and shows what is left to do:
 
@@ -244,6 +244,7 @@ And these rules hold:
 
 - The guard is proved on a stand-in, with a subscription as the picked account. **It must be tested with an API account as the picked one before API accounts ship.** Also not proved: Anthropic's real servers, real cloud providers, Linux, managed settings, certificate settings in a repo, and that we know every name that can redirect traffic.
 - **Hooks and MCP servers in the repo still run commands,** as the user, and can read that box's logins. So the guard does not make an untrusted repo safe. Code that is not trusted, such as that of pull requests, belongs on limited members only, with a git key that can do no more than their work needs.
+- **Looking at what a session has changed runs nothing of the repo** (`diff.*`: 2-messages-versions, 2.4), as the person may only want to read it. git is started without the hooks, filters, diff programs, file watcher and pager that a repo can name, without a network, and not in a repo inside the repo. A filter whose name git would misread cannot be switched off, and then nothing is shown. Links are shown and not followed. An app gets only changed files in the folder of the session. A secret in one of them is shown, as the file is the person's, and goes neither into the log nor into what fluxd says.
 - **Any account can be added to a limited member, and each one there is a login that such code can take.** The app advises keeping few and says why (5-accounts, 3.1). It never blocks. A login that was taken works outside Flux, past any limit set in Flux, until it is signed out or its key is withdrawn at Anthropic. It can use up an account that other boxes share, so that their work stops too, and an API key costs money up to the limit in the Anthropic Console. Nothing in (a) to (d) depends on how many accounts there are.
 
 ### 3.5 How a limited member is held to its limits

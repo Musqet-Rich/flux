@@ -273,7 +273,8 @@ export class ScriptedSession implements AgentSession {
   }
 
   #startBackground(step: Extract<Step, { do: 'background' }>): void {
-    const work = { id: step.id, description: step.id };
+    const { id, sort } = step;
+    const work = { id, description: id, ...(sort !== undefined && { sort }) };
     this.#background.set(step.id, work);
     this.#showBackground();
     void (async () => {

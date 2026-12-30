@@ -47,6 +47,9 @@ export interface BackgroundWork {
   id: string;
   title: string;
   since?: number | null | undefined;
+  // `agent` or `command` in 3.0. Missing if its box cannot tell. What a reader does not know is told as
+  // a command.
+  sort?: string | null | undefined;
 }
 
 // `service` is for either state, `no_account` for Waiting for account, the rest for Needs you.
@@ -145,6 +148,7 @@ const isBackgroundWork = isShape<BackgroundWork>({
   id: ids.isRandom,
   title: isWords,
   since: isMaybe(isTime),
+  sort: isMaybe(isText(64)),
 });
 
 export const sessionState: Guard<SessionState> = isShape<SessionState>({

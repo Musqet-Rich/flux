@@ -29,7 +29,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 **`why`** says why a session is in Needs you or Waiting for account (2.2), as a short code: `question`, `failed`, `cut`, `worktree_failed`, `held`, `away`, `context_full`, `sign_in` (something found waits for an answer), `other_account` (the folder is signed in to another account), `no_answer` (`claude auth status` gave none), `service`, `no_account`, `no_agent` (nothing on its box can run its agent; the messages wait, and run once fluxd starts with one that can) or `unusable_agent` (the agent on its box does not start or lacks something Flux needs, and a note says what; it is looked at again every few minutes). A later 3.x may add codes. A reader that meets one it does not know shows the state without the reason.
 
-**`background`** lists what the agent left running after its turn: for each command or subagent an id, a title, and since when. The stop button names the id (3.4).
+**`background`** lists what the agent left running after its turn: for each command or subagent an id, a title, since when, and `sort`: `command` or `agent`, missing if the agent does not say which it is. The stop button names the id (3.4).
 
 `doing` is the step in progress: `none`, `turn`, `compact`, `stop`, `worktree`, `move` or `take`. `afterTurn` holds what waits for the turn to end: a move, a worktree, or both. New values of `doing` need gate 2 (2-messages-versions, 2.6). The owner watches the pull requests the session waits for. A new owner compares them with the state last seen, and wakes the session if something changed.
 

@@ -3,6 +3,7 @@ import type {
   AgentFeatures,
   AgentMessage,
   AgentOffers,
+  BackgroundWork,
   ModelUsage,
   SignInFound,
   TurnEnd,
@@ -46,6 +47,7 @@ export type Step =
   | {
       readonly do: 'background';
       readonly id: string;
+      readonly sort?: BackgroundWork['sort'];
       readonly until: Promise<unknown>;
       readonly reply: readonly Step[];
     }

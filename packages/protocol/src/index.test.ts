@@ -10,6 +10,7 @@ test('exports exactly the public names', () => {
     'SecureError',
     'attachmentLimits',
     'carryOver',
+    'changedFiles',
     'channelMessage',
     'commands',
     'entry',
@@ -29,6 +30,7 @@ test('exports exactly the public names', () => {
     'openPairing',
     'pairingLink',
     'protocolVersion',
+    'pushNotice',
     'rcFormat',
     'readJson',
     'relayMessage',
@@ -97,12 +99,19 @@ const named = (reader: string): string[] => [
 
 test('there are such examples of every kind, topic and method, and every command that takes something', () => {
   const none = ['box.update', 'session.clear', 'session.continue'];
-  const anyRecord = ['command.send', 'session.leave', 'pairing.answer', 'pairing.cancel', 'give'];
+  const anyRecord = [
+    'command.send',
+    'session.leave',
+    'pairing.answer',
+    'pairing.cancel',
+    'push.target',
+    'give',
+  ];
   expect(named('entry').toSorted()).toEqual(entryKinds.all.toSorted());
   expect(named('topic').toSorted()).toEqual(topics.all.toSorted());
   expect([...named('command'), ...none].toSorted()).toEqual(commands.all.toSorted());
-  expect([...named('params'), 'box.repos', 'sessions.list', 'values.list'].toSorted()).toEqual(
-    requests.all.toSorted(),
-  );
+  expect(
+    [...named('params'), 'box.repos', 'push.key', 'sessions.list', 'values.list'].toSorted(),
+  ).toEqual(requests.all.toSorted());
   expect([...named('result'), ...anyRecord].toSorted()).toEqual(requests.all.toSorted());
 });

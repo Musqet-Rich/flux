@@ -431,6 +431,162 @@
         "repos": [],
         "cut": true
       }
+    },
+    {
+      "name": "what a session has cost",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": 1.25, "unpriced": [] }
+    },
+    {
+      "name": "the cost of a session whose model has no known price",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": null, "unpriced": ["made-up-model"] }
+    },
+    {
+      "name": "the cost of a session with a turn that was cut",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": 1.25, "unpriced": [], "partial": true }
+    },
+    {
+      "name": "the push key, for an app that gets no notifications",
+      "method": "push.key",
+      "params": {},
+      "result": { "key": "a-key", "endpoint": null }
+    },
+    {
+      "name": "the push key, for an app that is signed up",
+      "method": "push.key",
+      "params": {},
+      "result": { "key": "a-key", "endpoint": "https://push.example.com/x" }
+    },
+    {
+      "name": "signing up for notifications",
+      "method": "push.target",
+      "params": {
+        "target": {
+          "key": "a-key",
+          "endpoint": "https://push.example.com/x",
+          "p256dh": "a-key",
+          "auth": "a-key"
+        }
+      },
+      "result": {}
+    },
+    {
+      "name": "signing off again",
+      "method": "push.target",
+      "params": { "target": null },
+      "result": {}
+    },
+    {
+      "name": "what a session has changed",
+      "method": "diff.list",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "result": {
+        "since": "origin/main",
+        "filtered": true,
+        "files": [
+          {
+            "path": "src/a b.ts",
+            "kind": "changed",
+            "added": 3,
+            "removed": 1
+          },
+          {
+            "path": "new.png",
+            "kind": "added",
+            "binary": true
+          },
+          {
+            "path": "src/new.ts",
+            "kind": "renamed",
+            "was": "src/old.ts",
+            "added": 0,
+            "removed": 0
+          },
+          {
+            "path": "caf\\xE9.txt",
+            "kind": "deleted",
+            "added": 0,
+            "removed": 7
+          },
+          {
+            "path": "latest",
+            "kind": "added",
+            "type": "link",
+            "added": 1,
+            "removed": 0
+          },
+          {
+            "path": "vendor/lib",
+            "kind": "changed",
+            "type": "repo",
+            "added": 1,
+            "removed": 1
+          },
+          {
+            "path": "huge.sql",
+            "kind": "added"
+          }
+        ],
+        "cut": true
+      }
+    },
+    {
+      "name": "nothing changed",
+      "method": "diff.list",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "result": {
+        "files": []
+      }
+    },
+    {
+      "name": "the lines of a changed file",
+      "method": "diff.file",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "path": "src/new.ts",
+        "was": "src/old.ts"
+      },
+      "result": {
+        "file": {
+          "path": "src/new.ts",
+          "kind": "renamed",
+          "was": "src/old.ts"
+        },
+        "pieces": [
+          {
+            "before": 10,
+            "after": 10,
+            "lines": [" one", "-two", "+2", "\\ No newline at end of file"],
+            "long": [2]
+          }
+        ],
+        "cut": true
+      }
+    },
+    {
+      "name": "a changed file with no lines",
+      "method": "diff.file",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "path": "new.png"
+      },
+      "result": {
+        "file": {
+          "path": "new.png",
+          "kind": "added",
+          "binary": true
+        },
+        "pieces": []
+      }
     }
   ]
 }
