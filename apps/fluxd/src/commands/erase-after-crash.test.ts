@@ -1,7 +1,7 @@
 // @full-writes
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
 
@@ -20,6 +20,18 @@ const folderWithBoth = async (onFinished = onTestFinished): Promise<string> => {
   const folder = await tempFolder(onFinished);
   const { store } = boxLog(folder, () => sample.deletedAt);
   store.append([...sample.entries(gone, second), ...sample.entries(stays, sample.uuid(4))]);
+  // What its agent gave the person is the person's.
+  const given = {
+    id: 'f',
+    turn: 't',
+    name: 'report.md',
+    size: 1,
+    path: 'report.md',
+    version: 'one',
+  };
+  store.append([{ kind: 'msg.file', session: gone, term: 1, body: given }]);
+  await mkdir(join(folder, 'files'));
+  await writeFile(join(folder, 'files', 'report.md'), '#');
   store.append([sample.mark(gone, true)]);
   store.close();
   await Promise.all([1, 2, 3, 4].map((at) => sample.putHistory(folder, sample.uuid(at))));
@@ -47,6 +59,8 @@ interface Left {
   readonly created: readonly (string | undefined)[];
   readonly details: readonly string[];
   readonly histories: readonly string[];
+  // In the folder that all sessions share.
+  readonly shared: readonly string[];
 }
 
 const leftIn = async (folder: string): Promise<Left> => {
@@ -68,6 +82,7 @@ const leftIn = async (folder: string): Promise<Left> => {
     created: created.map(({ session }) => session),
     details: sessions,
     histories: histories.toSorted(),
+    shared: await readdir(join(folder, 'files')),
   };
 };
 
@@ -89,6 +104,7 @@ test.concurrent.for(['some details', 'details', 'one history', 'histories'])(
       created: [stays],
       details: [stays],
       histories: files(2, 4),
+      shared: ['report.md'],
     });
   },
 );

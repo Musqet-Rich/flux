@@ -106,7 +106,7 @@ export class PretendQuestions {
     if (method === 'session.cost' && requests.isParams(method, params)) {
       return pretendAnswers.cost(from, params);
     }
-    return pretendAnswers.folders.answer(sessions, method, params);
+    return pretendAnswers.folders.answer({ sessions, shared: runner.files.shared }, method, params);
   }
 
   #write({ line, opened }: Asking, method: string, params: unknown): Answered {

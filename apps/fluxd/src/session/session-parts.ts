@@ -27,8 +27,8 @@ export interface SessionParts {
   readonly signIn: () => SignInHere;
   // Where the agent of a session without a repo starts.
   readonly reposFolder: string;
-  // Makes the folder of a session that works in a repo, reads what its agent gives the person, and
-  // removes it.
+  // Makes the folder of a session that works in a repo, has what its agent gives the person in the
+  // shared one, and removes it.
   readonly repos: Pick<Repos, 'worktree' | 'check' | 'files' | 'leaving' | 'isGone' | 'finish'>;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
@@ -41,11 +41,8 @@ export interface SessionParts {
   readonly live: (live: Live) => void;
   // What stays of the tools once they were shown. Never throws.
   readonly details: Pick<Details, 'started' | 'ended' | 'over'>;
-  // The files that came with messages, and those that agents gave the person.
-  readonly attachments: Pick<
-    Attachments,
-    'path' | 'content' | 'hasAll' | 'at' | 'take' | 'watch' | 'keep' | 'drop'
-  >;
+  // The files that came with messages.
+  readonly attachments: Pick<Attachments, 'path' | 'content' | 'hasAll' | 'at' | 'take' | 'watch'>;
   // Something could not be written, so it was not done either. For the person at this box.
   readonly trouble: (error: unknown) => void;
   // To be asked before anything is given to an agent: nothing goes out before it is known how long the

@@ -37,7 +37,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 | `flux_update`                                         | Director, Lead | `close` replaces archive (it settles the session); `box` moves it (Director only)                                                                           |
 | `flux_worktree`                                       | every session  | new (4-session-life, 3.5)                                                                                                                                   |
 | `flux_show`                                           | every session  | new: puts a visual in its own chat (3-security, 3.7)                                                                                                        |
-| `flux_send_file`                                      | every session  | new: gives the person a file, as it is at that moment, in the chat and the Files tab (4-session-life, 2.1)                                                  |
+| `flux_send_file`                                      | every session  | new: gives the person a file from the shared files folder of the box, and copies it there if it is elsewhere (4-session-life, 2.1)                          |
 | `flux_account`                                        | Director       | new: sets a box's current and next subscription (5-accounts, 3.2)                                                                                           |
 
 ## 3. Flows

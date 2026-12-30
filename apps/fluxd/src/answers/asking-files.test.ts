@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 
 import type { AnswersWorld } from '../../test/answers-world.ts';
 import { answersWorld } from '../../test/answers-world.ts';
+import { person } from '../../test/people.ts';
 import { noRepos } from '../../test/no-repos.ts';
 import type { Files } from '../files/open-files.ts';
 import { RepoError } from '../repos/repo-error.ts';
@@ -14,19 +15,26 @@ const world = async (
   folder: string | null = '/work/one',
 ): Promise<
   Pick<AnswersWorld, 'append' | 'setTime'> & {
+    // This one, and another full member.
+    box: string;
+    other: string;
     session: string;
     warnings: string[];
     asked: (method: string, params: object) => Promise<object[]>;
   }
 > => {
   const given = { files: { ...noRepos.files, ...files } };
-  const { greeted, append, setTime, session, warnings } = await answersWorld(given);
+  const { box, greeted, append, setTime, session, warnings } = await answersWorld(given);
+  const other = await person();
+  await box.members.add({ key: other.key, type: 'full', name: undefined });
   const body: SessionState = { run: 'finished', doing: 'none', folder };
   append({ kind: 'session.state', session, term: 1, body });
   const app = greeted();
   return {
     append,
     setTime,
+    box: box.id,
+    other: other.id,
     session,
     warnings,
     asked: async (method, params) => {
@@ -102,15 +110,44 @@ test('a session without a folder yet, or that is not there, has no files', async
   );
 });
 
+test('the folder that the sessions of the box share is asked for by the box', async () => {
+  const seen: unknown[] = [];
+  const part = { data: 'YWJj', size: 3, version: 'one' };
+  const { box, other, asked } = await world({
+    shared: {
+      folder: '/data/files',
+      list: (...params) => {
+        seen.push(params);
+        return Promise.resolve({ files: [], isCut: false });
+      },
+      read: (...params) => {
+        seen.push(params);
+        return Promise.resolve(part);
+      },
+    },
+  });
+  expect(await asked('files.list', { box })).toMatchObject([{ result: { files: [] } }]);
+  await asked('files.list', { box, path: 'july' });
+  const file = { path: 'july/a.txt', from: 3 };
+  expect(await asked('files.read', { box, ...file })).toMatchObject([{ ok: true, result: part }]);
+  expect(seen).toEqual([[undefined], ['july'], [file]]);
+  // Its folder is on its own disk.
+  expect(await asked('files.read', { box: other, ...file })).toMatchObject(refused('away'));
+  const nobody = 'x'.repeat(22);
+  expect(await asked('files.list', { box: nobody })).toMatchObject(refused('not_found'));
+});
+
 test('an app gets what the agent gave the person, the newest first', async () => {
-  const { append, session, asked, setTime } = await world({});
+  const { append, box, session, asked, setTime } = await world({});
   expect(await asked('files.sent', { session })).toMatchObject([{ result: { files: [] } }]);
   const at = { kind: 'msg.file', session, term: 1 } as const;
   append({ ...at, body: { id: 'f1', turn: 't1', name: 'a.md', size: 3, note: 'First' } });
   setTime(2_000_000);
-  append({ ...at, body: { id: 'f2', turn: 't1', name: 'b.png', size: 0, note: null } });
+  const place = { path: 'july/b.png', version: 'one' };
+  append({ ...at, body: { id: 'f2', turn: 't1', name: 'b.png', size: 0, note: null, ...place } });
   const files = [
-    { id: 'f2', name: 'b.png', size: 0, time: 2_000_000 },
+    { id: 'f2', name: 'b.png', size: 0, time: 2_000_000, box, ...place },
+    // From before there was a shared folder, so nobody has it.
     { id: 'f1', name: 'a.md', size: 3, note: 'First', time: 1_000_000 },
   ];
   expect((await asked('files.sent', { session }))[0]).toHaveProperty('result', { files });

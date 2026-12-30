@@ -1,3 +1,4 @@
+import { changedFiles } from './changed-files.ts';
 import type { Place, Repo } from './fields.ts';
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
@@ -76,13 +77,17 @@ export interface Usage {
   guess?: boolean | null | undefined;
 }
 
-// A file that the agent gave the person, as it was then. The file itself is kept as one that comes with
-// a message is, and is had by `detail.get` with the sort `attachment`.
+// A file that the agent gave the person. The file itself is in the folder that the box shares with all
+// its sessions, and only there: this says where, and how it was then. Of the box that wrote the entry.
 export interface SentFile {
   id: string;
   turn: string;
   name: string;
   size: number;
+  // From that folder. Without it the entry is from before there was one, and nobody has the file.
+  path?: string | null | undefined;
+  // What `files.read` said of it then. Another one since: it was changed.
+  version?: string | null | undefined;
   // What the agent says of it, in one line.
   note?: string | null | undefined;
 }
@@ -221,6 +226,8 @@ export const sessionBodies: Bodies = {
     turn: ids.isRandom,
     name: isName,
     size: isCount,
+    path: isMaybe(changedFiles.isPath),
+    version: isMaybe(isName),
     note: isMaybe(isName),
   }),
   'turn.ended': isShape<TurnEnded>({

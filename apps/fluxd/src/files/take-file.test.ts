@@ -1,18 +1,20 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 import type { FolderWorld } from '../../test/folder-world.ts';
 import { folderWorld, tryToLeadOut } from '../../test/folder-world.ts';
+import type { TakenFile } from '../../test/taken.ts';
+import { taken } from '../../test/taken.ts';
 import { RepoError } from '../repos/repo-error.ts';
-import type { TakenFile } from './take-file.ts';
-import { takeFile } from './take-file.ts';
 
 interface World extends FolderWorld {
   // Where temporary files are.
   readonly temp: string;
-  readonly take: (path: string, isOwn?: boolean) => Promise<TakenFile>;
+  readonly take: (path: string) => Promise<TakenFile>;
+  // By the agent of a session in this folder.
+  readonly from: (folder: string, path: string, isOwn?: boolean) => Promise<TakenFile>;
   // What the agent hears.
   readonly why: (path: string) => Promise<string>;
   // In a session with this folder.
@@ -31,18 +33,18 @@ const whyNot = (step: Promise<TakenFile>): Promise<string> =>
 
 const world = async (): Promise<World> => {
   const made = await folderWorld();
-  const { folder, data, home, top } = made;
+  const { folder, top } = made;
   const temp = join(top, 'temp');
   mkdirSync(temp);
-  const take: World['take'] = (path, isOwn = false) =>
-    takeFile({ folder, data, home, top, isOwn }, [temp, join(top, 'none')], path);
+  const from: World['from'] = (own, path, isOwn = false) =>
+    taken(made, { folder: own, isOwn, temps: [temp, join(top, 'none')] }, path);
   return {
     ...made,
     temp,
-    take,
-    why: (path) => whyNot(take(path)),
-    whyFrom: (from, path) =>
-      whyNot(takeFile({ folder: from, data, home, top, isOwn: false }, [temp], path)),
+    from,
+    take: (path) => from(folder, path),
+    why: (path) => whyNot(from(folder, path)),
+    whyFrom: (own, path) => whyNot(from(own, path)),
   };
 };
 
@@ -51,10 +53,10 @@ test('a file is taken by its full path or from the folder, also through a link i
   write('out/é 1.md', '# One');
   writeFileSync(join(temp, 'two.txt'), 'two');
   symlinkSync('out', join(folder, 'latest'));
-  const one = { name: 'é 1.md', bytes: Buffer.from('# One') };
-  expect(await take('out/é 1.md')).toEqual(one);
-  expect(await take(join(folder, 'out', 'é 1.md'))).toEqual(one);
-  expect(await take('latest/é 1.md')).toEqual(one);
+  const bytes = Buffer.from('# One');
+  expect(await take('out/é 1.md')).toEqual({ name: 'é 1.md', bytes });
+  expect(await take(join(folder, 'out', 'é 1.md'))).toEqual({ name: 'é 1 2.md', bytes });
+  expect(await take('latest/é 1.md')).toEqual({ name: 'é 1 3.md', bytes });
   expect(await take(join(temp, 'two.txt'))).toMatchObject({ name: 'two.txt' });
   write('empty');
   expect((await take('empty')).bytes).toHaveLength(0);
@@ -83,13 +85,11 @@ test('nothing leads out of the folder', async () => {
 });
 
 test('what fluxd keeps is never given, but for the worktree of the session itself', async () => {
-  const { data, home, top, take, git } = await world();
+  const { data, top, take, git, from } = await world();
   const own = join(data, 'worktrees', 'one-1');
   git(top, 'init', '--quiet', own);
   writeFileSync(join(own, 'a.txt'), 'a');
   writeFileSync(join(data, 'log.db'), 'hunter2');
-  const from = (folder: string, path: string, isOwn: boolean): Promise<TakenFile> =>
-    takeFile({ folder, data, home, top, isOwn }, [top], path);
   expect(await from(own, 'a.txt', true)).toMatchObject({ name: 'a.txt' });
   const kept = {
     code: 'not_found',
@@ -136,13 +136,8 @@ test('what an app is not shown outside a repo is not sent from there either', as
   expect(await whyFrom(join(home, '.config'), 'app/a.txt')).toContain('Outside a repo');
 });
 
-test('one that is too large or shut is not taken, and the agent hears why', async () => {
-  const { folder, write, why, take } = await world();
-  write('large');
-  truncateSync(join(folder, 'large'), 20 * 1_048_576 + 1);
-  expect(await why('large')).toContain('larger than the 20 MB');
-  truncateSync(join(folder, 'large'), 20 * 1_048_576);
-  expect((await take('large')).bytes).toHaveLength(20 * 1_048_576);
+test('one that is shut is not taken, and the agent hears why', async () => {
+  const { folder, write, why } = await world();
   write('shut', 'a');
   chmodSync(join(folder, 'shut'), 0);
   expect(await why('shut')).toContain('it is shut for it');

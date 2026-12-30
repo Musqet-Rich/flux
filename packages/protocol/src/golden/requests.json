@@ -706,6 +706,18 @@
       }
     },
     {
+      "name": "what is in the folder that a box shares with its sessions",
+      "method": "files.list",
+      "params": { "box": "boxA-boxA_boxA-boxA_01" },
+      "result": { "files": [{ "name": "chart.png", "type": "file", "size": 115343360 }] }
+    },
+    {
+      "name": "a part of a file in it",
+      "method": "files.read",
+      "params": { "box": "boxA-boxA_boxA-boxA_01", "path": "charts/chart.png", "from": 3 },
+      "result": { "data": "b25l", "size": 6, "version": "1a-2b-3c" }
+    },
+    {
       "name": "where a command of a session would run",
       "method": "terminal.where",
       "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
@@ -769,7 +781,10 @@
             "id": "f2",
             "name": "chart.png",
             "size": 0,
-            "time": 1798000000096
+            "time": 1798000000096,
+            "box": "boxA-boxA_boxA-boxA_01",
+            "path": "charts/chart.png",
+            "version": "1a-2b-3c"
           },
           {
             "id": "f1",

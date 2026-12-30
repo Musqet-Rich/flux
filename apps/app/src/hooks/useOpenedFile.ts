@@ -57,9 +57,9 @@ const useDoing = (): Doing => {
 };
 
 // A file as far as somebody has read it. It stays as it is while it is read: whenever `when` is
-// another, it is only asked whether it has changed. `when` is left out for one that never changes.
+// another, it is only asked whether it has changed.
 // `read` stays the same function: whoever shows another file starts anew.
-export const useOpenedFile = (read: ReadPart, when?: string): OpenedFile => {
+export const useOpenedFile = (read: ReadPart, when: string): OpenedFile => {
   const { got, here, take } = useDoing();
   const asked = useRef(when);
   // As it was when all of it was asked for.

@@ -14,14 +14,15 @@ interface Props extends FileProps {
 // One file of a session: what its agent gave the person, or one in its folder. While it is read it
 // stays as it is: if it has changed since, only that is said.
 export const FileShown = ({ back, ...props }: Props): ReactElement => {
-  const { path, note, size } = props.file;
+  const { path, id, note, shared, size } = props.file;
   const title = useRef<HTMLHeadingElement>(null);
   const isAlone = back !== undefined;
   // The row that was pressed is gone, and had the focus. A tab that was chosen still has it.
   useEffect(() => {
     if (isAlone && document.activeElement === document.body) title.current?.focus();
   }, [isAlone]);
-  const why = filesText.tooLarge(size);
+  const isGone = id !== undefined && shared === undefined;
+  const why = isGone ? filesText.gone : filesText.tooLarge(size);
   return (
     <div className="stack">
       {back === undefined ? null : (

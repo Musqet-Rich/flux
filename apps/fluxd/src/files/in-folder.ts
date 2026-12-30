@@ -1,5 +1,6 @@
 import type { BigIntStats } from 'node:fs';
 import { lstat, realpath, stat } from 'node:fs/promises';
+import { basename } from 'node:path';
 
 import type { PathBytes } from '../changes/path-text.ts';
 import { pathText } from '../changes/path-text.ts';
@@ -13,6 +14,8 @@ export interface SessionFolder {
   readonly folder: string;
   // Whether it was made for this session. Then nobody has put a link there on purpose.
   readonly isOwn: boolean;
+  // The one in the data folder that all sessions share.
+  readonly isShared?: true;
   // Where fluxd keeps the key of this box and its log.
   readonly data: string;
   readonly home: string;
@@ -36,7 +39,7 @@ export interface Found {
 }
 
 const gone = (): RepoError =>
-  new RepoError('This is not in the folder of the session, or no longer.', 'not_found');
+  new RepoError('This is not in that folder, or no longer.', 'not_found');
 
 const none = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG']);
 
@@ -92,9 +95,21 @@ const walk = async (from: Found, parts: readonly string[]): Promise<Found> => {
 const realOf = (path: string): Promise<PathBytes | null> =>
   realpath(path, { encoding: 'latin1' }).catch(() => null);
 
-// Finds what an app calls by this name, part by part, and goes through no link on the way. What it
-// finds can itself be one. Without a name it is the folder of the session. Rejects if there is none.
-const locate = async (where: SessionFolder, named?: string): Promise<Found> => {
+// In the folder that all sessions share. Nobody but fluxd says where that is, so it is not looked for
+// in the places that are passed over, but it can be no link. For the rest it is one outside any repo.
+const locateShared = async (where: SessionFolder, named?: string): Promise<Found> => {
+  const [data, home] = await Promise.all([where.data, where.home].map((one) => realOf(one)));
+  const name = Buffer.from(basename(where.folder)).toString('latin1');
+  const path = `${data ?? ''}/${name}`;
+  const stats = await lookAt(path);
+  if (stats?.isDirectory() !== true || (named !== undefined && !pathText.isInside(named))) {
+    throw gone();
+  }
+  const from = { parts: [], path, stats, repos: [], data: null, inRepo: false, home: home ?? '/' };
+  return walk(from, named?.split('/') ?? []);
+};
+
+const locateOfSession = async (where: SessionFolder, named?: string): Promise<Found> => {
   const { folder, isOwn } = where;
   await mustBeThere(folder);
   const path = isOwn
@@ -119,6 +134,11 @@ const locate = async (where: SessionFolder, named?: string): Promise<Found> => {
   const from = { parts: [], path, stats, repos: [], data: kept, inRepo, home: real };
   return walk(from, named?.split('/') ?? []);
 };
+
+// Finds what an app calls by this name, part by part, and goes through no link on the way. What it
+// finds can itself be one. Without a name it is the whole folder. Rejects if there is none.
+const locate = (where: SessionFolder, named?: string): Promise<Found> =>
+  where.isShared ? locateShared(where, named) : locateOfSession(where, named);
 
 // The agent may have put a link into the way since. So once a file is open, or a folder was read, it
 // has to be what is found there without going through any.

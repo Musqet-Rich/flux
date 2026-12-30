@@ -1,5 +1,5 @@
 import type { ToolAnswer } from '../agent/agent.ts';
-import type { TakenFile } from '../files/take-file.ts';
+import type { GivenFile } from '../files/copy-in.ts';
 import { DiskFullError } from '../log/disk-full-error.ts';
 import { RepoError } from '../repos/repo-error.ts';
 import type { FluxTool, ToolPlace } from './flux-tool.ts';
@@ -24,17 +24,16 @@ const shownNote = (note: string): string =>
     .trim();
 
 const send = async (
-  { log, keep, drop, write }: ToolPlace,
-  { name, bytes }: TakenFile,
+  { log, newId, write }: ToolPlace,
+  { name, path, size, version, undo }: GivenFile,
   note: string,
 ): Promise<void> => {
   const turn = log.state()?.turn?.id ?? '';
-  const id = await keep(bytes);
   try {
-    const body = { id, turn, name: shownName(name), size: bytes.length, note: note || null };
-    write([log.entry('msg.file', body)]);
+    const file = { name: shownName(name), size, path, version, note: note || null };
+    write([log.entry('msg.file', { id: newId(), turn, ...file })]);
   } catch (error) {
-    drop(id);
+    await undo();
     throw error;
   }
 };
@@ -43,23 +42,24 @@ const use: FluxTool['use'] = async (place, { path, note }) => {
   if (typeof path !== 'string' || path.trim() === '') return refuse(noPath);
   if (!isNote(note)) return refuse(noNote);
   try {
-    await send(place, await place.take(path), shownNote(note ?? ''));
+    const file = await place.give(path);
+    await send(place, file, shownNote(note ?? ''));
+    return {
+      text: `The person can download it now. It is in the shared files folder as ${JSON.stringify(file.path)}. If you change your own copy, send it again.`,
+      failed: false,
+    };
   } catch (error) {
     if (error instanceof RepoError) return refuse(`Nothing was sent. ${error.message}`);
     if (error instanceof DiskFullError) return refuse(isFull);
     throw error;
   }
-  return {
-    text: 'The person has the file now, as it is at this moment. If you change it, send it again.',
-    failed: false,
-  };
 };
 
 // Gives the person a file (4-session-life, 2.1).
 export const sendFileTool: FluxTool = {
   name: 'flux_send_file',
-  about:
-    'Give the person a file: a report, a picture, or anything you made for them. They see it in the chat and can open or save it on their phone. It is copied as it is now, so it stays when you change or delete it. It has to be in the folder you work in or among the temporary files, and at most 20 MB. Not for passwords or keys.',
+  about: (sharedFolder) =>
+    `Give the person a file of any size: a report, a picture, or anything you made for them. They see it in the chat and download it to their phone or computer. All such files are in the shared files folder of this box: ${sharedFolder}. You may write yours there yourself. One from the folder you work in, or from the temporary files, is copied there under a name that is free. All sessions share that folder, so leave alone what is not yours. Not for passwords or keys.`,
   input: {
     type: 'object',
     properties: {

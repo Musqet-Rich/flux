@@ -1,29 +1,25 @@
 import type { SentFile } from '@flux/protocol';
 
-import type { MadeUpFile } from './made-up-files.ts';
-import { madeUpFiles } from './made-up-files.ts';
+import { madeUpShared } from './made-up-shared.ts';
 
-export interface MadeUpSent {
-  file: Omit<SentFile, 'turn'>;
-  // Missing if the box lost it since.
-  content?: Uint8Array | undefined;
-}
+type Sent = Omit<SentFile, 'turn'>;
 
-const as = (at: number, path: string, note?: string): MadeUpSent => {
-  const found = madeUpFiles.repo.find((one) => one.path === path);
-  const { size = 0, content }: Partial<MadeUpFile> = found ?? {};
-  const name = path.split('/').at(-1) ?? path;
-  return { file: { id: `made-up-sent-${String(at)}`, name, size, note }, content };
+const as = (at: number, name: string, more: Partial<Sent> = {}): Sent => {
+  const size = madeUpShared.find(({ path }) => path === name)?.size ?? 12;
+  const id = `made-up-sent-${String(at)}`;
+  return { id, name, path: name, version: 'made-up', size, ...more };
 };
 
 // What the agent of a made-up session has given the person, the oldest first: a file of each kind
-// that is shown in a way of its own, and one that is gone.
-export const madeUpSent: readonly MadeUpSent[] = [
-  as(1, 'odd/gone.txt'),
-  as(2, 'odd/program.bin', 'For the box in the attic'),
-  as(3, 'docs/report.html'),
-  as(4, 'docs/drawing.svg'),
-  as(5, 'docs/totals.png', 'How long each step took, before and after'),
-  as(6, 'odd/long.log'),
-  as(7, 'README.md', 'What I found, and what I would do first'),
+// that is shown in a way of its own, one from before there was a shared folder, one that somebody has
+// deleted there, and one that was changed.
+export const madeUpSent: readonly Sent[] = [
+  as(0, 'before.txt', { path: undefined, version: undefined }),
+  as(1, 'gone.txt'),
+  as(2, 'program.bin', { note: 'For the box in the attic' }),
+  as(3, 'report.html'),
+  as(4, 'drawing.svg', { version: 'made-up-before' }),
+  as(5, 'totals.png', { note: 'How long each step took, before and after' }),
+  as(6, 'long.log'),
+  as(7, 'README.md', { note: 'What I found, and what I would do first' }),
 ];

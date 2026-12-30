@@ -1,78 +1,29 @@
 // @full-writes
-import type { SentFile } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { fullDisk } from '../../test/full-disk.ts';
 import { noRepos } from '../../test/no-repos.ts';
-import { never, say } from '../../test/running-agent.ts';
-import type { BoxOptions, RunningBox } from '../../test/start-box.ts';
-import { worktreeWorld } from '../../test/worktree-world.ts';
-import type { ToolAnswer } from '../agent/agent.ts';
-import type { Files } from '../files/open-files.ts';
+import { report, sendWorld as world } from '../../test/send-world.ts';
+import type { GivenFile } from '../files/copy-in.ts';
+import { DiskFullError } from '../log/disk-full-error.ts';
 import { RepoError } from '../repos/repo-error.ts';
 
-interface World {
-  readonly box: RunningBox;
-  readonly session: string;
-  // Of the folder and path that each was asked for.
-  readonly taken: string[][];
-  readonly send: (input: object, isSubagent?: boolean) => Promise<ToolAnswer | undefined>;
-  readonly sent: () => SentFile[];
-  // What can be fetched of the one of this id, or of the first.
-  readonly text: (id?: string) => string | undefined;
-  readonly turn: () => string | undefined;
-  readonly stop: () => void;
-}
-
-const world = async (
-  options: BoxOptions = {},
-  take: Files['take'] = () =>
-    Promise.resolve({ name: 'report.md', bytes: Buffer.from('# Report') }),
-): Promise<World> => {
-  const taken: string[][] = [];
-  const files: Files = {
-    ...noRepos.files,
-    take: (...asked) => {
-      taken.push(asked);
-      return take(...asked);
-    },
-  };
-  const { box, starts } = await worktreeWorld([say('I begin.'), { do: 'wait', until: never }], {
-    repos: { ...noRepos, files },
-    ...options,
-  });
-  const { session } = box.open('go');
-  await box.until(() => box.bodies('msg.agent', session).length > 0);
-  return {
-    box,
-    session,
-    taken,
-    send: async (input, isSubagent = false) =>
-      starts[0]?.tools?.call('flux_send_file', input, isSubagent),
-    sent: () => box.bodies('msg.file', session),
-    text: (id = box.bodies('msg.file', session)[0]?.id ?? '') => {
-      const piece = box.attachments.piece(id, 0);
-      return piece && Buffer.from(piece.data, 'base64url').toString();
-    },
-    turn: () => box.state(session)?.turn?.id,
-    stop: () => {
-      const turn = box.state(session)?.turn?.id ?? '';
-      box.command('session.stop', { turn }, { to: session });
-    },
-  };
-};
-
-test('the person gets a file as it is now, and it stands in the chat', async () => {
-  const { box, session, taken, send, sent, text, turn } = await world();
+test('the chat says where in the shared folder the file is, and has nothing of the file itself', async () => {
+  const { box, taken, send, sent, turn } = await world();
   const answer = await send({ path: 'out/report.md', note: ' What I found \nand more' });
   expect(answer).toMatchObject({ failed: false });
-  const file = { name: 'report.md', size: 8, note: 'What I found', turn: turn() };
-  expect(sent()).toMatchObject([file]);
-  expect(text()).toBe('# Report');
+  // The agent may want to say it in its own words.
+  expect(answer?.text).toContain('"report 2.md"');
+  const { name, path, size, version } = report;
+  const file = { name, path, size, version, note: 'What I found', turn: turn() };
+  expect(sent()).toEqual([{ ...file, id: expect.any(String) as unknown }]);
   expect(taken).toEqual([[box.folder, 'out/report.md']]);
-  // It is the session's, so it stays for as long as that does.
-  box.attachments.sweep({ isHere: (one) => one === session, waiting: () => new Set() });
-  expect(text()).toBe('# Report');
+});
+
+test('the agent is told where the shared folder is', async () => {
+  const { tools } = await world();
+  const tool = tools().find(({ name }) => name === 'flux_send_file');
+  expect(tool?.about).toContain(noRepos.files.shared.folder);
 });
 
 test('the same file twice is two files, also from an agent that the agent has started', async () => {
@@ -110,40 +61,50 @@ test('the agent hears why a file cannot be had, and nothing is sent', async () =
 });
 
 test('a name or a note that would spoil the line it stands in is made plain', async () => {
-  const bytes = Buffer.from('a');
-  const { send, sent } = await world({}, () =>
-    Promise.resolve({ name: 'a\n\u{202E}b.txt', bytes }),
-  );
+  const name = 'a\n\u{202E}b.txt';
+  const { send, sent } = await world({}, () => Promise.resolve({ ...report, name, path: name }));
   await send({ path: 'a', note: '\u{202E}What\tI \u{7}found\u{0}' });
-  expect(sent()).toMatchObject([{ name: 'a\u{FFFD}\u{FFFD}b.txt', note: 'What I  found' }]);
+  const shown = { name: 'a\u{FFFD}\u{FFFD}b.txt', note: 'What I  found' };
+  // It is asked for by what it is really called.
+  expect(sent()).toMatchObject([{ ...shown, path: name }]);
 });
 
-test('if the disk is full the agent hears it, and nothing of the file stays', async () => {
+test.each([
+  ['the entry', { isFull: true, given: (): Promise<GivenFile> => Promise.resolve(report) }],
+  ['the copy', { isFull: false, given: () => Promise.reject(new DiskFullError('made up')) }],
+])('if the disk is too full for %s the agent hears it, and no copy stays', async (_, step) => {
   const disk = fullDisk((kinds) => kinds.includes('msg.file'));
-  const ids: string[] = [];
-  const newId = (): string => {
-    const id = crypto.randomUUID();
-    ids.push(id);
-    return id;
+  disk.full = step.isFull;
+  let undone = 0;
+  const undo = (): Promise<void> => {
+    undone += 1;
+    return Promise.resolve();
   };
-  const { send, sent, text } = await world({ around: disk.around, newId });
+  const { send, sent } = await world({ around: disk.around }, async () => ({
+    ...(await step.given()),
+    undo,
+  }));
   expect(await send({ path: 'a' })).toMatchObject({
     failed: true,
     text: expect.stringContaining('The disk of this box is full') as unknown,
   });
   expect(sent()).toEqual([]);
-  expect(ids.map((id) => text(id)).filter((one) => one !== undefined)).toEqual([]);
-  disk.full = false;
-  expect(await send({ path: 'a' })).toMatchObject({ failed: false });
+  expect(undone).toBe(Number(step.isFull));
 });
 
-test('one that is read when the turn is over is not sent', async () => {
-  const reading = Promise.withResolvers<{ name: string; bytes: Buffer }>();
-  const { box, session, send, sent, stop } = await world({}, () => reading.promise);
+test('one that is there when the turn is over is not sent, and no copy stays', async () => {
+  const copying = Promise.withResolvers<GivenFile>();
+  const undone = Promise.withResolvers<void>();
+  const undo = (): Promise<void> => {
+    undone.resolve();
+    return undone.promise;
+  };
+  const { box, session, send, sent, stop } = await world({}, () => copying.promise);
   const answer = send({ path: 'a' });
   stop();
   await box.until(() => box.bodies('turn.ended', session).length > 0);
-  reading.resolve({ name: 'a', bytes: Buffer.from('a') });
+  copying.resolve({ ...report, undo });
   expect(await answer).toMatchObject({ failed: true, text: 'Not now: your turn is being ended.' });
+  await undone.promise;
   expect(sent()).toEqual([]);
 });

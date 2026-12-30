@@ -55,12 +55,15 @@ export class PretendSessions {
     return this.#log
       .inForce('msg.file', session)
       .toSorted((a, b) => b.stamp - a.stamp)
-      .map(({ time, body: { id, name, size, note } }) => ({
+      .map(({ log, time, body: { id, name, size, note, path, version } }) => ({
         id,
         name,
         size,
         note: note ?? undefined,
         time,
+        box: typeof path === 'string' ? ids.boxOf(log) : undefined,
+        path: path ?? undefined,
+        version: version ?? undefined,
       }));
   }
 

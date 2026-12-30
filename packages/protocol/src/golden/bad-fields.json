@@ -409,12 +409,22 @@
     {
       "reader": "entry",
       "of": "msg.file",
-      "good": { "id": "f1", "turn": "t1", "name": "a", "size": 3, "note": "b" },
+      "good": {
+        "id": "f1",
+        "turn": "t1",
+        "name": "a",
+        "size": 3,
+        "path": "a",
+        "version": "v1",
+        "note": "b"
+      },
       "bad": {
         "id": ["a b", null],
         "turn": ["a b", null],
         "name": ["", null],
         "size": [-1, null],
+        "path": [""],
+        "version": [""],
         "note": [""]
       }
     },
@@ -1395,6 +1405,15 @@
       }
     },
     {
+      "reader": "params",
+      "of": "files.list",
+      "good": { "box": "boxA-boxA_boxA-boxA_01", "path": "a" },
+      "bad": {
+        "box": ["boxA", null],
+        "path": ["", null]
+      }
+    },
+    {
       "reader": "result",
       "of": "files.list",
       "good": { "files": [{ "name": "a", "type": "file", "size": 3 }], "cut": true },
@@ -1412,6 +1431,16 @@
       "good": { "session": "boxA-boxA_boxA-boxA_01-s1", "path": "a", "from": 0 },
       "bad": {
         "session": ["boxA-boxA_boxA-boxA_01", null],
+        "path": ["", null],
+        "from": [-1, null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "files.read",
+      "good": { "box": "boxA-boxA_boxA-boxA_01", "path": "a", "from": 0 },
+      "bad": {
+        "box": ["boxA", null],
         "path": ["", null],
         "from": [-1, null]
       }
@@ -1437,14 +1466,30 @@
     {
       "reader": "result",
       "of": "files.sent",
-      "good": { "files": [{ "id": "f1", "name": "a", "size": 3, "note": "b", "time": 1 }] },
+      "good": {
+        "files": [
+          {
+            "id": "f1",
+            "name": "a",
+            "size": 3,
+            "note": "b",
+            "time": 1,
+            "box": "boxA-boxA_boxA-boxA_01",
+            "path": "a",
+            "version": "v1"
+          }
+        ]
+      },
       "bad": {
         "files": ["x", ["x"], null],
         "files.0.id": ["a b", null],
         "files.0.name": ["", null],
         "files.0.size": [-1, null],
         "files.0.note": ["", null],
-        "files.0.time": [-1, null]
+        "files.0.time": [-1, null],
+        "files.0.box": ["boxA", null],
+        "files.0.path": ["", null],
+        "files.0.version": ["", null]
       }
     },
     {

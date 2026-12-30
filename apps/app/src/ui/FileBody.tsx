@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useCallback } from 'react';
 
+import { filesText } from '../details/files-text.ts';
 import type { ReadPart } from '../files/file-so-far.ts';
 import { saveFile } from '../files/save-file.ts';
 import type { NamedFile } from '../hooks/useOpenFile.ts';
@@ -25,14 +26,15 @@ interface Props extends FileProps {
   toTitle: () => void;
 }
 
-const useRead = ({ parts, session, file: { id, path } }: Props): ReadPart => {
+const useRead = ({ parts, session, file }: Props): ReadPart => {
   const { connection } = parts;
+  const { path = file.path, box } = file.shared ?? {};
   return useCallback(
     (from) =>
-      id === undefined
+      box === undefined
         ? connection.ask('files.read', { session, path, from }, session)
-        : connection.ask('detail.get', { sort: 'attachment', id, from }, session),
-    [connection, session, id, path],
+        : connection.ask('files.read', { box, path, from }, box),
+    [connection, session, box, path],
   );
 };
 
@@ -52,9 +54,11 @@ const Save = ({ reading, save }: { reading: OpenedFile; save: () => void }): Rea
 // How it stands with one file, what is in it, and a way to keep it.
 export const FileBody = (props: Props): ReactElement => {
   const { parts, file, name, when, toTitle } = props;
-  // What was sent never changes.
-  const reading = useOpenedFile(useRead(props), file.id === undefined ? when : undefined);
+  const { shared } = file;
+  const reading = useOpenedFile(useRead(props), when);
   const { said, isOld, again, whole } = reading;
+  const isChanged =
+    said !== undefined && shared?.version !== undefined && said.version !== shared.version;
   const save = async (): Promise<void> => {
     const blob = await whole();
     if (blob) saveFile(blob, name);
@@ -66,13 +70,14 @@ export const FileBody = (props: Props): ReactElement => {
           connection={parts.connection}
           reading={reading}
           gone={
-            file.id === undefined
+            shared === undefined
               ? 'This file is no longer there, or may not be shown.'
-              : 'The box of this session no longer has this file.'
+              : filesText.gone
           }
         >
           {said === undefined ? null : <Save reading={reading} save={() => void save()} />}
         </ReadingState>
+        {isChanged ? <p className="muted">{filesText.changed}</p> : null}
         <output>
           {isOld ? (
             <NewerFile

@@ -56,8 +56,6 @@ const partsWith = (
     hasAll: () => true,
     at: () => 0,
     take: () => true,
-    keep: () => Promise.resolve(),
-    drop: () => {},
     watch: () => () => {},
   },
   waking: () => {},

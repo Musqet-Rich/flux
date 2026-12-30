@@ -34,3 +34,16 @@ test('one in no repo has files of its own, and one of another box is away', () =
   expect(files.map(({ name }) => name)).toEqual(['sums', 'notes.md']);
   expect(app.code('files.list', { session })).toBe('away');
 });
+
+test('all sessions of a box share a folder, and what an agent gives is put in there under a free name', () => {
+  const app = new TestApp();
+  const box = network.harbour;
+  const names = (path?: string): string[] =>
+    app.ask('files.list', { box, path }).files.map(({ name }) => name);
+  expect(names()).toContain('README.md');
+  expect(names('march')).toEqual(['sums.csv']);
+  const { data, version } = app.ask('files.read', { box, path: 'march/sums.csv', from: 0 });
+  expect([atob(data).split('\n')[0], version]).toEqual(['part,price', 'made-up']);
+  expect(app.code('files.read', { box, path: 'gone.txt', from: 0 })).toBe('not_found');
+  expect(app.code('files.list', { box: network.workshop })).toBe('away');
+});

@@ -35,7 +35,7 @@ const rowOf = async ({ path, data }: Found, { name, text }: Named): Promise<Fold
   return [{ name: text, type, ...(type === 'file' && { size: Number(stats.size) }) }];
 };
 
-// What is in one folder of a session. Rejects if there is no such folder in it.
+// What is in one folder of a session, or of the shared one. Rejects if there is no such folder in it.
 export const listFolder = async (
   git: Git,
   where: SessionFolder,
@@ -47,10 +47,12 @@ export const listFolder = async (
   if (!stats.isDirectory()) throw inFolder.gone();
   const { names, isCut } = await namesIn(found);
   const asked = { folder: where.folder, parts, names: names.map(({ name }) => name) };
-  const [ignored] = await Promise.all([
-    ignoredNames(git, asked, until),
-    mustBeShown(git, where.folder, found, until),
-  ]);
+  // In the shared folder nothing but a repo in there has any say.
+  const [ignored] = await Promise.all(
+    !where.isShared || found.inRepo
+      ? [ignoredNames(git, asked, until), mustBeShown(git, where.folder, found, until)]
+      : [Promise.resolve(new Set<string>())],
+  );
   const { first, isCut: isMore } = firstOf(names, ignored);
   const rows = await inBatches(first, atOnce, (one) => rowOf(found, one));
   await inFolder.mustStillBe(where, named, stats);

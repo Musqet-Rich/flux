@@ -1,12 +1,10 @@
 import type { Attachment, FrameError, Requests } from '@flux/protocol';
 import { attachmentLimits } from '@flux/protocol';
 import { accessSync, constants } from 'node:fs';
-import { setImmediate as round } from 'node:timers/promises';
 
 import { refusal as no } from '../answers/refusal.ts';
 import { errorCode } from '../error-code.ts';
 import { mustHaveRoom } from '../must-have-room.ts';
-import { RepoError } from '../repos/repo-error.ts';
 import { type AttachmentFiles, attachmentFiles, type Stored } from './attachment-files.ts';
 import { type FailedReads, failedReads } from './failed-reads.ts';
 
@@ -19,10 +17,6 @@ type Named = Pick<Attachment, 'id' | 'size'>;
 const keptFor = 24 * 60 * 60 * 1000;
 // What the smallest counts as, or an app could send any number of empty ones.
 const leastSize = 65_536;
-// Of one session, all that its agent gives the person. Each stays for as long as the session does.
-const mostGiven = 500 * 1_048_576;
-// Of one that is all here already, this much is written before others get their turn.
-const atOnce = 2 * 1_048_576;
 
 export interface AttachmentsOptions {
   readonly folder: string;
@@ -38,8 +32,8 @@ export interface Wanted {
   readonly waiting: () => ReadonlySet<string>;
 }
 
-// The files that came with messages, and those that agents gave the person (2-messages-versions, 2.4):
-// beside the log and not in it, each from its first part until its last session is gone.
+// The files that came with messages (2-messages-versions, 2.4): beside the log and not in it, each from
+// its first part until its last session is gone.
 export class Attachments {
   readonly #files: AttachmentFiles;
   readonly #reads: FailedReads;
@@ -89,40 +83,6 @@ export class Attachments {
     // First of all, or a fluxd that is ended here could take what there was for a part of this one.
     if (known) this.#forget(id);
     return this.#add({ id, size, by, sessions: [] }, has, bytes);
-  }
-
-  // One that the agent of this session gives the person, all of it. Throws like `put`, and a RepoError
-  // if that would be too much for one session, and then nothing of it is kept. It is the session's only
-  // once it is whole: what a fluxd that is ended leaves of it is deleted like any other that nobody
-  // sent.
-  async keep(session: string, id: string, bytes: Buffer): Promise<void> {
-    this.#load();
-    const { length: size } = bytes;
-    if (this.#givenIn(session) + Math.max(size, leastSize) > mostGiven) {
-      throw new RepoError(
-        'Too much was sent in this session. Tell the person where the file is.',
-        'too_much',
-      );
-    }
-    const from = async (has: number): Promise<void> => {
-      const about = { id, size, by: session, sessions: [] };
-      this.#add(about, has, bytes.subarray(has, has + atOnce));
-      if (has + atOnce >= size) return;
-      await round();
-      await from(has + atOnce);
-    };
-    try {
-      await from(0);
-      this.take(session, [{ id, size }]);
-    } catch (error) {
-      this.#forget(id);
-      throw error;
-    }
-  }
-
-  // Of one that was kept, and then nobody could be told of.
-  drop(id: string): void {
-    this.#forget(id);
   }
 
   // From byte `from` on. Nothing if it is not here whole.
@@ -222,11 +182,6 @@ export class Attachments {
     this.#all.set(id, path === undefined ? now : { ...now, path });
     if (path !== undefined) for (const listener of this.#watchers) listener();
     return { has: now.has };
-  }
-
-  // In bytes, of what the agent of this session has given, also what is still being copied.
-  #givenIn(session: string): number {
-    return this.#sum(({ by }) => by === session);
   }
 
   // In bytes, of what this app has sent beside this one and no agent was given yet.

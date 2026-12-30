@@ -11,7 +11,7 @@ export const whyNotRead = (error: unknown): unknown => {
   const code = errorCode(error);
   if (error instanceof RepoError || code === undefined) return error;
   if (gone.has(code)) {
-    return new RepoError('This is not in the folder of the session, or no longer.', 'not_found');
+    return new RepoError('This is not in that folder, or no longer.', 'not_found');
   }
   return new RepoError(
     shut.has(code)

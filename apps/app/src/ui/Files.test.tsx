@@ -4,15 +4,26 @@ import { expect, test, vi } from 'vitest';
 
 import type { DetailsPage } from '../../test/details-page.ts';
 import { detailsPage } from '../../test/details-page.ts';
-import { made } from '../../test/hand-line.ts';
+import { box as here, made } from '../../test/hand-line.ts';
 import { idOf } from '../../test/made-row.ts';
 
 type Sent = Requests['files.sent']['result']['files'];
 type Options = Parameters<typeof detailsPage>[1];
 
 const session = idOf('one');
-const report = { id: 'f1', name: 'report.md', size: 9, note: 'What I found', time: 5 };
-const chart = { id: 'f2', name: 'chart.bin', size: 3, time: 4 };
+// In the folder that a box shares with its sessions, which need not be the box of this one.
+const box = 'box-B_box-B_box-B_box-';
+const report = {
+  id: 'f1',
+  name: 'report.md',
+  size: 9,
+  note: 'What I found',
+  time: 5,
+  box,
+  path: 'july/report 2.md',
+  version: 'v1',
+};
+const chart = { id: 'f2', name: 'chart.bin', size: 3, time: 4, box, path: 'chart.bin' };
 const top: FolderFile[] = [
   { name: 'src', type: 'folder' },
   { name: 'a.txt', type: 'file', size: 5 },
@@ -101,22 +112,39 @@ test('into a folder and up again, to the row it came from', async () => {
 test('Markdown is formatted, and its source is a press away', async () => {
   const one = await atFiles();
   await press(one, 'f1');
-  expect(asked(one, 'detail.get')).toEqual({ sort: 'attachment', id: 'f1', from: 0 });
+  expect(asked(one, 'files.read')).toEqual({ box, path: report.path, from: 0 });
+  expect(one.seam.line.last('files.read').to).toBe(box);
   expect(document.activeElement?.textContent).toContain('report.md');
-  await answers(one, 'detail.get', part('# Totals\n'));
+  await answers(one, 'files.read', part('# Totals\n'));
   expect(one.details()?.querySelector('.ag h3')?.textContent).toBe('Totals');
   expect(one.text()).toContain('What I found');
+  expect(one.text()).not.toContain('It was changed');
   one.click('Show the source');
   expect(lines(one)).toBe('# Totals\n');
   one.click('All files');
   expect(document.activeElement).toBe(row(one, 'f1'));
 });
 
+test('one that was changed since it was given is shown as it is now, and says so', async () => {
+  const one = await atFiles();
+  await press(one, 'f1');
+  await answers(one, 'files.read', part('# Newer', 7, 'v2'));
+  expect(one.details()?.querySelector('.ag h3')?.textContent).toBe('Newer');
+  expect(one.text()).toContain('It was changed since it was given to you. This is how it is now.');
+});
+
+test('one from before boxes had a shared folder is no longer there, and is not asked for', async () => {
+  const one = await atFiles([{ id: 'f1', name: 'old.md', size: 9, time: 5 }]);
+  await press(one, 'f1');
+  expect(one.text()).toContain('This file is no longer there.');
+  expect(one.seam.line.asked('files.read')).toEqual([]);
+});
+
 test('a page in a file is only its text, and Save gives the file itself', async () => {
   const text = '<img src="https://example.invalid/a" onerror="alert(1)">';
   const one = await atFiles([{ ...report, name: 'page.svg' }]);
   await press(one, 'f1');
-  await answers(one, 'detail.get', part(text));
+  await answers(one, 'files.read', part(text));
   expect(lines(one)).toBe(text);
   expect(one.details()?.querySelector('img')).toBeNull();
   const make = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:made');
@@ -166,9 +194,9 @@ test('a picture is shown once all of it is here', async () => {
   vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
   const one = await atFiles([{ ...report, name: 'chart.png' }]);
   await press(one, 'f1');
-  await answers(one, 'detail.get', part('\u0089PNG\r\n\u001A\n', 10));
+  await answers(one, 'files.read', part('\u0089PNG\r\n\u001A\n', 10));
   expect(one.details()?.querySelector('img')).toBeNull();
-  await answers(one, 'detail.get', part('ab', 10));
+  await answers(one, 'files.read', part('ab', 10));
   expect(one.details()?.querySelector('img')?.getAttribute('src')).toBe('blob:made');
   expect(make.mock.calls).toMatchObject([[{ type: 'image/png', size: 10 }]]);
 });
@@ -206,7 +234,7 @@ test('a file that changes while it is read stays, and the newest is a press away
 test('what cannot be shown says so, and a file that is too large is not asked for', async () => {
   const one = await atFiles();
   await press(one, 'f2');
-  await answers(one, 'detail.get', part('a\0b'));
+  await answers(one, 'files.read', part('a\0b'));
   expect(one.text()).toContain('This kind of file is not shown here. Save it to open it.');
   one.click('All files');
   const before = one.seam.line.asked('files.read').length;
@@ -215,13 +243,20 @@ test('what cannot be shown says so, and a file that is too large is not asked fo
   expect(one.seam.line.asked('files.read')).toHaveLength(before);
 });
 
+test('a large one that was sent is not asked for either, as a picture is read whole at once', async () => {
+  const one = await atFiles([{ ...report, name: 'chart.png', size: 110 * 1_048_576 }]);
+  await press(one, 'f1');
+  expect(one.text()).toContain('This file has 110 MB, and Flux shows at most 20 MB.');
+  expect(one.seam.line.asked('files.read')).toEqual([]);
+});
+
 test.each([
-  ['f1', 'detail.get', 'The box of this session no longer has this file.'],
-  ['a.txt', 'files.read', 'This file is no longer there, or may not be shown.'],
-])('%s, gone between the list and the tap, says so', async (path, method, words) => {
+  ['f1', 'This file is no longer there.'],
+  ['a.txt', 'This file is no longer there, or may not be shown.'],
+])('%s, gone between the list and the tap, says so', async (path, words) => {
   const one = await atFiles();
   await press(one, path);
-  await refuses(one, method, 'not_found');
+  await refuses(one, 'files.read', 'not_found');
   expect(one.text()).toContain(words);
 });
 
@@ -246,7 +281,8 @@ test('a file that comes while the chat is open is in the list at once', async ()
   await one.settled();
   const before = one.seam.line.asked('files.sent').length;
   one.box(() => {
-    const body = { id: 'f1', turn: 't1', name: 'report.md', size: 9, note: null };
+    const place = { path: 'report.md', version: 'v1' };
+    const body = { id: 'f1', turn: 't1', name: 'report.md', size: 9, note: null, ...place };
     one.seam.line.entries(made({ seq: 2, kind: 'msg.file', body }));
   });
   await one.settled();
@@ -258,7 +294,7 @@ test('a file that comes while the chat is open is in the list at once', async ()
   one.box(() => {
     line?.click();
   });
-  expect(asked(one, 'detail.get')).toMatchObject({ id: 'f1', from: 0 });
+  expect(asked(one, 'files.read')).toEqual({ box: here, path: 'report.md', from: 0 });
   expect(one.parts.navigation.now()).toMatchObject({ isDetails: true, isFile: true });
 });
 

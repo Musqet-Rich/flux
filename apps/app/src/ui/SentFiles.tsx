@@ -35,14 +35,16 @@ export const SentFiles = ({ parts, session, when, shown, open }: Props): ReactEl
         <p className="muted">Nothing yet. What the agent makes for you lands here.</p>
       ) : null}
       <ul className="lis">
-        {(files ?? []).map(({ id, name, size, note }) => (
+        {(files ?? []).map(({ id, name, size, note, box, path, version }) => (
           <FileItem
             key={id}
             {...{ id, name, note }}
             about={sizeText(size)}
             isShown={id === shown}
             open={() => {
-              open({ path: name, id, note, size });
+              const isThere = box !== undefined && path !== undefined;
+              const shared = isThere ? { box, path, version } : undefined;
+              open({ path: name, id, note, shared, size });
             }}
           />
         ))}

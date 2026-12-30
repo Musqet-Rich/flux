@@ -1,7 +1,6 @@
 import type { SessionState } from '@flux/protocol';
 
 import { freshState } from './fresh-state.ts';
-import type { MadeUpSent } from './made-up-sent.ts';
 import { madeUpSent } from './made-up-sent.ts';
 import type { MadeUp } from './made-up-team.ts';
 import { madeUpTeam } from './made-up-team.ts';
@@ -46,11 +45,11 @@ const talk = ({ name, box, ...one }: MadeUp, end: number): Draft[] => {
   });
 };
 
-const fileFrom = (
+const sentIn = (
   base: Pick<Draft, 'session' | 'term' | 'box' | 'time'>,
   turn: string,
-  { file }: MadeUpSent,
-): Draft => ({ ...base, kind: 'msg.file', body: { ...file, turn } });
+  sent: (typeof madeUpSent)[number],
+): Draft => ({ ...base, kind: 'msg.file', body: { ...sent, turn } });
 
 // What the last turn left behind.
 const left = (one: MadeUp, time: number): Draft[] => {
@@ -58,7 +57,7 @@ const left = (one: MadeUp, time: number): Draft[] => {
   const base = { session: idOf(one), box: one.box, term: 1, time };
   const turn = lastTurn(one);
   return [
-    ...(hasSent ? madeUpSent.map((sent) => fileFrom(base, turn, sent)) : []),
+    ...(hasSent ? madeUpSent.map((sent) => sentIn(base, turn, sent)) : []),
     ...(choices ? [{ ...base, kind: 'choices', body: { turn, options: choices } } as const] : []),
     ...(report
       ? [{ ...base, kind: 'report', body: { id: `${name}-report`, turn, ...report } } as const]

@@ -26,9 +26,15 @@ const tooLarge = (size: number | undefined): string | undefined =>
 const howMuch = ({ has, size }: { has: number; size: number }): string | undefined =>
   has < size ? `The first ${sizeText(has)} of ${sizeText(size)}.` : undefined;
 
+// Of one that the agent gave the person.
+const gone = 'This file is no longer there.';
+const changed = 'It was changed since it was given to you. This is how it is now.';
+
 export const filesText: {
+  readonly gone: string;
+  readonly changed: string;
   about: typeof about;
   folderLimits: typeof folderLimits;
   tooLarge: typeof tooLarge;
   howMuch: typeof howMuch;
-} = { about, folderLimits, tooLarge, howMuch };
+} = { gone, changed, about, folderLimits, tooLarge, howMuch };
