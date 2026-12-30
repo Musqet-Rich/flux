@@ -7,6 +7,8 @@ export interface OrderWorld extends Pick<OpenWorld, 'box' | 'team' | 'manager'> 
   readonly send: (input: object, id?: string, isSubagent?: boolean) => Promise<ToolAnswer>;
   readonly update: (input: object, id?: string, isSubagent?: boolean) => Promise<ToolAnswer>;
   readonly read: OrderWorld['send'];
+  // Any other tool of Flux.
+  readonly call: (tool: string, input: object, isSubagent?: boolean) => Promise<ToolAnswer>;
   readonly hand: HandRepos;
   // One below another, that has had nothing yet. Gives back its id.
   readonly under: (name: string, reportsTo?: string) => string;
@@ -41,6 +43,7 @@ export const orderWorld = async (
     send: callOf('flux_send'),
     update: callOf('flux_update'),
     read: callOf('flux_read'),
+    call: (tool, input, isSubagent) => callOf(tool)(input, undefined, isSubagent),
     under: (name, reportsTo = own) => {
       const session = team.add(name, reportsTo);
       box.store.append([

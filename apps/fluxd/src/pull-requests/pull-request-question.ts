@@ -3,13 +3,13 @@ import { type GithubPullRequest, pullRequestId } from './pull-request-id.ts';
 // One question for all of them, whatever repo they are in. It costs GitHub's budget no more than one
 // about a single pull request.
 const fields = `fragment Fields on PullRequest {
-  title state headRefOid reviewDecision
+  title state headRefOid reviewDecision mergeable
   author { login }
-  reviews(last: 30) { nodes { state author { login } } }
+  reviews(last: 30) { nodes { state submittedAt author { login } } }
   statusCheckRollup { state commit { oid }
-    contexts(first: 50) { nodes { __typename
-      ... on CheckRun { conclusion }
-      ... on StatusContext { state } } } }
+    contexts(first: 100) { totalCount nodes { __typename
+      ... on CheckRun { name status conclusion }
+      ... on StatusContext { context state } } } }
 }`;
 
 const about = ({ owner, name, number }: GithubPullRequest, at: number): string =>

@@ -112,7 +112,7 @@ test('one that was closed meanwhile stays as it is', async () => {
   await watch.start();
   const closed = open(one, { state: 'closed' });
   watch.has([closed, other]);
-  answer.resolve({ seen: new Map([[one, seenAs()]]), refused: new Set() });
+  answer.resolve({ seen: new Map([[one, seenAs()]]), details: new Map(), refused: new Set() });
   await vi.advanceTimersByTimeAsync(0);
   expect(watch.now()).toEqual([closed, other]);
 });

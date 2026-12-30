@@ -27,15 +27,16 @@ export interface ManagedIn {
 
 const endsAs = (as: TurnEnd): Step => ({ do: 'end-turn', as });
 const waits: Step = { do: 'wait', until: never };
-// By a word in the message.
+// By a word in the order.
 const steps: readonly (readonly [string, readonly Step[]])[] = [
   ['fail', [say('I begin.'), endsAs({ how: 'failed', why: 'other', reason: 'A_KEY=1234' })]],
   ['wait', [say('I begin.'), waits]],
 ];
 
-// The script of an agent that does what the last message says.
+// The script of an agent that does what the last message says. That is its last line: what stands before
+// it, such as the card of its role, may have the same words.
 export const obeys: Script = (messages) => {
-  const text = messages.at(-1)?.text ?? '';
+  const text = messages.at(-1)?.text.split('\n').at(-1) ?? '';
   return steps.find(([word]) => text.includes(word))?.[1] ?? [say('It is done.')];
 };
 

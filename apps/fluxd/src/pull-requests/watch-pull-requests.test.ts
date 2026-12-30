@@ -192,7 +192,11 @@ test('what the session went through meanwhile stays', async () => {
   watch.has([open(one, { waits: true }), open(two)]);
   await watch.pass(3);
   expect(watch.hub.asked).toEqual([]);
-  answer.resolve({ seen: new Map([[one, seenAs()]]), refused: new Set() } as never);
+  answer.resolve({
+    seen: new Map([[one, seenAs()]]),
+    details: new Map(),
+    refused: new Set(),
+  } as never);
   await vi.advanceTimersByTimeAsync(0);
   expect(watch.now()).toMatchObject([{ id: one, waits: true, title: 'Fix the clock' }, open(two)]);
 });
@@ -204,7 +208,11 @@ test('closing it waits for the last question, writes nothing more and asks no mo
   await watch.start();
   const closed = watch.end();
   expect(watch.hub.isClosed).toBe(true);
-  answer.resolve({ seen: new Map([[one, seenAs()]]), refused: new Set() } as never);
+  answer.resolve({
+    seen: new Map([[one, seenAs()]]),
+    details: new Map(),
+    refused: new Set(),
+  } as never);
   await closed;
   await watch.pass(5);
   expect(watch.now()).toEqual([open(one)]);
