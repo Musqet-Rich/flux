@@ -44,10 +44,22 @@ const read = (id: string): AgentEvent[] => [
 const handBox = async (): Promise<
   Pick<CardWorld, 'box' | 'hand'> & { starts: readonly AgentStart[] }
 > => {
-  const hand = handAgent();
   const starts: AgentStart[] = [];
+  // What it has read, by the id of its history. It keeps that, as a change of role starts it anew.
+  const histories = new Map<string, Set<string>>();
+  const hand = handAgent({
+    send: ({ id }) => {
+      const of = starts.at(-1)?.session ?? '';
+      histories.set(of, new Set(histories.get(of)).add(id));
+      return 'given';
+    },
+  });
   const box = await runningBox({
     ...hand.agent,
+    history: ({ session }) => {
+      const known = histories.get(session);
+      return Promise.resolve(known && { read: known, doubtful: false });
+    },
     start: (options) => {
       starts.push(options);
       return hand.agent.start(options);

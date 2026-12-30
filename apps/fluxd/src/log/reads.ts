@@ -47,6 +47,9 @@ export interface Reads extends Sayings {
   openCommands: () => Command[];
   // The first with this id, which is the one that counts.
   command: (id: string) => Command | undefined;
+  // What this session has asked for in this turn, its last one, oldest first. Its turns say nothing of
+  // that, so it goes by when the one before ended.
+  askedIn: (session: string, turn: string) => Command[];
   // Those that count, oldest first. Also if the command itself is not here (yet).
   results: (id: string) => Result[];
 }
@@ -128,6 +131,35 @@ const openCommands = (file: LogFile): Command[] =>
     .flatMap(({ id }) => command(file, String(id)) ?? [])
     .toSorted(stamps.inSession);
 
+// The end of the turn before this one, or else the start of the session.
+const startOf = ({ sql }: LogFile, session: string, turn: string): number => {
+  const ends = sql(
+    `SELECT log, seq, text FROM d_facts JOIN entries USING (log, seq)
+     WHERE session = ? AND chat = 1 AND kind = 'turn.ended'
+     ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT 2`,
+  );
+  const created = sql(
+    `SELECT log, seq, text FROM d_in_force JOIN entries USING (log, seq)
+     WHERE kind = 'session.created' AND session = ?`,
+  );
+  const before = known(ends.all(session))
+    .filter(isOf('turn.ended'))
+    .find(({ body }) => body.turn !== turn);
+  return (before ?? known(created.all(session))[0])?.stamp ?? 0;
+};
+
+const askedIn = (file: LogFile, session: string, turn: string): Command[] =>
+  known(
+    file
+      .sql(
+        `SELECT log, seq, text FROM d_commands JOIN entries USING (log, seq)
+         WHERE stamp > ? AND instr(text, ?) > 0 ORDER BY stamp, log, seq`,
+      )
+      .all(startOf(file, session, turn), session),
+  )
+    .filter(isOf('command'))
+    .filter(({ body }) => body.by === `session:${session}`);
+
 const activity = (
   file: LogFile,
   toOurs: Clocks['toOurs'],
@@ -179,5 +211,6 @@ export const reads = (
   lastReport: (session) => run(() => lastReport(file, session)),
   openCommands: () => run(() => openCommands(file)),
   command: (id) => run(() => command(file, id)),
+  askedIn: (session, turn) => run(() => askedIn(file, session, turn)),
   results: (id) => run(() => results(file, id)),
 });

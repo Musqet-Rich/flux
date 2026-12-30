@@ -1,6 +1,9 @@
 import type { AgentTools } from '../agent/agent.ts';
+import { team } from '../team/team.ts';
 import type { ToolPlace } from './flux-tool.ts';
 import { fluxTools } from './flux-tools.ts';
+import { giveOrder } from './give-order.ts';
+import { idOfCall } from './id-of-call.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import { writeEntries } from './write-entries.ts';
@@ -14,8 +17,10 @@ export const toolCalls = (
   log: SessionLog,
   mayAsk: () => boolean,
 ): AgentTools => ({
-  list: fluxTools.list(parts.repos.files.shared.folder),
-  call: async (name, input, isSubagent = false) => {
+  get list() {
+    return fluxTools.list(parts.repos.files.shared.folder, team.roleNow(parts.log, log.session));
+  },
+  call: async (name, input, isSubagent = false, id = parts.newId()) => {
     const turnNow = (): string | undefined => log.state()?.turn?.id;
     const turn = turnNow();
     // Also if another turn runs by now, as what was asked in one that was stopped is not wanted there.
@@ -23,20 +28,26 @@ export const toolCalls = (
       !mayAsk() || turnNow() !== turn || log.isDeleted() || !log.isCurrent();
     if (isOver()) return notNow;
     let isLate = false;
+    const write: ToolPlace['write'] = (drafts) => {
+      // The tool may have waited for something.
+      isLate = isOver();
+      if (isLate) throw new TypeError('the turn is over');
+      writeEntries(parts, drafts);
+    };
     const place: ToolPlace = {
       box: parts.box,
       log,
+      store: parts.log,
       isSubagent,
       check: (wanted) => parts.repos.check(wanted),
       newId: () => parts.newId(),
       give: (path) =>
         parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path, () => !isOver()),
-      write: (drafts) => {
-        // The tool may have waited for something.
-        isLate = isOver();
-        if (isLate) throw new TypeError('the turn is over');
-        writeEntries(parts, drafts);
-      },
+      agents: [...parts.agents.keys()],
+      repos: async () => (await parts.repos.list()).repos,
+      order: (order) =>
+        giveOrder({ store: parts.log, log, write }, idOfCall(log.session, turn ?? '', id), order),
+      write,
     };
     try {
       return await fluxTools.call(place, name, input);

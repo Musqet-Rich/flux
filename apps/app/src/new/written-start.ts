@@ -1,10 +1,10 @@
 import type { Attachment, CommandArgs } from '@flux/protocol';
+import { titleOf } from '@flux/protocol';
 
 import type { AttachedFiles } from '../files/attached-files.ts';
 import type { Directing } from '../list/directing.ts';
 import type { Choice, NewFields } from './new-fields.ts';
 import { newFields } from './new-fields.ts';
-import { titleOf } from './title-of.ts';
 import type { Under } from './under-whom.ts';
 import type { WorkPlace } from './work-place.ts';
 import { workPlace } from './work-place.ts';

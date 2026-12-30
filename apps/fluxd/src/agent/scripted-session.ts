@@ -260,7 +260,7 @@ export class ScriptedSession implements AgentSession {
     this.#calls += 1;
     const id = `tool-${String(this.#calls)}`;
     this.#emit({ kind: 'tool-started', id, tool, input });
-    const answer = await this.#parts.start.tools?.call(tool, input);
+    const answer = await this.#parts.start.tools?.call(tool, input, false, id);
     if (!turn.open) return;
     const { text: output, failed } = answer ?? { text: 'no such tool', failed: true };
     this.#emit({ kind: 'tool-ended', id, output, failed });

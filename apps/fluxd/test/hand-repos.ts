@@ -1,3 +1,5 @@
+import type { BoxRepo } from '@flux/protocol';
+
 import { RepoError } from '../src/repos/repo-error.ts';
 import type { Leaving, Taken, WorktreeToLeave } from '../src/repos/leave-worktree.ts';
 import type { Repos, WorktreeMade, WorktreeWanted } from '../src/repos/open-repos.ts';
@@ -6,6 +8,8 @@ import { noRepos } from './no-repos.ts';
 
 export interface HandRepos {
   readonly repos: SessionParts['repos'];
+  // Those that the box knows.
+  readonly known: BoxRepo[];
   // All that a tool wanted to know of, and what it hears: nothing is wrong, unless the test says so.
   readonly checked: Pick<WorktreeWanted, 'repo' | 'branch'>[];
   readonly answerCheck: (answer: () => Promise<void>) => void;
@@ -68,15 +72,18 @@ export const handRepos = (): HandRepos => {
   let answer = fine;
   const { leaving, ...looks } = handLooks();
   const gone = new Set<string>();
+  const known: BoxRepo[] = [];
   return {
     asked,
     checked,
     ...looks,
     gone,
+    known,
     answerCheck: (next) => {
       answer = next;
     },
     repos: {
+      list: () => Promise.resolve({ repos: known }),
       isGone: (folder) => gone.has(folder),
       finish: () => Promise.resolve(),
       leaving,
