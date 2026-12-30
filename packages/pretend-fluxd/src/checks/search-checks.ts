@@ -62,9 +62,14 @@ export const searchChecks: readonly SharedCheck[] = [
         return item?.status === 'given' ? true : undefined;
       });
       const hits = await hitsIn(app, session, 'zebrafish');
-      const { entries } = await app.page(session);
-      const last = entries.findLast((one) => one.kind === 'msg.user' && one.body.id === steer);
-      must(last !== undefined && hits.length === 1, 'it is found, and once');
+      // From what came live, and not from the newest page: if the stop took its time, the agent has
+      // written more than a page since it read the message.
+      const last = app
+        .entries(session)
+        .findLast((one) => one.kind === 'msg.user' && one.body.id === steer);
+      must(last !== undefined, 'the chat has it');
+      must(hits.length > 0, 'it is found');
+      must(hits.length === 1, `it is found once, and not ${String(hits.length)} times`);
       const isThere = hits.some(({ place: { log, seq } }) => log === last.log && seq === last.seq);
       must(isThere, 'it leads to where the chat shows it');
     },

@@ -1,6 +1,10 @@
 import { teamRole } from '@flux/protocol';
 
-import { type SharedCheck, sharedChecks } from '../../../packages/pretend-fluxd/src/index.ts';
+import {
+  type Bench,
+  type SharedCheck,
+  sharedChecks,
+} from '../../../packages/pretend-fluxd/src/index.ts';
 import type { BoxOptions } from '../src/start-box.ts';
 import { appLine } from './app-line.ts';
 import { benchWords } from './bench-words.ts';
@@ -19,11 +23,12 @@ const leftOut: Record<string, readonly string[]> = {
 const notYet = Object.values(leftOut).flat();
 
 // Runs one against all of the real fluxd: through a real relay, the handshake and the door, with a
-// real log.
+// real log. `through` may put something between the two.
 const run = async (
   { run: check }: SharedCheck,
   agent: string,
   runs: Required<Pick<BoxOptions, 'runs'>>,
+  through: (bench: Bench) => Bench = (bench) => bench,
 ): Promise<void> => {
   const { relay, app, box, start, home } = await wholeBox();
   await start(runs);
@@ -36,7 +41,7 @@ const run = async (
     changed: () => changedRepo(home),
     patience: 60_000,
   };
-  await check(bench);
+  await check(through(bench));
 };
 
 const all = sharedChecks.filter(({ name }) => !notYet.includes(name));
