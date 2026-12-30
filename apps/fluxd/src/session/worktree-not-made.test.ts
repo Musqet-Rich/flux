@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { readIn } from '../../test/read-in.ts';
