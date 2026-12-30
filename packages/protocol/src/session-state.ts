@@ -113,6 +113,9 @@ export interface SessionState {
   // Why it is in Needs you or Waiting for account: a `WhyCode` in 3.0. A reader that meets a code from a later 3.x
   // shows the state without the reason.
   why?: string | null | undefined;
+  // Since when its box was away, if `why` is `away`. Left as it was once that is over, and missing or
+  // `null` if nobody can say.
+  awaySince?: number | null | undefined;
   // A new one falls under gate 2 (2-messages-versions, 2.6).
   doing: 'none' | 'turn' | 'compact' | 'stop' | 'worktree' | 'move' | 'take';
   // What waits for the turn to end: `then` in the design, a name JavaScript keeps for promises.
@@ -200,6 +203,7 @@ export const sessionState: Guard<SessionState> = isShape<SessionState>({
   run: isOneOf(['working', 'waiting_for_account', 'needs_you', 'finished']),
   since: isMaybe(isTime),
   why: isMaybe(isText(64)),
+  awaySince: isMaybe(isTime),
   doing: isOneOf(['none', 'turn', 'compact', 'stop', 'worktree', 'move', 'take']),
   afterTurn: isMaybe(isAfterTurn),
   turn: isMaybe(isLatestTurn),

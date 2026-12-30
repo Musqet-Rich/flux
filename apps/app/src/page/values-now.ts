@@ -7,6 +7,7 @@ import { shownName } from '../line/shown-name.ts';
 // Those that go for the whole network.
 export type SharedSort =
   | 'send'
+  | 'away'
   | 'settle-after'
   | 'keep-details'
   | 'compact-at'

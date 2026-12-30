@@ -9,7 +9,7 @@ import type {
 } from '../agent/agent.ts';
 import { LeftRunning } from './left-running.ts';
 import { publishedEntry } from './published-entry.ts';
-import type { SessionLog } from './session-log.ts';
+import type { Away, SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
 import { Turn } from './turn.ts';
@@ -18,12 +18,25 @@ import { writeEntries } from './write-entries.ts';
 
 type Draft = Parameters<typeof writeEntries>[1][number];
 
+// What the agent only tells of, and nothing is done about.
+type Told = Extract<
+  AgentEvent,
+  | { kind: 'text-part' | 'text' | 'tool-started' | 'tool-ended' }
+  | { kind: 'background' | 'published' | 'answering' }
+>;
+
 export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly item: QueueItem;
   // No process of the agent runs yet that could take it.
   readonly isStart: boolean;
   // For the person, about the files of the message.
   readonly note?: string | undefined;
+}
+
+// The box was away.
+export interface CameBack extends Away {
+  // What waited when it came back.
+  readonly waited: readonly QueueItem[];
 }
 
 interface Left {
@@ -42,6 +55,8 @@ interface Cutting {
   readonly waited: readonly QueueItem[];
   // Nothing needs to wait for the person.
   readonly goOn: boolean;
+  // The box was away, and the person is asked first.
+  readonly away?: Away | undefined;
 }
 
 // So many turns in a row that may cost money are lost to the service before the person is asked.
@@ -273,16 +288,17 @@ export class CurrentTurn {
   }
 
   // Closes a turn that the agent does not close itself, once its process is gone.
-  cut(how: Cut['how'], { text, history, waited, goOn }: Cutting): void {
+  cut(how: Cut['how'], { text, history, waited, goOn, away }: Cutting): void {
     const turn = this.#turn ?? this.#open('message');
     const given = [...this.#given.values()];
     const account = this.#payer.account ?? null;
     // A message that was not read is given again, but once, or a crash at every start would go on
     // for ever. Work that was cut goes on once Flux says "carry on". If that is cut as well, the
-    // person has to look.
+    // person has to look. If the box was away, that person has to say so in any case.
     const cameOf = turnEntries.cameOf(turn, { given, history });
-    const mayTryAgain = how === 'cut' && cameOf === 'nothing' && !this.#isSecondTry;
-    const mayCarryOn = how === 'cut' && cameOf === 'some' && turn.openedBy !== 'carry_on';
+    const mayTryAgain = !away && how === 'cut' && cameOf === 'nothing' && !this.#isSecondTry;
+    const isEnough = !away && turn.openedBy === 'carry_on';
+    const mayCarryOn = how === 'cut' && cameOf === 'some' && !isEnough;
     const carryOn = mayCarryOn ? this.#parts.newId() : undefined;
     // Whoever wrote meanwhile wants it to go on, but may not know that a message was perhaps not
     // read. After a Stop that person did.
@@ -290,16 +306,49 @@ export class CurrentTurn {
     const hasNew =
       !(how !== 'stopped' && cameOf === 'unsure') &&
       this.#log.waiting().some((item) => isNew(item));
-    const hold = !goOn && !mayTryAgain && !mayCarryOn && !hasNew;
-    this.write([
-      ...turnEntries.cut(this.#log, turn, { how, text, given, history, hold, account, carryOn }),
-      ...this.#stopResult(),
-    ]);
+    const goesOn = mayTryAgain || (mayCarryOn && !away);
+    const hold = !goOn && !goesOn && !hasNew;
+    const ending = { how, text, given, history, hold, account, carryOn, away };
+    this.write([...turnEntries.cut(this.#log, turn, ending), ...this.#stopResult()]);
     this.#isSecondTry = mayTryAgain;
     // This one is ours and not the person's, so it does not start the count again.
     if (mayCarryOn) this.#isTryingOver = false;
     this.#given.clear();
     this.#close(turn);
+  }
+
+  // What is only written down or shown, and changes nothing about what is done next.
+  hear(event: Told): void {
+    switch (event.kind) {
+      case 'text-part':
+        this.#turn?.stream(event.text);
+        return;
+      case 'text':
+        // A subagent talks to the agent and not to the person.
+        if (event.within === undefined) this.say(event.text);
+        return;
+      case 'tool-started':
+        this.#turn?.tool(event);
+        return;
+      case 'tool-ended':
+        this.#toolEnded(event);
+        return;
+      case 'background':
+        this.background(event.work);
+        return;
+      case 'published':
+        this.published(event);
+        return;
+      case 'answering':
+        this.answering(event.model);
+    }
+  }
+
+  // Also without a turn, as a subagent in the background goes on after the one it began in.
+  #toolEnded(event: Extract<AgentEvent, { kind: 'tool-ended' }>): void {
+    const { id, output, failed } = event;
+    this.#parts.details.ended({ session: this.#log.session, id, output, failed });
+    this.#turn?.tool(event);
   }
 
   // What the agent has left running by now.
@@ -329,6 +378,17 @@ export class CurrentTurn {
   hold(): void {
     const drafts = turnEntries.hold(this.#log);
     if (drafts.length > 0) this.write(drafts);
+  }
+
+  // Between turns, after the box was away. Nothing if there is nothing to go on with. `isDue`:
+  // something else than a message is.
+  askFirst(away: CameBack, isDue: boolean): void {
+    const waiting = this.#log.waiting();
+    const isOld = ({ id, from }: QueueItem): boolean =>
+      from === 'flux' || away.waited.some((one) => one.id === id);
+    if (waiting.length === 0 && !isDue) return;
+    // Whoever wrote since wants it to go on, as after every hold.
+    if (waiting.every((one) => isOld(one))) this.write(turnEntries.askFirst(this.#log, away));
   }
 
   // For the person.

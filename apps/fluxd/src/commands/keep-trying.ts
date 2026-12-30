@@ -4,6 +4,8 @@ export interface KeptTrying {
   now: (session: string) => void;
   // Those that went wrong the last time.
   again: () => void;
+  // Whether there are any.
+  isBehind: () => boolean;
 }
 
 export interface KeepTryingParts {
@@ -41,5 +43,6 @@ export const keepTrying = (
       // What goes wrong once more is for the next time.
       for (const [session, since] of new Map(failed)) tryIt(session, since);
     },
+    isBehind: () => failed.size > 0,
   };
 };

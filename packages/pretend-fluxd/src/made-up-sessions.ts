@@ -119,6 +119,7 @@ const write = (one: MadeUp, now: number): Draft[] => {
     context: 84_000,
     repo,
     ...one.state,
+    awaySince: one.state.why === 'away' ? end : null,
     background: one.state.background?.map((work) => ({ ...work, since: end })) ?? null,
   };
   return [

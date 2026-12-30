@@ -95,6 +95,14 @@ test('"Compact at" says when it applies, and is saved as a number of tokens', ()
   expect(lastSet(one)).toMatchObject({ body: { name: 'compact-at', value: 150_000 } });
 });
 
+test('what comes after a long time away can be chosen', () => {
+  const one = openPage([], { settings: { page: 'defaults' } });
+  const away = 'After a long time away';
+  expect(choosers.now(one.page, away)).toBe('Ask after 24 hours (default)');
+  choosers.choose(one.page, away, 'Always carry on');
+  expect(lastSet(one)).toMatchObject({ body: { name: 'away', value: 'carry-on' } });
+});
+
 test('what another device changes is shown, also a number that is not offered', () => {
   const one = openPage([], { settings: { page: 'defaults' } });
   one.box(() => {

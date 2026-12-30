@@ -20,6 +20,12 @@ type OwnersKind =
   | 'note'
   | 'session.state';
 
+// The box was away, and the person is asked before anything goes on by itself (4-session-life, 3.2).
+export interface Away {
+  // Since when. `null` if nobody can say.
+  readonly since: number | null;
+}
+
 // One session as the log has it now.
 export interface SessionLog {
   readonly session: string;

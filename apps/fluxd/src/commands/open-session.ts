@@ -33,6 +33,7 @@ const fresh = (args: Asked, { folder, branch }: Start, now: number): SessionStat
   branch,
   pullRequests: null,
   foundSignIns: null,
+  awaySince: null,
   model: args.model ?? null,
   effort: args.effort ?? null,
   answered: null,

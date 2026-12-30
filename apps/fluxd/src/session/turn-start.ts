@@ -71,9 +71,12 @@ export class TurnStart {
     return this.#look(isAsked);
   }
 
-  // Also if the context is only to be compacted.
+  // Also if the context is only to be compacted, but not before the person let the session go on after
+  // a long time away.
   #isDue(): boolean {
-    return this.#due() !== undefined || (this.#isReady() && this.#parts.compacting.isAsked);
+    if (this.#due() !== undefined) return true;
+    const { compacting, log } = this.#parts;
+    return this.#isReady() && compacting.isAsked && log.state()?.why !== 'away';
   }
 
   #isReady(): boolean {
