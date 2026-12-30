@@ -5,8 +5,7 @@ import type { BoxChoice } from '../new/box-choices.ts';
 import { boxChoices } from '../new/box-choices.ts';
 import { folderText } from '../new/folder-text.ts';
 import type { Starting } from '../new/new-session.ts';
-import type { PaysLine } from '../new/who-pays-text.ts';
-import { whoPaysText } from '../new/who-pays-text.ts';
+import { whoPaysNew } from '../new/who-pays-new.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { NewModel } from './useNewModel.ts';
 import { useNewModel } from './useNewModel.ts';
@@ -22,7 +21,7 @@ export interface NewView {
   // What is wrong with the folder or the repo.
   wrong: string | undefined;
   model: NewModel;
-  pays: readonly PaysLine[];
+  pays: ReturnType<typeof whoPaysNew>;
   starting: Starting;
   // What is written is on its way.
   isStill: boolean;
@@ -30,7 +29,7 @@ export interface NewView {
   start: () => void;
 }
 
-const waiting: readonly PaysLine[] = [
+const waiting: ReturnType<typeof whoPaysNew> = [
   { text: 'Waiting for your box to say which Claude sign-in it uses.', costs: false },
 ];
 
@@ -67,7 +66,7 @@ export const useNew = (
     repo,
     wrong,
     model,
-    pays: box === undefined ? waiting : whoPaysText(boxAccounts(values, box), now),
+    pays: box === undefined ? waiting : whoPaysNew(model.tool.meant, boxAccounts(values, box), now),
     starting,
     isStill: starting.is === 'sent' && starting.state !== 'no_answer',
     isUp,

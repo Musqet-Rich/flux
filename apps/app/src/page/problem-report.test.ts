@@ -47,6 +47,7 @@ test.each([
   '3.0.0-dev.secret',
   '3.0.0\nsecret',
   '192.0.2.7:8080/secret',
+  '192.0.2.7',
   'secret',
 ])('whatever else a box says in place of a version or a name is left out: %s', (secret) => {
   const report = problemReport({

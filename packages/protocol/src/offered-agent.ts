@@ -23,7 +23,7 @@ export interface OfferedModel {
 export interface TestedWith {
   oldest: string;
   newest: string;
-  // `tested`, `older` or `newer`. Whatever else a later 3.x may say is not `tested`.
+  // `tested`, `older`, `newer` or `other`. Whatever else a later 3.x may say is not `tested`.
   is: string;
 }
 

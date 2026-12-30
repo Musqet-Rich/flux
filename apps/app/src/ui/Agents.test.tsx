@@ -81,6 +81,26 @@ test('one that the box has no more is not started, and that is told', () => {
   expect(start(one)).toMatchObject({ agent: 'claude' });
 });
 
+test('a box that has not said what it has starts the usual one, and that is told', () => {
+  const one = withAgents(good, other);
+  choosers.choose(one.page, 'Coding tool', 'other 7.0.0');
+  one.says(['box.info', madeInfo('Harbour')]);
+  expect(said(one)).toContain('Harbour has not said that it has other, so it starts with Claude');
+  expect(start(one)).toMatchObject({ agent: 'claude' });
+});
+
+test('who pays is said of the one that is chosen, and not of Claude Code for another', () => {
+  const one = withAgents(good, other);
+  one.says(
+    ['account', { id: 'plan', name: 'Work plan', type: 'subscription' }],
+    ['setting', { name: `box/${home}/current`, value: 'plan' }],
+  );
+  expect(said(one)).toContain('Uses the subscription Work plan.');
+  choosers.choose(one.page, 'Coding tool', 'other 7.0.0');
+  expect(said(one)).not.toContain('Work plan');
+  expect(said(one)).toContain('This app does not know who pays for other.');
+});
+
 test('a box that has none, or has not said it, is told as such', () => {
   expect(said(withAgents())).toContain('Harbour has none that Flux can run');
   const silent = newScreen();

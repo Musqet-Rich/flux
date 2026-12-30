@@ -30,16 +30,16 @@ export const useNewAgent = (
   const info = box && boxInfo(values, box.box);
   const all = info?.agents ?? undefined;
   const ids = all?.map(({ id }) => id) ?? [];
-  const meant =
-    [wanted, usual].find((id) => ids.length === 0 || ids.includes(id)) ?? ids[0] ?? usual;
+  const meant = [wanted, usual].find((id) => ids.includes(id)) ?? ids[0] ?? usual;
   const { agentName } = modelText;
+  const lacks = all ? 'does not have' : 'has not said that it has';
   return {
     all,
     info,
     meant,
     lost:
-      box !== undefined && wanted !== usual && meant !== wanted
-        ? `${box.name} does not have ${agentName(wanted)}, so it starts with ${agentName(meant)}.`
+      box !== undefined && meant !== wanted
+        ? `${box.name} ${lacks} ${agentName(wanted)}, so it starts with ${agentName(meant)}.`
         : undefined,
     pick: (agent) => {
       // The models of one are none of the other's.

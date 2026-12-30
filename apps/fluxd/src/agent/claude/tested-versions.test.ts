@@ -22,6 +22,10 @@ test.each([
   ['2.1.9', 'older'],
   ['2.1.350', 'tested'],
   ['2.10.0', 'newer'],
+  ['2.1.9-beta.1', 'older'],
+  ['2.1.350-beta.1', 'other'],
+  ['2.1.400-beta.1', 'newer'],
+  ['nightly', 'other'],
 ])('%s is %s, and it says of which', (version, is) => {
   const { oldest, newest } = testedVersions;
   expect(testedVersions.standing(version)).toEqual({ oldest, newest, is });

@@ -27,10 +27,11 @@ const systems: ReadonlyMap<string, string> = new Map([
 ]);
 const unknown = 'not known';
 
-// Numbers, and the usual words for one that is not finished. Anything else that a box says in its
+// Up to three numbers, as four can be an address, and the usual words for one that is not finished.
+// Anything else that a box says in its
 // place could be private.
 const versionOf = (text: string | null | undefined): string =>
-  /^\d{1,6}(?:\.\d{1,6}){1,3}(?:-(?:dev|alpha|beta|rc)(?:\.\d{1,6})?)?$/u.test(text ?? '')
+  /^\d{1,6}(?:\.\d{1,6}){1,2}(?:-(?:dev|alpha|beta|rc)(?:\.\d{1,6})?)?$/u.test(text ?? '')
     ? String(text)
     : unknown;
 

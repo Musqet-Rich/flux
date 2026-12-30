@@ -10,7 +10,7 @@ import { OptField } from './OptField.tsx';
 import { ReportProblem } from './ReportProblem.tsx';
 
 const keys: readonly [string, string][] = [
-  ['Enter', 'Send'],
+  ['Enter', 'Send. On a touch screen: new line'],
   ['Ctrl or Cmd, and Enter', 'Send the other way: steer or queue'],
   ['Shift and Enter', 'New line'],
   ['Esc', 'Close'],
