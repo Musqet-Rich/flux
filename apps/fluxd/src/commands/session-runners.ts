@@ -132,6 +132,17 @@ export class SessionRunners {
     }
   }
 
+  // Those that wait only for a time, once that is over. Oftener than all that `next` does.
+  retry(): void {
+    for (const runner of this.#runners.values()) {
+      try {
+        runner.retry();
+      } catch (error) {
+        this.#parts.trouble(error);
+      }
+    }
+  }
+
   async renewHistories(): Promise<void> {
     // One by one, as there can be thousands.
     const renew = async (sessions: ArrayIterator<string>): Promise<void> => {

@@ -6,7 +6,7 @@ import { scriptedAgent } from '../src/agent/scripted-agent.ts';
 import { SignInChangedError } from '../src/agent/sign-in-changed-error.ts';
 import { runningBox } from './running-box.ts';
 import { signIns } from './sign-ins.ts';
-import type { RunningBox } from './start-box.ts';
+import type { BoxOptions, RunningBox } from './start-box.ts';
 import { type WatchedAgent, watchedAgent } from './watched-agent.ts';
 
 export interface PayingBox extends WatchedAgent {
@@ -22,6 +22,7 @@ export interface PayingBox extends WatchedAgent {
 export const payingBox = async (
   first: SignInFound | 'no answer',
   script: Script = () => [],
+  options: Pick<BoxOptions, 'newId'> = {},
 ): Promise<PayingBox> => {
   let found = first;
   let looks = 0;
@@ -31,7 +32,7 @@ export const payingBox = async (
     return found;
   };
   const agent = watchedAgent(scriptedAgent(script, { signIn }));
-  const box = await runningBox(agent.watched, { now: () => time });
+  const box = await runningBox(agent.watched, { now: () => time, ...options });
   return {
     ...agent,
     box,

@@ -14,6 +14,9 @@ export interface RunningSessions {
   // minute or so and after a wake: some sessions wait only for a time. Does what is due and returns;
   // what takes time goes on by itself.
   look: () => void;
+  // Tries again what waited only for a time. To be called every few seconds, so that the tries of
+  // several sessions do not all go at once.
+  retry: () => void;
   // The computer slept. To be called before the next look, which then does as after a start.
   woke: () => void;
   // Whether all that comes of a start or a wake is written.
@@ -100,6 +103,9 @@ export const runSessions = (
       tryIt(() => {
         erasing.look();
       });
+    },
+    retry: () => {
+      if (!isClosed) runners.retry();
     },
     woke: start.woke,
     isTakenUp: () => start.isDone() && runners.isTakenUp(),

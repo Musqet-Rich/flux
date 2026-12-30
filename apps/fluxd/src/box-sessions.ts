@@ -60,7 +60,7 @@ const fromMember =
 // `look`: something may be due. `beat`: to be called all the time, as only that tells of a sleep.
 const looking = (
   awake: AwakeClock,
-  running: Pick<RunningSessions, 'look' | 'woke' | 'isTakenUp'>,
+  running: Pick<RunningSessions, 'look' | 'retry' | 'woke' | 'isTakenUp'>,
   { during }: Pick<SessionTroubles, 'during'>,
 ): { look: () => void; beat: () => void } => {
   // At once, or a box that is new and soon started again would count as one that was long away.
@@ -85,6 +85,7 @@ const looking = (
         look();
       } else if (running.isTakenUp()) {
         awake.up();
+        during(running.retry);
       }
     },
   };

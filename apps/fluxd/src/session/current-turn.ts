@@ -33,6 +33,14 @@ export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly note?: string | undefined;
 }
 
+// Something was left open that is to be closed.
+export interface Broken {
+  // What was in the queue by then.
+  readonly waited: readonly QueueItem[];
+  // Why, for the person and the agent.
+  readonly text: string;
+}
+
 // The box was away.
 export interface CameBack extends Away {
   // What waited when it came back.
@@ -61,6 +69,8 @@ interface Cutting {
 
 // So many turns in a row that may cost money are lost to the service before the person is asked.
 const mostPaid = 3;
+// After so long without the service the person hears of it, and Flux goes on trying.
+const longOut = 2 * 60 * 60_000;
 const stoppedTrying = `The service failed ${String(mostPaid)} turns in a row, and each may have cost money. So Flux does not try again by itself.`;
 
 // The turn of a session that runs, if one does, and the messages the agent was given and has not
@@ -85,8 +95,11 @@ export class CurrentTurn {
   #isSecondTry = false;
   // Turns in a row that may have cost money and that the service ended.
   #paidTries = 0;
-  // The person was told that it does not try again, and has not said a word since.
-  #isTryingOver = false;
+  // Since when every turn was lost to the service. Counted anew after a restart of fluxd, as the
+  // tries are.
+  #outSince: number | undefined;
+  // It needs somebody for as long as the service does not answer.
+  #isStuck = false;
 
   constructor(parts: SessionParts, here: AgentHere, log: SessionLog) {
     this.#parts = parts;
@@ -119,6 +132,11 @@ export class CurrentTurn {
     return this.#given.size > 0;
   }
 
+  // What waits did so only for a time, and that is over by now.
+  get isTimeUp(): boolean {
+    return !this.isBusy && this.gate.isTimeUp && this.#log.waiting().length > 0;
+  }
+
   // A turn runs and goes on, and the agent has all that it was given so far.
   get takesSteers(): boolean {
     const given = [...this.#given.values()];
@@ -146,8 +164,10 @@ export class CurrentTurn {
     if (!message) return undefined;
     const given: GivenMessage = { item, message, sent: false, saidRead: false };
     const turn = this.#open(item.from === 'flux' ? 'carry_on' : 'message');
+    const { run, why } = this.#log.state() ?? {};
+    const isStuck = run === 'needs_you' && why === 'service' && !this.gate.isTryingOver;
     try {
-      const begun = turnEntries.begin(this.#log, turn, given, isStart);
+      const begun = turnEntries.begin(this.#log, turn, given, { isStart, isStuck });
       this.write([...entries, ...begun, ...this.#say(note)]);
     } catch (error) {
       // Not written, so not given. It still waits in the queue.
@@ -155,11 +175,12 @@ export class CurrentTurn {
       throw error;
     }
     this.#given.set(item.id, given);
+    this.#isStuck = isStuck;
     this.#payer = payer;
     // Once it is over, a "carry on" is there only because the person wants it.
-    if (item.from !== 'flux' || this.#isTryingOver) {
+    if (item.from !== 'flux' || this.gate.isTryingOver) {
       this.#paidTries = 0;
-      this.#isTryingOver = false;
+      this.gate.isTryingOver = false;
     }
     this.#isHeld = false;
     return given;
@@ -209,6 +230,9 @@ export class CurrentTurn {
     const turn = this.#turn;
     if (!turn) return;
     turn.model = model;
+    this.#outSince = undefined;
+    if (this.#isStuck) this.write([turnEntries.works(this.#log)]);
+    this.#isStuck = false;
     if (this.#log.state()?.answered?.model === model) return;
     this.write([this.#log.change({ answered: { turn: turn.id, model } })]);
   }
@@ -235,6 +259,9 @@ export class CurrentTurn {
     const { attachments } = this.#parts;
     const waiting = this.#log.queue().filter((one) => attachments.hasAll(one.message?.attachments));
     const isEnough = tries >= mostPaid && waiting.length === 0;
+    const isOut = event.how === 'out' && event.why === 'service';
+    const outSince = isOut ? (this.#outSince ?? this.#parts.now()) : undefined;
+    const isLong = outSince !== undefined && this.#parts.now() - outSince >= longOut;
     // A message that the agent still holds opens a turn by itself.
     const mayCarryOn = !this.isStopping && !isEnough && read.length === this.#given.size;
     const end = {
@@ -242,7 +269,9 @@ export class CurrentTurn {
       waiting,
       account: this.#payer.account ?? null,
       ...(state && { state }),
-      ...(isEnough && { state: { run: 'needs_you' } as const }),
+      ...((isEnough || isLong || (isOut && this.#isStuck)) && {
+        state: { run: 'needs_you' } as const,
+      }),
       ...(mayCarryOn && { carryOn: this.#parts.newId() }),
     };
     this.write([
@@ -254,7 +283,9 @@ export class CurrentTurn {
     for (const id of read) this.#given.delete(id);
     this.#isSecondTry = false;
     this.#paidTries = tries;
-    this.#isTryingOver ||= isEnough;
+    this.#outSince = outSince;
+    this.#isStuck = false;
+    this.gate.isTryingOver ||= isEnough;
     this.#close(turn);
   }
 
@@ -312,7 +343,7 @@ export class CurrentTurn {
     this.write([...turnEntries.cut(this.#log, turn, ending), ...this.#stopResult()]);
     this.#isSecondTry = mayTryAgain;
     // This one is ours and not the person's, so it does not start the count again.
-    if (mayCarryOn) this.#isTryingOver = false;
+    if (mayCarryOn) this.gate.isTryingOver = false;
     this.#given.clear();
     this.#close(turn);
   }

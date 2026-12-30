@@ -58,15 +58,18 @@ const notPickedUp =
 const noteText = (log: SessionLog, text: string): Draft =>
   log.entry('note', { text: text.slice(0, longestNote) });
 
+const works = { run: 'working', why: null } as const;
+
+// `isStuck`: the session needs somebody until the service answers, which this turn only tries.
 const working = (
   log: SessionLog,
   { id, openedBy }: Turn,
   more: Pick<Partial<SessionState>, 'background' | 'foundSignIns'> = {},
+  isStuck = false,
 ): Draft =>
   log.change({
     ...more,
-    run: 'working',
-    why: null,
+    ...(isStuck ? {} : works),
     doing: 'turn',
     // The end of the one before must not be carried over into it.
     turn: { id, openedBy, how: null, ended: null },
@@ -91,9 +94,14 @@ const give = (log: SessionLog, turn: Turn, { item, message }: GivenMessage): Dra
 ];
 
 // `isStart`: no process of the agent runs yet, so none of its background work does either.
-const begin = (log: SessionLog, turn: Turn, given: GivenMessage, isStart: boolean): Draft[] => [
+const begin = (
+  log: SessionLog,
+  turn: Turn,
+  given: GivenMessage,
+  { isStart, isStuck }: { isStart: boolean; isStuck: boolean },
+): Draft[] => [
   ...give(log, turn, given),
-  working(log, turn, { foundSignIns: null, ...(isStart && { background: null }) }),
+  working(log, turn, { foundSignIns: null, ...(isStart && { background: null }) }, isStuck),
 ];
 
 const say = (log: SessionLog, turn: Turn, text: string): Draft[] =>
@@ -352,6 +360,7 @@ export const turnEntries = {
   working,
   give,
   begin,
+  works: (log: SessionLog): Draft => log.change(works),
   say,
   end,
   cut,

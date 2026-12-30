@@ -1,7 +1,7 @@
 import type { AgentEvent } from '../agent/agent.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { AgentProcess } from './agent-process.ts';
-import { type CameBack, CurrentTurn } from './current-turn.ts';
+import { type Broken, type CameBack, CurrentTurn } from './current-turn.ts';
 import { ModelChoice } from './model-choice.ts';
 import { type Away, type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
@@ -15,9 +15,6 @@ interface Cutting {
   // What was in the queue when it went wrong. At a Stop all was held, so what waits came after it.
   readonly waited?: Readonly<ReturnType<SessionLog['waiting']>>;
 }
-
-// What is still to be closed, and why, for the person and the agent.
-type Broken = Required<Pick<Cutting, 'waited' | 'text'>>;
 
 const notStored = 'Something of this session could not be stored, so the agent was ended.';
 const wasEnded = 'fluxd was ended during this turn, and the agent with it.';
@@ -148,6 +145,11 @@ export class SessionRunner {
   ask(away: Away): void {
     this.#away = { ...away, waited: this.#log.waiting() };
     this.next();
+  }
+
+  // Goes on with what waited only for a time, if that is over by now.
+  retry(): void {
+    if (this.#current.isTimeUp) this.next();
   }
 
   // Until that is written. A fluxd that ends before has to ask again.

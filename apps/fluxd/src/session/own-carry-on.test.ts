@@ -52,9 +52,10 @@ test('the service is tried again every five minutes, with one carry on for each 
   await box.turns(session, 1);
   expect(box.queue(session)).toMatchObject([{ from: 'flux', status: 'waiting' }]);
   expect(box.state(session)).toMatchObject({ run: 'waiting_for_account', why: 'service' });
-  later(box, pass, 5 * MINUTE - 1);
+  // Each session in its own time, up to a minute sooner.
+  later(box, pass, 4 * MINUTE - 1);
   expect(looks()).toBe(1);
-  later(box, pass, 1);
+  later(box, pass, MINUTE + 1);
   await box.turns(session, 2);
   expect(box.queue(session)).toHaveLength(1);
   later(box, pass, 5 * MINUTE);
