@@ -3,26 +3,22 @@ import type { Requests } from '@flux/protocol';
 import { AskError } from '../connection/ask-error.ts';
 import { bytesOf } from '../connection/bytes-of.ts';
 
-type Answer = Requests['detail.get']['result'] & { version?: string };
-
-// Asks for the part from this byte on. Only what can change has a version.
-export type ReadPart = (from: number) => Promise<Answer>;
+// Asks for the part from this byte on.
+export type ReadPart = (from: number) => Promise<Requests['files.read']['result']>;
 
 // What is here of a file, from its first byte on.
 export interface SoFar {
   parts: readonly Uint8Array<ArrayBuffer>[];
   has: number;
   size: number;
-  version: string | undefined;
+  version: string;
 }
 
 // How often one that changes on the way is started again.
 const restarts = 3;
 
-const isStill = (
-  file: SoFar,
-  { size, version }: Pick<SoFar, 'size'> & Partial<Pick<SoFar, 'version'>>,
-): boolean => file.size === size && file.version === version;
+const isStill = (file: SoFar, { size, version }: Pick<SoFar, 'size' | 'version'>): boolean =>
+  file.size === size && file.version === version;
 
 const senseless = (text: string): AskError => AskError.own('bad_answer', text);
 

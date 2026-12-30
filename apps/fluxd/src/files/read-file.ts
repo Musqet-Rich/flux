@@ -8,6 +8,7 @@ import { RepoError } from '../repos/repo-error.ts';
 import type { SessionFolder } from './in-folder.ts';
 import { inFolder } from './in-folder.ts';
 import { mustBeShown } from './must-be-shown.ts';
+import { versionOf } from './version-of.ts';
 
 export type FileAsked = Pick<Requests['files.read']['params'], 'path' | 'from'>;
 export type FilePart = Requests['files.read']['result'];
@@ -33,7 +34,7 @@ const partOf = async (
   if (!stats.isFile()) throw inFolder.gone();
   await inFolder.mustStillBe(where, path, stats);
   const size = Number(stats.size);
-  if (size > limits.file) {
+  if (!where.isShared && size > limits.file) {
     throw new RepoError('This file is larger than the 20 MB that Flux shows.', 'too_much');
   }
   const length = Math.min(limits.part, Math.max(size - from, 0));
@@ -41,13 +42,10 @@ const partOf = async (
   if (data.length < length) {
     throw new RepoError('This file was changed while Flux read it. Try it again.');
   }
-  const version = [stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs]
-    .map((one) => one.toString(36))
-    .join('-');
-  return { data: data.toString('base64url'), size, version };
+  return { data: data.toString('base64url'), size, version: versionOf(stats) };
 };
 
-// One part of a file of a session. Rejects if there is no such file in its folder.
+// One part of a file in the folder of a session, or in the shared one. Rejects if there is none there.
 export const readFile = async (
   git: Git,
   where: SessionFolder,
@@ -56,7 +54,8 @@ export const readFile = async (
 ): Promise<FilePart> => {
   const found = await inFolder.locate(where, asked.path);
   if (!found.stats.isFile()) throw inFolder.gone();
-  await mustBeShown(git, where.folder, found, until);
+  // In the shared folder nothing but a repo in there has any say.
+  if (!where.isShared || found.inRepo) await mustBeShown(git, where.folder, found, until);
   const file = await open(Buffer.from(found.path, 'latin1'), asFile);
   try {
     return await partOf(file, where, asked);

@@ -14,7 +14,7 @@ export const toolCalls = (
   log: SessionLog,
   mayAsk: () => boolean,
 ): AgentTools => ({
-  list: fluxTools.list,
+  list: fluxTools.list(parts.repos.files.shared.folder),
   call: async (name, input, isSubagent = false) => {
     const turnNow = (): string | undefined => log.state()?.turn?.id;
     const turn = turnNow();
@@ -28,15 +28,8 @@ export const toolCalls = (
       log,
       isSubagent,
       check: (wanted) => parts.repos.check(wanted),
-      take: (path) => parts.repos.files.take(log.state()?.folder ?? parts.reposFolder, path),
-      keep: async (bytes) => {
-        const id = parts.newId();
-        await parts.attachments.keep(log.session, id, bytes);
-        return id;
-      },
-      drop: (id) => {
-        parts.attachments.drop(id);
-      },
+      newId: () => parts.newId(),
+      give: (path) => parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path),
       write: (drafts) => {
         // The tool may have waited for something.
         isLate = isOver();

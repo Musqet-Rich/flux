@@ -192,11 +192,9 @@ export class PretendRunner {
     this.#turns.set(session, turn);
   }
 
-  // Keeps a file that the agent gives the person.
   #gave(session: string, turn: string, { name, note, text }: Extract<Step, { do: 'give' }>): Draft {
-    const bytes = new TextEncoder().encode(text);
-    const file = { id: crypto.randomUUID(), turn, name, size: bytes.length, note };
-    this.files.keep(file.id, bytes);
+    const given = this.files.shared.give(name, new TextEncoder().encode(text));
+    const file = { id: crypto.randomUUID(), turn, note, ...given };
     return { ...this.#owned(session), kind: 'msg.file', body: file };
   }
 

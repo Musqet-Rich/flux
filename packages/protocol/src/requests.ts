@@ -8,7 +8,7 @@ import type { ChangedFile, ChangedPiece } from './changed-files.ts';
 import { changedFiles } from './changed-files.ts';
 import type { Place, Repo } from './fields.ts';
 import { fields } from './fields.ts';
-import type { FolderFile, SentRow } from './folder-files.ts';
+import type { FolderAsked, FolderFile, SentRow } from './folder-files.ts';
 import { folderFiles } from './folder-files.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
@@ -149,24 +149,25 @@ export interface Requests extends BoxRequests, CostRequests {
     result: { file: ChangedFile; pieces: ChangedPiece[]; cut?: boolean | undefined };
   };
   // What is in one folder of the session, folders first and then by name. Without `path` it is the
-  // folder of the session itself. Asked with `to`, as `diff.list` is. A box that has it lists the
+  // folder of the session itself. With `box` in place of `session` it is the one that this box shares
+  // with all its sessions, which is the feature `shared-files`. Asked with `to`, as `diff.list` is. A box that has it lists the
   // feature `files`. Not in it, and not to be read either: what git ignores there, and `.git`.
   // `cut`: there are more. `not_found`: no such folder in that of the session, or no longer.
   'files.list': {
-    params: { session: string; path?: string | undefined };
+    params: FolderAsked & { path?: string | undefined };
     result: { files: FolderFile[]; cut?: boolean | undefined };
   };
   // The bytes of one file from `from` on, as base64url, and the size of the whole. One part per
   // question, as with `detail.get`. `version` is another one once the file was changed, and then the
   // app starts again from 0, or stays with what it has. `not_found`: it is no file in the folder of
-  // the session, or no longer. `too_much`: it is larger than a box sends.
+  // the session, or no longer. `too_much`: it is larger than a box sends, which none is that is shared.
   'files.read': {
-    params: { session: string; path: string; from: number };
+    params: FolderAsked & { path: string; from: number };
     result: { data: string; size: number; version: string };
   };
   // The files that the agent of a session has given the person, the newest first. Each is had by
-  // `detail.get` with the sort `attachment` and its id. New ones come by the topic `entries`. It is a
-  // part of the feature `files`.
+  // `files.read` with its `box` and `path`, from the folder it is in. New ones come by the topic
+  // `entries`. It is a part of the feature `files`.
   'files.sent': { params: { session: string }; result: { files: SentRow[] } };
   // Whether the worktree of a session may be removed now, before a person says yes to it
   // (4-session-life, 2.3). `why`: a sentence that says what stands in the way, or `null` if nothing
@@ -251,6 +252,13 @@ const isNull = (value: unknown): value is null => value === null;
 const isAnything = (value: unknown): value is unknown => value !== undefined;
 const isTexts = isList(isString);
 const isData = guards.isMatch(/^[\w-]*$/u);
+const isInFolder = isShape<{ path?: string | undefined }>({
+  path: isOptional(changedFiles.isPath),
+});
+const isPartOfFile = isShape<{ path: string; from: number }>({
+  path: changedFiles.isPath,
+  from: isCount,
+});
 const isAttachmentPart = isShape<Requests['attachment.put']['params']>({
   id: ids.isRandom,
   from: isCount,
@@ -300,15 +308,10 @@ const params: Half<'params'> = {
     path: changedFiles.isPath,
     was: isOptional(changedFiles.isPath),
   }),
-  'files.list': isShape<Requests['files.list']['params']>({
-    session: ids.isSession,
-    path: isOptional(changedFiles.isPath),
-  }),
-  'files.read': isShape<Requests['files.read']['params']>({
-    session: ids.isSession,
-    path: changedFiles.isPath,
-    from: isCount,
-  }),
+  'files.list': (value): value is Requests['files.list']['params'] =>
+    folderFiles.isAsked(value) && isInFolder(value),
+  'files.read': (value): value is Requests['files.read']['params'] =>
+    folderFiles.isAsked(value) && isPartOfFile(value),
   'files.sent': isShape<{ session: string }>({ session: ids.isSession }),
   'worktree.look': isShape<{ session: string }>({ session: ids.isSession }),
   'detail.get': isShape<Requests['detail.get']['params']>({

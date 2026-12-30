@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Plays a recording back in place of the real program. It says a line only once it was sent all
 // that came before that line, and ends at once when it is sent something else than was recorded.
-// Only an answer for the tools of Flux may come a little sooner or later than it did, as nothing else
-// waits for it.
+// Only what is said about the tools of Flux may come a little sooner or later than it did, as nothing
+// else waits for it.
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -45,10 +45,14 @@ const goOn = (): void => {
 const isToolAnswer = ({ response }: Row['line']): boolean =>
   'mcp_response' in record(record(response)['response']);
 
-// The next that it was sent of this sort, before it said any more. What it says back to an answer for
-// a tool of Flux waits for that answer alone, so that does not count.
+// It asks for the tools of Flux on its own, beside all else.
+const isAboutTools = (line: Row['line']): boolean =>
+  isToolAnswer(line) || record(line['request'])['subtype'] === 'mcp_message';
+
+// The next that it was sent of this sort, before it said any more. What it says about the tools of
+// Flux waits for no more than an answer about them, so that does not count.
 const nextLike = (line: Row['line']): Row['line'] => {
-  const end = rows.findIndex((row) => row.dir === 'out' && !isToolAnswer(row.line));
+  const end = rows.findIndex((row) => row.dir === 'out' && !isAboutTools(row.line));
   const block = end === -1 ? rows : rows.slice(0, end);
   const at = block.findIndex(
     (row) => row.dir === 'in' && isToolAnswer(row.line) === isToolAnswer(line),

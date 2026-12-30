@@ -2,6 +2,12 @@ import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import type { KeptText } from './kept-text.ts';
 
+export interface SharedPlace {
+  box: string;
+  path: string;
+  version?: string | undefined;
+}
+
 // One that is shown in place of all that is in its tab.
 export interface FileInPanel {
   session: string;
@@ -12,6 +18,9 @@ export interface FileInPanel {
   // Of one that the agent gave the person: its id, and what the agent says of it. `path` is its name.
   id?: string | undefined;
   note?: string | undefined;
+  // Where that one is: the box, the path in the folder that this box shares with all its sessions, and
+  // the version that was given. Nobody has it any more if it says nothing.
+  shared?: SharedPlace | undefined;
   // In bytes, if it is known.
   size?: number | undefined;
 }

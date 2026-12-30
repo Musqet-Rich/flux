@@ -91,7 +91,7 @@ const use: FluxTool['use'] = async (place, { repo: given, branch }) => {
 // Gives a session that has none a worktree of its own, after the turn that asks (4-session-life, 3.5).
 export const worktreeTool: FluxTool = {
   name: 'flux_worktree',
-  about:
+  about: () =>
     'Get a git worktree for this session: a folder and a branch of its own, with the code as the remote has it now. Use it before you change code in a repo, so that you are not in the way of others. The repo is cloned first if this box lacks it. It is made after your turn, and you continue there. A session can have one.',
   input: {
     type: 'object',

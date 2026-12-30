@@ -7,9 +7,13 @@ import type { AppParts } from './app-parts.ts';
 export const openSent = (
   { isRoomy, navigation, panel }: Pick<AppParts, 'isRoomy' | 'navigation' | 'panel'>,
   session: string,
-  { id, name, note, size }: SentFile,
+  { id, name, note, size, path, version }: SentFile,
+  // The one that has it.
+  box: string,
 ): void => {
-  const file = { session, tab: 'files', path: name, id, note: note ?? undefined, size };
+  const shared =
+    typeof path === 'string' ? { box, path, version: version ?? undefined } : undefined;
+  const file = { session, tab: 'files', path: name, id, note: note ?? undefined, shared, size };
   panel.change({ tab: 'files', file, isFileShut: false, isOpen: true });
   if (isRoomy.now()) return;
   navigation.openDetails();

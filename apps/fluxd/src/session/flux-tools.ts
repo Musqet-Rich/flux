@@ -10,7 +10,8 @@ const isInput = (input: unknown): input is Readonly<Record<string, unknown>> =>
 
 const failed = (text: string): ToolAnswer => ({ text, failed: true });
 
-const list: readonly AgentTool[] = tools.map(({ name, about, input }) => ({ name, about, input }));
+const list = (sharedFolder: string): readonly AgentTool[] =>
+  tools.map(({ name, about, input }) => ({ name, about: about(sharedFolder), input }));
 
 const call = async (place: ToolPlace, name: string, input: unknown): Promise<ToolAnswer> => {
   const tool = tools.find((one) => one.name === name);

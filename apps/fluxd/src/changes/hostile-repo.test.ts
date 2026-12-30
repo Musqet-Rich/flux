@@ -76,8 +76,9 @@ test('what is not on this box is not fetched', async () => {
   await expect(world.open().change(folder, { path: 'a.txt' })).rejects.toMatchObject({
     code: 'failed',
   });
-  expect(readdirSync(data)).toEqual([]);
+  // Only the shared folder, which fluxd made itself.
+  expect(readdirSync(data)).toEqual(['files']);
   // It would have been.
   expect(() => git(folder, 'diff', 'HEAD')).toThrow('fatal');
-  expect(readdirSync(data)).toEqual(['fetched']);
+  expect(readdirSync(data).toSorted()).toEqual(['fetched', 'files']);
 });

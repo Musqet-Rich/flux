@@ -252,28 +252,6 @@ test('a file is deleted a day after it came, unless a session or a message has i
   expect(again.path(given.named)).toBeUndefined();
 });
 
-test("a file that an agent gives the person is the session's, and all of it or nothing is kept", async () => {
-  const folder = await tempFolder();
-  const files = filesIn(folder);
-  const bytes = Buffer.alloc(5 * 1_048_576 + 3, 'abc');
-  const [sent, dropped, failed] = [aFile(bytes), aFile(''), aFile(bytes)];
-  await files.keep(ONE, sent.named.id, bytes);
-  await files.keep(ONE, dropped.named.id, dropped.bytes);
-  expect(readFileSync(pathOf(files, sent)).equals(bytes)).toBe(true);
-  expect(files.path(dropped.named)).toBeDefined();
-  files.drop(dropped.named.id);
-  expect(files.path(dropped.named)).toBeUndefined();
-  const more = fullAfter(3 * 1_048_576, 'ENOSPC');
-  await expect(files.keep(ONE, failed.named.id, bytes)).rejects.toThrow(DiskFullError);
-  more();
-  expect(files.path(failed.named)).toBeUndefined();
-  // Nor after a restart.
-  const again = filesIn(folder, () => Number.MAX_SAFE_INTEGER);
-  again.sweep({ isHere: (one) => one === ONE, waiting: () => new Set() });
-  expect(readFileSync(pathOf(again, sent)).equals(bytes)).toBe(true);
-  expect(again.put('app', partOf(failed, 0, 0))).toEqual({ has: 0 });
-});
-
 test('an app is given the file that came, and nothing that was put in its place', async () => {
   const folder = await tempFolder();
   const files = filesIn(folder);

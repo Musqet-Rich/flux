@@ -10,8 +10,13 @@ export const noRepos: Repos = {
   change: () => Promise.reject(new RepoError('There are no repos here.', 'no_repo')),
   files: {
     list: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
-    take: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
+    give: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
     read: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
+    shared: {
+      folder: '/data/files',
+      list: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
+      read: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
+    },
   },
   leaving: () => Promise.reject(new RepoError('There are no repos here.')),
   standing: () => Promise.resolve([]),

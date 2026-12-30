@@ -10,10 +10,13 @@ import { tempFolder } from '../temp-folder.ts';
 
 const program = fileURLToPath(new URL('replay.ts', import.meta.url));
 const toolAnswer = (id: number): object => ({ response: { response: { mcp_response: { id } } } });
+const toolQuestion = { request: { subtype: 'mcp_message' } };
 const usage = { request: { subtype: 'get_usage' } };
 const rows = [
   { dir: 'in', line: toolAnswer(1) },
-  { dir: 'out', line: toolAnswer(1) },
+  { dir: 'out', line: toolQuestion },
+  { dir: 'in', line: toolAnswer(2) },
+  { dir: 'out', line: toolAnswer(2) },
   { dir: 'in', line: usage },
   { dir: 'out', line: { said: 'usage' } },
 ];
@@ -34,11 +37,22 @@ const replayed = async (...sent: object[]): Promise<{ code: unknown; said: strin
   return { code, said };
 };
 
-const all = `${JSON.stringify(toolAnswer(1))}\n${JSON.stringify({ said: 'usage' })}\n`;
+const all = [toolQuestion, toolAnswer(2), { said: 'usage' }]
+  .map((line) => `${JSON.stringify(line)}\n`)
+  .join('');
 
 test.each([
-  ['as it was recorded', [toolAnswer(1), usage], { code: 0, said: all }],
-  ['with the answer for a tool of Flux later', [usage, toolAnswer(1)], { code: 0, said: all }],
+  ['as it was recorded', [toolAnswer(1), toolAnswer(2), usage], { code: 0, said: all }],
+  [
+    'with an answer for a tool of Flux later',
+    [toolAnswer(1), usage, toolAnswer(2)],
+    { code: 0, said: all },
+  ],
+  [
+    'with all else before what is said about the tools of Flux',
+    [usage, toolAnswer(1), toolAnswer(2)],
+    { code: 0, said: all },
+  ],
   ['with something else than was recorded', [{ other: 1 }], { code: 9, said: '' }],
 ])('a recording is played back %s', async (_, sent, expected) => {
   expect(await replayed(...sent)).toEqual(expected);

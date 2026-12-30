@@ -32,6 +32,16 @@ test('a folder is asked for by its path or not at all, and a file always', () =>
   expect(requests.isParams('files.read', { session, path: 'a', from: -1 })).toBe(false);
 });
 
+test('the folder is that of a session or the one that a box shares, and never both or none', () => {
+  const box = session.slice(0, 22);
+  expect(requests.isParams('files.list', { box })).toBe(true);
+  expect(requests.isParams('files.read', { box, path: 'a', from: 0 })).toBe(true);
+  expect(requests.isParams('files.list', { box, session })).toBe(false);
+  expect(requests.isParams('files.read', { box, session, path: 'a', from: 0 })).toBe(false);
+  expect(requests.isParams('files.list', {})).toBe(false);
+  expect(requests.isParams('files.list', { box: session })).toBe(false);
+});
+
 test('a part of a file fits into a part of an answer', () => {
   const data = 'A'.repeat((limits.part / 3) * 4);
   const part = { data, size: limits.file, version: 'a' };

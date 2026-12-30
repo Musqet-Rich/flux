@@ -242,6 +242,14 @@ const changes: Broken[] = [
         : message,
   },
   {
+    // It says that something went wrong, and so that there is something.
+    check: 'nothing outside the shared folder of a box can be asked for',
+    toApp: () => (message) =>
+      message.error?.['code'] === 'not_found'
+        ? { ...message, error: { code: 'failed', text: '' } }
+        : message,
+  },
+  {
     // The oldest first.
     check: 'what the agent gives the person comes at once, is listed, and can be fetched',
     toApp: results((result) =>

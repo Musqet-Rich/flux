@@ -29,8 +29,9 @@ export const useOpenFile = (
   return {
     now: isOpen ? last : undefined,
     last,
-    open: ({ path, was, id, note, size }) => {
-      panel.change({ file: { session, tab, path, was, id, note, size }, isFileShut: false });
+    open: ({ path, was, id, note, shared, size }) => {
+      const next = { session, tab, path, was, id, note, shared, size };
+      panel.change({ file: next, isFileShut: false });
       if (!isBeside) navigation.openFile();
     },
     close: () => {

@@ -35,7 +35,7 @@ export const ChatMessage = ({ item, session, read, parts }: Props): ReactElement
       <SentLine
         file={item.file}
         open={() => {
-          openSent(parts, session, item.file);
+          openSent(parts, session, item.file, item.box);
         }}
       />
     );

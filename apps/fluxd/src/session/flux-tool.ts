@@ -1,5 +1,5 @@
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
-import type { TakenFile } from '../files/take-file.ts';
+import type { GivenFile } from '../files/copy-in.ts';
 import type { Draft } from '../log/log-store.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -13,17 +13,18 @@ export interface ToolPlace {
   readonly isSubagent: boolean;
   // Whether a worktree could be had of this now. Rejects with RepoError if not.
   readonly check: SessionParts['repos']['check'];
-  // The file at this path, read from the folder that the agent works in. Rejects with RepoError.
-  readonly take: (path: string) => Promise<TakenFile>;
-  // Keeps it for the person under a new id, which comes back, and gives up one that was kept.
-  readonly keep: (bytes: Buffer) => Promise<string>;
-  readonly drop: SessionParts['attachments']['drop'];
+  readonly newId: () => string;
+  // Has the file at this path, from the folder that the agent works in, in the shared one. Rejects with
+  // RepoError and DiskFullError.
+  readonly give: (path: string) => Promise<GivenFile>;
   // Throws if it cannot be written, or if the turn is being ended by now, and then the agent hears
   // that nothing was done.
   readonly write: (drafts: readonly Draft[]) => void;
 }
 
-export interface FluxTool extends AgentTool {
+export interface FluxTool extends Omit<AgentTool, 'about'> {
+  // What the agent is told of it. For the path of the folder that all sessions share.
+  readonly about: (sharedFolder: string) => string;
   // What is wrong with the input it says in words that the agent can act on, without repeating the
   // input, as that can have a password in it.
   readonly use: (
