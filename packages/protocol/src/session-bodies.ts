@@ -128,6 +128,12 @@ export interface Visual {
   text: string;
 }
 
+export interface SessionNote {
+  text: string;
+  // The context was cleared here, and from here on the agent has another history, with this id.
+  history?: string | null | undefined;
+}
+
 export interface SessionBodies {
   'session.created': SessionCreated;
   'session.owner': SessionOwner;
@@ -137,7 +143,7 @@ export interface SessionBodies {
   'msg.agent': AgentMessage;
   'msg.file': SentFile;
   'turn.ended': TurnEnded;
-  note: { text: string };
+  note: SessionNote;
   visual: Visual;
   'session.deleted': { deleted: boolean };
   choices: Choices;
@@ -229,7 +235,7 @@ export const sessionBodies: Bodies = {
     fast: isMaybe(isBoolean),
     usage: isMaybe(isList(isUsage)),
   }),
-  note: isWordsOnly,
+  note: isShape<SessionNote>({ text: isWords, history: isMaybe(ids.isRandom) }),
   visual: isShape<Visual>({ page: isText(200 * 1024), text: isWords }),
   'session.deleted': isShape<{ deleted: boolean }>({ deleted: isBoolean }),
   choices: isShape<Choices>({

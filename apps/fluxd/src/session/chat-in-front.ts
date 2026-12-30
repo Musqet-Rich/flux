@@ -46,6 +46,8 @@ const chatOf = (store: Store, log: SessionLog, next: string): readonly string[] 
       for (const id of perhaps ?? []) unsure.add(id);
       wasRead ||= read.length > 0 || unsure.size > 0;
     }
+    // The context was cleared here, and what is before it is not to be known any more.
+    if (entry.kind === 'note' && typeof entry.body.history === 'string') break;
     const isMessage = entry.kind === 'msg.user';
     const line = isMessage && left.has(entry.body.id) ? undefined : lineOf(entry, store);
     if (!line) continue;

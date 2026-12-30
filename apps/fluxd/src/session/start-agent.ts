@@ -1,9 +1,9 @@
 import type { AgentSession, AgentStart, AgreedSignIn } from '../agent/agent.ts';
+import { agentHistory } from './agent-history.ts';
 import { type ChosenModel, chosenModel } from './chosen-model.ts';
 import { compactAtOf } from './compact-at-of.ts';
 import { leftovers } from './leftovers.ts';
 import type { SessionLog } from './session-log.ts';
-import { sessionNames } from './session-names.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 
 export interface StartedAgent {
@@ -32,7 +32,7 @@ export const startAgent = async (
   const chosen = chosenModel(log, session);
   const { model, effort } = chosen;
   const compactAt = compactAtOf(log, session);
-  const place = { ...signIn, session: sessionNames.forAgent(session.session) };
+  const place = { ...signIn, session: agentHistory.idOf(session) };
   const history = await agent.history(place);
   const process = await agent.start({
     ...place,

@@ -1,6 +1,7 @@
 import type { CommandArgs } from '@flux/protocol';
 
 import { afterTurn } from '../session/after-turn.ts';
+import { agentHistory } from '../session/agent-history.ts';
 import type { SessionLog } from '../session/session-log.ts';
 import type { Outcome } from './outcome.ts';
 import { waitsForNothing } from './waits-for-nothing.ts';
@@ -23,7 +24,8 @@ export const compactCommand = (
     };
   }
   // Nothing was said yet, or it is at it.
-  if (!state?.turn || state.doing === 'compact') return { refused: 'not_possible' };
+  if (!agentHistory.lastTurn(state) || state?.doing === 'compact')
+    return { refused: 'not_possible' };
   const compact = { keep: keep ?? waits?.keep ?? null };
   return {
     entries: [log.change({ afterTurn: afterTurn(state, { compact }) })],

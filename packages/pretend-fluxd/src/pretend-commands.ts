@@ -139,12 +139,18 @@ export class PretendCommands {
       return this.#continue(id, to);
     if (name === 'session.compact' && commands.understands(name, args))
       return this.#compact(to, args);
+    if (name === 'session.clear') return this.#clear(id, to);
     if (name === 'task.stop' && commands.understands(name, args)) return this.#stopTask(to, args);
     if (name === 'session.model' && commands.understands(name, args)) {
       return { state: 'done', drafts: [this.#parts.runner.state(to, args)] };
     }
     if (name === 'worktree.remove' && commands.understands(name, args)) return this.#remove(to);
     return this.#queue(to, name, args);
+  }
+
+  #clear(id: string, session: string): Outcome {
+    const drafts = this.#parts.runner.clear(session, id);
+    return drafts ? { state: 'done', drafts } : refused('not_possible');
   }
 
   // In one go, so it never says `started`.

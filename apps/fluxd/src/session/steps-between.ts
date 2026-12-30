@@ -28,6 +28,8 @@ export interface StepsBetweenParts {
 export interface StepsBetween {
   readonly worktree: WorktreeStep;
   readonly compacting: CompactStep;
+  // Whether neither they nor a turn are under way.
+  readonly isResting: () => boolean;
 }
 
 // What a session does between two turns, while no other may begin.
@@ -61,5 +63,6 @@ export const stepsBetween = (its: StepsBetweenParts): StepsBetween => {
       next(log.waiting().length > 0);
     },
   });
-  return { worktree, compacting };
+  const isResting = (): boolean => isFree() && !compacting.isUnderWay && !worktree.removal.underWay;
+  return { worktree, compacting, isResting };
 };

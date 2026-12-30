@@ -215,6 +215,7 @@
         "background": [{ "id": "b1", "title": "pnpm dev", "since": 5, "sort": "command" }],
         "context": 5,
         "compactAt": { "at": 70, "setting": 50, "why": "room" },
+        "history": { "id": "h2", "after": "t1" },
         "contextCompacted": 5,
         "folder": "/work",
         "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
@@ -254,6 +255,9 @@
         "compactAt.at": [-1, "5", null],
         "compactAt.setting": [-1, "5", null],
         "compactAt.why": [5, null],
+        "history": ["h2"],
+        "history.id": ["a b", null],
+        "history.after": ["a b", null],
         "afterTurn.worktree": ["x"],
         "afterTurn.worktree.repo": ["x", null],
         "afterTurn.worktree.repo.remote": ["", 5, null],
@@ -480,9 +484,10 @@
     {
       "reader": "entry",
       "of": "note",
-      "good": { "text": "Moved" },
+      "good": { "text": "Cleared", "history": "h2" },
       "bad": {
-        "text": [5, null]
+        "text": [5, null],
+        "history": ["a b", 5]
       }
     },
     {

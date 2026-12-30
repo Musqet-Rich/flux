@@ -1,8 +1,8 @@
+import { agentHistory } from '../session/agent-history.ts';
 import { backgroundGone } from '../session/background-gone.ts';
 import { worktreeDue } from '../session/worktree-due.ts';
 import { leftOpen } from '../session/left-open.ts';
 import { type SessionLog, sessionLog } from '../session/session-log.ts';
-import { sessionNames } from '../session/session-names.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { sayNoAgent } from '../session/say-no-agent.ts';
@@ -134,7 +134,8 @@ export class SessionRunners {
   async #renewHistory(session: string): Promise<void> {
     try {
       const agent = this.#agentOf(session)?.agent;
-      const place = { ...this.#parts.signIn(), session: sessionNames.forAgent(session) };
+      const history = agentHistory.idOf(sessionLog(this.#parts, session));
+      const place = { ...this.#parts.signIn(), session: history };
       await agent?.renewHistory(place);
     } catch {
       // Another time, and the others now.

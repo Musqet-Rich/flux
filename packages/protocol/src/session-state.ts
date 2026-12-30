@@ -81,6 +81,14 @@ export interface CompactPoint {
   why: string;
 }
 
+// The history that the agent of a session has since its context was cleared. Until then it is called by
+// the random part of the session's own id.
+export interface HistoryBegun {
+  id: string;
+  // The last turn that is not in it.
+  after: string;
+}
+
 export interface SessionState {
   run: 'working' | 'waiting_for_account' | 'needs_you' | 'finished';
   // When it entered `run`. A snoozed session shows again if this is Needs you and later than the
@@ -110,6 +118,8 @@ export interface SessionState {
   // At which size this session compacts, if that is not what the setting says. It holds only for the
   // value of the setting that it names.
   compactAt?: CompactPoint | null | undefined;
+  // `null`: its context was never cleared. The ones before stand in the notes of the chat.
+  history?: HistoryBegun | null | undefined;
   folder?: string | null | undefined;
   repo?: Repo | null | undefined;
   branch?: string | null | undefined;
@@ -160,6 +170,8 @@ const isAfterTurn = isShape<NonNullable<SessionState['afterTurn']>>({
 
 const isCompactPoint = isShape<CompactPoint>({ at: isCount, setting: isCount, why: isText(64) });
 
+const isHistoryBegun = isShape<HistoryBegun>({ id: ids.isRandom, after: ids.isRandom });
+
 const isBackgroundWork = isShape<BackgroundWork>({
   id: ids.isRandom,
   title: isWords,
@@ -178,6 +190,7 @@ export const sessionState: Guard<SessionState> = isShape<SessionState>({
   context: isMaybe(isCount),
   contextCompacted: isMaybe(isCount),
   compactAt: isMaybe(isCompactPoint),
+  history: isMaybe(isHistoryBegun),
   folder: isMaybe(isFolder),
   repo: isMaybe(isRepo),
   branch: isMaybe(isName),

@@ -52,3 +52,19 @@ test('the histories of all sessions are renewed, one by one, also if one cannot 
   await box.sessions.renewHistories();
   expect(renewed).toHaveLength(2);
 });
+
+test('of a session whose context was cleared it is the history that it goes on with', async () => {
+  const renewed: string[] = [];
+  const box = await runningBox({
+    ...agent,
+    renewHistory: ({ session }) => {
+      renewed.push(session);
+      return Promise.resolve();
+    },
+  });
+  const { session } = box.open('one');
+  await box.turns(session, 1);
+  box.command('session.clear', {}, { to: session });
+  await box.sessions.renewHistories();
+  expect(renewed).toEqual([box.state(session)?.history?.id]);
+});

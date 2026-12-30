@@ -168,6 +168,11 @@ export class SessionRunner {
     return this.#between.worktree.removal.step(asked);
   }
 
+  // Whether nothing is under way, so that its agent can be told to begin anew.
+  isResting(): boolean {
+    return !this.#isOver && this.#takeUp() && this.#between.isResting();
+  }
+
   // Until the removal of its worktree is over, if one is under way.
   get removing(): Promise<void> | undefined {
     return this.#between.worktree.removal.underWay;
@@ -223,13 +228,12 @@ export class SessionRunner {
   }
 
   // Between turns, an agent is ended that was started with something the person has taken back, or
-  // on an account that is not picked any more. Otherwise its own turns would go on with it. Gives
-  // back whether it was, and then the session looks again once it is gone.
+  // on an account that is not picked any more, or whose context was cleared. Otherwise its own turns
+  // would go on with it. Gives back whether it was, and then the session looks again once it is gone.
   #dropUnagreed(): boolean {
-    const { agreed } = this.#process;
-    if (!agreed || this.#current.turn || this.#isCutting || this.#current.mayGoOn(agreed)) {
-      return false;
-    }
+    const { agreed, isCleared } = this.#process;
+    if (!agreed || this.#current.turn || this.#isCutting) return false;
+    if (!isCleared && this.#current.mayGoOn(agreed)) return false;
     if (this.#current.holdsMessages) {
       // It would open a turn with them by itself.
       const text = 'Who pays was changed, so the agent was ended.';
