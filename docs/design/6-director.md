@@ -150,6 +150,8 @@ After a long absence the reports come in the same way. The wake says how many mo
 - `failed` with `interrupted` counts as stopped: fluxd went down after the stop had begun, and the turn is still written as `stopped`.
 - A stop that was refused found nothing to stop, and changes nothing. One exception: if a manager and the operator stop the same turn, the operator's comes second and is refused, and still it counts as stopped by the operator.
 
+**In the chat** of the app a wake is one short row: how many reports, how many of them need somebody, and from whom. It opens to the reports. What else Flux told the agent is such a row too. An order says who gave it, by role and title, and stands apart from what the operator wrote. A sender that is not in the list is called "another session", never by its id. An order that is only to be known stands apart in the queue too, and can be removed but not sent now. A report stands in the chat of its own session, and does not repeat what the agent has just said there.
+
 **From a limited member** no words of its own go into a wake: 3-security, 3.5, point 2 says what may. The wake adds "text not shown, it comes from (box)".
 
 ### 3.4 Moving team members

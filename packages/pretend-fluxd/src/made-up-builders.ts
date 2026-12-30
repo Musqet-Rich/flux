@@ -1,4 +1,5 @@
 import type { MadeUp } from './made-up-team.ts';
+import { madeUpTeamChat } from './made-up-team-chat.ts';
 import { network } from './network.ts';
 
 const minute = 60_000;
@@ -9,7 +10,7 @@ const exporting = `${network.workshop}-export`;
 const docs = `${network.harbour}-docs`;
 
 // A second Lead, and those that report to the two: done, settled, on a box that is asleep, and one
-// that waits for the operator.
+// that waits for the operator. The chat of that Lead has one of each thing that a team brings.
 export const madeUpBuilders: readonly MadeUp[] = [
   {
     name: 'docs',
@@ -18,6 +19,7 @@ export const madeUpBuilders: readonly MadeUp[] = [
     reportsTo: 'director',
     repo: fieldnotes,
     quiet: 6 * minute,
+    before: madeUpTeamChat.lead,
     talk: [['Bring the guide up to date.', 'The pages are rewritten. The pictures are next.']],
     state: { run: 'finished', branch: 'docs-refresh' },
     report: {
@@ -57,6 +59,7 @@ export const madeUpBuilders: readonly MadeUp[] = [
     reportsTo: docs,
     repo: fieldnotes,
     quiet: 7 * minute,
+    before: madeUpTeamChat.pictures,
     talk: [['Take each picture again.', 'Eleven are done. Shall the dark ones be taken as well?']],
     state: { run: 'needs_you', why: 'question' },
     choices: ['Take both', 'Only the light ones'],
@@ -69,6 +72,7 @@ export const madeUpBuilders: readonly MadeUp[] = [
     reportsTo: docs,
     repo: fieldnotes,
     quiet: 8 * minute,
+    before: madeUpTeamChat.links,
     talk: [['Try every link in the guide.', 'Two of 140 are dead.']],
     state: { run: 'finished' },
     report: { kind: 'done', needs: 'manager', status: 'Two links are dead.' },

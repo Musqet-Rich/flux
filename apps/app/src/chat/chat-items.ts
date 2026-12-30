@@ -1,132 +1,110 @@
-import type { Attachment, Entry, KnownEntry, SentFile, TurnEnded } from '@flux/protocol';
+import type { Entry, KnownEntry } from '@flux/protocol';
 import { entryKinds, ids } from '@flux/protocol';
 
-import { countOf } from './count-of.ts';
+import type { ChatItem } from './chat-item.ts';
+import { givenItem } from './given-item.ts';
+import type { ItemFacts } from './item-facts.ts';
+import { itemFacts } from './item-facts.ts';
 import type { Fate } from './message-fates.ts';
 import { messageFates } from './message-fates.ts';
+import { turnText } from './turn-text.ts';
+import type { WhoStopped } from './who-stopped.ts';
+import { whoStopped } from './who-stopped.ts';
 
-export interface Words {
-  text: string;
-  // The detail with all of it, if `text` was cut.
-  whole?: string | undefined;
+interface Around extends ItemFacts {
+  fateOf: (id: string) => Fate;
+  stopped: ReadonlyMap<string, WhoStopped>;
 }
 
-// One thing in a chat. `key` is the same for as long as the entry is held.
-export type ChatItem = { key: string } & (
-  | {
-      kind: 'said';
-      // The id of the message.
-      id: string;
-      from: 'operator' | 'flux' | 'session';
-      words: Words;
-      files: readonly Attachment[];
-      // The agent went, and may not have read it.
-      isUnsure: boolean;
-      // As far as its box says. Missing if there is nothing to say of it.
-      stands: 'given' | 'read' | undefined;
-    }
-  | { kind: 'answer'; words: Words }
-  // A file that the agent gave the person.
-  // `box`: the one that has it.
-  | { kind: 'sent'; file: SentFile; box: string }
-  // A line of Flux's own. `bad`: something went wrong.
-  | { kind: 'line'; text: string; isBad: boolean }
-);
+type Of<K extends KnownEntry['kind']> = Extract<KnownEntry, { kind: K }>;
 
-const wordsOf = ({ text, whole }: { text: string; whole?: string | null | undefined }): Words => ({
-  text,
-  whole: whole ?? undefined,
-});
+// What is shown of an entry, and all that this goes by beside the entry itself.
+interface Making {
+  from: readonly unknown[];
+  make: (key: string) => ChatItem | undefined;
+}
 
-const ending = ({ how, reason }: TurnEnded): string | undefined => {
-  switch (how) {
-    case 'finished':
-      return undefined;
-    case 'stopped':
-      return 'Stopped';
-    case 'cut':
-      return 'Its work was cut off';
-    case 'failed':
-      return typeof reason === 'string' ? `This turn failed (${reason})` : 'This turn failed';
-    case 'out':
-      return reason === 'service' ? 'The service could not be reached' : 'No account could be used';
-    default:
-      return how satisfies never;
-  }
+const ofMessage = (entry: Of<'msg.user'>, { fateOf, item, report }: Around): Making => {
+  const { id } = entry.body;
+  const fate = fateOf(id);
+  const queued = item(id);
+  const reports = (queued?.reports ?? []).flatMap((one) => report(one.id) ?? []);
+  return {
+    from: [fate, queued, ...reports],
+    // One that is in the queue, or nowhere, is not also here.
+    make: (key) =>
+      fate === 'queued' ? undefined : givenItem(key, entry.body, { fate, item: queued, reports }),
+  };
 };
 
-// What came of a turn. What the box does not say is left out, and is never shown as 0. The tools are
-// a sum: the log does not say between which messages they were used, so the words name the turn.
-const turnText = (turn: TurnEnded): string | undefined => {
-  const { tools, files } = turn;
-  const did = [
-    typeof tools === 'number' && tools > 0 ? `used ${countOf(tools, 'tool')}` : undefined,
-    typeof files === 'number' && files > 0 ? `changed ${countOf(files, 'file')}` : undefined,
-  ].filter((part) => part !== undefined);
-  const sum = did.length === 0 ? undefined : `This turn ${did.join(' and ')}`;
-  const parts = [ending(turn), sum].filter((part) => part !== undefined);
-  return parts.length === 0 ? undefined : parts.join('. ');
+const ofTurn = ({ body }: Of<'turn.ended'>, { stopped }: Around): Making => {
+  const who = body.how === 'stopped' ? stopped.get(body.turn) : undefined;
+  const line = (key: string): ChatItem | undefined => {
+    const text = turnText.whole(body);
+    return text === undefined
+      ? undefined
+      : { key, kind: 'line', text, isBad: body.how === 'failed' };
+  };
+  if (who === undefined) return { from: [], make: line };
+  const { by, startedBy, isByMessage } = who;
+  const starter = isByMessage ? undefined : startedBy;
+  return {
+    from: [JSON.stringify([by, starter])],
+    make: (key) => ({ key, kind: 'stopped', by, startedBy: starter, more: turnText.did(body) }),
+  };
 };
 
-const reports = {
-  progress: 'progress',
-  done: 'done',
-  blocked: 'blocked',
-  question: 'a question',
-  stopped: 'stopped',
-} as const;
+const ofReport = (entry: Of<'report'>, { saidBefore }: Around): Making => {
+  const isSaid = saidBefore(entry)?.trim() === entry.body.status.trim();
+  return {
+    from: [isSaid],
+    make: (key) => ({ key, kind: 'report', report: entry.body, isSaid }),
+  };
+};
 
-const sender = (from: string): 'operator' | 'flux' | 'session' =>
-  from === 'operator' || from === 'flux' ? from : 'session';
-
-const known = (entry: KnownEntry, key: string, fate: Fate): ChatItem | undefined => {
-  const line = (text: string, isBad = false): ChatItem => ({ key, kind: 'line', text, isBad });
-  const { kind } = entry;
-  if (kind === 'msg.user') {
-    // It is in the queue, or nowhere, and not also here.
-    if (fate === 'queued') return undefined;
-    const { id, from, attachments } = entry.body;
-    const words = wordsOf(entry.body);
-    const files = attachments ?? [];
-    const isUnsure = fate === 'unsure';
-    const stands = fate === 'unsure' ? undefined : fate;
-    return { key, kind: 'said', id, from: sender(from), words, files, isUnsure, stands };
+const plain = (entry: KnownEntry, key: string): ChatItem | undefined => {
+  if (entry.kind === 'msg.agent') {
+    const { text, whole } = entry.body;
+    return { key, kind: 'answer', words: { text, whole: whole ?? undefined } };
   }
-  if (kind === 'msg.agent') return { key, kind: 'answer', words: wordsOf(entry.body) };
-  if (kind === 'msg.file') {
+  if (entry.kind === 'msg.file') {
     return { key, kind: 'sent', file: entry.body, box: ids.boxOf(entry.log) };
   }
-  if (kind === 'turn.ended') {
-    const text = turnText(entry.body);
-    return text === undefined ? undefined : line(text, entry.body.how === 'failed');
-  }
   // The page of a visual is not shown yet, only what it says in words.
-  if (kind === 'note' || kind === 'visual') return line(entry.body.text);
-  if (kind === 'report') return line(`Reported ${reports[entry.body.kind]}: ${entry.body.status}`);
+  if (entry.kind === 'note' || entry.kind === 'visual') {
+    return { key, kind: 'line', text: entry.body.text, isBad: false };
+  }
   // The rest changes how a session stands, and is seen elsewhere.
   return undefined;
 };
 
-const make = (entry: Entry, fate: Fate): ChatItem | undefined => {
-  const key = `${entry.log} ${String(entry.seq)}`;
-  if (entryKinds.understands(entry)) return known(entry, key, fate);
+const nothing = (): undefined => undefined;
+
+const making = (entry: Entry, around: Around): Making => {
+  if (entryKinds.understands(entry)) {
+    if (entry.kind === 'msg.user') return ofMessage(entry, around);
+    if (entry.kind === 'turn.ended') return ofTurn(entry, around);
+    if (entry.kind === 'report') return ofReport(entry, around);
+    return { from: [], make: (key) => plain(entry, key) };
+  }
   // One of a kind we know that makes no sense is not used (2-messages-versions, 2.6).
-  if (entryKinds.has(entry.kind)) return undefined;
+  if (entryKinds.has(entry.kind)) return { from: [], make: nothing };
   const text = 'Something newer happened here. Reload this page, or update Flux on your box.';
-  return { key, kind: 'line', text, isBad: false };
+  return { from: [], make: (key) => ({ key, kind: 'line', text, isBad: false }) };
 };
 
 // An entry never changes, so what is shown of it is the same thing for as long as nothing else is
 // known of it, and React can leave it alone.
-const made = new WeakMap<Entry, { item: ChatItem | undefined; fate: Fate }>();
+const made = new WeakMap<Entry, { item: ChatItem | undefined; from: readonly unknown[] }>();
 
-const itemOf = (entry: Entry, fateOf: (id: string) => Fate): ChatItem | undefined => {
-  const isMessage = entryKinds.understands(entry) && entry.kind === 'msg.user';
-  const fate = isMessage ? fateOf(entry.body.id) : undefined;
+const itemOf = (entry: Entry, around: Around): ChatItem | undefined => {
+  const { from, make } = making(entry, around);
   const before = made.get(entry);
-  if (before !== undefined && before.fate === fate) return before.item;
-  const item = make(entry, fate);
-  made.set(entry, { item, fate });
+  if (before?.from.length === from.length && before.from.every((one, at) => one === from[at])) {
+    return before.item;
+  }
+  const item = make(`${entry.log} ${String(entry.seq)}`);
+  made.set(entry, { item, from });
   return item;
 };
 
@@ -144,9 +122,15 @@ const givenAgain = (entries: readonly Entry[]): ReadonlySet<Entry> => {
   return again;
 };
 
-// What a chat shows of its entries, in the order the box has them.
-export const chatItems = (entries: readonly Entry[]): readonly ChatItem[] => {
-  const fateOf = messageFates(entries);
+// What a chat shows of its entries, in the order the box has them. `beside`: what is known of them from
+// elsewhere (`SessionBeside`).
+export const chatItems = (
+  entries: readonly Entry[],
+  beside: readonly KnownEntry[] = [],
+): readonly ChatItem[] => {
+  const facts = itemFacts(entries, beside);
+  const stopped = whoStopped(entries, beside, (id) => facts.item(id)?.onlyToKnow === true);
+  const around = { ...facts, stopped, fateOf: messageFates(entries) };
   const again = givenAgain(entries);
-  return entries.flatMap((entry) => (again.has(entry) ? [] : (itemOf(entry, fateOf) ?? [])));
+  return entries.flatMap((entry) => (again.has(entry) ? [] : (itemOf(entry, around) ?? [])));
 };

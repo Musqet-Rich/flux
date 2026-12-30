@@ -13,6 +13,7 @@ const found = (more: Partial<FoundSession>): FoundSession => ({
   stands: 'Finished',
   box: 'Harbour',
   canPutAway: true,
+  isForManager: false,
   ...more,
 });
 // The lines there are, as they are read.
