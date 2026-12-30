@@ -191,7 +191,7 @@ After a long absence the reports come in the same way. The wake says how many mo
 
 If fluxd goes down after a session was closed and before the answer, it stays closed, and the next fluxd ends what is left of its agent. A manager whose turn was cut is told what it had asked for.
 
-`flux_update` with `box` is a normal move after the current turn (4-session-life, 3.6). The Director may move its Leads and their Builders. Flux puts a row in the Director's chat, "Moved (title) from A to B". A Lead and its Builders may be on different boxes. Closing, settling and deleting a Lead are all refused while it has open Builders (snoozing it is not); the app offers to close them too. A Lead never settles by itself (4-session-life, 2.3).
+`flux_update` with `box` is a normal move after the current turn (4-session-life, 3.6). The Director may move its Leads and their Builders. Flux puts a row in the Director's chat, "Moved (title) from A to B". A Lead and its Builders may be on different boxes. Closing, settling and deleting a Lead are all refused while it has open Builders (snoozing it is not); the app offers to close them too: it names each and what becomes of it, closes the Builders first and the Lead last, each as any single session, and one undo brings all of them back. One that was opened meanwhile is never closed unseen. A Lead that is brought back alone leaves its Builders settled. A Lead never settles by itself (4-session-life, 2.3).
 
 The Director cannot take over from a sleeping box, because that loses unsent work. It asks the operator.
 

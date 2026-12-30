@@ -6,6 +6,6 @@ import type { Inbox, InboxItem } from './inbox.ts';
 export const siblings = ({ needs, working }: Inbox, session: string): readonly InboxItem[] => {
   const group = [needs, working].find((all) => all.some(({ row }) => row.session === session));
   const own = group?.find(({ row }) => row.session === session);
-  if (group === undefined || own?.canPutAway !== true) return [];
+  if (group === undefined || own?.canMove !== true) return [];
   return group.filter(({ isDone }) => isDone === own.isDone);
 };

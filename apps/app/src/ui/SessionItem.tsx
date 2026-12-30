@@ -1,8 +1,8 @@
 import type { ComponentProps, KeyboardEvent, ReactElement } from 'react';
 
-import { describeSession } from '../list/describe-session.ts';
 import type { InboxItem } from '../list/inbox.ts';
 import { roleOf } from '../list/role-of.ts';
+import { rowLine } from '../list/row-line.ts';
 import { timeAgo } from '../list/time-ago.ts';
 import type { DropMark } from '../page/drop-mark.ts';
 import { Icon } from './Icon.tsx';
@@ -58,7 +58,7 @@ const Row = (props: Props): ReactElement => {
         type="button"
         className="main"
         aria-current={isCurrent}
-        aria-keyshortcuts={item.canPutAway ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+        aria-keyshortcuts={item.canMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
         onClick={() => {
           actions.open(row.session);
         }}
@@ -74,7 +74,7 @@ const Row = (props: Props): ReactElement => {
           </span>
         </span>
         <span className="s ell" dir="auto">
-          {describeSession(row, standing, now, isForManager).line}
+          {rowLine.text(item, now, isForManager)}
         </span>
       </button>
       {item.canPutAway ? (
