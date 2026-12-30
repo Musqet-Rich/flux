@@ -281,3 +281,20 @@ test('a command whose result was erased with a session is not open again', () =>
   logs.give(store, older);
   expect(open()).toEqual([]);
 });
+
+test('the commands to a session come the newest first, by the stamps and not as they arrived', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  const to = (by: Writer, id: string, stamp: number, more: object = {}): string => {
+    const body = { id, to: session, name: 'session.continue', args: {}, until: 9e12, ...more };
+    return by.text('command', { ...body, by: `app:${logs.boxId('app')}` }, { stamp });
+  };
+  logs.give(store, to(b, 'last', 30), to(a, 'first', 10), to(a, 'second', 20));
+  // Of another one, and one that takes this one over: that goes to a box.
+  const take = { to: logs.boxId('b'), name: 'session.take', args: { session, term: 1 } };
+  logs.give(store, to(a, 'other', 40, { to: logs.session('b') }), to(a, 'take', 50, take));
+  expect([...store.commandsTo(session)].map(({ body }) => body.id)).toEqual([
+    'last',
+    'second',
+    'first',
+  ]);
+});

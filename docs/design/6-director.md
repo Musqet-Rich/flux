@@ -68,6 +68,14 @@ A report has at most 4,000 characters. A longer one is refused, and the tool say
 
 A subagent cannot open one, as the session would report to somebody else. The answer has the new session's id, where it works, and how many of the places are taken.
 
+**`flux_read` answers** in at most 40,000 characters, as Claude Code takes a tool answer of 45,000 whole and one of 60,000 not (tried with 2.1.358). What does not fit is counted and said, never cut in silence.
+
+- **Without a session:** each open one of the team: how it stands and since when, repo and branch, context, account, a question that it ended with, and whether somebody stopped it. The Director has a line for each Builder below its Leads. Then the reports that are new to the manager, whole, or the last one if none is. Those that need somebody get room first, oldest first. At the end: how many settled ones are not listed, which of these have new reports, for the Director the open Builders whose Lead is settled or deleted, how many reports are new and shown, and a line for the box.
+- **With a session of the team,** also a settled one, for the Director also a Builder of its Leads: the same, and what was said in it lately, at most 12,000 characters. Of tools only the titles. Of a message over 4,000 characters the beginning and the end are shown. The answer names the place from which to read further back.
+- **What a session wrote** has `> ` before each line, and no line of Flux begins like that. Titles and names of branches stand in quotes, on one line.
+- **What counts as given:** the reports shown of sessions that report to the reader itself. Reading again in the same turn brings those that had no room. What a subagent reads counts for nothing, as the main agent may never hear of it.
+- A session outside the team is refused in the same words as one that is not there.
+
 ## 3. Flows
 
 ### 3.1 Making and replacing the Director
@@ -133,7 +141,7 @@ After a long absence the reports come in the same way. The wake says how many mo
 - The newest `session.stop` that was not refused says by its `by` who stopped it. An app is the operator.
 - It holds until a later message, "Go on" or "send now" that was not refused. The `by` of that one says who started it again. A message that is only to be known does not count.
 - `failed` with `interrupted` counts as stopped: fluxd went down after the stop had begun, and the turn is still written as `stopped`.
-- A stop that was refused found nothing to stop, and changes nothing.
+- A stop that was refused found nothing to stop, and changes nothing. One exception: if a manager and the operator stop the same turn, the operator's comes second and is refused, and still it counts as stopped by the operator.
 
 **From a limited member** no words of its own go into a wake: 3-security, 3.5, point 2 says what may. The wake adds "text not shown, it comes from (box)".
 

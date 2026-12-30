@@ -49,7 +49,12 @@ const partsWith = (
   endLeftovers: () => Promise.resolve(),
   hasCommand: (at) => commandsIn.has(at),
   live: () => {},
-  details: { started: () => {}, ended: () => {}, over: () => {} },
+  details: {
+    started: () => {},
+    ended: () => {},
+    over: () => {},
+    titlesOf: () => ({ titles: [], all: 0 }),
+  },
   attachments: {
     path: () => '',
     content: () => Buffer.from(''),

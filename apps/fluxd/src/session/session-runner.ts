@@ -59,6 +59,7 @@ export class SessionRunner {
         this.#events.hear(event);
       },
       mayAsk: () => this.#canStop(),
+      reportsRead: () => this.#current.turn?.reportsRead ?? new Set(),
       afterCompact: this.#afterCompact.give,
       leaving: (agent) => this.#current.leaving(agent, this.#isOver),
     });

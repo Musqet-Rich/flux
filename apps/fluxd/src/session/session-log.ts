@@ -1,5 +1,6 @@
 import type {
   EntryBodies,
+  FluxItem,
   KnownEntry,
   QueueItem,
   SessionCreated,
@@ -36,7 +37,7 @@ export interface SessionLog {
   readonly queue: () => QueueItem[];
   // The part of the queue that need not wait for the person.
   readonly waiting: () => QueueItem[];
-  // The messages that an agent was given last, whatever came of them.
+  // The messages that an agent was given last, whatever came of them. Not the reports that it read itself.
   readonly given: () => QueueItem[];
   // The ids of those that were taken out of the queue. No agent has read them.
   readonly removed: () => string[];
@@ -61,6 +62,9 @@ export interface SessionLog {
   // The fields of its state that change. The others stay.
   readonly change: (change: Partial<SessionState>) => Draft;
 }
+
+// Such an item brought the agent nothing.
+const reportsRead = 'reports_read' satisfies FluxItem;
 
 // Whether a session of this state is to work in a worktree that it does not have: as it was opened, or
 // as its agent asked for one.
@@ -92,7 +96,7 @@ export const sessionLog = (
       log
         .values('queue', session)
         .map(({ body }) => body)
-        .filter(({ status }) => status === 'given'),
+        .filter(({ status, what }) => status === 'given' && what !== reportsRead),
     removed: () =>
       log
         .values('queue', session)

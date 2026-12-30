@@ -14,6 +14,11 @@ export interface ToolPlace {
   readonly log: SessionLog;
   // Of all sessions. To be read only.
   readonly store: LogStore;
+  // What the agents of this box did.
+  readonly details: Pick<SessionParts['details'], 'titlesOf'>;
+  // The reports that its agent has read in this turn. What is added counts as given to it once the turn
+  // has finished.
+  readonly reportsRead: Set<string>;
   // Not the agent of the session itself, but one that it has started.
   readonly isSubagent: boolean;
   // Whether a worktree could be had of this now. Rejects with RepoError if not.

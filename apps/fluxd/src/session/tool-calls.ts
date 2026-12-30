@@ -16,6 +16,7 @@ export const toolCalls = (
   parts: SessionParts,
   log: SessionLog,
   mayAsk: () => boolean,
+  reportsRead: () => Set<string>,
 ): AgentTools => ({
   get list() {
     return fluxTools.list(parts.repos.files.shared.folder, team.roleNow(parts.log, log.session));
@@ -38,6 +39,8 @@ export const toolCalls = (
       box: parts.box,
       log,
       store: parts.log,
+      details: parts.details,
+      reportsRead: reportsRead(),
       isSubagent,
       check: (wanted) => parts.repos.check(wanted),
       newId: () => parts.newId(),

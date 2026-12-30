@@ -140,6 +140,7 @@ const end = (
     ...(text === undefined ? [] : [noteText(log, text)]),
     ...(isDue ? [carryOn(log, next, { why: by, isGone: false })] : []),
     ...(isLeft ? [noteText(log, notPickedUp)] : []),
+    ...(how === 'finished' ? turn.reportsGiven(log) : []),
     over(log, turn, how, { run, why, ...state }),
   ];
 };

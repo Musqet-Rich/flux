@@ -1,6 +1,9 @@
 import type { LatestTurn } from '@flux/protocol';
 
 import type { AgentEvent } from '../agent/agent.ts';
+import type { Draft } from '../log/log-store.ts';
+import { reportsRead } from './reports-read.ts';
+import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import { toolTitle } from './tool-title.ts';
 
@@ -17,6 +20,8 @@ export class Turn {
   model: string | undefined;
   // The last finished piece of text.
   said = '';
+  // The reports that its agent has read by a tool. They count as given once it has finished.
+  readonly reportsRead = new Set<string>();
   readonly #session: string;
   readonly #told: Told;
   // How much of the piece being written was shown.
@@ -57,6 +62,11 @@ export class Turn {
   tool(event: OfTool): void {
     if (event.kind === 'tool-started') this.#started(event);
     else this.#ended(event);
+  }
+
+  // For the write that ends it as finished.
+  reportsGiven(log: SessionLog): Draft[] {
+    return reportsRead(log, this.id, this.reportsRead);
   }
 
   // Tools that were still running will never say how they ended.

@@ -5,6 +5,7 @@ const telling = ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'des
 // Flux's own tools, whose names say nothing to a person.
 const ownTools: ReadonlyMap<string, string> = new Map([
   ['mcp__flux__flux_worktree', 'Asked for its own worktree'],
+  ['mcp__flux__flux_read', 'Looked at its team'],
 ]);
 
 // One line for people, such as the command or the file.
