@@ -307,6 +307,12 @@
       "good": true
     },
     {
+      "name": "send to an agent that begins anew with it",
+      "of": "session.send",
+      "value": { "message": { "text": "Go" }, "mode": "queue", "fresh": true },
+      "good": true
+    },
+    {
       "name": "send, and say to how many it goes",
       "of": "session.send",
       "value": { "message": { "text": "Go" }, "mode": "steer", "sentTo": 3 },

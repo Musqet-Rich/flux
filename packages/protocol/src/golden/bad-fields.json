@@ -2078,8 +2078,14 @@
     {
       "reader": "command",
       "of": "session.send",
-      "good": { "message": { "text": "Go" }, "mode": "queue", "onlyToKnow": true, "sentTo": 3 },
-      "bad": { "onlyToKnow": ["yes", 1], "sentTo": [-1, 1.5, "3"] }
+      "good": {
+        "message": { "text": "Go" },
+        "mode": "queue",
+        "onlyToKnow": true,
+        "sentTo": 3,
+        "fresh": true
+      },
+      "bad": { "onlyToKnow": ["yes", 1], "sentTo": [-1, 1.5, "3"], "fresh": ["yes", 1] }
     }
   ]
 }

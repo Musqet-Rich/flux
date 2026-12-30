@@ -12,7 +12,8 @@ import { startBox } from './start-box.ts';
 // `queue` behind it, three more messages come while the first runs: one is edited, one removed, and
 // the last is sent now. With `to-know`, one comes that is only to be known, and then a message. With
 // `compact` or `clear`, one of each kind waits (`oneOfEach`) when that is asked for after the first turn.
-// With `instructions`, there are some for all agents.
+// With `instructions`, there are some for all agents. With `fresh`, a message comes after the first turn
+// that clears the context.
 const [folder = '', which = '', when = '', more = ''] = process.argv.slice(2);
 
 const kill = (): void => {
@@ -60,6 +61,11 @@ if (more === 'queue') {
 if (more === 'to-know') {
   letKnow(box, session, 'note');
   box.send(session, 'two');
+}
+if (more === 'fresh') {
+  await box.turns(session, 1);
+  const args = { message: { text: 'two' }, mode: 'queue', fresh: true } as const;
+  box.command('session.send', args, { to: session });
 }
 if ((more === 'compact' || more === 'clear') && last === undefined) {
   await box.turns(session, 1);

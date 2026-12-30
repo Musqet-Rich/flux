@@ -54,6 +54,9 @@ export interface Repos {
   // Whether the worktree of a session may be removed, and how. Changes nothing by itself. Rejects with
   // RepoError if git cannot say.
   readonly leaving: (wanted: WorktreeToLeave) => Promise<Leaving>;
+  // Whether all that is in this worktree has a commit, but for what git ignores. So has one that is gone.
+  // Rejects with RepoError if git cannot say.
+  readonly isClean: (folder: string) => Promise<boolean>;
   // The worktrees of this box, whoever they were made for. Never rejects.
   readonly standing: () => Promise<Standing[]>;
   // Whether nothing is at this place any more.
@@ -107,6 +110,7 @@ export const openRepos = (options: ReposOptions): Repos => {
     change: changes.file,
     files: openFiles(git, at, data),
     leaving: (wanted) => leaveWorktree.look(forLeaving, wanted),
+    isClean: (folder) => leaveWorktree.isClean(forLeaving, folder),
     standing: () => places.all(),
     isGone: (folder) => places.isGone(folder),
     finish: (isNamed) => leaveWorktree.finish(forLeaving, isNamed),

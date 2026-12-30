@@ -8,6 +8,7 @@ import { needWords } from './need-words.ts';
 import { sendTargets } from './send-targets.ts';
 import { settingOf } from './setting-of.ts';
 import type { UpdateWishes } from './update-wishes.ts';
+import { waitingWords } from './waiting-words.ts';
 
 // Why what is wanted would be refused as things stand. Asked first, so that nothing is stopped for what
 // cannot be done.
@@ -18,26 +19,6 @@ const ahead = (
 ): RefusedCode | undefined => {
   if (closed === undefined || closed === !team.isOpen(row)) return undefined;
   return closed ? whyNotClosed(store, row, isStop) : whyNoPlace(store, row);
-};
-
-const waitWords = (place: ToolPlace, { session }: SessionRow): string => {
-  const { store } = place;
-  const waiting = store.queue(session).map(({ body }) => body);
-  const orders = waiting.filter(({ from }) => from.startsWith('session:')).map(({ id }) => id);
-  const others = waiting.length - orders.length;
-  // One that the operator stopped is not to go on because its manager wants it closed.
-  const orWork = sendTargets.isStopped(place, session) ? '' : ', or let it work on them first';
-  return [
-    'Messages wait for it.',
-    ...(orders.length === 0
-      ? []
-      : [`Of its managers: ${orders.join(', ')}. Withdraw them with flux_send${orWork}.`]),
-    ...(others === 0
-      ? []
-      : [
-          `Of the operator or of Flux: ${String(others)}. You cannot withdraw these, so leave it open.`,
-        ]),
-  ].join(' ');
 };
 
 const builderWords = ({ store }: ToolPlace, { session }: SessionRow): string =>
@@ -62,7 +43,7 @@ const words = (place: ToolPlace, session: string, code: string): string => {
       return 'It is at work. Let it finish, or give "stop" as well.';
     }
     case 'messages_wait': {
-      return waitWords(place, row);
+      return waitingWords(place, row, 'leave it open.');
     }
     case 'needs_somebody': {
       return needWords(place, row);

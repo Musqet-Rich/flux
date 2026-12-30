@@ -20,10 +20,18 @@ const badToKnow = '"onlyToKnow" could not be read. Say true, or leave it out.';
 const neverSteer =
   'What is only to be known is never read in the middle of a turn. Leave "mode" out, or leave "onlyToKnow" out if it is to act on it now.';
 
+const badFresh = '"fresh" could not be read. Say true, or leave it out.';
+const notBoth =
+  'What is only to be known begins no turn, so it cannot clear a context. Leave "fresh" or "onlyToKnow" out.';
+
+// git and GitHub are asked first, and what they say is what the manager has to hear.
+const untilCleared = 40_000;
+
 interface Order {
   readonly message: string;
   readonly mode: 'steer' | 'queue';
   readonly isToKnow: boolean;
+  readonly isFresh: boolean;
 }
 
 // What is to be sent, or what is wrong with it.
@@ -31,20 +39,29 @@ const orderIn = ({
   message,
   mode: given,
   onlyToKnow,
+  fresh,
 }: Readonly<Record<string, unknown>>): Order | string => {
   if (typeof message !== 'string' || message.trim() === '') return noMessage;
   if (typeof (onlyToKnow ?? false) !== 'boolean') return badToKnow;
+  if (typeof (fresh ?? false) !== 'boolean') return badFresh;
   const isToKnow = onlyToKnow === true;
+  const isFresh = fresh === true;
+  if (isToKnow && isFresh) return notBoth;
   const mode = given ?? (isToKnow ? 'queue' : 'steer');
   if (mode !== 'steer' && mode !== 'queue') return badMode;
-  return isToKnow && mode === 'steer' ? neverSteer : { message, mode, isToKnow };
+  return isToKnow && mode === 'steer' ? neverSteer : { message, mode, isToKnow, isFresh };
+};
+
+const needsOf = (isToKnow: boolean, isFresh: boolean): readonly string[] | undefined => {
+  if (isToKnow) return ['only-to-know'];
+  return isFresh ? ['fresh'] : undefined;
 };
 
 // Gives the order to each, and says what came of it for each.
 const giveTo = async (
   place: ToolPlace,
   { rows, words }: SendTargets,
-  { message, mode, isToKnow }: Order,
+  { message, mode, isToKnow, isFresh }: Order,
 ): Promise<ToolAnswer> => {
   const before = rows.map((row) => sentWords.lookAt(place, row));
   const order = {
@@ -53,18 +70,22 @@ const giveTo = async (
       message: { text: message },
       mode,
       ...(isToKnow && { onlyToKnow: true }),
+      ...(isFresh && { fresh: true }),
       ...(rows.length > 1 && { sentTo: rows.length }),
     },
-    // A box without it would start a turn.
-    needs: isToKnow ? ['only-to-know'] : undefined,
+    // A box without the one would start a turn, and without the other clear nothing.
+    needs: needsOf(isToKnow, isFresh),
   } as const;
   const { name, args, needs } = order;
-  const came = await place.orders(rows.map(({ session: to }) => ({ to, name, args, needs })));
+  const orders = rows.map(({ session: to }) => ({ to, name, args, needs }));
+  const came = await place.orders(orders, isFresh ? untilCleared : undefined);
   const lines = before.flatMap((target, at) => {
     const one = came[at];
     if (!one) return [];
     const { id, result } = one;
-    return [sentWords.lineFor(place, target, { id, result, mode: isToKnow ? 'to know' : mode })];
+    return [
+      sentWords.lineFor(place, target, { id, result, isFresh, mode: isToKnow ? 'to know' : mode }),
+    ];
   });
   return {
     text: [...lines.map(({ text }) => text), ...words].join('\n'),
@@ -94,7 +115,7 @@ const use: FluxTool['use'] = async (place, input) => {
 };
 
 const onCard = (whom: string): string =>
-  `\`flux_send\` gives an order to ${whom}, to several or to all. One that is at work reads it in the middle of its turn.`;
+  `\`flux_send\` gives an order to ${whom}, to several or to all. One at work reads it within its turn. With "fresh" its context is cleared first, so say all that it needs.`;
 
 // Gives an order to sessions of the team (6-director, 3.2).
 export const sendTool: FluxTool = {
@@ -106,7 +127,7 @@ export const sendTool: FluxTool = {
   },
   leads: true,
   about: () =>
-    'Give an order to one session of your team, to several, or to all that report to you. Each gets it as a message from you: one that is at work reads it in the middle of its turn, and any other begins a turn with it, also one that was stopped. "all" leaves out those that the operator stopped. The answer has a line for each. It says nothing of what comes of the order: that comes with the report of that session. With "onlyToKnow" it only hears of something, and nobody starts. An order that its agent does not have yet can be withdrawn. No files can go with it, so name their full paths in the message.',
+    'Give an order to one session of your team, to several, or to all that report to you. Each gets it as a message from you: one that is at work reads it in the middle of its turn, and any other begins a turn with it, also one that was stopped. "all" leaves out those that the operator stopped. The answer has a line for each. It says nothing of what comes of the order: that comes with the report of that session. With "fresh" its context is cleared first, in one go with the order. With "onlyToKnow" it only hears of something, and nobody starts. An order that its agent does not have yet can be withdrawn. No files can go with it, so name their full paths in the message.',
   input: {
     type: 'object',
     properties: {
@@ -127,6 +148,11 @@ export const sendTool: FluxTool = {
         type: 'boolean',
         description:
           'Say true for what it is only to know, such as a decision that touches its work later. It begins no turn. It gets it in front of the next message that begins one, whoever sends that, or never if none comes within 24 hours.',
+      },
+      fresh: {
+        type: 'boolean',
+        description:
+          'Say true to have it begin anew with this order, for work that has nothing to do with what it did before. It then knows nothing of its task, its branch or what was decided. It is refused, and nothing is cleared or sent, while it is at work, while messages wait for it, while its worktree has changes without a commit, or while a pull request of it is open.',
       },
       withdraw: {
         type: ['string', 'array'],

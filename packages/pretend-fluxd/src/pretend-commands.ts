@@ -205,18 +205,36 @@ export class PretendCommands {
   }
 
   #send(id: string, session: string, args: CommandArgs['session.send']): Outcome {
-    const { message, mode, onlyToKnow } = args;
+    const { message, mode, onlyToKnow, fresh } = args;
     const why = whyNotTaken(message, this.long);
     if (why !== undefined) return refused(why);
     const { runner } = this.#parts;
     if (onlyToKnow === true) {
-      return mode === 'steer'
+      return mode === 'steer' || fresh === true
         ? refused('only_to_know')
         : { state: 'done', drafts: runner.letKnow(session, { id, message }) };
     }
+    if (fresh === true) return this.#fresh(id, session, args);
     return {
       state: 'done',
       drafts: runner.tell(session, { id, mode, message }),
+      after: () => {
+        runner.next(session);
+      },
+    };
+  }
+
+  // The context is cleared, and the message is the first of what comes after it. It has no worktree in which
+  // anything could be without a commit, and what it knows of pull requests is what GitHub would say.
+  #fresh(id: string, session: string, { message }: CommandArgs['session.send']): Outcome {
+    const { runner, sessions } = this.#parts;
+    const why = sessions.whyNotFresh(session);
+    if (why !== undefined) return refused(why);
+    const cleared = runner.clear(session, crypto.randomUUID());
+    return {
+      state: 'done',
+      answer: { cleared: cleared !== undefined },
+      drafts: [...(cleared ?? []), ...runner.tell(session, { id, mode: 'steer', message })],
       after: () => {
         runner.next(session);
       },

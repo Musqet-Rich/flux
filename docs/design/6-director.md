@@ -117,6 +117,16 @@ A session checks that it is still the Director before each turn, and the target 
 
 **Withdrawing an order** is the command `cancel` (2-messages-versions, 2.5). It works until the agent was given the order, also while that is in the queue. After that the answer is that it came too late, also for a steer that the agent has not read yet. One that comes back unread, as at a Stop, can be withdrawn again. A session can withdraw only orders, and only as the manager that the target has now (step 2). So a new Director can withdraw what the former one sent, and no session what the operator sent.
 
+**An order that clears the context first** (`fresh`) is for work that has nothing to do with what the agent did before. From then on it knows only that order, and what stands in front of it as only to be known. The rules of clearing hold (4-session-life, 3.10), and further:
+
+- **It is one order and one write.** So no crash leaves the context cleared without the message, or gives the message to an agent that still knows all.
+- **It is refused, and nothing is cleared or sent,** while the session is at work or left something running, while messages wait for it, while its worktree has changes without a commit, or while a pull request of it is open. The first two are judged by the log. For the others the box asks git and GitHub at that moment, only about what the session has, and judges all once more right before it writes. If GitHub does not answer, that is a reason to refuse too.
+- **If it has no worktree of its own, nobody looks for changes without a commit,** and the answer says so. The same for the pull requests of an agent that does not say which it opened, as Pi. Commits that were not pushed are no reason to refuse: nothing of them is removed.
+- **If the agent has read nothing yet, there is nothing to clear.** It gets the order like any other, and the answer says so.
+- **The manager waits up to 40 seconds for the answer.** After that it hears that it is not decided yet, and can withdraw the order. Several sessions in one call are judged each by itself.
+- **Reports from before are still given** to the manager, as they are in the log.
+- **A fluxd that goes down while it looks** has changed nothing, and the next one looks anew.
+
 If it fails here:
 
 - **The manager's box dies before 1 is on disk:** nothing was sent. **After it:** the order is sent, and the "carry on" message lists the orders saved in the cut turn, so that they are not repeated: the last 20 by name. One that was refused stands apart, as it did not arrive and may be given again. The id of a command comes from the session, the turn and the agent's own id of that call, so a call that the agent makes twice is one order.
