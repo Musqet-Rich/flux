@@ -37,8 +37,10 @@ export interface End {
   // What the session comes to, if its account says more about it than the turn.
   readonly state?: Partial<SessionState> | undefined;
   // Under this id the agent is told to carry on, if the service or the account ended the turn. Not
-  // if something waits already, as that goes on by itself.
+  // if a message of the operator waits already: that goes in its place.
   readonly carryOn?: string;
+  // It was tried as often as Flux may by itself, so only what waits goes on.
+  readonly isSpent?: boolean;
   // What waits and has all of its files.
   readonly waiting: readonly QueueItem[];
   // The id of its report, if one is written.
@@ -133,7 +135,7 @@ const end = (
   log: SessionLog,
   turn: Turn,
   event: TurnEnded,
-  { read, account, state, carryOn: next, waiting, report: id, isStopping, goesOn }: End,
+  { read, account, state, carryOn: next, waiting, report: id, isStopping, goesOn, isSpent }: End,
 ): readonly Draft[] => {
   const report = turn.reportAtEnd({
     how: event.how,
@@ -145,13 +147,11 @@ const end = (
   const { how, reason, text, run, why, stopped } = turnResult(event, turn.asks(report));
   const by = stopped ?? turn.endedBy;
   turn.endedBy = goesOn && !isStopping ? by : undefined;
-  const isDue = next !== undefined && by !== undefined && waiting.length === 0;
-  // What waits goes on, and that work does not. One of our own that waits picks it up.
-  const isLeft =
-    next !== undefined &&
-    by !== undefined &&
-    !isDue &&
-    waiting.every((one) => !fluxItem.isOfItsWork(one));
+  // One of our own that waits picks that work up. A message of the operator goes in its place, and
+  // nobody else's does.
+  const mayPickUp =
+    next !== undefined && by !== undefined && !waiting.some((one) => fluxItem.isOfItsWork(one));
+  const isLeft = mayPickUp && (isSpent === true || waiting.some(({ from }) => from === 'operator'));
   const { files, fast } = event;
   return [
     ...(report ? [log.entry('report', { ...report, id, turn: turn.id })] : []),
@@ -167,7 +167,7 @@ const end = (
       usage: usageLines(event.usage),
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
-    ...(isDue ? [carryOn(log, next, { why: by, isGone: false })] : []),
+    ...(mayPickUp && !isLeft ? [carryOn(log, next, { why: by, isGone: false })] : []),
     ...(isLeft ? [noteText(log, notPickedUp)] : []),
     ...(how === 'finished' ? turn.reportsGiven(log) : []),
     over(log, turn, how, { run, why, ...state }),
@@ -307,7 +307,7 @@ interface CarryOn {
   readonly isHeld?: boolean;
 }
 
-// From Flux, and before all others: `TurnStart` sees to that.
+// From Flux, and before all others (`queueOrder`).
 const carryOn = (
   log: SessionLog,
   id: string,

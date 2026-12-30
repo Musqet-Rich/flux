@@ -1,5 +1,3 @@
-import { fluxItem } from '@flux/protocol';
-
 import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
 import type { StartedProcess } from './agent-process.ts';
 import type { CompactStep } from './compact-step.ts';
@@ -98,9 +96,7 @@ export class TurnStart {
   // The message that is to get a turn now.
   #due(): GivenMessage['item'] | undefined {
     if (!this.#isReady() || this.#parts.log.state()?.why === 'context_full') return undefined;
-    const due = this.#steering.waiting.due();
-    // The turn that was cut is over only once the agent has carried on.
-    return due.find((one) => fluxItem.isOfItsWork(one)) ?? due[0];
+    return this.#steering.waiting.due()[0];
   }
 
   async #look(isAsked: boolean): Promise<void> {

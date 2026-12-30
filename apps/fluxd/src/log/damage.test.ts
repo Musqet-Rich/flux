@@ -139,6 +139,7 @@ const readAll: [string, (from: LogStore) => unknown][] = [
   ['the activity', (from) => from.activity(session)],
   ['the open commands', (from) => from.openCommands()],
   ['the commands to a session', (from) => [...from.commandsTo(session)]],
+  ['the reports not given', (from) => [...from.reportsNotGiven('m', [session]).all()]],
   ['a command', (from) => from.command('c')],
   ['its results', (from) => from.results('c')],
   ['what to erase', (from) => from.toErase()],
@@ -158,12 +159,13 @@ test.each(readAll)('%s leaves a damaged entry out and counts it', (_name, look) 
     store,
     by2.text('queue', { id: 'q', from: 'operator', status: 'waiting', mode: 'queue' }, at),
     by2.text('msg.agent', { turn: 't', text: 'x' }, at),
+    by2.text('report', { id: 'r', kind: 'done', needs: 'none', status: 'x' }, at),
     by2.text('command', command),
     by2.text('command.result', { id: 'c', state: 'started' }),
     by2.text('session.deleted', { deleted: true }, { session, time: 5 }),
   );
   logs.edit(world.folder, `UPDATE entries SET text = '{' WHERE log = '${by2.log}'`);
   expect(JSON.stringify([look(store)])).not.toContain('"{"');
-  expect(store.odd()).toEqual({ senseless: 0, damaged: 5, lost: 0 });
+  expect(store.odd()).toEqual({ senseless: 0, damaged: 6, lost: 0 });
   expect(store.whole(by2.log)).toBe(0);
 });

@@ -119,8 +119,8 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 
 **A message with files** is given only once the box has all of them whole:
 
-- Until then it keeps its place, and what was said after it waits too, as it may be about that file. Only a "carry on" goes before it, and one is written as if this message were not there (5-accounts, 3.4). This holds for a first message, a queued one and a steer alike.
-- If nothing more of its files comes for 10 minutes, a `note` says so once, and what is behind it goes ahead. The message still goes as soon as its files are here. A file that is on the disk and cannot be read counts as not here, also if its disk fails only while it is read; it is read once more every minute. The person can also take the file out by an edit, or remove the message.
+- Until then it keeps its place, and what the same sender said after it waits too, as it may be about that file. Nobody else's waits for it: an order goes ahead while the operator's file is on its way, and the other way round. A "carry on" is written as if this message were not there (5-accounts, 3.4). This holds for a first message, a queued one and a steer alike.
+- If nothing more of its files comes for 10 minutes, a `note` says so once, and what its sender has behind it goes ahead, in its order. The message still goes as soon as its files are here. A file that is on the disk and cannot be read counts as not here, also if its disk fails only while it is read; it is read once more every minute. The person can also take the file out by an edit, or remove the message.
 - The agent is told the name, the size and the path of each file. The name is quoted, as somebody typed it, and the path is in Flux's own data folder, never in the repo.
 - Pictures that the agent takes are also shown to it. To Claude Code those are PNG, JPEG, GIF and WebP **[docs]**, whole, with at most 3000 pixels a side, 3.75 MB each and 10 MB in one message. These are Flux's limits: the API takes 8000 pixels, but about 3000 once a request has more than 20 pictures, and the whole history counts **[docs]**. What a picture is goes by its content, never by its name or `mime`. Any other picture is only a file, and a `note` says which and why. A picture that the API refuses would spoil the session, as it is sent again with every later message.
 
@@ -166,15 +166,15 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 
 **What a normal send does** is a setting: steer (default) or queue. A long press does the other. The app reads it and sends the message as one or the other, so no box needs it. It is for the operator's sends only; managers' orders have their own rule (6-director, 3.2).
 
-1. **Queue:** fluxd keeps it until step 5 of 3.2. It can be edited, removed or sent now, which makes it a steer. An edit carries the whole message as it is to be, its attachments too; for what it lacks the owner writes `null`, so nothing of the old text stays. One per turn, in order, after any steer. The order is that of each message's first entry, so a change does not move it.
-2. **Steer, no turn running:** it goes first and starts a turn.
+1. **Queue:** fluxd keeps it until step 5 of 3.2. It can be edited, removed or sent now, which makes it a steer. An edit carries the whole message as it is to be, its attachments too; for what it lacks the owner writes `null`, so nothing of the old text stays. One per turn, in the order of 6-director, 3.3. Within that it goes by each message's first entry, so a change does not move it.
+2. **Steer, no turn running:** it goes before what the same sender has queued, and starts a turn if nothing of somebody else goes first. If something does, it goes into that turn (3).
 3. **Steer, turn running:** write it as `given`, hand it over with priority `next`. The agent reads it when its running tool ends, in the same turn. If it is only writing text, usually in a turn of its own after that **[proved]**. `given` says that the agent has it, not that it read it: the turn that read it names it in its `turn.ended`. Several go in their order, and all that wait when a turn starts go into that turn.
 4. **The turn ends at that moment:** it lands in that turn or opens the next. In 600 tries every message was answered exactly once **[proved]**.
 5. **An edit after it was given** is refused, and so are a removal and "send now". One that comes back unread (3.2, 3.4) can be edited again. Given again it has a second `msg.user` with the same id, and the chat shows only the last.
 6. **A steer waits all the same**, and goes before all that the same sender has queued (6-director, 3.3):
    - between two turns, while the agent still holds one that it is about to open a turn with. It goes into that turn;
    - behind a "carry on" from Flux, or behind a steer that this process dropped before and takes no more. Those start a turn;
-   - for its files, or behind a message that waits for its files (3.2);
+   - for its files, or behind a message of the same sender that waits for its files (3.2);
    - once somebody else is to pay than who pays for the running turn (3.8), or during a Stop (3.4);
    - with an agent that reads nothing during a turn.
 
@@ -209,7 +209,7 @@ If it fails here:
 
 - **The fetch, though the remote had it in step 1:** no worktree. The session goes to Needs you with the reason and "Try again", and nothing goes on by itself. Old code is never used. A repo with no remote uses its default branch, and the note says so.
 - **"Try again",** or a restart with something in the queue, tries again. A restart never drops the request.
-- **A new message from the person** drops it, so that a session with a folder is never stuck. The agent goes on in its old folder. One message from Flux says so, together with what else Flux had to tell it: the worktree could not be made, it is still where it was, and it may ask again. That message opens the turn, and the first message that waits goes with it. A note tells the person the same. If the files of the new message are not here yet (3.2), Flux's message goes alone, and tells the agent to wait for the person, unless other work of Flux's goes on with it.
+- **A new message from the person** drops it, so that a session with a folder is never stuck. The agent goes on in its old folder. One message from Flux says so, together with what else Flux had to tell it: the worktree could not be made, it is still where it was, and it may ask again. That message opens the turn, and the message that goes first of those that wait (6-director, 3.3) goes with it. An order does the same, but if the service or the account had ended the turn that asked, the agent is also told to carry on: only the person's message goes in place of that. A note tells the person the same. If the files of the new message are not here yet (3.2), Flux's message goes alone, and tells the agent to wait for the person, unless other work of Flux's goes on with it.
 - **A crash in 2 or 3:** remove the folder, begin at step 2.
 
 The repo's own files and rules are then in force, but the recorded system prompt still names the old folder **[proved]**. So anything that can change goes in a message.

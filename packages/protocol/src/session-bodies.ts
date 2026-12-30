@@ -32,8 +32,8 @@ export interface SessionOwner {
   position: Place;
 }
 
-// The queue is in this order: steers first, then by the first entry each item ever had (`stamps`).
-// The entry in force is a later one, so going by that would put a returned message last.
+// The queue goes by the first entry each item ever had (`stamps`), and then by `queueOrder`. The entry in
+// force is a later one, so going by that would put a returned message last.
 export interface QueueItem {
   // The id of the message, and of the command that brought it, if one did.
   id: string;

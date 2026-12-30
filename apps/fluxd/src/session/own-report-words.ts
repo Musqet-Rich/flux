@@ -15,6 +15,8 @@ export interface Around {
   readonly stoppedBy?: Stopper | undefined;
   // Flux sends what waits by itself.
   readonly goesOn: boolean;
+  // What waits goes next, and not the work that was cut.
+  readonly isLeft?: boolean;
   readonly held: readonly Held[];
 }
 
@@ -84,10 +86,19 @@ const stopped: Readonly<Record<Stopper, Words>> = {
   director: { status: 'Stopped by the Director.', next: 'Leave it unless the Director asks.' },
 };
 
-const ofService = (needs: OwnReport['needs'], goesOn: boolean): Words => {
+const ofService = (
+  needs: OwnReport['needs'],
+  { goesOn, isLeft }: Pick<Around, 'goesOn' | 'isLeft'>,
+): Words => {
   const status = 'The service cannot be reached, so its work stopped.';
   const tries = 'It tries again by itself every few minutes, and goes on when that works.';
   if (needs === 'none') return { status, next: tries };
+  if (isLeft === true) {
+    return {
+      status: 'The service cannot be reached, and Flux does not try its last work again by itself.',
+      next: 'What waits in it goes next. Send it that work again if it is still wanted.',
+    };
+  }
   return goesOn
     ? { status: 'The service has not been reached for two hours.', next: tries }
     : {
@@ -96,9 +107,9 @@ const ofService = (needs: OwnReport['needs'], goesOn: boolean): Words => {
       };
 };
 
-const wordsOf = ({ code, needs }: OwnReport, { stoppedBy, goesOn }: Around): Words => {
+const wordsOf = ({ code, needs }: OwnReport, { stoppedBy, ...around }: Around): Words => {
   if (code === 'stopped') return stopped[stoppedBy ?? 'manager'];
-  return code === 'service' ? ofService(needs, goesOn) : words[code];
+  return code === 'service' ? ofService(needs, around) : words[code];
 };
 
 const lineOf = ({ isOperators, text, files }: Held): string => {

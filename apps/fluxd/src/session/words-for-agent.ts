@@ -1,6 +1,7 @@
 import type { QueueItem } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
+import { reportsWaiting } from '../team/reports-waiting.ts';
 import { chatInFront } from './chat-in-front.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -32,6 +33,21 @@ interface Words {
 
 const next = 'The message for you now:';
 
+const bringsReports = ({ mode, reports }: QueueItem): boolean =>
+  mode === 'steer' && (reports ?? []).length > 0;
+
+// The operator's words and reports never share a turn, so a manager only hears that some wait (6-director,
+// 3.3). They still do after that. Nothing in a turn that brings it reports anyway.
+const reportsWait = ({ log }: Pick<SessionParts, 'log'>, session: SessionLog): string[] => {
+  // A steer that waits goes into this turn as well.
+  if (session.waiting().some((one) => bringsReports(one))) return [];
+  const { count } = reportsWaiting(log, session.session);
+  if (count === 0) return [];
+  return [
+    `${count === 1 ? '1 report waits' : `${String(count)} reports wait`}, see \`flux_read\`.`,
+  ];
+};
+
 // What the agent gets for the message that starts a turn, and what has to be in the log before it does.
 // In a team the first line says who speaks. Then comes what holds for the agent: once for each change,
 // and again if it is not in its context any more (4-session-life, 3.8). Then the chat, if the agent knows
@@ -56,6 +72,9 @@ export const wordsForAgent = (
     if (given) inFront.push(given.words);
     const isForgotten = !given && hasReadNothing;
     entries.push(...(given?.entries ?? (isForgotten ? standingWords.forgotten(session, one) : [])));
+  }
+  if (from === 'operator' && !isAlone && !whoSpeaks.isCommand(text)) {
+    inFront.push(...reportsWait(parts, session));
   }
   const known = toKnow.map((one) =>
     whoSpeaks.withLine(whoSpeaks.lineToKnow(parts.log, session.session, one), one.text),

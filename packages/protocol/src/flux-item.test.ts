@@ -7,7 +7,7 @@ import { fluxItem } from './flux-item.ts';
 import golden from './golden/entry-kinds.json' with { type: 'json' };
 import type { QueueItem } from './session-bodies.ts';
 
-const { isOfItsWork } = fluxItem;
+const { isOfItsWork, isWritten } = fluxItem;
 
 test.each([
   ['carry_on', true],
@@ -31,6 +31,12 @@ test('what anybody but Flux wrote never is, whatever it says', () => {
   expect(isOfItsWork({ from: 'operator' })).toBe(false);
   expect(isOfItsWork({ from: 'operator', what: 'carry_on' })).toBe(false);
   expect(isOfItsWork({ from: session, what: 'carry_on' })).toBe(false);
+});
+
+test('only what the operator or a manager sent was written by somebody', () => {
+  expect(isWritten({ from: 'operator' })).toBe(true);
+  expect(isWritten({ from: 'session:boxB-boxB_boxB-boxB_02-s7' })).toBe(true);
+  expect(isWritten({ from: 'flux' })).toBe(false);
 });
 
 const itemCalled = (name: string): QueueItem => {

@@ -22,4 +22,11 @@ const ofItsWork = new Set<string>(['carry_on', 'worktree'] satisfies FluxItem[])
 const isOfItsWork = ({ from, what }: Pick<QueueItem, 'from' | 'what'>): boolean =>
   from === 'flux' && ofItsWork.has(what ?? 'carry_on');
 
-export const fluxItem: { isOfItsWork: typeof isOfItsWork } = { isOfItsWork };
+// Whether the operator or a manager wrote it. What Flux puts there, of whatever kind, is nobody's word:
+// nobody asks for more with it, and nobody has to send it again.
+const isWritten = ({ from }: { readonly from?: unknown }): boolean => from !== 'flux';
+
+export const fluxItem: {
+  isOfItsWork: typeof isOfItsWork;
+  isWritten: typeof isWritten;
+} = { isOfItsWork, isWritten };

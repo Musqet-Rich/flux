@@ -1,11 +1,11 @@
 import type { Entry, EntryKind, KnownEntry, Report, Requests } from '@flux/protocol';
-import { entryKinds, ids, stamps } from '@flux/protocol';
-import type { SQLOutputValue } from 'node:sqlite';
+import { entryKinds, ids, queueOrder, stamps } from '@flux/protocol';
 
 import type { Clocks } from './clocks.ts';
 import type { Facts } from './facts.ts';
 import { holding } from './holding.ts';
 import type { LogFile } from './log-file.ts';
+import { type ManagerReads, managerReads } from './manager-reads.ts';
 import type { Sayings } from './sayings.ts';
 import { sayings } from './sayings.ts';
 import { sessionPage } from './session-page.ts';
@@ -22,12 +22,12 @@ type Command = OfKind<'command'>;
 type Result = OfKind<'command.result'>;
 type TurnEnd = OfKind<'turn.ended'>;
 
-export interface Reads extends Sayings {
+export interface Reads extends Sayings, ManagerReads {
   // The versions in force, of one session or of all.
   values: <K extends EntryKind>(kind: K, session?: string) => OfKind<K>[];
   page: (asked: Page['params']) => Page['result'] | 'behind' | 'unknown_place';
   // The versions in force of the messages that wait or are held, in the order they will run
-  // (4-session-life, 3.3).
+  // (`queueOrder`).
   queue: (session: string) => OfKind<'queue'>[];
   // The orders of a session that are only to be known and that its agent does not have yet, the oldest
   // first. The queue has none of them, as they wait for nothing (6-director, 3.2).
@@ -53,8 +53,6 @@ export interface Reads extends Sayings {
   openCommands: () => Command[];
   // The first with this id, which is the one that counts.
   command: (id: string) => Command | undefined;
-  // Those to this session, the newest first. Each is read only when somebody gets that far.
-  commandsTo: (session: string) => Iterable<Command>;
   // What this session has asked for in this turn, its last one, oldest first. Its turns say nothing of
   // that, so it goes by when the one before ended.
   askedIn: (session: string, turn: string) => Command[];
@@ -86,7 +84,7 @@ const queue = (
      ORDER BY term, stamp, log, seq LIMIT 1`,
   );
   const text = sql('SELECT log, seq, text FROM entries WHERE log = ? AND seq = ?');
-  return sql(waiting[which])
+  const all = sql(waiting[which])
     .all(session)
     .flatMap(({ key = null, log = null, seq = null }) => {
       const row = first.get(key);
@@ -98,10 +96,11 @@ const queue = (
       };
       return known(text.all(log, seq))
         .filter(isOf('queue'))
-        .map((one) => ({ one, at, turn: one.body.mode === 'steer' ? 0 : 1 }));
+        .map((one) => ({ one, at }));
     })
-    .toSorted((a, b) => a.turn - b.turn || stamps.inSession(a.at, b.at))
+    .toSorted((a, b) => stamps.inSession(a.at, b.at))
     .map(({ one }) => one);
+  return which === 'queue' ? queueOrder(all, ({ body }) => body) : all;
 };
 
 const queueItem = ({ sql }: LogFile, session: string, id: string): OfKind<'queue'> | undefined => {
@@ -135,36 +134,6 @@ const command = ({ sql }: LogFile, id: string): Command | undefined => {
   );
   return known(first.all(id)).find(isOf('command'));
 };
-
-// Whether that is the command with this id which counts.
-const isFirst = (file: LogFile, id: string, at: Record<string, SQLOutputValue>): boolean => {
-  const first = command(file, id);
-  return first?.log === at['log'] && first?.seq === at['seq'];
-};
-
-const placesTo = ({ sql }: LogFile, session: string): Record<string, SQLOutputValue>[] =>
-  sql(
-    `SELECT log, seq FROM d_about JOIN d_facts USING (log, seq)
-     WHERE d_about.session = ? AND result = 0 AND counts = 1
-     ORDER BY stamp DESC, log DESC, seq DESC`,
-  ).all(session);
-
-const commandsTo = (file: LogFile, run: Steps['run'], session: string): Iterable<Command> => ({
-  *[Symbol.iterator](): Generator<Command> {
-    for (const { log = null, seq = null } of run(() => placesTo(file, session))) {
-      const read = (): Command[] => {
-        // A damaged one is out of the facts once it was met.
-        const text = file.sql(
-          'SELECT log, seq, text FROM d_facts JOIN entries USING (log, seq) WHERE log = ? AND seq = ?',
-        );
-        return known(text.all(log, seq))
-          .filter(isOf('command'))
-          .filter(({ body }) => body.to === session && isFirst(file, body.id, { log, seq }));
-      };
-      yield* run(read);
-    }
-  },
-});
 
 const results = ({ sql }: LogFile, id: string): Result[] => {
   const all = sql(
@@ -259,6 +228,7 @@ export const reads = (
   run: Steps['run'],
 ): Reads => ({
   ...sayings(file, holding(file).last, run),
+  ...managerReads(file, run, (id) => command(file, id)),
   values: (kind, session) => run(() => inForce(kind, session)).filter(isOf(kind)),
   page: (asked) =>
     run(() =>
@@ -278,7 +248,6 @@ export const reads = (
   lastReport: (session) => run(() => lastReport(file, session)),
   openCommands: () => run(() => openCommands(file)),
   command: (id) => run(() => command(file, id)),
-  commandsTo: (session) => commandsTo(file, run, session),
   askedIn: (session, turn) => run(() => askedIn(file, session, turn)),
   results: (id) => run(() => results(file, id)),
 });

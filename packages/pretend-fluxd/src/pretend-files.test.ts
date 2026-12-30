@@ -62,3 +62,15 @@ test('a steer whose file comes goes into the turn that runs, and those behind it
   app.clock.pass(20_000);
   expect(app.bodies('turn.ended')).toHaveLength(1);
 });
+
+test('nobody waits for the file of another one: "carry on" goes ahead of it', () => {
+  const app = new TestApp();
+  send(app, withFile, 'steer');
+  send(app, { text: 'Later' }, 'steer');
+  app.command(director, 'session.continue', {});
+  app.clock.pass(20_000);
+  expect(app.bodies('msg.user').map(({ from }) => from)).toEqual(['flux']);
+  app.ask('attachment.put', all);
+  app.clock.pass(20_000);
+  expect(given(app).slice(1)).toEqual(['Look', 'Later']);
+});

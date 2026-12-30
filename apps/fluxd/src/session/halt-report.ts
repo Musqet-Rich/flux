@@ -1,4 +1,4 @@
-import { commands } from '@flux/protocol';
+import { commands, fluxItem } from '@flux/protocol';
 import { createHash } from 'node:crypto';
 
 import { list } from '../agent/list.ts';
@@ -70,9 +70,17 @@ const isEmptied = (log: LogStore, session: string, drafts: readonly Draft[]): bo
   itemsIn(drafts).some(({ status }) => status === 'removed') &&
   !queueAfter(log, session, drafts).some(({ status }) => status === 'waiting');
 
+// Something goes next, and that is not the work that the session was at.
+const isLeft = (queue: readonly Fields[]): boolean => {
+  const waiting = queue.filter(({ status }) => status === 'waiting');
+  const isOfItsWork = ({ from, what }: Fields): boolean =>
+    fluxItem.isOfItsWork({ from: isText(from) ? from : '', what: isText(what) ? what : null });
+  return waiting.length > 0 && !waiting.some((one) => isOfItsWork(one));
+};
+
 const heldIn = (queue: readonly Fields[]): Held[] =>
   queue
-    .filter(({ status, from }) => status === 'held' && from !== 'flux')
+    .filter((one) => one['status'] === 'held' && fluxItem.isWritten(one))
     .map(({ from, message }) => {
       const { text, attachments } = record(message);
       return {
@@ -159,14 +167,15 @@ export const haltReport = (
   const report = ownReport(halt);
   if (!report) return undefined;
   const { stoppedBy } = halt;
-  const held = heldIn(queueAfter(log, session, drafts));
+  const queue = queueAfter(log, session, drafts);
+  const held = heldIn(queue);
   const turn = turnOf(log, session, drafts);
   return {
     kind: 'report',
     session,
     ...(of?.term !== undefined && { term: of.term }),
     body: {
-      ...ownReportWords(report, { stoppedBy, goesOn, held }),
+      ...ownReportWords(report, { stoppedBy, goesOn, isLeft: isLeft(queue), held }),
       id: idOf(log, session, turn, report.code),
       turn,
     },

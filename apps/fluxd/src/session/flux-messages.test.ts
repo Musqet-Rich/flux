@@ -54,10 +54,10 @@ const over = (how: 'out' | 'finished'): SessionState['turn'] => ({
 });
 const inQueue = (drafts: readonly Draft[]): unknown[] =>
   drafts.filter(({ kind }) => kind === 'queue').map(({ body }) => body);
-const send = (log: SessionLog, by = 'app:one'): readonly Draft[] =>
+const send = (log: SessionLog, by = 'app:one', hasFiles = true): readonly Draft[] =>
   messageEntries(
     log,
-    { id: 'mine', by, newId: () => NEW },
+    { id: 'mine', by, newId: () => NEW, hasFiles },
     { message: { text: 'x' }, mode: 'queue' },
   );
 
@@ -79,13 +79,32 @@ test('only a person takes the place of "carry on", and an order goes behind it',
 
 test('with a worktree that was given up it goes into the turn that says so', () => {
   const log = logOf({ why: 'worktree_failed', turn: over('finished'), afterTurn: asks }, wake());
-  expect(inQueue(send(log))).toEqual([
+  const sent = inQueue(send(log, 'session:a-lead'));
+  expect(sent).toEqual([
     expect.objectContaining({ id: NEW, what: 'worktree', message: { text: expect.any(String) } }),
     { ...wake(), mode: 'steer' },
-    // It is not the first that waits, so it keeps its own mode.
+    // An order that comes after it is not the first, so it keeps its own mode.
     expect.objectContaining({ id: 'mine', mode: 'queue' }),
   ]);
-  expect(JSON.stringify(inQueue(send(log))[0])).not.toContain(text);
+  expect(JSON.stringify(sent[0])).not.toContain(text);
+});
+
+test('but a message of the operator goes into that turn before it', () => {
+  const log = logOf({ why: 'worktree_failed', turn: over('finished'), afterTurn: asks }, wake());
+  expect(inQueue(send(log))).toEqual([
+    expect.objectContaining({ id: NEW, what: 'worktree' }),
+    expect.objectContaining({ id: 'mine', mode: 'steer' }),
+  ]);
+});
+
+test.each([
+  ['it goes in front of one that has yet to get its files', [wake()], WAKE, 'queue'],
+  ['one alone goes into that turn, also without its files', [], 'mine', 'steer'],
+])('and %s', (_, others, first, mode) => {
+  const failed = { why: 'worktree_failed', turn: over('finished'), afterTurn: asks } as const;
+  const sent = inQueue(send(logOf(failed, ...others), 'app:one', false));
+  expect(sent[1]).toMatchObject({ id: first, mode: 'steer' });
+  expect(sent.at(-1)).toMatchObject({ id: 'mine', mode });
 });
 
 test('a new folder leaves it, and the agent hears of the folder with it', () => {
@@ -104,8 +123,22 @@ test('once the context is cleared, a held one is what the session waits with', (
   });
 });
 
-test('at the end of a turn that ran out it goes next, and the chat says what that leaves out', () => {
-  const log = logOf({}, wake());
+const mine: QueueItem = { ...wake(), id: 'mine', from: 'operator' };
+const goesNext = 'What waits here goes next';
+
+test.each([
+  ['goes behind the work that was cut', [wake()], false, [NEW], 0],
+  ['goes next, and the chat says so, if that was tried often enough', [wake()], true, [], 1],
+  ['is not needed where work of ours waits', [{ ...wake(), what: 'worktree' }], false, [], 0],
+  [
+    'goes behind the operator, whose message goes in place of that work',
+    [mine, wake()],
+    false,
+    [],
+    1,
+  ],
+])('at the end of a turn that ran out it %s', (_, waiting, isSpent, added, said) => {
+  const log = logOf({}, ...waiting);
   const ended = {
     kind: 'turn-ended',
     how: 'out',
@@ -114,11 +147,12 @@ test('at the end of a turn that ran out it goes next, and the chat says what tha
     answered: [],
     usage: [],
   } as const;
-  const more = { read: [], account: null, carryOn: NEW, waiting: [wake()], report: 'made-up' };
-  const end = { ...more, isStopping: false, goesOn: false };
+  const more = { read: [], account: null, carryOn: NEW, waiting, report: 'made-up' };
+  const end = { ...more, isSpent, isStopping: false, goesOn: false };
   const drafts = turnEntries.end(log, turn(), ended, end);
-  expect(inQueue(drafts)).toEqual([]);
-  expect(JSON.stringify(drafts)).toContain('What waits here goes next');
+  expect(inQueue(drafts)).toMatchObject(added.map((id) => ({ id })));
+  const notes = drafts.filter(({ body }) => JSON.stringify(body).includes(goesNext));
+  expect(notes).toHaveLength(said);
 });
 
 const cut = { account: null, history: undefined, hold: false };

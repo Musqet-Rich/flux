@@ -136,9 +136,14 @@ If it fails here:
 
 **At rest.** A session is at rest if it has no turn, nothing in its queue or in the background, no pull request and no account that it waits for, and no open session of its own that is not at rest. If it has been so for 30 minutes, and a report of it was not given, or its `question` or `blocked` was given and no order came since, its manager is woken once for all such sessions: "at rest, nothing asked", or "still waiting for your answer". Not while the manager itself waits for the operator, not for a session that the operator stopped, and not again until something else has opened a turn of the manager. The log shows which wake was such a one: it names no order, and no report that wakes.
 
-**The operator's words and reports never share a turn.** If reports wait when the operator writes to a manager, that turn gets one line from Flux: "3 reports wait, see `flux_read`". The first line of each message to a session with a role says who speaks (2).
+**The operator's words and reports never share a turn.** If reports wait when the operator writes to a manager, that turn gets one line from Flux: "3 reports wait, see `flux_read`". They still wait after it. A command such as `/cost` goes without the line, and so does a turn that brings it reports anyway. The first line of each message to a session with a role says who speaks (2).
 
-**What goes first** when several things wait: "carry on", the operator, orders, wakes. Whether something is a steer counts only among those of the same sender.
+**What goes first** when several things wait: "carry on", the operator, orders, wakes. Within one of these it goes by time, and whether something is a steer counts only among those of the same sender: its steers take the first of the places that its messages have. So no manager's steer gets before the operator, nor before an order of another manager. This is one function, `queueOrder` in the protocol package, and nothing else sorts a queue.
+
+- **News of a pull request, and whatever a later 3.x puts into the queue,** stand with the orders, by time.
+- **A message that waits for its files** keeps back only what the same sender said after it (4-session-life, 3.2). So an older order need not wait for a file that the operator still uploads.
+- **Only a message of the operator goes in place of "carry on"** (5-accounts, 3.4). An order, a wake and all other news wait behind it.
+- **Tries that may cost money** (5-accounts, 3.4, point 6) begin anew with a message or an order, never with a wake or other news from Flux.
 
 A late report (4-session-life, 2.4) is shown in the chat and wakes nobody. In a removed box's log a report wakes nobody and a command is not started (1-log, 3.8).
 

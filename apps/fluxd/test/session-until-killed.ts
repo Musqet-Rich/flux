@@ -3,6 +3,7 @@ import type { LogStore } from '../src/log/log-store.ts';
 import { byText } from './by-text.ts';
 import { fileAgent } from './file-agent.ts';
 import { letKnow } from './let-know.ts';
+import { oneOfEach } from './one-of-each.ts';
 import { startBox } from './start-box.ts';
 
 // A program that runs one session of one message, or goes on with the one of its last run, and is
@@ -10,7 +11,8 @@ import { startBox } from './start-box.ts';
 // If it does not come to that write, it is killed once its session has nothing more to do. With
 // `queue` behind it, three more messages come while the first runs: one is edited, one removed, and
 // the last is sent now. With `to-know`, one comes that is only to be known, and then a message. With
-// `instructions`, there are some for all agents.
+// `compact` or `clear`, one of each kind waits (`oneOfEach`) when that is asked for after the first turn.
+// With `instructions`, there are some for all agents.
 const [folder = '', which = '', when = '', more = ''] = process.argv.slice(2);
 
 const kill = (): void => {
@@ -58,6 +60,13 @@ if (more === 'queue') {
 if (more === 'to-know') {
   letKnow(box, session, 'note');
   box.send(session, 'two');
+}
+if ((more === 'compact' || more === 'clear') && last === undefined) {
+  await box.turns(session, 1);
+  const status = more === 'clear' ? 'held' : 'waiting';
+  box.store.append(oneOfEach.drafts(session, status));
+  box.command(`session.${more}`, more === 'compact' ? { wanted: true } : {}, { to: session });
+  if (more === 'clear') box.send(session, 'mine');
 }
 box.sessions.look();
 await box.until(
