@@ -1,3 +1,4 @@
+// @full-writes
 import { stat } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 

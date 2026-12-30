@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { aFile, pathOf, putFile } from '../../test/a-file.ts';

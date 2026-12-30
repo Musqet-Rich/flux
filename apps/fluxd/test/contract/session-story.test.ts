@@ -1,3 +1,4 @@
+// @full-writes
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 

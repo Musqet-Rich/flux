@@ -1,3 +1,4 @@
+// @full-writes
 import { attachmentLimits } from '@flux/protocol';
 import { chmodSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

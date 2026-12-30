@@ -1,3 +1,4 @@
+// @full-writes
 import { setImmediate as round } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 

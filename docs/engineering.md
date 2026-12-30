@@ -92,6 +92,7 @@ What two apps share lives in `packages/protocol` or does not exist; `packages/pr
 - What `packages/protocol` has frozen is held by golden files, `src/golden/*.json`: a message and how it reads. They are written by hand from the design, so the rule on captured output does not apply to them. An example may be added, also an invented future one. One that is there never changes.
 - An app test draws with `react-dom/server`. One that needs a real document (clicks, focus, an error inside React) starts with `// @vitest-environment happy-dom`.
 - No sleeps: await the thing. No snapshots. No `.only`, `.skip` or `.todo`.
+- fluxd waits at each commit until the drive has emptied its cache (1-log, 3.1), and has no way to turn that off. Its tests do without (`apps/fluxd/test/set-up.ts`). A test file about a crash, a kill, a restart, a full disk, damage or repair writes as fluxd does: its first line is `// @full-writes`. If in doubt, it has that line. A program that a test starts always does.
 - Tests use a temp folder and a free port, never a real data folder, login or running Flux.
 - `pnpm run typecheck` runs tsc for every package, the tooling and the app's tests against the relay, three at a time.
 - `pnpm run typecheck:quick` is for use while you work: lint and the types of the whole repository in a few seconds. Oxlint checks the types with TypeScript 7, which is not the compiler of the full check, so the two may differ now and then. tsc has the last word, and the hook and CI run only that.

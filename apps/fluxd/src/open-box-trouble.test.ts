@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { tempFolder } from '../test/temp-folder.ts';

@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { fullDisk } from '../../test/full-disk.ts';

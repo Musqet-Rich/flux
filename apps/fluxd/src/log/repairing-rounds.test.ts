@@ -1,3 +1,4 @@
+// @full-writes
 import { beforeEach, expect, test } from 'vitest';
 
 import type { Copier } from './copier.ts';
