@@ -165,6 +165,7 @@ const fresh = (): NewPage => {
     madeRow('builder', { reportsTo: idOf('lead') }),
   );
   director(one, 'boss');
+  one.says(['box.info', { version: '3.0.0', features: ['open-director'] }]);
   one.click('More');
   return one;
 };
@@ -205,19 +206,67 @@ test('a Lead that goes meanwhile leaves the choice, which is said also while Mor
   expect(args(one)).not.toHaveProperty('reportsTo');
 });
 
-test('one that is opened as the Director is made it once it is there', () => {
+const asDirector = (): NewPage => {
   const one = fresh();
   choose(one.page, 'Reports to', 'Nobody, as the Director');
+  one.type('Message', 'Go');
+  vi.advanceTimersByTime(500);
+  one.click('Start');
+  return one;
+};
+const said = (one: NewPage): string | null | undefined =>
+  one.page.querySelector('.starting output')?.textContent;
+
+test('one that is to be the Director is asked for with the stamp that was seen, and that is all', () => {
+  const one = asDirector();
   expect(one.page.querySelector('main')?.textContent).toContain(
     '“boss” becomes an ordinary session',
   );
-  one.type('Message', 'Go');
-  one.click('Start');
+  expect(args(one)).toMatchObject({ asDirector: { stamp: 20 } });
   expect(args(one)).not.toHaveProperty('reportsTo');
-  expect(changes(one)).toEqual([]);
+  expect(one.opens()[0]).toMatchObject({ needs: ['open-director'] });
   one.begins(String(one.opens()[0]?.id), 'new');
-  expect(changes(one)).toContainEqual({ name: 'director', value: idOf('new') });
+  expect(changes(one)).toEqual([]);
   expect(one.parts.fresh.under.now()).toBeNull();
+});
+
+test.each([
+  ['other', 'It is “other” now'],
+  [null, 'There is none now'],
+])('if the Director was changed to %s since, it says so and keeps the text', (since, words) => {
+  const one = asDirector();
+  lists(one, madeRow('other'));
+  director(one, since, 30);
+  one.ends(String(one.opens()[0]?.id), 'refused', 'newer');
+  expect(said(one)).toBe(
+    `Not started: the Director was changed since. ${words}. Your message is still here.`,
+  );
+  expect(one.field('Message').value).toBe('Go');
+  // Started again, it is in place of the one that was named just now.
+  vi.advanceTimersByTime(500);
+  one.click('Start');
+  expect(args(one)).toMatchObject({ asDirector: { stamp: 30 } });
+});
+
+test('what was refused goes from the screen with another choice', () => {
+  const one = asDirector();
+  one.ends(String(one.opens()[0]?.id), 'refused', 'newer');
+  choose(one.page, 'Reports to', 'Nobody');
+  expect(said(one)).toBe('');
+});
+
+test('a Director that is changed under the finger is read first', () => {
+  const one = fresh();
+  lists(one, madeRow('other'));
+  choose(one.page, 'Reports to', 'Nobody, as the Director');
+  one.type('Message', 'Go');
+  vi.advanceTimersByTime(500);
+  director(one, 'other', 30);
+  one.click('Start');
+  expect(one.opens()).toEqual([]);
+  vi.advanceTimersByTime(500);
+  one.click('Start');
+  expect(args(one)).toMatchObject({ asDirector: { stamp: 30 } });
 });
 
 test.each([

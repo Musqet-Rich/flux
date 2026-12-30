@@ -31,6 +31,12 @@ interface Outcome {
   after?: () => void;
 }
 
+const chosen = (box: string, session: string): Draft => ({
+  kind: 'setting',
+  box,
+  body: { name: 'director', value: session },
+});
+
 const refused = (code: string): Outcome => ({ state: 'refused', code });
 
 type Order = Requests['command.send']['params'];
@@ -184,6 +190,7 @@ export class PretendCommands {
           session,
           body: { agent, title, message, repo, reportsTo },
         },
+        ...(args.asDirector ? [chosen(box, session)] : []),
         hasWorktree ? runner.worktrees.begun(session, state) : runner.state(session, state),
         ...runner.tell(session, { id, mode: 'queue', message }),
       ],

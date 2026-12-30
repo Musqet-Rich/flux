@@ -6,7 +6,15 @@ export interface StartText {
   isBad: boolean;
 }
 
-const refusal = ({ where, isRepo, code }: Starting & { is: 'refused' }, name: string): string => {
+const refusal = (
+  { where, isRepo, code }: Starting & { is: 'refused' },
+  name: string,
+  director: string | undefined,
+): string => {
+  if (code === 'newer') {
+    const now = director === undefined ? 'There is none now' : `It is “${director}” now`;
+    return `Not started: the Director was changed since. ${now}.`;
+  }
   if (code === 'not_possible') {
     if (isRepo) return `The repo ${where} is not there on ${name}.`;
     return where === ''
@@ -19,15 +27,18 @@ const refusal = ({ where, isRepo, code }: Starting & { is: 'refused' }, name: st
 };
 
 // How the start of a session stands, for below what was written. `isUp`: whether there is a line to
-// any box. `isAwake`: whether its own can be reached now.
+// any box. `isAwake`: whether its own can be reached now. `director`: the title of the one there is now.
 export const startText = (
   starting: Starting,
   name: string,
-  { isUp, isAwake }: { isUp: boolean; isAwake: boolean },
+  { isUp, isAwake, director }: { isUp: boolean; isAwake: boolean; director?: string | undefined },
 ): StartText | undefined => {
   if (starting.is === 'nothing') return undefined;
   if (starting.is === 'refused') {
-    return { text: `${refusal(starting, name)} Your message is still here.`, isBad: true };
+    return {
+      text: `${refusal(starting, name, director)} Your message is still here.`,
+      isBad: true,
+    };
   }
   if (starting.state === 'no_answer') {
     return {

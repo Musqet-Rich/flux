@@ -27,6 +27,24 @@ const ordered = async (app: CheckApp, bench: Bench, reportsTo: string): Promise<
   return app.command(bench.box, 'session.open', args);
 };
 
+// As the Director, in place of what was in force with this stamp.
+const openAs = (
+  bench: Bench,
+  { id, stamp }: { id: string; stamp: number | null },
+): Requests['command.send']['params'] => ({
+  id,
+  to: bench.box,
+  name: 'session.open',
+  args: {
+    agent: bench.agent,
+    title: 'In a team',
+    message: { text: 'Hello' },
+    asDirector: { stamp },
+  },
+  needs: ['open-director'],
+  until: Date.now() + 60_000,
+});
+
 // Gives the session, or the code of the refusal.
 const opened = async (app: CheckApp, id: string): Promise<{ session: string; code: string }> => {
   const { code, answer } = await app.result(id);
@@ -181,6 +199,48 @@ export const teamChecks: readonly SharedCheck[] = [
       await app.ask('value.set', deleting(former));
       must(typeof (await app.row(former)).deleted === 'number', 'the former one can be deleted');
       await opens(app, bench, 'director');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '6-director, 3.1',
+      name: 'one that is opened as the Director is it at once, and only in place of the one that was seen',
+      needs: 'leader',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      await lead(app);
+      const { stamp } = await setting(app, 'director', null);
+      const id = crypto.randomUUID();
+      const order = openAs(bench, { id, stamp });
+      await app.ask('command.send', order);
+      const { session, code } = await opened(app, id);
+      must(session !== '', `it is opened, and not refused as ${code}`);
+      await app.ask('command.send', order);
+      const all = app.entries();
+      const made = all.filter((one) => one.kind === 'session.created' && one.session === session);
+      const chosen = all.filter(
+        (one) =>
+          one.kind === 'setting' && one.body.name === 'director' && one.stamp > (stamp ?? -1),
+      );
+      must(
+        made.length === 1 && chosen.length === 1,
+        'the same one twice is opened and chosen once',
+      );
+      const done = all.findIndex((one) => one.kind === 'command.result' && one.body.id === id);
+      const first = all.findIndex((one) => chosen.includes(one));
+      must(first !== -1 && first < done, 'it is the Director before the box says that it is open');
+      await opens(app, bench, 'director');
+      const before = (await app.rows()).length;
+      const late = openAs(bench, { id: crypto.randomUUID(), stamp });
+      await app.ask('command.send', late);
+      const refusal = await opened(app, late.id);
+      must(
+        refusal.code === 'newer',
+        `what was seen is not in force now, so newer, not ${refusal.code}`,
+      );
+      must((await app.rows()).length === before, 'and nothing was opened');
     },
   ),
 ];
