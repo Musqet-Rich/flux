@@ -17,6 +17,8 @@ export interface Page {
   reach: (selector: string) => Promise<void>;
   // Waits until it is shown nowhere.
   hides: (text: string) => Promise<void>;
+  // Waits until nothing is found by this selector.
+  lacks: (selector: string) => Promise<void>;
   // Presses the button with this text or name, or else one that begins with it, once it can be used,
   // stands still and nothing covers it.
   press: (button: string) => Promise<void>;
@@ -266,6 +268,10 @@ export const openPage = (browser: Browser): Page => ({
   hides: async (text) => {
     const isGone = `!document.body?.innerText.includes(${JSON.stringify(text)})`;
     await until(browser, `a page without "${text}"`, isGone);
+  },
+  lacks: async (selector) => {
+    const isGone = `!document.querySelector(${JSON.stringify(selector)})`;
+    await until(browser, `a page without ${selector}`, isGone);
   },
   reach: async (selector) => {
     const isReached = `[...document.querySelectorAll('${selector}')].slice(0, 1).map((one) => (one.scrollIntoView({ block: 'center' }), true))[0]`;
