@@ -99,8 +99,8 @@ export class TestApp {
   }
 
   // The code of a refusal.
-  code(method: string, params: unknown): string | undefined {
-    const answer = first(this.parts(method, params));
+  code(method: string, params: unknown, to?: string): string | undefined {
+    const answer = first(this.parts(method, params, to));
     return answer.ok ? undefined : answer.error.code;
   }
 

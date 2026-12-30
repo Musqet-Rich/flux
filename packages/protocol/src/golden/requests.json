@@ -587,6 +587,60 @@
         },
         "pieces": []
       }
+    },
+    {
+      "name": "the folder of a session",
+      "method": "files.list",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "result": {
+        "files": [
+          {
+            "name": "src",
+            "type": "folder"
+          },
+          {
+            "name": "caf\\xE9.txt",
+            "type": "file",
+            "size": 0
+          },
+          {
+            "name": "latest",
+            "type": "link"
+          },
+          {
+            "name": "pipe",
+            "type": "other"
+          }
+        ],
+        "cut": true
+      }
+    },
+    {
+      "name": "an empty folder in it",
+      "method": "files.list",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "path": "src/a b"
+      },
+      "result": {
+        "files": []
+      }
+    },
+    {
+      "name": "a part of a file",
+      "method": "files.read",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "path": "src/a.ts",
+        "from": 3
+      },
+      "result": {
+        "data": "b25l",
+        "size": 6,
+        "version": "1a-2b-3c"
+      }
     }
   ]
 }

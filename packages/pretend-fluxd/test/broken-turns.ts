@@ -206,6 +206,17 @@ const changes: Broken[] = [
         ? { ...message, error: { code: 'failed', text: '' } }
         : message,
   },
+  {
+    check: 'what is in the folder of a session is listed, and each file can be read',
+    toApp: results((result) => ('version' in result ? { ...result, data: '' } : result)),
+  },
+  {
+    check: 'nothing outside the folder of a session can be asked for',
+    toApp: () => (message) =>
+      message.error?.['code'] === 'not_found'
+        ? { ...message, error: { code: 'failed', text: '' } }
+        : message,
+  },
 ];
 
 export const brokenTurns: readonly Broken[] = [

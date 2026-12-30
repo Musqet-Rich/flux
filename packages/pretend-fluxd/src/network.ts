@@ -13,7 +13,7 @@ const attic = idOf('attic-laptop');
 const app = idOf('pretend-app');
 
 // What it can do beyond 3.0 (2-messages-versions, 2.6).
-const features = [attachmentLimits.name, 'changes'];
+const features = [attachmentLimits.name, 'changes', 'files'];
 
 const hour = 3_600_000;
 

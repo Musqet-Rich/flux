@@ -1,5 +1,5 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import type { Readable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 
 import { errorCode } from '../error-code.ts';
 
@@ -14,6 +14,8 @@ export interface RunOptions {
   readonly enough?: number;
   // Its output is given byte by byte, each as the letter with its number, as it may not be UTF-8.
   readonly isBytes?: boolean;
+  // All that it can read, byte by byte as well. Then its input ends.
+  readonly input?: string;
   readonly signal: AbortSignal;
 }
 
@@ -40,13 +42,13 @@ const begin = (
   program: string,
   args: readonly string[],
   { folder, env }: RunOptions,
-): ChildProcessByStdio<null, Readable, Readable> | undefined => {
+): ChildProcessByStdio<Writable, Readable, Readable> | undefined => {
   try {
     return spawn(program, args, {
       cwd: folder,
       env,
       detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
   } catch {
     return undefined;
@@ -64,11 +66,13 @@ class Running {
   #stopped: 'late' | 'ended' | 'enough' | undefined;
   readonly #enough: number;
   readonly #letters: 'latin1' | 'utf8';
+  readonly #input: string;
 
-  constructor(child: Child, { enough = Infinity, isBytes = false }: RunOptions) {
+  constructor(child: Child, { enough = Infinity, isBytes = false, input = '' }: RunOptions) {
     this.#child = child;
     this.#enough = enough;
     this.#letters = isBytes ? 'latin1' : 'utf8';
+    this.#input = input;
   }
 
   // One clock of each name: a later one takes its place.
@@ -78,6 +82,9 @@ class Running {
   }
 
   listen(heard: () => void): void {
+    // It may end before it has read all of it, or read nothing.
+    this.#child.stdin.on('error', () => {});
+    this.#child.stdin.end(this.#input, 'latin1');
     this.#child.stdout.setEncoding(this.#letters).on('data', (text: string) => {
       if (this.#output.length < mostOutput) this.#output += text;
       if (this.#output.length > this.#enough) this.stop('enough');
@@ -118,7 +125,8 @@ class Running {
   }
 }
 
-// Runs a program that nobody can answer: it has no terminal and no input, so whatever would ask for
+// Runs a program that nobody can answer: it has no terminal, and its input ends at once
+// or after what it is given, so whatever would ask for
 // a password or a yes fails instead. No shell sees what it is given. Never rejects, and ends all that
 // it started if it takes too long.
 export const runProgram = (

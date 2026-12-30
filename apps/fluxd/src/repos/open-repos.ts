@@ -2,6 +2,7 @@ import type { BoxRepo, Repo } from '@flux/protocol';
 import { join, sep } from 'node:path';
 
 import { type Changes, openChanges } from '../changes/open-changes.ts';
+import { type Files, openFiles } from '../files/open-files.ts';
 import type { AboutRepo } from './about-repo.ts';
 import { checkStart } from './check-start.ts';
 import { type GitOptions, openGit } from './open-git.ts';
@@ -46,9 +47,10 @@ export interface Repos {
   readonly check: (wanted: Pick<WorktreeWanted, 'repo' | 'branch' | 'mark'>) => Promise<void>;
   // Clones the repo first if this box lacks it. Rejects with RepoError.
   readonly worktree: (wanted: WorktreeWanted) => Promise<WorktreeMade>;
-  // What has changed in the folder of a session.
+  // What has changed in the folder of a session, and what is in it at all.
   readonly changes: Changes['list'];
   readonly change: Changes['file'];
+  readonly files: Files;
   // Ends all that is under way.
   readonly close: () => void;
 }
@@ -106,6 +108,7 @@ export const openRepos = (options: ReposOptions): Repos => {
     },
     changes: changes.list,
     change: changes.file,
+    files: openFiles(git, at),
     close: () => {
       known.close();
       git.close();

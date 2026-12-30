@@ -14,6 +14,8 @@ export type { EntryBodies, EntryKind, KnownEntry } from './entry-kinds.ts';
 export { entryKinds } from './entry-kinds.ts';
 export { features } from './features.ts';
 export type { Attachment, Place, Repo } from './fields.ts';
+export type { FolderFile } from './folder-files.ts';
+export { folderFiles } from './folder-files.ts';
 export type { ErrorCode, Frame, FrameError } from './frame.ts';
 export type { GuestFrame } from './guest-frame.ts';
 export { guestFrame } from './guest-frame.ts';

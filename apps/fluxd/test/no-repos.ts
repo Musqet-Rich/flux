@@ -8,5 +8,9 @@ export const noRepos: Repos = {
   worktree: () => Promise.reject(new RepoError('There are no repos here.')),
   changes: () => Promise.reject(new RepoError('There are no repos here.', 'no_repo')),
   change: () => Promise.reject(new RepoError('There are no repos here.', 'no_repo')),
+  files: {
+    list: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
+    read: () => Promise.reject(new RepoError('There are no folders here.', 'no_folder')),
+  },
   close: () => {},
 };
