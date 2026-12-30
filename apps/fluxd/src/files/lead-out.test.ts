@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, symlinkSync } from 'node:fs';
+import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
@@ -68,4 +68,23 @@ test('a folder that was made for the session is not left for a link in its place
   symlinkSync(outside, own);
   await expect(files.list(own)).rejects.toMatchObject(notFound);
   await expect(files.read(own, { path: 'secret', from: 0 })).rejects.toMatchObject(notFound);
+});
+
+test('nobody gets into what fluxd keeps for itself, also from the home folder', async () => {
+  const { home, open } = await folderWorld();
+  const data = join(home, '.kept');
+  mkdirSync(join(data, 'worktrees', 'one-1'), { recursive: true });
+  writeFileSync(join(data, 'key'), 'hunter2');
+  const { files } = open({ folder: data });
+  expect((await files.list(home)).files.map(({ name }) => name)).not.toContain('.kept');
+  const ways = ['.kept', '.kept/key', '.KEPT/key', '.kept/worktrees'].flatMap((path) => [
+    files.list(home, path).catch(codeOf),
+    files.read(home, { path, from: 0 }).catch(codeOf),
+  ]);
+  expect(new Set(await Promise.all(ways))).toEqual(new Set(['not_found']));
+  await expect(files.read(data, { path: 'key', from: 0 })).rejects.toMatchObject(notFound);
+  await expect(files.list(join(data, 'worktrees'))).rejects.toMatchObject(notFound);
+  // A worktree is in there too, and its session gets what is in it.
+  writeFileSync(join(data, 'worktrees', 'one-1', 'a.txt'), 'a');
+  expect((await files.list(join(data, 'worktrees', 'one-1'))).files).toHaveLength(1);
 });

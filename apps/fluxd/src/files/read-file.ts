@@ -5,9 +5,9 @@ import { type FileHandle, open } from 'node:fs/promises';
 
 import type { Git } from '../repos/open-git.ts';
 import { RepoError } from '../repos/repo-error.ts';
-import { ignoredNames } from './ignored-names.ts';
 import type { SessionFolder } from './in-folder.ts';
 import { inFolder } from './in-folder.ts';
+import { mustBeShown } from './must-be-shown.ts';
 
 export type FileAsked = Pick<Requests['files.read']['params'], 'path' | 'from'>;
 export type FilePart = Requests['files.read']['result'];
@@ -54,11 +54,10 @@ export const readFile = async (
   asked: FileAsked,
   until: number,
 ): Promise<FilePart> => {
-  const { parts, path, stats } = await inFolder.locate(where, asked.path);
-  if (!stats.isFile()) throw inFolder.gone();
-  const names = { folder: where.folder, parts: parts.slice(0, -1), names: parts.slice(-1) };
-  if ((await ignoredNames(git, names, until)).size > 0) throw inFolder.gone();
-  const file = await open(Buffer.from(path, 'latin1'), asFile);
+  const found = await inFolder.locate(where, asked.path);
+  if (!found.stats.isFile()) throw inFolder.gone();
+  await mustBeShown(git, where.folder, found, until);
+  const file = await open(Buffer.from(found.path, 'latin1'), asFile);
   try {
     return await partOf(file, where, asked);
   } finally {

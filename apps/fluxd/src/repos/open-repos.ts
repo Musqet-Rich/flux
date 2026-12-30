@@ -74,8 +74,11 @@ export const openRepos = (options: ReposOptions): Repos => {
   const known = new KnownRepos(git, { top, home, box, ...(now && { now }) });
   const turns = inTurn();
   const worktrees = join(data, 'worktrees');
-  const at = (folder: string): { folder: string; isOwn: boolean } => ({
+  const at: Parameters<typeof openFiles>[1] = (folder) => ({
     folder,
+    data,
+    home,
+    top,
     isOwn: folder.startsWith(worktrees + sep),
   });
   const changes = openChanges(git, at);
