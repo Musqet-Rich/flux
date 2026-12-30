@@ -86,42 +86,140 @@ test('the time is noted once a minute, and only when all is taken up', async () 
   pass(1);
   clock.up();
   expect(noted()).toBe(noon + minute);
-  expect(clock.asks(null)).toBeUndefined();
   // Put back, or the note would stay in the future.
   pass(-hour);
   clock.up();
   expect(noted()).toBe(noon + minute - hour);
 });
 
+// A laptop that is shut wakes for this long, so often.
+const naps = (
+  { clock, pass }: World,
+  count: number,
+  length = 2 * minute,
+): ReturnType<AwakeClock['asks']>[] =>
+  Array.from({ length: count }, () => {
+    pass(3 * hour - length, 0);
+    expect(clock.beat()).toBe(true);
+    const asked = clock.asks(null);
+    clock.up();
+    pass(length);
+    clock.up();
+    return asked;
+  });
+
+test('short wakes add up to one long time away, which is asked about once', async () => {
+  const laptop = await world((folder) => {
+    lastAwake(folder).write(noon);
+  });
+  const { clock, noted } = laptop;
+  clock.asks(null);
+  clock.beat();
+  clock.up();
+  // Up to 24 hours less those two minutes.
+  expect(naps(laptop, 8)).toEqual(Array.from({ length: 8 }));
+  expect(noted()).toBe(noon);
+  const asked = { since: noon };
+  expect(naps(laptop, 1)).toEqual([asked]);
+  // At once, and also at the end of that wake.
+  const since = noon + 27 * hour;
+  expect(noted()).toBe(since);
+  expect(naps(laptop, 8)).toEqual(Array.from({ length: 8 }));
+  expect(noted()).toBe(since);
+  expect(naps(laptop, 1)).toEqual([{ since }]);
+});
+
+test('each start and each wake counts its ten minutes anew, and then the note moves', async () => {
+  const laptop = await world((folder) => {
+    lastAwake(folder).write(noon - hour);
+  });
+  const { folder, clock, pass, noted } = laptop;
+  clock.asks(null);
+  clock.beat();
+  naps(laptop, 2, 10 * minute - 1);
+  expect(noted()).toBe(noon - hour);
+  pass(1);
+  clock.up();
+  const moved = noon + 6 * hour + 1;
+  expect(noted()).toBe(moved);
+  // From then on every minute, as before.
+  pass(minute);
+  clock.up();
+  expect(noted()).toBe(moved + minute);
+  // The same for a fluxd that starts again.
+  let now = moved + 2 * minute;
+  const next = awakeClock(folder, () => now);
+  expect(next.asks(null)).toBeUndefined();
+  next.up();
+  expect(noted()).toBe(moved + minute);
+  now += 10 * minute;
+  next.up();
+  expect(noted()).toBe(now);
+});
+
+test('a clock that is put back meanwhile makes it no longer', async () => {
+  const { clock, pass, noted } = await world((folder) => {
+    lastAwake(folder).write(noon - minute);
+  });
+  clock.asks(null);
+  pass(-5 * hour);
+  clock.up();
+  pass(10 * minute);
+  clock.up();
+  expect(noted()).toBe(noon - 5 * hour + 10 * minute);
+});
+
 test('without a note it is not known since when', async () => {
   const { clock } = await world();
   expect(clock.asks(null)).toEqual({ since: null });
+});
+
+test('the first note of all is written at once, also if nobody is ever asked', async () => {
+  const { clock, noted } = await world();
   expect(clock.asks('carry-on')).toBeUndefined();
+  clock.up();
+  expect(noted()).toBe(noon);
 });
 
 test('the mark of an update counts for one start', async () => {
-  const { folder, clock, pass } = await world((here) => {
+  const { folder, clock, pass, noted } = await world((here) => {
     lastAwake(here).write(noon - minute);
     lastAwake(here).markUpdate();
   });
   expect(clock.asks('ask')).toBeUndefined();
   clock.up();
+  // At once, though the note waits: a crash in the next minutes is no update.
   expect(lastAwake(folder).isUpdate()).toBe(false);
+  expect(noted()).toBe(noon - minute);
   pass(minute);
-  expect(awakeClock(folder, () => noon + minute).asks('ask')).toEqual({ since: noon });
+  expect(awakeClock(folder, () => noon + minute).asks('ask')).toEqual({ since: noon - minute });
 });
 
-test('a note that cannot be written is tried again in a minute, and asks nobody here', async () => {
-  const { folder, clock, pass, noted } = await world();
+test('a note that cannot be written is tried again in a minute', async () => {
+  const { folder, clock, pass, noted } = await world((here) => {
+    lastAwake(here).write(noon - minute);
+  });
+  clock.asks(null);
+  pass(10 * minute);
   const inTheWay = join(folder, 'last-awake.new');
   mkdirSync(inTheWay);
   clock.up();
+  expect(noted()).toBe(noon - minute);
+  rmSync(inTheWay, { recursive: true });
+  pass(minute - 1);
+  clock.up();
+  expect(noted()).toBe(noon - minute);
+  pass(1);
+  clock.up();
+  expect(noted()).toBe(noon + 11 * minute);
+});
+
+test('a note that could not be written: a wake asks nobody without need', async () => {
+  const { folder, clock, noted } = await world();
+  mkdirSync(join(folder, 'last-awake.new'));
+  clock.up();
   expect(noted()).toBeUndefined();
   expect(clock.asks(null)).toBeUndefined();
-  rmSync(inTheWay, { recursive: true });
-  pass(minute);
-  clock.up();
-  expect(noted()).toBe(noon + minute);
 });
 
 test('a mark that cannot be removed keeps the old note, or it would count for a crash', async () => {

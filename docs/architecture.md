@@ -115,7 +115,7 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `attachments/`, the files that came with messages, a folder for each;
 - `push.db`, which notifications were noticed, are on their way or were sent, and for which removed full boxes the push key was made anew. No words are in it. A damaged one is made anew, and then what happened in the last ten minutes may be told once more;
 - `fluxd.lock`, always empty;
-- `last-awake`, when this box was last awake, noted every minute. Without it, or if it is damaged, a start counts as one after a long time away. `updating` is the mark that an update is to leave before it restarts fluxd; no part of fluxd leaves it yet;
+- `last-awake`, when this box was last awake, noted every minute, and after a start or a wake that did not ask only once it is awake for ten minutes. Without it, or if it is damaged, a start counts as one after a long time away. `updating` is the mark that an update is to leave before it restarts fluxd; no part of fluxd leaves it yet;
 - `address-key`, the secret with which this box marks a server address that somebody agreed to, so that other boxes do not learn it. Made anew if it is lost, and then the person is asked once more;
 - `starting/`, what Claude is being started with, emptied at each start;
 - `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` (all, or one with all who let it in or accuse it), `fluxd members remove` and `fluxd relay` (shows, sets or clears the setting `relays`) reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.

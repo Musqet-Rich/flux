@@ -19,6 +19,8 @@ const between = 5 * second;
 const late = 30 * second;
 // A computer that is only busy is never this late.
 const longestBusy = 10 * minute;
+// A sleeping laptop wakes by itself now and then, for a minute or two.
+const longerThanANap = 10 * minute;
 
 // Knows how long this box was away, by the wall clock (4-session-life, 3.2 and 3.7).
 class Clock {
@@ -26,6 +28,8 @@ class Clock {
   // When it was last awake, as far as it is noted.
   #last: number | undefined;
   #hasMark: boolean;
+  // Since when it is awake in one stretch, if it was too short yet to count.
+  #napSince: number | undefined;
   // When the last call of `beat` was, and what the processors had counted then.
   #beat: number | undefined;
   #processors: number | undefined;
@@ -36,11 +40,16 @@ class Clock {
     this.#hasMark = parts.note.isUpdate();
   }
 
-  // Whether to ask before anything goes on, after a start or a wake.
+  // Whether to ask before anything goes on. To be called once after every start and every wake.
+  //
+  // If it does not ask, the note stays for now: many short wakes would else hide a long time away.
+  // Without a note there is nothing to hide, and a new box needs one before it is started again.
+  // If it does, that time is dealt with, and nobody is to be asked about it again.
   asks(setting: SettingValues['away'] | null): Away | undefined {
     const last = this.#last;
     const now = this.#parts.now();
     const isAsking = mustAsk({ setting, last, now, isUpdate: this.#hasMark });
+    this.#napSince = isAsking || last === undefined ? undefined : now;
     return isAsking ? { since: last ?? null } : undefined;
   }
 
@@ -66,24 +75,39 @@ class Clock {
     return passed > longestBusy || counted < passed / 2;
   }
 
-  // The rule was applied, and all that came of it is written. Notes the time, once a minute.
+  // The rule was applied, and all that came of it is written. Notes the time, once a minute, and
+  // after a start or a wake that did not ask only once it is awake for ten minutes.
   up(): void {
     const { note, now } = this.#parts;
     const time = now();
-    // Also if the clock was put back.
-    if (this.#last !== undefined && Math.abs(time - this.#last) < minute && !this.#hasMark) return;
     try {
-      // First, or beside a new note it would count for a crash as well.
+      // At once, and before any new note, or it would count for a crash as well.
       if (this.#hasMark) note.removeMark();
       this.#hasMark = false;
+    } catch {
+      return;
+    }
+    if (this.#isNap(time)) return;
+    // Also if the clock was put back.
+    if (this.#last !== undefined && Math.abs(time - this.#last) < minute) return;
+    try {
       note.write(time);
     } catch {
       // Such as with a full disk, of which the log says enough. It is tried again in a
       // minute. Until then a start finds an old note, and at worst asks without need.
-      if (this.#hasMark) return;
     }
     // For a wake it counts all the same.
     this.#last = time;
+  }
+
+  // Whether it may be about to sleep again.
+  #isNap(time: number): boolean {
+    if (this.#napSince === undefined) return false;
+    // The clock was put back.
+    this.#napSince = Math.min(this.#napSince, time);
+    if (time - this.#napSince < longerThanANap) return true;
+    this.#napSince = undefined;
+    return false;
   }
 }
 

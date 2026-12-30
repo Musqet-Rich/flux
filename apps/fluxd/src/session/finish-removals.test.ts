@@ -29,5 +29,9 @@ test('before any session runs, the folders that the log names are told from the 
   expect(told).toEqual([true, false]);
   await rounds();
   expect(next.troubles).toEqual([new Error('made up')]);
+  // Not after a wake, when a removal may be under way.
+  next.sessions.woke();
+  next.sessions.look();
+  expect(next.sessions.isTakenUp()).toBe(true);
   expect(finish).toHaveBeenCalledTimes(1);
 });

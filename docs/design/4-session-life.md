@@ -140,7 +140,7 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 
 "The history has it" means the id is a user row's `uuid`, **or** is in a user row's `mergedSendUuids` (messages that opened one turn together), **or** is the `source_uuid` of a `queued_command` row (a steer read inside a turn) **[proved]**. A `queue-operation` row does not count.
 
-**After a long time away.** fluxd notes the time every minute. After a start or a wake it writes no new note until this rule has been applied. It is applied after the wait (1-log, 3.2), with the setting as it is by then, and only in sessions the box still owns:
+**After a long time away.** fluxd notes the time every minute. After a start or a wake it writes no new note until this rule has been applied. If the rule then asks, the new note comes as soon as that is written, so nobody is asked twice about one absence. If it does not ask, the new note comes only after 10 minutes awake in one stretch: a laptop that is shut can wake for a moment every few hours, and those absences are to add up. A box that has no note yet writes one at once, or a new box that is soon started again would ask. It is applied after the wait (1-log, 3.2), with the setting as it is by then, and only in sessions the box still owns:
 
 | "After a long time away"     | At a start or a wake                                                                                 |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -248,7 +248,7 @@ Not for a session opened on a limited member: its history may have been tampered
 1. fluxd has a 5-second timer. A tick over 30 seconds late by the wall clock means the box slept, unless it is less than 10 minutes late and its processors counted on meanwhile, busy or idle: then it was only busy **[assumed]**. Still to be tested, as is the reason for it: comparing two clocks fails on a Mac **[assumed]**.
 2. It pauses its agents, gives no message, and does the wait of 1-log, 3.2. After a start it does the same. A wait that begins for another reason (1-log, 3.2) pauses nothing: running turns go on, and steps 3 and 4 follow.
 3. **It is no longer the owner:** it ends the agent and what it started, lets go of the branch and writes a note: "Work not sent is on (box), in (folder)". Its queue is not run.
-4. **Nothing newer, or no answer:** it goes on (only as 3.2 allows), and checks again at the next contact.
+4. **Nothing newer, or no answer:** it goes on (only as 3.2 allows), and checks again at the next contact. A wake of under 10 minutes that did not ask does not count as awake for "After a long time away" (3.2).
 
 ### 3.8 A changed setting
 
