@@ -21,14 +21,11 @@ const stoppedBy = {
   'signed-out': 'The account that paid was signed out',
 };
 
-// Nobody manages these sessions, so there is no report to say it (4-session-life, 2.2).
-const isQuestion = (text: string): boolean => /[?？]["'”’)\]*_`]*$/u.test(text.trimEnd());
-
-// What the end of a turn means for the session (4-session-life, 2.1 and 2.2). `last`: the last
-// piece of text the agent wrote in it.
-export const turnResult = (end: TurnEnd, last: string): TurnResult => {
+// What the end of a turn means for the session (4-session-life, 2.1 and 2.2). `asks`: whether
+// it ended with a question.
+export const turnResult = (end: TurnEnd, asks: boolean): TurnResult => {
   if (!('why' in end)) {
-    return end.how === 'finished' && isQuestion(last)
+    return end.how === 'finished' && asks
       ? { how: 'finished', reason: null, run: 'needs_you', why: 'question' }
       : { how: end.how, reason: null, run: 'finished', why: null };
   }

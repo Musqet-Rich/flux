@@ -7,6 +7,7 @@ import { failingScenarios } from './failing-scenarios.ts';
 import { A, B, C } from './message-ids.ts';
 import { modelScenarios } from './model-scenarios.ts';
 import { pictureScenarios } from './picture-scenarios.ts';
+import { reportScenarios } from './report-scenarios.ts';
 import type { Scenario } from './scenario.ts';
 import { scenarioParts } from './scenario-parts.ts';
 import { toolScenarios } from './tool-scenarios.ts';
@@ -250,6 +251,7 @@ export const scenarios: readonly Scenario[] = [
   ...failingScenarios,
   ...toolScenarios,
   ...hookScenarios,
+  ...reportScenarios,
   {
     // A hook of the person's runs at the start, and it thinks before it answers. Flux shows neither.
     name: 'known-kinds',

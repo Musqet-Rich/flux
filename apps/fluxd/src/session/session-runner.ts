@@ -1,6 +1,6 @@
 import { AgentEvents } from './agent-events.ts';
 import { AgentProcess } from './agent-process.ts';
-import { type Broken, type CameBack, CurrentTurn } from './current-turn.ts';
+import { type CameBack, CurrentTurn } from './current-turn.ts';
 import { ModelChoice } from './model-choice.ts';
 import { type Away, type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
@@ -14,6 +14,14 @@ interface Cutting {
   readonly goOn?: boolean | undefined;
   // What was in the queue when it went wrong. At a Stop all was held, so what waits came after it.
   readonly waited?: Readonly<ReturnType<SessionLog['waiting']>>;
+}
+
+// Something was left open that is to be closed.
+interface Broken {
+  // What was in the queue by then.
+  readonly waited: Readonly<ReturnType<SessionLog['waiting']>>;
+  // Why, for the person and the agent.
+  readonly text: string;
 }
 
 const notStored = 'Something of this session could not be stored, so the agent was ended.';
@@ -61,6 +69,8 @@ export class SessionRunner {
       mayAsk: () => this.#canStop(),
       reportsRead: () => this.#current.turn?.reportsRead ?? new Set(),
       afterCompact: this.#afterCompact.give,
+      atEnd: () => this.#current.atEnd(),
+      report: (report) => this.#current.turn?.keepReport(report) === true,
       leaving: (agent) => this.#current.leaving(agent, this.#isOver),
     });
     this.#choice = new ModelChoice({

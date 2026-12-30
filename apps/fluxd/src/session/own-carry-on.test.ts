@@ -189,6 +189,24 @@ test('with a message that the agent still holds there is none', async () => {
 });
 
 test.each([
+  ['the service', service, 'service'],
+  ['the account', limit, 'no_account'],
+])('there is one once the agent says too late that it had read it: %s', async (_, end, why) => {
+  const hand = handAgent();
+  const box = await runningBox(hand.agent);
+  const { session, id } = box.open('hello');
+  await hand.gave(1);
+  hand.tell(opened, { kind: 'message', id, state: 'read' });
+  const steers = [box.send(session, 'a', 'steer'), box.send(session, 'b', 'steer')];
+  await hand.gave(3);
+  hand.tell({ kind: 'turn-ended', answered: [id], usage: [], ...end });
+  expect(box.queue(session)).toEqual([]);
+  hand.tell(...steers.map((one): AgentEvent => ({ kind: 'message', id: one, state: 'read' })));
+  expect(box.state(session)).toMatchObject({ run: 'waiting_for_account', why });
+  expect(box.queue(session)).toMatchObject([{ from: 'flux', status: 'waiting' }]);
+});
+
+test.each([
   ['while the turn runs', []],
   ['while a turn of the agent runs, with one waiting', [{ kind: 'turn-opened', by: 'agent' }]],
 ] as [string, AgentEvent[]][])('a stop leaves none, and says so: %s', async (_, more) => {

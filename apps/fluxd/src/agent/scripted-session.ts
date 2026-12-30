@@ -181,6 +181,7 @@ export class ScriptedSession implements AgentSession {
 
   async #run(turn: ScriptedTurn): Promise<void> {
     if (!turn.open) return;
+    if (turn.steps.length === 0) turn.steps.push(...this.#asked());
     const step = turn.steps.shift();
     if (!step) {
       this.#close(turn, { how: 'finished' });
@@ -192,6 +193,13 @@ export class ScriptedSession implements AgentSession {
       if (turn.open) this.#close(turn, { how: 'failed', why: 'other', reason: String(error) });
     }
     await this.#run(turn);
+  }
+
+  // Asked again each time that it has nothing more to do, as with a real agent.
+  #asked(): readonly Step[] {
+    const { options, start } = this.#parts;
+    const words = options.whenAsked && start.atEnd?.();
+    return words === undefined ? [] : (options.whenAsked?.(words) ?? []);
   }
 
   async #do(step: Step, turn: ScriptedTurn): Promise<void> {

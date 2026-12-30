@@ -32,7 +32,7 @@ A role is worked out each time and stands nowhere. A session whose kind of agent
 
 A report of Flux's own has a `code` that says why it was written: one of the codes of `why` (4-session-life, 2.1), or `no_report` (the turn ended without one), `stopped` (somebody stopped it), `compacted` (it ended by compacting) or `failed_again` (the three in a row). A report of an agent has none. A later 3.x may add codes; a reader that meets one it does not know goes by the kind, the needs and the text.
 
-A report has at most 4,000 characters. A longer one is refused, and the tool says so.
+A report has at most 4,000 characters, its status and its next together. A longer one is refused, and the tool says so. If a turn has several, the last one counts.
 
 **Tools.** V2's eight, with small changes, and three new ones:
 
@@ -119,7 +119,7 @@ If it fails here:
 
 ### 3.3 Reports and wakes
 
-1. When a managed turn ends, its owner writes `report`, `turn.ended` and the state in one go. On Claude the Stop hook asks once for a missing report **[V2]**.
+1. When a managed turn ends, its owner writes `report`, `turn.ended` and the state in one go. On Claude the Stop hook asks once for a missing report **[V2]**, but not if a message waits that the turn goes on with, nor after a Stop or a failed request. A report made before the agent read one more message may not say all, so there it asks as well, and without a new one the first counts. It asks no turn twice. If none comes, Flux writes a `no_report`: its status is the last reply before it asked, cut at 4,000 characters, and its needs is `manager` if that reply ends in a question, otherwise `none`. A turn that fails after it was asked gets that report as well, beside its `failed`. A turn that Flux opens only to close a message that the agent said too late that it had read leaves the state as it was. If the service or the account had ended the turn before, the agent is told to carry on after it. It writes a report only if the turn before owed one, because that message was still unread, and never a second time. A report made in a turn that was stopped, was cut or failed is not kept; the call stands in the details of the turn.
 2. It wakes the manager if kind is `done`, `blocked`, `question` or `stopped`, or needs is not `none`, but not for a session that the operator stopped (below). **Any other report only informs, and never starts a turn:** it rides along with the next wake, or with an order from above that opens a turn. Wakes gather for 5 seconds and never interrupt a turn **[V2]**. They are 2 minutes apart, and 5 once there were 10 in the last hour, counted by the `given` items in the log. The 5 minutes never hold back a `question`, a `blocked` or a needs `operator`. There is no number of wakes after which they stop.
 3. The manager's owner writes the queue item naming the reports, as `given`, with the new state, in one go. Then it hands the text to the agent.
 
