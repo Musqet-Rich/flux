@@ -21,6 +21,11 @@ const untilReady = (page: HTMLElement): Promise<void> =>
     if (page.textContent.includes('Being made ready')) throw new Error('still made ready');
   });
 
+// What the pointer says that the page would do with the files that are held over it.
+export interface Held {
+  dropEffect?: string;
+}
+
 // An event with files as a browser makes it, on what is found by `at`. Gives back whether the page
 // kept the browser from its own way with them.
 export const giveFiles = async (
@@ -28,9 +33,11 @@ export const giveFiles = async (
   type: 'paste' | 'drop' | 'dragover',
   files: readonly File[],
   types: readonly string[] = ['Files'],
+  held: Held = {},
 ): Promise<boolean> => {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.assign(event, { [type === 'paste' ? 'clipboardData' : 'dataTransfer']: { files, types } });
+  const transfer = Object.assign(held, { files, types });
+  Object.assign(event, { [type === 'paste' ? 'clipboardData' : 'dataTransfer']: transfer });
   act(() => {
     page.querySelector('textarea')?.dispatchEvent(event);
   });

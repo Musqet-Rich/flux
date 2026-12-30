@@ -47,7 +47,8 @@ const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
   'session.model': 'The model or effort was not changed',
   'session.compact': 'The context was not compacted',
   'session.clear': 'The context was not cleared',
-  cancel: 'The message was not withdrawn',
+  // A message, or a change of one.
+  cancel: 'It was not withdrawn',
   'session.continue': 'It did not go on',
 };
 

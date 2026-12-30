@@ -12,6 +12,15 @@ export interface EditStands {
 const keyOf = ({ text, attachments, whole }: Message): string =>
   JSON.stringify([text, (attachments ?? []).map(({ id }) => id), whole ?? null]);
 
+// Enough to see what became of it. The whole stands in the queue again once this is over.
+const mostQuoted = 200;
+
+const quoted = ({ text, whole }: Message): string => {
+  const letters = Array.from(text);
+  const isCut = letters.length > mostQuoted || (whole ?? undefined) !== undefined;
+  return isCut ? `“${letters.slice(0, mostQuoted).join('').trimEnd()}…”` : `“${text}”`;
+};
+
 const whereItWent = (id: string, entries: readonly Entry[]): string => {
   const status = entries
     .flatMap((one) =>
@@ -39,9 +48,10 @@ export const editStands = (
   }
   if (keyOf(now) === keyOf(seen))
     return { now, note: 'Until you save, the agent can still be given it as it was.' };
-  if (now.text === text) return { now, note: 'It has been changed, and now says this.' };
+  if (now.text === text && (now.whole ?? undefined) === undefined)
+    return { now, note: 'It has been changed, and now says this.' };
   return {
     now,
-    note: `It was changed somewhere else, and now says: “${now.text}” Save puts yours in its place.`,
+    note: `It was changed somewhere else, and now says: ${quoted(now)} Save puts yours in its place.`,
   };
 };

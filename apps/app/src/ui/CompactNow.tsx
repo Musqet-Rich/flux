@@ -15,7 +15,9 @@ interface Props {
 const mostWords = 2000;
 
 const Ask = ({ parts: { actions }, found: { row }, compacting }: Props): ReactElement => {
-  const [keep, setKeep] = useState('');
+  const [typed, setTyped] = useState<string>();
+  // Words that came to nothing are there again.
+  const keep = typed ?? compacting.keep ?? '';
   const id = useId();
   const isEmpty = contextNow.isEmpty(row);
   const isOff = isEmpty || compacting.isAsked;
@@ -28,7 +30,7 @@ const Ask = ({ parts: { actions }, found: { row }, compacting }: Props): ReactEl
         if (isOff) return;
         const words = keep.trim();
         actions.compact(row.session, { wanted: true, ...(words !== '' && { keep: words }) });
-        setKeep('');
+        setTyped(undefined);
       }}
     >
       <label>
@@ -39,7 +41,7 @@ const Ask = ({ parts: { actions }, found: { row }, compacting }: Props): ReactEl
           maxLength={mostWords}
           value={keep}
           onChange={({ target }) => {
-            setKeep(target.value);
+            setTyped(target.value);
           }}
         />
       </label>

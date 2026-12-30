@@ -29,6 +29,9 @@ test('older messages are loaded until the one that is sought is there', () => {
   // The chat itself is still on its way.
   expect(line.asked('session.page')).toHaveLength(1);
   line.page([made({ seq: 60 })], 60, true);
+  // A box that knows how gives all back to there at once.
+  const back = { before: { log, seq: 60 }, until: { log, seq: 5 } };
+  expect(line.last('session.page').params).toMatchObject(back);
   line.page([made({ seq: 30 })], 60, true);
   expect(state(looked)).toBe('looking');
   line.page([made({ seq: 5 })], 60, true);

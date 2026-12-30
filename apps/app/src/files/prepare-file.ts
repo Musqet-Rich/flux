@@ -1,4 +1,5 @@
 import { fitPicture } from './fit-picture.ts';
+import { isAnimated } from './is-animated.ts';
 import { pictureKind } from './picture-kind.ts';
 
 export interface Prepared {
@@ -6,10 +7,14 @@ export interface Prepared {
   blob: Blob;
   // A picture that this browser cannot read, and so could take nothing out of.
   isAsItWas?: boolean;
+  // One that moves, and would stand still if it were drawn anew. Not of a GIF, as no camera makes one.
+  isMoving?: boolean;
 }
 
 // Room for a new ending is left of what the protocol takes.
 const longestName = 295;
+// So much of a picture tells what it is and whether it moves.
+const startSize = 65_536;
 
 const looksLikePicture = ({ name, type }: File): boolean =>
   /^image\/(?!svg)/u.test(type) || /\.(?:jpe?g|png|webp|gif|hei[cf]|avif|bmp|tiff?)$/iu.test(name);
@@ -26,12 +31,14 @@ const renamed = (name: string, type: string): string => {
   return isRight ? name : `${name.replace(/\.[^.]*$/u, '')}${ending}`;
 };
 
-// A file as it is sent. A GIF stays as it is, or it would not move any more.
+// A file as it is sent. A picture that moves stays as it is, or it would stand still.
 export const prepareFile = async (file: File): Promise<Prepared> => {
   const name = file.name === '' ? 'file' : file.name.slice(0, longestName);
   if (!looksLikePicture(file)) return { name, blob: file };
-  const kind = pictureKind(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+  const start = new Uint8Array(await file.slice(0, startSize).arrayBuffer());
+  const kind = pictureKind(start);
   if (kind === 'image/gif') return { name, blob: file };
+  if (isAnimated(start)) return { name, blob: file, isMoving: true };
   const fitted = await fitPicture(file, kind === 'image/png');
   if (!fitted) return { name, blob: file, isAsItWas: true };
   return { name: renamed(name, fitted.type), blob: fitted };

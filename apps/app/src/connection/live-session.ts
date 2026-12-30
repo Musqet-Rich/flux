@@ -1,4 +1,4 @@
-import type { Entry, Hole, QueueItem, Requests, TopicData } from '@flux/protocol';
+import type { Entry, Hole, Place, QueueItem, Requests, TopicData } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
 import { AskError } from './ask-error.ts';
@@ -31,8 +31,9 @@ export interface SessionView extends LiveTurn {
 }
 
 export interface SessionFeed extends Watched<SessionView> {
-  // The 50 messages before those held. Does nothing if there are none, or if it is at it already.
-  loadOlder: () => void;
+  // The 50 messages before those held, or all back to `until`, as far as one page goes. Does nothing if
+  // there are none, or if it is at it already.
+  loadOlder: (until?: Place) => void;
   close: () => void;
 }
 
@@ -116,14 +117,19 @@ export class LiveSession {
     this.#show('failed', 'closed');
   }
 
-  loadOlder(): void {
+  loadOlder(until?: Place): void {
     const before = this.#held?.first();
     if (this.#held?.older() !== true || before === undefined || this.#dropOlder) return;
     const { log, seq } = before;
     this.#olderPage = 'loading';
     this.#dropOlder = this.#asker.ask({
       method: 'session.page',
-      params: { session: this.session, seen: { ...this.#seen }, before: { log, seq } },
+      params: {
+        session: this.session,
+        seen: { ...this.#seen },
+        before: { log, seq },
+        ...(until && { until: { log: until.log, seq: until.seq } }),
+      },
       answered: ({ entries, older }) => {
         this.#dropOlder = undefined;
         this.#olderPage = undefined;

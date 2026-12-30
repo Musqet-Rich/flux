@@ -2,6 +2,7 @@ import type { KnownEntry } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
 import type { CheckApp, ReadPage } from './check-app.ts';
+import { CheckFailed } from './check-failed.ts';
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
@@ -72,6 +73,34 @@ export const pageChecks: readonly SharedCheck[] = [
 
       const newer = await app.page(session, { seen: early.seen, newer: true });
       must(newer.older, 'it says so if there is more than a page of new ones');
+    },
+  ),
+
+  sharedCheck(
+    { section, name: 'a page goes back to an old message that an app is after', needs: 'turns' },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('Message 1');
+      const numbers = Array.from({ length: 29 }, (_, at) => String(at + 2));
+      await Promise.all(numbers.map(async (at) => app.say(session, `Message ${at}`)));
+      await app.rest(session, 30);
+      const said = app.entries(session).filter(({ kind }) => kind === 'msg.user');
+      const [first, second] = said.toSorted((a, b) => a.seq - b.seq);
+      if (first === undefined || second === undefined) throw new CheckFailed('nothing was said');
+
+      const { seen, entries } = await app.page(session);
+      const older = await app.page(session, { seen, until: { log: second.log, seq: second.seq } });
+      must(keys(older.entries)[0] === keys([second])[0], 'it begins with that message');
+      must(older.older, 'and there is still an older one');
+      const whole = await app.page(session, { seen, until: { log: first.log, seq: first.seq } });
+      must(!whole.older, 'back to the first message there is nothing older');
+      const own = keys(lasting(app.entries(session)));
+      must(isSame(keys(lasting(whole.entries)), own), 'and it is all there is, once');
+      const last = said.reduce((one, other) => (one.seq > other.seq ? one : other));
+      const near = await app.page(session, { seen, until: { log: last.log, seq: last.seq } });
+      must(isSame(keys(near.entries), keys(entries)), 'one on the newest page makes it no shorter');
+      const nowhere = await app.page(session, { seen, until: { log: first.log, seq: 1_000_000 } });
+      must(isSame(keys(nowhere.entries), keys(entries)), 'one that is not there changes nothing');
     },
   ),
 

@@ -34,7 +34,9 @@ const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement |
         type="button"
         className="btn"
         aria-disabled={olderPage === 'loading'}
-        onClick={parts.chat.loadOlder}
+        onClick={() => {
+          parts.chat.loadOlder();
+        }}
       >
         {isFailed ? 'Try again' : 'Older messages'}
       </button>

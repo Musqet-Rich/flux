@@ -48,7 +48,7 @@ export const sought = (chat: Chat): Sought => {
     } else if (view.olderPage === 'failed' && !mayTryAgain) {
       goal.set({ ...wanted, state: 'stuck' });
     } else if (view.older) {
-      chat.loadOlder();
+      chat.loadOlder(wanted.place);
     } else if (view.state === 'ready') {
       goal.set({ ...wanted, state: 'gone' });
     }

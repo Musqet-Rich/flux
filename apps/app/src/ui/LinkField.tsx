@@ -6,7 +6,9 @@ import { useId, useRef, useState } from 'react';
 export const LinkField = ({ take }: { take: (text: string) => boolean }): ReactElement => {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
-  const [isRefused, setIsRefused] = useState(false);
+  // How many links in a row were none.
+  const [refusals, setRefusals] = useState(0);
+  const isRefused = refusals > 0;
   return (
     <form
       className="by-link"
@@ -17,7 +19,7 @@ export const LinkField = ({ take }: { take: (text: string) => boolean }): ReactE
         if (current === null) return;
         const text = current.value;
         current.value = '';
-        setIsRefused(!take(text));
+        setRefusals(take(text) ? 0 : refusals + 1);
       }}
     >
       <label htmlFor={id}>Pairing link</label>
@@ -39,7 +41,10 @@ export const LinkField = ({ take }: { take: (text: string) => boolean }): ReactE
         </button>
       </div>
       <output id={`${id}-why`} className="small">
-        {isRefused ? 'That is not a whole pairing link for this address.' : ''}
+        {/* New each time, or a second one in a row would not be read out: the words are the same. */}
+        {isRefused ? (
+          <span key={refusals}>That is not a whole pairing link for this address.</span>
+        ) : null}
       </output>
     </form>
   );

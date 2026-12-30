@@ -7,8 +7,11 @@ import type { TerminalRun } from '../terminal/terminals.ts';
 interface Props {
   // The command that is under way.
   now: TerminalRun | undefined;
-  // Why nothing can be typed now.
+  // Why nothing can be run now. The field stays as it is: a phone would close its keyboard, and that
+  // for a break of a second.
   off: string | undefined;
+  // The last command, if it was refused. It is in the field again, unless something else is.
+  refused: string | undefined;
   run: (command: string) => void;
   stop: () => void;
 }
@@ -24,8 +27,9 @@ const asTyped = {
 } as const;
 
 // The line to type a command in, and the way to stop the one that runs.
-export const TerminalInput = ({ now, off, run, stop }: Props): ReactElement => {
-  const [command, setCommand] = useState('');
+export const TerminalInput = ({ now, off, refused, run, stop }: Props): ReactElement => {
+  const [typed, setTyped] = useState<string>();
+  const command = typed ?? refused ?? '';
   const note = useId();
   const isBusy = now !== undefined;
   const isOff = off !== undefined;
@@ -33,7 +37,7 @@ export const TerminalInput = ({ now, off, run, stop }: Props): ReactElement => {
   const start = (): void => {
     if (isBusy || isOff || command.trim() === '') return;
     run(command);
-    setCommand('');
+    setTyped(undefined);
   };
   const press = useRunOrStop(isBusy, { start, stop });
   return (
@@ -51,10 +55,9 @@ export const TerminalInput = ({ now, off, run, stop }: Props): ReactElement => {
           aria-describedby={note}
           placeholder="Type a command"
           {...asTyped}
-          disabled={isOff}
           value={command}
           onChange={({ target }) => {
-            setCommand(target.value);
+            setTyped(target.value);
           }}
         />
         {/* Always the same button, so that it keeps the focus. */}

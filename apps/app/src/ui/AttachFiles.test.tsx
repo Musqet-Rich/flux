@@ -2,6 +2,7 @@
 import { attachmentLimits } from '@flux/protocol';
 import { expect, test, vi } from 'vitest';
 
+import type { Held } from '../../test/hand-files.ts';
 import { chooseFiles, giveFiles, textFile } from '../../test/hand-files.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
 import { newScreen, second } from '../../test/new-screen.ts';
@@ -62,6 +63,16 @@ test('a message goes with its files alone, and shows them at once as on their wa
   const shown = one.page.querySelector('.waits');
   expect(shown?.querySelector('.file')?.textContent).toContain('a.txt 3 bytes0% sent');
   expect(shown?.querySelector('.me')).toBeNull();
+});
+
+test('of a picture that moves it says that nothing was taken out of it', async () => {
+  const one = open();
+  const start = 'RIFF1234WEBPVP8X1234\u0002';
+  const moving = (name: string): File => new File([start], name, { type: 'image/webp' });
+  await chooseFiles(one, [moving('a.webp')]);
+  expect(said(one)).toMatch(/^So that “a\.webp” can move, it goes as the file it is.*the place/u);
+  await chooseFiles(one, [moving('b.webp'), photo('c.heic')]);
+  expect(said(one)).toMatch(/^This browser cannot read “c\.heic”.*So that 2 of these pictures/u);
 });
 
 test('of a picture that this browser cannot read it says that nothing was taken out of it', async () => {
@@ -138,4 +149,19 @@ test('an answer that the agent offers leaves the files where they are', async ()
   expect(sent(one)).toMatchObject([{ args: { message: { text: 'Yes' } } }]);
   expect(JSON.stringify(sent(one))).not.toContain('a.txt');
   expect(names(one)).toEqual(['a.txt']);
+});
+
+test('files that are dropped on a window over the page are not taken, nor opened by the browser', async () => {
+  const one = open();
+  const held: Held = {};
+  await expect(giveFiles(one, 'dragover', [], ['Files'], held)).resolves.toBe(true);
+  expect(held.dropEffect).toBe('copy');
+  one.box(() => {
+    one.parts.navigation.openSettings();
+  });
+  await expect(giveFiles(one, 'dragover', [], ['Files'], held)).resolves.toBe(true);
+  expect(held.dropEffect).toBe('none');
+  await expect(giveFiles(one, 'drop', [textFile('a.txt')])).resolves.toBe(true);
+  expect(names(one)).toEqual([]);
+  expect(one.page.querySelector('.cbox.drop')).toBeNull();
 });

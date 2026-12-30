@@ -1168,6 +1168,7 @@
         "session": "boxA-boxA_boxA-boxA_01-s1",
         "seen": { "boxA-boxA_boxA-boxA_01.run1": 5 },
         "before": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 3 },
+        "until": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 1 },
         "newer": false
       },
       "bad": {
@@ -1176,6 +1177,8 @@
         "before": ["x", null],
         "before.log": ["boxA-boxA_boxA-boxA_01", null],
         "before.seq": [0, null],
+        "until": ["x", null],
+        "until.seq": [0, null],
         "newer": ["yes", null]
       }
     },

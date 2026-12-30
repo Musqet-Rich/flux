@@ -12,6 +12,8 @@ export interface Attached {
   readonly size: number;
   // A picture that this browser cannot read, and so could take nothing out of.
   readonly isAsItWas?: boolean;
+  // One that moves, so nothing was taken out of it either.
+  readonly isMoving?: boolean;
   // `making`: it is made ready. `unread`: this device cannot read it, so it cannot go.
   readonly state: 'making' | 'ready' | 'unread';
   readonly blob?: Blob | undefined;

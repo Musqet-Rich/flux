@@ -1,4 +1,12 @@
-import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } from '@flux/protocol';
+import type {
+  BoxPresence,
+  Entry,
+  FrameError,
+  KnownEntry,
+  Method,
+  Place,
+  Requests,
+} from '@flux/protocol';
 
 import type { LongTexts } from './long-texts.ts';
 import { madeUpRepos } from './made-up-repos.ts';
@@ -101,9 +109,20 @@ const withQueue = (
   });
 };
 
+const at = (entries: readonly KnownEntry[], { log, seq }: Place): number =>
+  entries.findIndex((one) => one.log === log && one.seq === seq);
+
+// The same, or further back where `until` is. The first message has all with it that stands before it.
+const startBackTo = (entries: readonly KnownEntry[], until: Place | undefined): number => {
+  const last = pageStart(entries);
+  const back = until ? at(entries, until) : -1;
+  if (back === -1 || back >= last) return last;
+  return entries.slice(0, back).some((one) => isMessage(one)) ? back : 0;
+};
+
 const page = (
   { log, sessions, partSize, isBehind }: AnswersFrom,
-  { session, seen: has, before, newer = false }: Requests['session.page']['params'],
+  { session, seen: has, before, until, newer = false }: Requests['session.page']['params'],
 ): Answered<'session.page'> => {
   const seen = log.last();
   const held = isBehind ? {} : seen;
@@ -112,12 +131,10 @@ const page = (
   }
   if (!sessions.has(session)) return no('not_found', 'there is no such session');
   const all = log.ofSession(session);
-  const end = before
-    ? all.findIndex((one) => one.log === before.log && one.seq === before.seq)
-    : all.length;
+  const end = before ? at(all, before) : all.length;
   if (end === -1) return no('not_found', 'there is no such entry');
   const wanted = newer ? all.filter((one) => one.seq > (has[one.log] ?? 0)) : all.slice(0, end);
-  const start = pageStart(wanted);
+  const start = newer ? pageStart(wanted) : startBackTo(wanted, until);
   const texts = wanted.slice(start).map((one) => textOf(one));
   const logs = new Set(all.map((one) => one.log));
   const ofSession = Object.fromEntries(Object.entries(seen).filter(([name]) => logs.has(name)));

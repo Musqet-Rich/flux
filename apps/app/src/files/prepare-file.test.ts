@@ -102,16 +102,19 @@ test('a picture that this browser cannot read goes as it is, and is marked so', 
   expect(isAsItWas).toBe(true);
 });
 
-test('a GIF, an SVG and a text are sent untouched', async () => {
+test('a GIF, a WebP that moves, an SVG and a text are sent untouched', async () => {
   const { read } = browser(1, 1);
   const files = [
     fileOf('GIF89a', 'a.gif', 'image/gif'),
+    fileOf('RIFF1234WEBPVP8X1234\u0002', 'a.webp', 'image/webp'),
     fileOf('<svg/>', 'a.svg', 'image/svg+xml'),
     fileOf('hello', 'a.txt', 'text/plain'),
     fileOf('hello', ''),
   ];
   const all = await Promise.all(files.map((file) => prepareFile(file)));
   expect(all.map(({ blob }) => blob)).toEqual(files);
-  expect(all.map(({ name }) => name)).toEqual(['a.gif', 'a.svg', 'a.txt', 'file']);
+  expect(all.map(({ name }) => name)).toEqual(['a.gif', 'a.webp', 'a.svg', 'a.txt', 'file']);
+  // Of a WebP that is said, as a camera may have made it.
+  expect(all.map(({ isMoving }) => isMoving === true)).toEqual([false, true, false, false, false]);
   expect(read).not.toHaveBeenCalled();
 });

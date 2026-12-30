@@ -177,8 +177,8 @@ export class Connection implements Watched<LineState> {
     return {
       now: session.view.now,
       watch: session.view.watch,
-      loadOlder: () => {
-        session.loadOlder();
+      loadOlder: (until) => {
+        session.loadOlder(until);
       },
       close: () => {
         this.#sessions.delete(session);

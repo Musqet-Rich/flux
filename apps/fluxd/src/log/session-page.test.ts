@@ -46,6 +46,33 @@ test('the newest 50 first, then the 50 before, down to the beginning', () => {
   expect(start).toMatchObject({ shown: texts(1, 20), older: false });
 });
 
+test('an app that is after an old message gets all from there on at once', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  logs.give(store, ...many(a, 200), say(b, 'other', 500, 2));
+  const at = (seq: number): object => ({ log: a.log, seq });
+  const before = at(181);
+  expect(page({ before, until: at(20) })).toMatchObject({ shown: texts(20, 180), older: true });
+  expect(page({ before: at(20) })).toMatchObject({ shown: texts(1, 19), older: false });
+  expect(page({ before, until: at(1) })).toMatchObject({ shown: texts(1, 180), older: false });
+  expect(page({ until: at(20) }).shown).toEqual([...texts(20, 200), 'other']);
+  // Nearer than a page, behind it, or not there: as without it.
+  const plain = { shown: texts(131, 180), older: true };
+  expect(page({ before, until: at(150) })).toMatchObject(plain);
+  expect(page({ before, until: at(190) })).toMatchObject(plain);
+  expect(page({ before, until: at(999) })).toMatchObject(plain);
+});
+
+test('also then a page is no larger than any', () => {
+  const a = logs.writer('a');
+  const long = Array.from({ length: 80 }, (_one, at) =>
+    say(a, `${at}`.padEnd(50_000, 'x'), at + 1),
+  );
+  logs.give(store, ...long);
+  const { entries, older } = page({ until: { log: a.log, seq: 1 } });
+  expect(entries.length).toBeLessThan(50);
+  expect(older).toBe(true);
+});
+
 test('a session of exactly one page has nothing older', () => {
   logs.give(store, ...many(logs.writer('a'), 50));
   expect(page()).toMatchObject({ shown: texts(1, 50), older: false });

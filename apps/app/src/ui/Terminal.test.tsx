@@ -128,17 +128,29 @@ test('one that may not have arrived is for the operator to run again or leave', 
   expect(one.seam.line.asked('terminal.run')).toHaveLength(1);
 });
 
-test('on a box that is too old, or asleep, nothing can be typed', async () => {
+test('on a box that is too old, or asleep, nothing can be run, and the field stays as it is', async () => {
   const old = await terminalPage(madeInfo('Harbour'));
   expect(old.text()).toContain('Harbour has an older Flux, without a terminal.');
-  expect(field(old).disabled).toBe(true);
+  type(old, 'ls');
+  old.click('Run');
+  expect(old.seam.line.asked('terminal.run')).toEqual([]);
+  expect(old.button('Run').getAttribute('aria-disabled')).toBe('true');
   const one = await terminalPage();
-  expect(field(one).disabled).toBe(false);
+  field(one).focus();
+  type(one, 'ls');
   one.box(() => {
     one.seam.line.live('boxes', { box: home, awake: false });
   });
   expect(one.text()).toContain('Harbour is asleep or cannot be reached.');
-  expect(field(one).disabled).toBe(true);
+  // Or a phone would close its keyboard.
+  expect([field(one).disabled, field(one).readOnly]).toEqual([false, false]);
+  expect(document.activeElement).toBe(field(one));
+  type(one, 'ls -l');
+  act(() => {
+    field(one).form?.requestSubmit();
+  });
+  expect(one.seam.line.asked('terminal.run')).toEqual([]);
+  expect(field(one).value).toBe('ls -l');
 });
 
 test('a press on Stop that comes too late does not run what is typed for later', async () => {
@@ -156,4 +168,35 @@ test('a press on Stop that comes too late does not run what is typed for later',
   vi.setSystemTime(2000);
   one.click('Run');
   expect(one.seam.line.asked('terminal.run')).toHaveLength(2);
+});
+
+const refuses = async (one: DetailsPage, command: string, meanwhile?: string): Promise<void> => {
+  type(one, command);
+  one.click('Run');
+  expect(field(one).value).toBe('');
+  if (meanwhile !== undefined) type(one, meanwhile);
+  one.box(() => {
+    one.seam.line.refuse(one.seam.line.last('terminal.run'), 'busy');
+  });
+  await one.settled();
+};
+
+test('a command that was refused is in the field again, also after another tab', async () => {
+  const one = await terminalPage();
+  await refuses(one, 'git status');
+  expect(field(one).value).toBe('git status');
+  one.click('Overview');
+  one.click('Terminal');
+  expect(field(one).value).toBe('git status');
+  // Whoever empties it means that.
+  type(one, '');
+  expect(field(one).value).toBe('');
+  await runs(one, 'ls');
+  expect(field(one).value).toBe('');
+});
+
+test('it does not take the place of what is typed meanwhile', async () => {
+  const one = await terminalPage();
+  await refuses(one, 'git status', 'ls');
+  expect(field(one).value).toBe('ls');
 });

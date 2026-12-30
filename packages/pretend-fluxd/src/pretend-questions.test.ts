@@ -128,6 +128,14 @@ test('a page is the newest 50 messages, and the pages before it leave nothing ou
   const start = first(all);
   expect(start.kind).toBe('session.created');
   expect(all.map(({ seq }) => seq)).toEqual(all.map((_, at) => start.seq + at));
+
+  // The same in one step, for an app that is after an old message.
+  const { log, seq } = first(read.slice(0, 1).flat());
+  const wanted = first(all.filter(({ kind }) => kind === 'msg.agent'));
+  const until = { log: wanted.log, seq: wanted.seq };
+  const back = app.ask('session.page', { session: guide, seen: {}, before: { log, seq }, until });
+  expect(messages(readAll(back.entries))).toBe(129);
+  expect([first(readAll(back.entries)).seq, back.older]).toEqual([wanted.seq, true]);
 });
 
 test('gives what is new since, says if that is more than a page, and says if it is behind', () => {
