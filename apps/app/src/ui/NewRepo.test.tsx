@@ -168,6 +168,56 @@ test('a repo with a remote goes along to another box, and one that is a folder d
   expect(one.opens()).toEqual([]);
 });
 
+test('an address in the field of the branch goes nowhere, nor does what git refuses', async () => {
+  const one = await withRepos(web);
+  choose(one.page, 'Repo', 'web');
+  for (const branch of [
+    'https://me:made-up-token@example.com/team/web', // secrets-allow: made up
+    '-d',
+    'a..b',
+    'a b',
+  ]) {
+    one.type('Branch', branch);
+    expect(one.field('Branch').getAttribute('aria-invalid')).toBe('true');
+    expect(said(one)).toContain('Git allows no branch of this name.');
+    expect(said(one)).not.toContain(branch);
+    start(one);
+    expect(one.opens()).toEqual([]);
+  }
+  one.type('Branch', 'mend/cart');
+  expect(one.field('Branch').getAttribute('aria-invalid')).toBe('false');
+  expect(said(one)).toContain('That branch has to be there already.');
+  expect(start(one)).toMatchObject({ args: { repo: web.repo, branch: 'mend/cart' } });
+  expect(JSON.stringify(one.seam.lines.map(({ sent }) => sent))).not.toContain('made-up-token');
+});
+
+test('a repo stays chosen on a box that is too old for it, and holds Start until it is let go', async () => {
+  const one = await withRepos(web);
+  one.box(() => {
+    one.seam.line.live('boxes', { box: second, awake: true });
+  });
+  choose(one.page, 'Repo', 'web');
+  // It has not said yet what it can do.
+  goTo(one, second);
+  expect(said(one)).toContain('A session cannot start in web on ');
+  features(one, second, 'Attic', []);
+  expect(names(one.page, 'Repo')).toEqual([noRepo, 'web (not there)']);
+  expect(now(one.page, 'Repo')).toBe('web (not there)');
+  expect(said(one)).toContain('A session cannot start in web on Attic.');
+  expect(said(one)).not.toContain('Starts in its own worktree');
+  start(one);
+  expect(one.opens()).toEqual([]);
+  // Back on the first box nothing is lost.
+  goTo(one, home);
+  await answers(one, [web]);
+  expect(now(one.page, 'Repo')).toBe('web');
+  goTo(one, second);
+  choose(one.page, 'Repo', noRepo);
+  expect(said(one)).toContain('Starts in the folder above your repos.');
+  expect(start(one)).toMatchObject({ to: second });
+  expect(one.opens()[0]?.args).not.toHaveProperty('repo');
+});
+
 test('a box that is too old for it offers none, and says so', () => {
   const one = newScreen();
   features(one, home, 'Harbour', []);

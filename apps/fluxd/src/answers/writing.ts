@@ -1,5 +1,5 @@
 import type { FrameError, Requests } from '@flux/protocol';
-import { repoName } from '@flux/protocol';
+import { branchName, repoName } from '@flux/protocol';
 
 import { changeValue } from '../commands/change-value.ts';
 import { DiskFullError } from '../log/disk-full-error.ts';
@@ -25,12 +25,21 @@ const written = <A extends object>(write: () => A): A | { error: FrameError } =>
   }
 };
 
+const fieldsOf = (value: unknown): Partial<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null ? { ...value } : {};
+
 // A repo goes by its name. The address of one can hold a password or a token, and what is in the log
 // is on every box for good (4-session-life, 2.1).
-const hasAddress = (args: unknown): boolean => {
-  const repo = typeof args === 'object' && args !== null && 'repo' in args ? args.repo : null;
-  const remote = typeof repo === 'object' && repo !== null && 'remote' in repo ? repo.remote : null;
-  return typeof remote === 'string' && !repoName.isName(remote);
+// It may also have been put in the wrong field. A text that is no name of a repo or a branch, and no
+// full path, is good for nothing there.
+const mayHoldAddress = (args: unknown): boolean => {
+  const { repo, branch } = fieldsOf(args);
+  const { remote, folder } = fieldsOf(repo);
+  return (
+    (typeof remote === 'string' && !repoName.isName(remote)) ||
+    (typeof folder === 'string' && !folder.startsWith('/')) ||
+    (typeof branch === 'string' && !branchName.isName(branch))
+  );
 };
 
 // Takes a command into the log, whoever is to act on it (2-messages-versions, 3.2). One that came
@@ -41,8 +50,11 @@ const accept = (
   { app, show }: Asker,
   { id, to, name, args, needs, until }: Requests['command.send']['params'],
 ): Answered<'command.send'> | { error: FrameError } => {
-  if (name === 'session.open' && hasAddress(args)) {
-    return no('bad_request', 'a repo is named by its host and path, never by its address');
+  if (name === 'session.open' && mayHoldAddress(args)) {
+    return no(
+      'bad_request',
+      'a repo is named by its host and path or its folder, and a branch by a name that git allows',
+    );
   }
   const result = store.results(id).at(-1);
   if (result !== undefined) show([result.text]);

@@ -12,11 +12,12 @@ import { useBoxRepos } from './useBoxRepos.ts';
 import { useWatched } from './useWatched.ts';
 
 export interface NewRepo {
-  // Whether its box can start in one. Then these are there to choose from.
+  // Whether its box can start in one. If not, `options` holds only what was chosen before.
   isOffered: boolean;
   options: readonly RepoOption[];
   chosen: RepoOption;
   branch: string;
+  isBranchWrong: boolean;
   // What the choice comes to on this box.
   repo: Repo | undefined;
   // Why it cannot start like this.
@@ -38,22 +39,23 @@ export const useNewRepo = (
   box: BoxChoice | undefined,
 ): NewRepo => {
   const { values } = useWatched(connection.values);
-  const wanted = useWatched(fresh.repo);
+  // It stays what it is on every box. Without a word, a session would start in no repo.
+  const choice = useWatched(fresh.repo);
   const branch = useWatched(fresh.branch);
   const features = box && featuresOf(values, box.box);
   const isOffered = features?.includes('worktree') === true;
   const asks = isOffered && box?.isAwake === true ? box.box : undefined;
   const { repos, again } = useBoxRepos({ connection }, asks);
   const all = repos.is === 'there' ? repos.repos : [];
-  const choice = isOffered ? wanted : repoChoice.none;
-  const chosen = { choice, repo: repoChoice.meant(choice, box?.box), branch };
+  const chosen = { choice, repo: repoChoice.meant(choice, box?.box), branch, isOffered };
   const lacks = box && features && !isOffered ? [repoText.tooOld(box.name)] : [];
   // An address needs no list.
   const ofList = box && isOffered && choice.is !== 'address' ? repoNotes.ofList(repos, box) : [];
   return {
     isOffered,
-    ...repoOptions(all, choice, box?.box),
+    ...(isOffered ? repoOptions.onBox(all, choice, box?.box) : repoOptions.toLetGo(choice)),
     branch,
+    isBranchWrong: repoNotes.isOddBranch(branch),
     repo: chosen.repo,
     wrong: box && repoNotes.wrong(chosen, box.name),
     notes: [...repoNotes.ofStart(chosen, all), ...ofList, ...lacks],

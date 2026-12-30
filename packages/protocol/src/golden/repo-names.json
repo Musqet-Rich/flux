@@ -160,6 +160,14 @@
     {
       "address": "https://example.com/.git",
       "name": null
+    },
+    {
+      "address": "me:made-up%40example.com/team/web",
+      "name": null
+    },
+    {
+      "address": "https://example.com/me%3Amade-up/web",
+      "name": null
     }
   ],
   "notNames": [
@@ -185,6 +193,8 @@
     "example.com/a b",
     "example.com/a\nb",
     "example.com/a\\b",
-    "https://example.com/web"
+    "https://example.com/web",
+    "me/made-up%40example.com/team/web",
+    "example.com/me%3amade-up/web"
   ]
 }

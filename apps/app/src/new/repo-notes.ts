@@ -1,4 +1,5 @@
 import type { BoxRepo, Repo } from '@flux/protocol';
+import { branchName } from '@flux/protocol';
 
 import type { BoxRepos } from '../hooks/useBoxRepos.ts';
 import type { BoxChoice } from './box-choices.ts';
@@ -11,17 +12,31 @@ interface Chosen {
   // What the choice comes to on this box, if it is any good there.
   repo: Repo | undefined;
   branch: string;
+  // Whether this box can start in a repo at all.
+  isOffered: boolean;
 }
 
+// Empty is the usual one.
+const isOddBranch = (branch: string): boolean =>
+  branch.trim() !== '' && !branchName.isName(branch.trim());
+
 // Why a session cannot start in what was chosen.
-const wrong = ({ choice, repo }: Chosen, box: string): string | undefined => {
-  if (repo !== undefined || choice.is === 'none') return undefined;
+const wrong = ({ choice, repo, branch, isOffered }: Chosen, box: string): string | undefined => {
+  if (choice.is === 'none') return undefined;
+  if (!isOffered) {
+    const name = choice.is === 'listed' ? repoChoice.nameAmong(choice.repo, []) : 'that repo';
+    return repoText.notOffered(name, box);
+  }
+  if (repo !== undefined) return isOddBranch(branch) ? repoText.noBranch : undefined;
   if (choice.is === 'listed') return repoText.notHere(repoChoice.nameAmong(choice.repo, []), box);
   return choice.text.trim() === '' ? repoText.wantsAddress : repoText.noAddress;
 };
 
-const ofStart = ({ choice, repo, branch }: Chosen, all: readonly BoxRepo[]): string[] => {
-  if (repo === undefined) return [];
+const ofStart = (
+  { choice, repo, branch, isOffered }: Chosen,
+  all: readonly BoxRepo[],
+): string[] => {
+  if (repo === undefined || !isOffered) return [];
   const known = all.find((one) => repoChoice.isSame(one.repo, repo));
   const start = {
     name: repoChoice.nameAmong(repo, all),
@@ -31,7 +46,7 @@ const ofStart = ({ choice, repo, branch }: Chosen, all: readonly BoxRepo[]): str
   };
   return [
     ...(choice.is === 'address' ? [repoText.understood(repoChoice.fullName(repo))] : []),
-    repoText.place(start),
+    ...(isOddBranch(branch) ? [] : [repoText.place(start)]),
     repoText.leftBehind,
   ];
 };
@@ -44,4 +59,4 @@ const ofList = (repos: BoxRepos, { name, isAwake }: BoxChoice): string[] => {
   return repos.repos.length === 0 ? [repoText.empty(name)] : [];
 };
 
-export const repoNotes = { wrong, ofStart, ofList };
+export const repoNotes = { isOddBranch, wrong, ofStart, ofList };

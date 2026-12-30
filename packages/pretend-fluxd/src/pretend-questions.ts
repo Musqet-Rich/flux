@@ -115,8 +115,8 @@ export class PretendQuestions {
       return { parts: [{}] };
     }
     if (method === 'command.send' && requests.isParams(method, params)) {
-      if (PretendCommands.hasAddress(params))
-        return no('bad_request', 'a repo is named by its name');
+      if (PretendCommands.mayHoldAddress(params))
+        return no('bad_request', 'a repo and a branch go by their names');
       const order = commands.long.shorten(params);
       if (!commands.takes(order)) return no('bad_request', 'this does not fit in the log');
       const result = commands.accept(order);

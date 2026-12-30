@@ -1,5 +1,5 @@
 import type { Command, CommandArgs, CommandResult, QueueItem, Requests } from '@flux/protocol';
-import { commands, features, ids, repoName } from '@flux/protocol';
+import { branchName, commands, features, ids, repoName } from '@flux/protocol';
 
 import type { Clock } from './clocks.ts';
 import { LongTexts } from './long-texts.ts';
@@ -43,11 +43,16 @@ export class PretendCommands {
     this.#parts = parts;
   }
 
-  // Whether it names a repo by what could hold a password.
-  static hasAddress({ name, args }: Order): boolean {
+  // Whether it names a repo or a branch by what could hold a password.
+  static mayHoldAddress({ name, args }: Order): boolean {
     if (name !== 'session.open' || !commands.understands(name, args)) return false;
-    const remote = args.repo?.remote;
-    return typeof remote === 'string' && !repoName.isName(remote);
+    const { repo, branch } = args;
+    const { remote, folder } = repo ?? {};
+    return (
+      (typeof remote === 'string' && !repoName.isName(remote)) ||
+      (typeof folder === 'string' && !folder.startsWith('/')) ||
+      (typeof branch === 'string' && !branchName.isName(branch))
+    );
   }
 
   // Whether it fits in the log.

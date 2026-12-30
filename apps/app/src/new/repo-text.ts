@@ -11,7 +11,9 @@ interface Start {
 
 const place = ({ name, branch, usual, hasRemote }: Start): string => {
   const own = `Starts in its own worktree of ${name}`;
-  if (branch !== '') return `${own}, on the branch ${branch}, or one beside it if that is in use.`;
+  if (branch !== '') {
+    return `${own}, on the branch ${branch}, or one beside it if that is in use. That branch has to be there already.`;
+  }
   if (!hasRemote) return `${own}, from its ${usual ?? 'default branch'}.`;
   return `${own}, from the latest ${usual ?? 'state of its default branch'}.`;
 };
@@ -38,6 +40,13 @@ const mayLack = 'There may be more repos than these. Any can be named by its add
 const notHere = (name: string, box: string): string =>
   `${name} is only a folder on another box, so ${box} does not have it. Choose again.`;
 
+// The box cannot start in any, or has not said yet that it can.
+const notOffered = (name: string, box: string): string =>
+  `A session cannot start in ${name} on ${box}. Choose No repo, or another box.`;
+
+// Without what was typed: it may be an address, with a password in it.
+const noBranch = 'Git allows no branch of this name.';
+
 const noAddress = 'This is not the address of a repo. It is like https://example.com/team/web.';
 
 const wantsAddress = 'Write or paste the address of the repo.';
@@ -55,6 +64,8 @@ export const repoText = {
   empty,
   mayLack,
   notHere,
+  notOffered,
+  noBranch,
   noAddress,
   wantsAddress,
   understood,

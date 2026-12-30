@@ -15,9 +15,9 @@ interface Props {
 
 // The repo that a new session works in, by the list of its box or by its address, and its branch.
 export const NewRepo = ({ view, fresh, isStill, about }: Props): ReactElement | null => {
-  const { isOffered, options, chosen, branch, wrong } = view;
-  if (!isOffered) return null;
+  const { isOffered, options, chosen, branch, isBranchWrong, repo } = view;
   const { choice } = chosen;
+  if (!isOffered && choice.is === 'none') return null;
   return (
     <>
       <OptField
@@ -31,28 +31,28 @@ export const NewRepo = ({ view, fresh, isStill, about }: Props): ReactElement | 
           fresh.branch.set('');
         }}
       />
-      {choice.is === 'address' ? (
+      {isOffered && choice.is === 'address' ? (
         <PathField
           {...{ isStill, about }}
           label="Address of the repo"
           hint="https://example.com/team/web"
           text={choice.text}
-          isWrong={wrong !== undefined && choice.text.trim() !== ''}
+          isWrong={repo === undefined && choice.text.trim() !== ''}
           change={(text) => {
             fresh.repo.set({ is: 'address', text });
           }}
         />
       ) : null}
-      {choice.is === 'none' ? null : (
+      {isOffered && choice.is !== 'none' ? (
         <PathField
           {...{ isStill, about }}
           label="Branch, if it matters"
           hint="The usual one"
           text={branch}
-          isWrong={false}
+          isWrong={isBranchWrong}
           change={fresh.branch.set}
         />
-      )}
+      ) : null}
     </>
   );
 };

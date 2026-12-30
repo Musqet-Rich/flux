@@ -133,12 +133,26 @@ export const commandChecks: readonly SharedCheck[] = [
     },
     async ({ bench, connect }) => {
       const app = await connect();
-      const repo = { remote: `https://me:${word}@example.invalid/team/web` };
-      const args = { agent: bench.agent, title: 'Not this', message: { text: 'Hello' }, repo };
+      const address = `https://me:${word}@example.invalid/team/web`;
+      // Also if it was put in the wrong field.
+      const places = [
+        { repo: { remote: address } },
+        { repo: { box: bench.box, folder: address } },
+        { repo: { remote: 'example.invalid/team/web' }, branch: address },
+      ];
       const until = Date.now() + 60_000;
-      const order = { id: crypto.randomUUID(), to: bench.box, name: 'session.open', args, until };
-      const { code } = await app.refusal('command.send', order);
-      must(code === 'bad_request', 'it is a bad request');
+      const codes = await Promise.all(
+        places.map(async (place) => {
+          const args = { agent: bench.agent, title: 'Not this', message: { text: 'No' }, ...place };
+          const id = crypto.randomUUID();
+          const order = { id, to: bench.box, name: 'session.open', args, until };
+          return (await app.refusal('command.send', order)).code;
+        }),
+      );
+      must(
+        codes.every((code) => code === 'bad_request'),
+        'each is a bad request',
+      );
       // Once this is answered, whatever was written has come too.
       await app.rows();
       must(!JSON.stringify(app.frames).includes(word), 'the address comes back nowhere');
