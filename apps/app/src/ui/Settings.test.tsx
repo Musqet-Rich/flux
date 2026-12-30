@@ -234,3 +234,10 @@ test('a change that is refused after the settings were closed is still told', as
   one.click('Defaults');
   expect(text(one)).toContain('Not saved: it was changed somewhere else just now.');
 });
+
+test('it is said which sessions never settle by themselves', () => {
+  const { page } = openPage([], { settings: { page: 'defaults' } });
+  expect(page.textContent).toContain(
+    'Nor does the Director, or a session that reports to another.',
+  );
+});

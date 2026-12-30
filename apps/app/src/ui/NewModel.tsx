@@ -13,9 +13,11 @@ interface Props {
 }
 
 // What a new session runs on. With the default it goes on following that.
-export const NewModel = ({ model, box, isStill }: Props): ReactElement => {
-  const { options, isKnown, choice, lost, pick } = model;
+export const NewModel = ({ model, box, isStill }: Props): ReactElement | null => {
+  const { tool, options, isKnown, choice, lost, pick } = model;
   const { meant } = options;
+  // That nothing can run there is said elsewhere, and its models are no matter then.
+  if (!isKnown && (tool.hasNone || tool.trouble !== undefined)) return null;
   if (!isKnown) {
     return <p className="note">{modelText.unknownText(box)} It starts with the default.</p>;
   }

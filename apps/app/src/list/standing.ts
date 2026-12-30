@@ -3,7 +3,8 @@ import type { SessionRow } from '@flux/protocol';
 import { mayBeDirector } from './may-be-director.ts';
 import { placeHolds } from './place-holds.ts';
 
-// Where a session stands in the inbox (4-session-life, 2.3). `starting`: its box has not said yet.
+// Where a session stands in the inbox (4-session-life, 2.3). `starting`: its box has not
+// said yet, or its first turn is still to come.
 export type Standing =
   | 'starting'
   | 'working'
@@ -42,6 +43,9 @@ const isQuiet = (row: SessionRow, judge: Judge): boolean => {
   return now - last >= settleAfter * aDay;
 };
 
+// A message waits and no turn was ever begun, so there is nothing that could be over.
+const isNew = ({ state, queued }: SessionRow): boolean => state?.turn === null && queued > 0;
+
 // The first that fits counts. The box gives the facts, and this is left to the app because it
 // changes with the clock.
 export const standing = (row: SessionRow, judge: Judge): Standing => {
@@ -54,5 +58,8 @@ export const standing = (row: SessionRow, judge: Judge): Standing => {
     if (placeHolds(row, judge.now)) return row.place?.place === 'snoozed' ? 'snoozed' : 'settled';
     if (isQuiet(row, judge)) return 'settled';
   }
-  return needsYou(row) ? 'needs_you' : 'finished';
+  if (needsYou(row)) return 'needs_you';
+  if (!isNew(row)) return 'finished';
+  // Such as making its worktree.
+  return state.doing === 'none' ? 'starting' : 'working';
 };

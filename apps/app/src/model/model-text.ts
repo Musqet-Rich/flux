@@ -70,6 +70,17 @@ const unknownText = (box: string): string =>
 
 const noEfforts = ({ name }: OfferedModel): string => `${name} has no efforts to choose from.`;
 
+// Why an agent cannot be used, as its box says it, and what to do. `box`: missing where only that one is
+// meant.
+const troubleText = (trouble: string | undefined, of?: { agent: string; box: string }): string =>
+  [
+    of && `${agentName(of.agent)} on ${of.box} cannot be used.`,
+    trouble,
+    'Mend it there, or update it if it is too old.',
+  ]
+    .filter((part) => part !== undefined)
+    .join(' ');
+
 export const modelText = {
   agentName,
   knownAgent,
@@ -82,4 +93,5 @@ export const modelText = {
   lostText,
   unknownText,
   noEfforts,
+  troubleText,
 };
