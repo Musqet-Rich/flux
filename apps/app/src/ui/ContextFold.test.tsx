@@ -150,3 +150,40 @@ test('a turn that ends under a finger does not make "Go back" a yes', () => {
   one.click('Yes, clear it');
   expect(one.sent()).toMatchObject({ name: 'session.clear' });
 });
+
+test('what it must not forget is there again if its box refuses, and not after it worked', () => {
+  const one = open();
+  const words = (): string | undefined =>
+    one.page.querySelector<HTMLInputElement>('form.keep input')?.value;
+  const ends = (seq: number, state: string, code: string | null = null): void => {
+    const { id } = one.sent();
+    one.box(() => {
+      one.seam.line.entries(result(seq, { id, state, code }));
+    });
+  };
+  write(one, 'the open questions');
+  one.click('Compact now');
+  expect(words()).toBe('');
+  ends(50, 'failed', 'interrupted');
+  expect(one.text()).toContain('The context was not compacted');
+  expect(words()).toBe('the open questions');
+  press(one, 'Context');
+  press(one, 'Context');
+  expect(words()).toBe('the open questions');
+  one.click('Compact now');
+  expect(one.sent().args).toEqual({ wanted: true, keep: 'the open questions' });
+  ends(51, 'done');
+  expect(words()).toBe('');
+});
+
+test('words typed while it is refused stay', () => {
+  const one = open();
+  write(one, 'the open questions');
+  one.click('Compact now');
+  write(one, 'the plan');
+  const { id } = one.sent();
+  one.box(() => {
+    one.seam.line.entries(result(50, { id, state: 'refused', code: 'not_possible' }));
+  });
+  expect(one.page.querySelector<HTMLInputElement>('form.keep input')?.value).toBe('the plan');
+});

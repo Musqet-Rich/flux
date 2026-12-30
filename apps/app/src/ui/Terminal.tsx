@@ -12,7 +12,7 @@ const nothing = (): void => {};
 // A simple terminal: what each command said, and a line to type in. `name` is that of the box.
 export const Terminal = ({
   terminal,
-  view: { runs, folder },
+  view: { runs, folder, refused },
   off,
   name,
 }: OpenTerminal & { name: string }): ReactElement => {
@@ -53,7 +53,7 @@ export const Terminal = ({
           ))}
         </div>
       </section>
-      <TerminalInput now={now} off={off} run={run} stop={terminal.stop} />
+      <TerminalInput {...{ now, off, refused, run }} stop={terminal.stop} />
     </div>
   );
 };

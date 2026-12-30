@@ -38,6 +38,8 @@ export interface TerminalView {
   readonly folder: string | undefined;
   // Why it could not say so.
   readonly why: FrameError['code'] | undefined;
+  // The last command, if it was refused: it was not run, so it is there to be changed or tried again.
+  readonly refused?: string | undefined;
 }
 
 export interface Terminal extends Watched<TerminalView> {
@@ -104,7 +106,7 @@ class OneTerminal implements Terminal {
   readonly run = (command: string): void => {
     const { runs, folder } = this.now();
     const run = fresh(command, folder);
-    this.#set({ runs: [...runs.slice(1 - mostRuns), run] });
+    this.#set({ runs: [...runs.slice(1 - mostRuns), run], refused: undefined });
     void this.#send(run);
   };
 
@@ -142,6 +144,7 @@ class OneTerminal implements Terminal {
       const code = codeOf(error);
       if (!isUnsure(code)) {
         this.#change(id, { state: 'refused', code });
+        this.#set({ refused: command });
         return;
       }
     }

@@ -2,11 +2,12 @@ import type { ReactElement } from 'react';
 
 import { useWatched } from '../hooks/useWatched.ts';
 import type { Pairing } from '../pair/pairing.ts';
+import { whyEnded } from '../pair/why-ended.ts';
 import { Digits } from './Digits.tsx';
 import { FirstScreen } from './FirstScreen.tsx';
 import { LosesKey } from './LosesKey.tsx';
+import { NotPaired } from './NotPaired.tsx';
 import { PairAnew } from './PairAnew.tsx';
-import { PairingEnded } from './PairingEnded.tsx';
 
 interface Props {
   pairing: Pairing;
@@ -44,14 +45,22 @@ export const PairingScreen = ({ pairing, isMember, back, take }: Props): ReactEl
         </FirstScreen>
       );
     case 'ended':
-      return <PairingEnded why={state.why} {...{ take, goBack }} />;
+      return (
+        <NotPaired {...{ take, goBack }}>
+          <p>{whyEnded[state.why]}</p>
+        </NotPaired>
+      );
     case 'cannot':
-      return state.error.code === 'loses_key' ? (
-        <LosesKey actions={goBack} />
-      ) : (
+      if (state.error.code === 'loses_key') return <LosesKey actions={goBack} />;
+      // No link helps a browser that cannot make a key.
+      return state.error.code === 'no_key' ? (
         <FirstScreen title="Not paired" actions={goBack}>
           <p>{state.error.message}</p>
         </FirstScreen>
+      ) : (
+        <NotPaired {...{ take, goBack }}>
+          <p>{state.error.message}</p>
+        </NotPaired>
       );
     default:
       return state satisfies never;

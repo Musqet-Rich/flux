@@ -17,11 +17,13 @@ export interface Asked {
   isBad: boolean;
   // Another press adds nothing.
   isAsked: boolean;
+  // What a compaction that did not come about was to keep.
+  keep?: string | undefined;
 }
 
 type Row = Pick<SessionRow, 'session' | 'state'>;
 
-const { asOf, isLost, failureText } = commandFacts;
+const { asOf, isLost, failureText, argsOf } = commandFacts;
 
 const count = new Intl.NumberFormat('en-GB');
 const tokens = (many: number): string => `${count.format(many)} tokens`;
@@ -99,7 +101,10 @@ const asked = (
   }
   const one = asOf(where.now, last);
   const isBad = isLost(one.state);
-  return { text: isBad ? failureText(one) : wayText(one, where), isBad, isAsked: !isBad };
+  const keep = argsOf(one, 'session.compact')?.keep ?? undefined;
+  return isBad
+    ? { text: failureText(one), isBad, isAsked: false, keep }
+    : { text: wayText(one, where), isBad, isAsked: true };
 };
 
 // What the agent of a session holds, and what can be done about it (4-session-life, 3.9 and 3.10).

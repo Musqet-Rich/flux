@@ -208,6 +208,13 @@ test('what is no link of this address is refused in words that do not repeat it'
   expect(fieldOf(page).value).toBe('');
   expect(start.now().is).toBe('no_key');
   expect(relay.sockets.all).toEqual([]);
+  // A second one in a row is said anew, or a screen reader would be silent.
+  const said = page.querySelector('.by-link output')?.firstChild;
+  put(page, 'nothing');
+  const again = page.querySelector('.by-link output')?.firstChild;
+  expect(again?.textContent).toBe(said?.textContent);
+  expect(again).not.toBe(said);
+  expect(fieldOf(page).getAttribute('aria-invalid')).toBe('true');
 });
 
 test('a removed app is paired anew by the field below that, and nothing of before is in use', async () => {
