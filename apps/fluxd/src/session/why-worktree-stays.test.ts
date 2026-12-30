@@ -29,7 +29,9 @@ test('a session in the same folder that another box runs by now is not in the wa
   const { parts, log, store, folder } = await removalWorld();
   const other = `${BOX}-two`;
   store.append([sessionLog(parts, other).change({ run: 'finished', doing: 'none', folder })]);
-  expect(whyWorktreeStays.why(parts, log)).toBe('Another session works in it.');
+  expect(whyWorktreeStays.why(parts, log)).toBe(
+    'Another session works in it, or did and can still be brought back.',
+  );
   const body = { box: APP, how: 'taken', position: { log: store.log, seq: 1000 } };
   store.append([{ kind: 'session.owner', session: other, term: 2, body }]);
   expect(whyWorktreeStays.why(parts, log)).toBeUndefined();
