@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  readdir,
+  readFile,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -194,4 +203,80 @@ test('what cannot be erased is no success', async () => {
   const erasing = claudeHistory.erase({ session, accountFolder, env: {} }, yes);
   await expect(erasing).rejects.toThrow('EACCES');
   await chmod(dirname(path), 0o700);
+});
+
+const keptOf = (id: string): readonly string[] => [
+  join('file-history', id, 'copy@v1'),
+  join('session-env', id, 'hook.sh'),
+  join('todos', `${id}-agent-${id}.json`),
+  join('debug', `${id}.txt`),
+];
+
+test('erasing takes all that is kept by the id of the session, and nothing else', async () => {
+  const accountFolder = await tempFolder();
+  const [session, other] = [randomUUID(), randomUUID()];
+  const shared = [
+    'history.jsonl',
+    join('shell-snapshots', 'one.sh'),
+    join('todos', `${session}-agent-note.txt`),
+    join('todos', `${session}.json`),
+    join('debug', `${session}.txt.old`),
+    join('file-history', `${session}-more`, 'copy@v1'),
+  ];
+  const all = [...keptOf(session), ...keptOf(other), ...shared];
+  await Promise.all(all.map((path) => put(join(accountFolder, path), 'x')));
+  await claudeHistory.erase({ session, accountFolder, env: {} }, () => false);
+  const files = async (): Promise<readonly string[]> => {
+    const found = await readdir(accountFolder, { recursive: true, withFileTypes: true });
+    const paths = found.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
+    return paths.map((path) => path.slice(accountFolder.length + 1)).toSorted();
+  };
+  expect(await files()).toEqual(all.toSorted());
+  // There is no history any more, and no project.
+  await claudeHistory.erase({ session, accountFolder, env: {} }, yes);
+  expect(await files()).toEqual([...keptOf(other), ...shared].toSorted());
+  expect(await readdir(join(accountFolder, 'session-env'))).toEqual([other]);
+});
+
+test.each(['file-history', 'session-env', 'todos', 'debug'])(
+  'nothing is erased behind a link in place of %s, and the history stays to be found again',
+  async (name) => {
+    const [accountFolder, elsewhere] = [await tempFolder(), await tempFolder()];
+    const session = randomUUID();
+    const history = await put(join(accountFolder, 'projects', 'a', `${session}.jsonl`), '{}\n');
+    const behind = await put(join(elsewhere, session, 'one'), 'x');
+    await symlink(elsewhere, join(accountFolder, name));
+    const erasing = claudeHistory.erase({ session, accountFolder, env: {} }, yes);
+    await expect(erasing).rejects.toThrow(`behind the link ${join(accountFolder, name)}`);
+    expect(await readFile(behind, 'utf8')).toBe('x');
+    expect(await readFile(history, 'utf8')).toBe('{}\n');
+  },
+);
+
+test('a link by the id of the session goes itself, and what it leads to stays', async () => {
+  const [accountFolder, elsewhere] = [await tempFolder(), await tempFolder()];
+  const session = randomUUID();
+  const behind = await put(join(elsewhere, 'one'), 'x');
+  const kept = join(accountFolder, 'file-history');
+  await mkdir(kept);
+  await symlink(elsewhere, join(kept, session));
+  await claudeHistory.erase({ session, accountFolder, env: {} }, yes);
+  expect(await readdir(kept)).toEqual([]);
+  expect(await readFile(behind, 'utf8')).toBe('x');
+});
+
+test('the history stays until all else of the session could be erased', async () => {
+  const accountFolder = await tempFolder();
+  const session = randomUUID();
+  const history = await put(join(accountFolder, 'projects', 'a', `${session}.jsonl`), '{}\n');
+  const copies = join(accountFolder, 'file-history');
+  await put(join(copies, session, 'copy@v1'), 'x');
+  await chmod(join(copies, session), 0o500);
+  const erase = (): Promise<void> => claudeHistory.erase({ session, accountFolder, env: {} }, yes);
+  // Which error it is depends on Node.
+  await expect(erase()).rejects.toThrow(copies);
+  expect(await readFile(history, 'utf8')).toBe('{}\n');
+  await chmod(join(copies, session), 0o700);
+  await erase();
+  expect(await readdir(copies)).toEqual([]);
 });

@@ -6,6 +6,7 @@ import { HistoryUnreadableError } from '../history-unreadable-error.ts';
 import { claudeFolder } from './claude-folder.ts';
 import { deadLink } from './dead-link.ts';
 import { isMissing } from './is-missing.ts';
+import { keptBySession } from './kept-by-session.ts';
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 
@@ -53,14 +54,16 @@ const filesOf = async ({ session, ...place }: HistoryPlace): Promise<readonly st
   return paths.filter((_, at) => there[at] === true);
 };
 
-// All there is of a session, as whole folders and files. What is beside a history comes before it, and
-// can be there without it. Rejects as `of` does.
+// All there is of a session, as whole folders and files. What is beside a history or kept elsewhere
+// comes before it, and can be there without it. Rejects as `of` does.
 const allOf = async (place: HistoryPlace): Promise<readonly string[]> => {
   const files = await filesOf(place);
   if (!uuid.test(place.session)) return [];
-  const projects = join(claudeFolder(place), 'projects');
+  const folder = claudeFolder(place);
+  const kept = await keptBySession(folder, place.session);
+  const projects = join(folder, 'projects');
   const names = await readdir(projects).catch(noneIfMissing);
-  return [...names.map((name) => join(projects, name, place.session)), ...files];
+  return [...kept, ...names.map((name) => join(projects, name, place.session)), ...files];
 };
 
 // The files a session has: its histories, and what is kept beside one of them.
