@@ -119,6 +119,22 @@ test('nothing in it is larger than an app may have, and it is read from any plac
   await expect(own).rejects.toMatchObject({ code: 'too_much' });
 });
 
+test('a copy that nobody waits for any more ends at its next piece, and nothing of it stays', async () => {
+  const { files, folder, names } = await world();
+  writeFileSync(join(folder, 'large.bin'), new Uint8Array(5 * megabyte));
+  const answers = [true, true, false];
+  const copied: number[] = [];
+  const isWanted = (): boolean => {
+    copied.push(...names().map((name) => statSync(join(files.shared.folder, name)).size));
+    return answers.shift() === true;
+  };
+  await expect(files.give(folder, 'large.bin', isWanted)).rejects.toThrow('being ended');
+  expect(copied).toEqual([0, megabyte, 2 * megabyte]);
+  expect(names()).toEqual([]);
+  // The next one does not wait for it.
+  await expect(files.give(folder, 'large.bin')).resolves.toMatchObject({ size: 5 * megabyte });
+});
+
 test('nothing leads out of it, and what git or Flux keeps for itself is not in it', async () => {
   const made = await world();
   const { outside, shared, files, git, folder } = made;

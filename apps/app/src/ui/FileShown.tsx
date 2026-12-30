@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { useEffect, useRef } from 'react';
 
 import { filesText } from '../details/files-text.ts';
+import { DownloadFile } from './DownloadFile.tsx';
 import type { FileProps } from './FileBody.tsx';
 import { FileBody } from './FileBody.tsx';
 import { Icon } from './Icon.tsx';
@@ -22,7 +23,8 @@ export const FileShown = ({ back, ...props }: Props): ReactElement => {
     if (isAlone && document.activeElement === document.body) title.current?.focus();
   }, [isAlone]);
   const isGone = id !== undefined && shared === undefined;
-  const why = isGone ? filesText.gone : filesText.tooLarge(size);
+  const why = isGone ? filesText.gone : filesText.tooLarge(size, shared !== undefined);
+  const name = path.split('/').at(-1) ?? path;
   return (
     <div className="stack">
       {back === undefined ? null : (
@@ -35,10 +37,15 @@ export const FileShown = ({ back, ...props }: Props): ReactElement => {
         <bdi>{path}</bdi>
       </h3>
       {note === undefined ? null : <p dir="auto">{note}</p>}
+      {shared === undefined ? null : (
+        <div>
+          <DownloadFile parts={props.parts} file={{ ...shared, name, size }} />
+        </div>
+      )}
       {why === undefined ? (
         <FileBody
           {...props}
-          name={path.split('/').at(-1) ?? path}
+          name={name}
           toTitle={() => {
             title.current?.focus();
           }}

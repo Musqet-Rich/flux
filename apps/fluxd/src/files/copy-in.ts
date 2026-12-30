@@ -27,11 +27,13 @@ const noRoom = new Set(['ENOSPC', 'EDQUOT']);
 // What a disk says that has no second names for a file.
 const noLinks = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK']);
 
+const always = (): boolean => true;
+
 // Whether it has as much as it said. Never all of it in memory.
 const copy = async (
   from: FileHandle,
   to: FileHandle,
-  { size, folder }: { size: number; folder: string },
+  { size, folder, isWanted }: { size: number; folder: string; isWanted: () => boolean },
 ): Promise<boolean> => {
   const pieces: AsyncIterable<Buffer> = from.createReadStream({
     autoClose: false,
@@ -40,6 +42,7 @@ const copy = async (
   });
   let has = 0;
   for await (const piece of pieces) {
+    if (!isWanted()) throw new RepoError('Your turn is being ended.');
     has += piece.length;
     // Somebody writes to it, and may never end.
     if (has > size) return false;
@@ -75,12 +78,12 @@ const into = async (
   { path: folder }: SharedFolder,
   part: string,
   to: FileHandle,
-  { from, given }: { from: FileHandle; given: string },
+  { from, given, isWanted }: { from: FileHandle; given: string; isWanted: () => boolean },
 ): Promise<GivenFile | undefined> => {
   const before = await from.stat({ bigint: true });
   const size = Number(before.size);
   mustHaveRoom(folder, size);
-  const isWhole = await copy(from, to, { size, folder });
+  const isWhole = await copy(from, to, { size, folder, isWanted });
   if (!isWhole || versionOf(await from.stat({ bigint: true })) !== versionOf(before))
     return undefined;
   await to.sync();
@@ -94,17 +97,19 @@ const into = async (
 
 // Copies an open file into the shared folder. Nothing if it was changed meanwhile. Until it is whole
 // and on the disk it has a name that no app is shown, and if anything fails nothing of it stays.
+// `isWanted` is asked before each piece, as a large file takes minutes and its turn may be stopped.
 export const copyIn = async (
   shared: SharedFolder,
   from: FileHandle,
   given: string,
+  isWanted = always,
 ): Promise<GivenFile | undefined> => {
   shared.ready();
   const part = shared.partPath();
   try {
     const to = await open(part, 'wx', 0o600);
     try {
-      return await into(shared, part, to, { from, given });
+      return await into(shared, part, to, { from, given, isWanted });
     } finally {
       await to.close();
     }

@@ -37,7 +37,8 @@ export const sendWorld = async (
   const files: Files = {
     ...noRepos.files,
     give: (...asked) => {
-      taken.push(asked);
+      const [folder, path] = asked;
+      taken.push([folder, path]);
       return give(...asked);
     },
   };

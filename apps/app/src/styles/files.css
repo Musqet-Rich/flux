@@ -134,19 +134,54 @@
   max-width: 100%;
   margin: 0 auto;
 }
-/* A file from the agent: one line of the chat, all of which can be pressed. */
+/* A file from the agent: one line of the chat, which can be pressed, and below it how far its download is. */
 .sent-file {
   width: 100%;
   max-width: 440px;
-  min-height: 46px;
-  padding: 8px 13px;
-  text-align: start;
   border: 1px solid var(--border);
   border-radius: 14px;
 }
-.sent-file:hover {
+.sent-file > .file {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 13px;
+  text-align: start;
+  border-radius: 14px;
+}
+.sent-file > button.file:hover {
   background: var(--panel2);
 }
 .sent-file .sub {
   display: block;
+}
+.sent-file > p {
+  margin: 0;
+  padding: 0 13px 8px;
+}
+.way-here {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.way-here > .grow {
+  flex-basis: 150px;
+}
+.way-here > .grow:empty {
+  flex-basis: 0;
+}
+.sent-file > .way-here:not(:has(> .grow:empty)) {
+  padding: 0 13px 8px;
+}
+.way-here .btn {
+  min-height: 44px;
+}
+.how-far {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.how-far > progress {
+  width: 110px;
+  accent-color: var(--accent);
 }

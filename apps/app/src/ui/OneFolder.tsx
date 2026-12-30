@@ -1,23 +1,21 @@
 import type { FolderFile } from '@flux/protocol';
 import type { ReactElement } from 'react';
-import { useCallback, useRef } from 'react';
+import { useRef } from 'react';
 
 import { filesText } from '../details/files-text.ts';
-import { useReading } from '../hooks/useReading.ts';
+import type { FolderAsked } from '../hooks/useFolder.ts';
+import { useFolder } from '../hooks/useFolder.ts';
+import type { OpenInPanel } from '../hooks/useOpenFile.ts';
 import { useRowFocus } from '../hooks/useRowFocus.ts';
-import type { AppParts } from '../page/app-parts.ts';
+import { fileRow } from '../page/file-row.ts';
 import { FileItem } from './FileItem.tsx';
 import { Icon } from './Icon.tsx';
 import { ReadingState } from './ReadingState.tsx';
 
-export interface FolderProps {
-  parts: Pick<AppParts, 'connection'>;
-  session: string;
-  // Another one if it may have changed since.
-  when: string;
-  // The path of the file that is shown beside it.
+export interface FolderProps extends FolderAsked {
+  // The row of the file that is shown beside it.
   shown: string | undefined;
-  open: (file: { path: string; size: number | undefined }) => void;
+  open: OpenInPanel['open'];
 }
 
 interface Props extends FolderProps {
@@ -47,18 +45,16 @@ const Up = ({ path, goTo }: Pick<Props, 'path' | 'goTo'>): ReactElement => (
 
 // One folder of a session, with the way up and into those in it.
 export const OneFolder = (props: Props): ReactElement => {
-  const { parts, session, when, shown, open, path, from, goTo } = props;
+  const { parts, box, shown, open, path, from, goTo } = props;
   const { connection } = parts;
   const element = useRef<HTMLDivElement>(null);
-  const ask = useCallback(
-    () => connection.ask('files.list', { session, ...(path !== '' && { path }) }, session),
-    [connection, session, path],
-  );
-  const reading = useReading(ask, { when, isHeld: false });
+  const reading = useFolder(props, path);
   const { said } = reading;
+  const sharedAt = (at: string) => (box === undefined ? undefined : { box, path: at });
+  const row = (at: string): string => fileRow({ path: at, shared: sharedAt(at) });
   // The row that led here is gone. Up again it waits for the one it came from.
   useRowFocus(element, {
-    path: from ?? '..',
+    path: from === undefined ? '..' : row(from),
     isReady: from === undefined || said !== undefined,
     orFirst: true,
   });
@@ -67,14 +63,15 @@ export const OneFolder = (props: Props): ReactElement => {
     const isFolder = type === 'folder';
     const press = (): void => {
       if (isFolder) goTo(id);
-      else open({ path: id, size });
+      else open({ path: id, size, shared: sharedAt(id) });
     };
     return (
       <FileItem
         key={id}
-        {...{ id, name, isFolder }}
+        id={row(id)}
+        {...{ name, isFolder }}
         about={filesText.about({ ...rest, name, type, size })}
-        isShown={id === shown}
+        isShown={row(id) === shown}
         open={isFolder || type === 'file' ? press : undefined}
       />
     );

@@ -108,3 +108,17 @@ test('one that is there when the turn is over is not sent, and no copy stays', a
   await undone.promise;
   expect(sent()).toEqual([]);
 });
+
+test('a copy is wanted for as long as the turn that asked for it runs', async () => {
+  const asked = Promise.withResolvers<() => boolean>();
+  const { box, session, send, stop } = await world({}, (_folder, _path, isWanted = () => false) => {
+    asked.resolve(isWanted);
+    return Promise.resolve(report);
+  });
+  await send({ path: 'a' });
+  const isWanted = await asked.promise;
+  expect(isWanted()).toBe(true);
+  stop();
+  await box.until(() => box.bodies('turn.ended', session).length > 0);
+  expect(isWanted()).toBe(false);
+});

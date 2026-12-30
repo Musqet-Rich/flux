@@ -1,9 +1,11 @@
-import { attachmentLimits } from '@flux/protocol';
+import { attachmentLimits, folderFiles } from '@flux/protocol';
 import { clocks, pretendFluxd } from '@flux/pretend-fluxd';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { HandKeep } from '../../test/hand-keep.ts';
 import { newSession } from '../../test/made-up.ts';
 import { Connection } from '../connection/connection.ts';
+import { Downloads } from './downloads.ts';
 import { fileParts } from './file-parts.ts';
 
 beforeEach(() => {
@@ -44,4 +46,25 @@ test('a file goes to the box through breaks of the line, and comes back the same
   await vi.advanceTimersByTimeAsync(5000);
   expect(new Uint8Array(await (await read).arrayBuffer())).toEqual(content);
   await expect(readFile(id, session)).resolves.toBe(attached.own(id));
+});
+
+test('a file in the shared folder comes to the device through breaks of the line', async () => {
+  const box = pretendFluxd({ clock: clocks.real, pace: 400, delay: 5 });
+  const connection = new Connection(box, { version: '3.0.0' });
+  await vi.advanceTimersByTimeAsync(20);
+  const { hold, keep, saved } = new HandKeep();
+  const { downloads } = fileParts(connection, { hold, keep });
+  const [home] = connection.boxes.now().boxes;
+  const file = { box: String(home?.box), path: 'long.log' };
+  downloads.start({ ...file, name: 'long.log' });
+  const now = () => downloads.now().get(Downloads.keyOf(file));
+  await vi.advanceTimersByTimeAsync(7);
+  box.cut();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(now()?.state).toBe('going');
+  connection.tryNow();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(now()?.state).toBe('done');
+  expect(saved.map(({ blob }) => blob.size)).toEqual([now()?.size]);
+  expect(now()?.size).toBeGreaterThan(folderFiles.limits.part);
 });

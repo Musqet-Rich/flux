@@ -18,10 +18,12 @@ const folderLimits = ({ files, cut }: Folder): string | undefined =>
     : undefined;
 
 // Why one is not even asked for, if its size is known.
-const tooLarge = (size: number | undefined): string | undefined =>
-  size !== undefined && size > folderFiles.limits.file
-    ? `This file has ${sizeText(size)}, and Flux shows at most ${sizeText(folderFiles.limits.file)}.`
-    : undefined;
+const tooLarge = (size: number | undefined, isShared: boolean): string | undefined => {
+  const most = folderFiles.limits.file;
+  if (size === undefined || size <= most) return undefined;
+  const what = `This file has ${sizeText(size)}, and Flux shows at most ${sizeText(most)}.`;
+  return isShared ? `${what} It can be downloaded.` : what;
+};
 
 const howMuch = ({ has, size }: { has: number; size: number }): string | undefined =>
   has < size ? `The first ${sizeText(has)} of ${sizeText(size)}.` : undefined;
