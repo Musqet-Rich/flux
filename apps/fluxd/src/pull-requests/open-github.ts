@@ -63,8 +63,10 @@ export const openGithub = ({ env: given, home }: GithubOptions): Github => {
         within,
         signal: ending.signal,
       });
-      // It counts one that is gone as a failure, and still gives the answer about the others.
-      return pullRequestAnswer(ran.output, ids) ?? whyNot(ran);
+      // It counts one that is gone as a failure, and still gives the answer about the others. One that
+      // says nothing about any of them is none.
+      const answer = pullRequestAnswer(ran.output, ids);
+      return answer && answer.seen.size + answer.refused.size > 0 ? answer : whyNot(ran);
     },
     close: () => {
       ending.abort();

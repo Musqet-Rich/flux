@@ -64,15 +64,16 @@ class PullRequestWatch {
     this.#parts = parts;
   }
 
-  // Asks if something is open and it is time.
+  // Asks if something is open and it is time. A clock calls it, so whatever goes wrong is told and
+  // never thrown: that would end fluxd.
   look(): void {
-    const { now } = this.#parts;
+    const { now, fault } = this.#parts;
     if (this.#isOver || this.#running || now() < this.#next) return;
-    const withRefused = now() >= this.#nextRefused;
-    const ids = openOnes(this.#parts, withRefused);
-    if (ids.length === 0) return;
-    if (withRefused) this.#nextRefused = now() + longest;
-    this.#running = this.#begin(ids);
+    this.#running = this.#lookNow()
+      .catch(fault)
+      .finally(() => {
+        this.#running = undefined;
+      });
   }
 
   async close(): Promise<void> {
@@ -81,13 +82,13 @@ class PullRequestWatch {
     await this.#running;
   }
 
-  async #begin(ids: readonly string[]): Promise<void> {
-    try {
-      await this.#ask(ids);
-    } catch (error) {
-      this.#parts.fault(error);
-    }
-    this.#running = undefined;
+  async #lookNow(): Promise<void> {
+    const { now } = this.#parts;
+    const withRefused = now() >= this.#nextRefused;
+    const ids = openOnes(this.#parts, withRefused);
+    if (ids.length === 0) return;
+    if (withRefused) this.#nextRefused = now() + longest;
+    await this.#ask(ids);
   }
 
   // One question after the other, and none after one that went wrong or found little budget left.

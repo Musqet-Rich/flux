@@ -259,6 +259,22 @@ test('what goes wrong in fluxd itself is told as such, and it goes on', async ()
   expect(hub.asked).toEqual([[one]]);
 });
 
+test('a log that cannot be read ends nothing: it is told, and looked at again', async () => {
+  const faults: unknown[] = [];
+  fault = (error) => {
+    faults.push(error);
+  };
+  has([open(one)]);
+  const wrong = new Error('wrong');
+  const values = vi.fn<LogStore['values']>(world.store.values).mockImplementationOnce(() => {
+    throw wrong;
+  });
+  await start({ ...world.store, values: values as LogStore['values'] });
+  expect([faults, hub.asked]).toEqual([[wrong], []]);
+  await pass(1);
+  expect(hub.asked).toEqual([[one]]);
+});
+
 test('one session that cannot be written keeps no other from it, and is written later', async () => {
   const faults: unknown[] = [];
   fault = (error) => {

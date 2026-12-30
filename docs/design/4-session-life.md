@@ -354,7 +354,7 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 22. **A long job that goes on after its account was used up, or the service failed, is a "carry on" turn** (5-accounts, 3.4). If its agent dies in that turn, the session goes to Needs you and not on by itself (3.2).
 23. **Where an organisation decides which MCP servers Claude Code may use, the tools of Flux can be missing,** and an older Claude Code may not start with them at all. Not tried, only read in the program: the newest says that it ignores them.
 24. **While a worktree is being made there is no turn, so nothing to stop.** Stop answers `not_possible`, and the agent goes on once the worktree is there, or the session needs the person. Mostly that is a matter of seconds, but a clone or a very large checkout can take many minutes.
-25. **A pull request that was opened without `gh`, or by a script that does not show its address, is not known to the session,** as Claude says nothing of it. Nor is one whose opening fluxd could not write down, on a full disk.
+25. **A pull request that was opened without `gh`, or by a script that does not show its address, is not known to the session,** as Claude says nothing of it. If the same command also shows another pull request after it, Claude names that one instead, so it counts as the session's own and the opened one is missing **[proved]**. Nor is one known whose opening fluxd could not write down, on a full disk.
 
 ## 5. Left out on purpose
 

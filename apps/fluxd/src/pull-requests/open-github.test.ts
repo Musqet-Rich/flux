@@ -56,6 +56,11 @@ test.each([
   ['it was asked too much', "echo 'gh: API rate limit exceeded' >&2; exit 1", 'limited'],
   ['that is all it says', `echo '{"errors":[{"message":"rate limit"}]}'; exit 1`, 'limited'],
   ['there is no way to GitHub', "echo 'error connecting: words' >&2; exit 1", 'no_answer'],
+  [
+    'it says nothing of any of them',
+    `echo '{"data":{"rateLimit":{"remaining":5},"p0":null},"errors":[{"type":"ODD"}]}'; exit 1`,
+    'no_answer',
+  ],
   ['it says something odd', "echo '<html>'", 'no_answer'],
 ])('if %s, only a word of Flux tells of it', async (_, script, why) => {
   const { hub } = await github(script);
