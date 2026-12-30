@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { made, result } from '../../test/hand-line.ts';
@@ -241,4 +241,85 @@ test('a change of only its files is told as well, and that they do not go into t
   expect(queueText(one)).toContain('It was changed somewhere else');
   becomes(one, { status: 'given', message: null }, []);
   expect(queueText(one)).toContain('What you wrote is kept here. Without its files.');
+});
+
+// Saves what was typed, and waits a moment before anything else is pressed.
+const saves = (one: OpenPage): void => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 1000 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  one.click('Save');
+  vi.setSystemTime(2000);
+};
+
+test('a double click on Save does not withdraw the change', () => {
+  const one = begin();
+  type(one, 'Second');
+  saves(one);
+  vi.setSystemTime(1300);
+  one.click('Withdraw');
+  expect(asked(one).map(({ name }) => name)).toEqual(['queue.edit']);
+  vi.setSystemTime(1700);
+  one.click('Withdraw');
+  expect(asked(one).at(-1)).toMatchObject({ name: 'cancel' });
+});
+
+test('a change on its way to a sleeping box can be withdrawn, and what was typed is still there', () => {
+  const one = begin();
+  type(one, 'Second');
+  saves(one);
+  const [edit] = asked(one);
+  one.click('Withdraw');
+  expect(asked(one).at(-1)).toMatchObject({ name: 'cancel', args: { command: edit?.id } });
+  // Also once a box has that wish.
+  one.box(() => {
+    one.seam.line.answer(one.seam.line.last('command.send'), {});
+  });
+  expect(queueText(one)).toContain('Your change is being withdrawn.');
+  expect(field(one).readOnly).toBe(true);
+  expect(() => one.button('Withdraw')).toThrow('no button');
+  seq += 1;
+  one.box(() => {
+    one.seam.line.entries(result(seq, { id: edit?.id, state: 'refused', code: 'cancelled' }));
+  });
+  expect([field(one).readOnly, field(one).value]).toEqual([false, 'Second']);
+  expect(one.page.textContent).not.toContain('was not changed');
+  one.click('Cancel');
+  expect(queueText(one)).toContain('First');
+});
+
+test('a change that could not be withdrawn is still on its way, and one can try again', () => {
+  const one = begin();
+  type(one, 'Second');
+  saves(one);
+  const [edit] = asked(one);
+  one.click('Withdraw');
+  ends(one, 'failed', 'interrupted');
+  expect(one.page.textContent).toContain('It was not withdrawn: Flux stopped part-way.');
+  expect(queueText(one)).toContain('Your change is on its way.');
+  one.click('Withdraw');
+  expect(asked(one).filter(({ name }) => name === 'cancel')).toHaveLength(2);
+  // It was made before that came.
+  seq += 1;
+  one.box(() => {
+    one.seam.line.entries(result(seq, { id: edit?.id, state: 'done' }));
+  });
+  expect(() => field(one)).toThrow('nothing');
+});
+
+test('a change that was refused by then can be changed, whatever becomes of the wish to withdraw it', () => {
+  const one = begin();
+  type(one, 'Second');
+  saves(one);
+  const [edit] = asked(one);
+  one.click('Withdraw');
+  seq += 1;
+  one.box(() => {
+    one.seam.line.entries(result(seq, { id: edit?.id, state: 'refused', code: 'not_possible' }));
+  });
+  expect(field(one).readOnly).toBe(false);
+  ends(one, 'failed', 'interrupted');
+  expect(field(one).readOnly).toBe(false);
+  expect(one.button('Save')).toBeDefined();
 });

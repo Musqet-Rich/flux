@@ -14,7 +14,9 @@ test.each([
 
 test.each([
   [1.5, [], 'At least $1.50 at API prices'],
-  [0.004, [], 'At least $0.00 at API prices'],
+  [0.004, [], 'Not known'],
+  [0, ['odd'], 'Price unknown'],
+  [0.005, [], 'At least $0.01 at API prices'],
   [1.5, ['odd'], 'At least $1.50 at API prices, and more for odd: price unknown'],
   [null, ['odd'], 'Price unknown'],
   [null, [], 'Not known'],

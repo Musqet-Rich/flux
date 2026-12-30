@@ -1,27 +1,28 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 
-const hasFiles = ({ dataTransfer }: DragEvent): boolean =>
-  dataTransfer?.types.includes('Files') === true;
+import { holdsFiles } from '../files/holds-files.ts';
 
-// Files that are dropped anywhere on the page. Without this the browser would open one in its place,
-// and the page would be gone. Gives back whether some are held over it.
+// Whoever has a window open over the page does not see what is under it.
+const isCovered = (): boolean => document.querySelector('dialog[open]') !== null;
+
+// Files that are dropped anywhere on the page, while nothing lies over it. Gives back whether some
+// are held over it. What is not taken here is left to `useDropGuard`.
 export const useDrop = (dropped: (files: readonly File[]) => void): boolean => {
   const [isOver, setIsOver] = useState(false);
   const drop = useEffectEvent(dropped);
   useEffect(() => {
     const over = (event: DragEvent): void => {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
+      if (!holdsFiles(event) || isCovered()) return;
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
       setIsOver(true);
     };
     const left = (event: DragEvent): void => {
       if (event.relatedTarget === null) setIsOver(false);
     };
     const release = (event: DragEvent): void => {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
+      if (!holdsFiles(event)) return;
       setIsOver(false);
-      drop([...(event.dataTransfer?.files ?? [])]);
+      if (!isCovered()) drop([...(event.dataTransfer?.files ?? [])]);
     };
     window.addEventListener('dragover', over);
     window.addEventListener('dragleave', left);

@@ -4,7 +4,10 @@ import type { SentCommand } from '../connection/commander.ts';
 import type { Connection } from '../connection/connection.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
+import { commandFacts } from './command-facts.ts';
 import { cutEnds } from './cut-ends.ts';
+
+const { isLost } = commandFacts;
 
 // A message of the queue that the operator is changing.
 export interface Edit {
@@ -16,8 +19,9 @@ export interface Edit {
   // What is written now.
   text: string;
   // `loading`: only a part of it came with the queue, and the rest is on its way. `cut`: it did
-  // not come, so there is nothing to change. `sent`: the change is on its way.
-  state: 'loading' | 'cut' | 'open' | 'sent';
+  // not come, so there is nothing to change. `sent`: the change is on its way. `called_off`: it is, and
+  // so is the wish not to make it.
+  state: 'loading' | 'cut' | 'open' | 'sent' | 'called_off';
 }
 
 type Line = Pick<Connection, 'command' | 'detail' | 'dismiss'>;
@@ -29,6 +33,8 @@ export class Edits implements Watched<readonly Edit[]> {
   readonly #all = watched<readonly Edit[]>([]);
   // The last command for each, if it did not work. The chat says so until the next try.
   readonly #failed = new Map<string, string>();
+  // The command for each whose change is on its way.
+  readonly #sent = new Map<string, string>();
   readonly now = this.#all.now;
   readonly watch = this.#all.watch;
 
@@ -61,6 +67,22 @@ export class Edits implements Watched<readonly Edit[]> {
     this.#change(id, { state: 'sent' });
     const edited = { text, attachments, whole: null };
     this.#follow(id, this.#line.command('queue.edit', edit.session, { message: id, edited }));
+  }
+
+  // Of a change that is on its way, such as to a box that sleeps. If that comes in time, the message
+  // stays as it was, and what was typed is there to go on with. If not, the change is made.
+  callOff(id: string): void {
+    const edit = this.#find(id);
+    const command = this.#sent.get(id);
+    if (edit === undefined || command === undefined) return;
+    this.#change(id, { state: 'called_off' });
+    const sent = this.#line.command('cancel', edit.session, { command });
+    const stop = sent.watch(() => {
+      if (!isLost(sent.now())) return;
+      stop();
+      // It can be asked for again.
+      if (this.#sent.get(id) === command) this.#change(id, { state: 'sent' });
+    });
   }
 
   drop(id: string): void {
@@ -98,9 +120,11 @@ export class Edits implements Watched<readonly Edit[]> {
   }
 
   #follow(id: string, sent: SentCommand): void {
+    this.#sent.set(id, sent.id);
     const look = (): boolean => {
       const { state } = sent.now();
       if (state === 'sending' || state === 'accepted' || state === 'started') return false;
+      this.#sent.delete(id);
       if (state === 'done') {
         this.drop(id);
         return true;

@@ -31,6 +31,7 @@ const wordsOf = (state: Edit['state'], note: string, asked: string | undefined):
     cut: `All of it could not be loaded, so it can't be changed now.`,
     open: note,
     sent: asked ?? '',
+    called_off: 'Your change is being withdrawn.',
   })[state];
 
 // A message of the queue while it is being changed. What is typed stays, whatever becomes of the
@@ -48,6 +49,9 @@ export const EditMessage = (props: EditProps): ReactElement => {
   };
   const drop = (): void => {
     edits.drop(id);
+  };
+  const callOff = (): void => {
+    edits.callOff(id);
   };
   const putInBox = (): void => {
     actions.writeOn(session, text);
@@ -75,7 +79,8 @@ export const EditMessage = (props: EditProps): ReactElement => {
         <EditButtons
           save={isOpen && now !== undefined ? save : undefined}
           putInBox={isOpen && now === undefined ? putInBox : undefined}
-          drop={state === 'sent' ? undefined : drop}
+          callOff={state === 'sent' ? callOff : undefined}
+          drop={state === 'sent' || state === 'called_off' ? undefined : drop}
         />
       </div>
     </div>

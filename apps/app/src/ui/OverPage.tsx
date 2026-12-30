@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 
 import { useDetails } from '../hooks/useDetails.ts';
+import { useDropGuard } from '../hooks/useDropGuard.ts';
 import type { InboxView } from '../hooks/useInbox.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
@@ -19,6 +20,7 @@ export const OverPage = ({
 }): ReactElement => {
   const { settings, isSearch } = useWatched(parts.navigation);
   const { isShown, isBeside } = useDetails(parts);
+  useDropGuard();
   return (
     <>
       <Toast places={parts.places} />
