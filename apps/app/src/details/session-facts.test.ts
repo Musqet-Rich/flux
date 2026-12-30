@@ -1,3 +1,4 @@
+import type { SessionState } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { madeRow, madeState } from '../../test/made-row.ts';
@@ -46,6 +47,16 @@ test('a session in a repo has its repo, branch and context', () => {
     'Branch: fix',
     'Context: 84,000 tokens. It was 9,000 tokens after it last made room.',
   ]);
+});
+
+test('a worktree that was removed is named as gone, and not while the next one is made', () => {
+  const its = { repo: { remote: 'example.com/team/web' }, branch: 'fix', folder: null };
+  const about = (more: Partial<SessionState>): string[] =>
+    lines(found({ row: madeRow('one', { state: madeState({ ...its, ...more }) }) }));
+  const gone = 'Worktree: None now. The next message makes one.';
+  expect(about({})).toContain(gone);
+  expect(about({ doing: 'worktree' })).not.toContain(gone);
+  expect(about({ folder: '/work/web-1' })).not.toContain(gone);
 });
 
 test('what nobody knows has no line, and without a repo the folder has one', () => {
