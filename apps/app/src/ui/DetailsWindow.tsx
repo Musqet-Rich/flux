@@ -6,6 +6,7 @@ import { useWatched } from '../hooks/useWatched.ts';
 import { useWindow } from '../hooks/useWindow.ts';
 import type { DetailsProps } from './Details.tsx';
 import { Details } from './Details.tsx';
+import { Toast } from './Toast.tsx';
 
 // React also hands on what happens to a window that was opened from in here.
 const isOwn = ({ target, currentTarget }: SyntheticEvent): boolean => target === currentTarget;
@@ -36,6 +37,8 @@ export const DetailsWindow = (props: DetailsProps): ReactElement => {
       }}
     >
       <Details {...props} {...{ title, close }} />
+      {/* It covers all that is not in it, also what is said of a change that was made here. */}
+      <Toast places={props.parts.places} />
     </dialog>
   );
 };

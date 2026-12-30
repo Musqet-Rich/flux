@@ -35,11 +35,15 @@ const words = (
 // one there is, is said first.
 export const DirectorChoice = ({ parts, found: { row } }: Props): ReactElement | null => {
   const team = useTeam(parts);
-  const [isAsked, setIsAsked] = useState(false);
+  // Which of the two it was asked about.
+  const [asked, setAsked] = useState<'make' | 'leave'>();
   const { director, stamp, isKnown } = team;
   const mayBe = typeof row.reportsTo !== 'string' && teamRole.mayHold(row.agent, 'director');
-  if (!isKnown || !mayBe) return null;
   const isDirector = director?.session === row.session;
+  const kind = isDirector ? 'leave' : 'make';
+  // Somebody else has changed it meanwhile, and the answer would do something else than was asked.
+  if (asked !== undefined && (director === undefined || asked !== kind)) setAsked(undefined);
+  if (!isKnown || !mayBe) return null;
   const text = words(titleText(row.title), isDirector, team);
   const act = (): void => {
     parts.places.direct(isDirector ? null : row.session, stamp);
@@ -51,16 +55,16 @@ export const DirectorChoice = ({ parts, found: { row } }: Props): ReactElement |
         className="btn"
         onClick={() => {
           if (director === undefined) act();
-          else setIsAsked(true);
+          else setAsked(kind);
         }}
       >
         {`${text.action}${director === undefined ? '' : '…'}`}
       </button>
-      {isAsked && director !== undefined ? (
+      {asked === kind && director !== undefined ? (
         <DirectorAsked
           {...{ ...text, act }}
           close={() => {
-            setIsAsked(false);
+            setAsked(undefined);
           }}
         />
       ) : null}

@@ -42,14 +42,32 @@ test('makes a session the Director with the stamp that was seen, once, and says 
   expect(texts(one)).toEqual(['“one” is the Director now.']);
 });
 
-test('after its own change it goes by that, also before the box has sent it round', async () => {
+test('what was seen counts, also if the one that is in force since was chosen here', async () => {
   const one = start();
-  one.places.direct(idOf('one'), null);
+  one.places.direct(idOf('one'), 4);
   await saves(one, 9);
-  one.places.direct(null, null);
-  expect(one.asked().map((change) => (change as { stamp: unknown }).stamp)).toEqual([null, 9]);
+  // As of a session that was begun before that, and is there only now.
+  one.places.direct(idOf('late'), 4);
+  expect(one.asked().at(-1)).toMatchObject({ stamp: 4 });
+  one.seam.line.refuse(one.seam.line.last('value.set'), 'newer', '');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(texts(one)).toContain(
+    'The Director was not changed. It was changed somewhere else just now.',
+  );
+});
+
+test('another choice while one is on its way is not made, and that is said', async () => {
+  const one = start();
+  one.places.direct(idOf('one'), 4);
+  one.places.direct(null, 4);
+  expect(one.asked()).toHaveLength(1);
+  expect(texts(one)).toEqual([
+    'The Director was not changed. The change before this one is still on its way.',
+  ]);
+  await saves(one, 9);
+  one.places.direct(null, 9);
   await saves(one, 10);
-  expect(texts(one)).toEqual(['There is no Director now.']);
+  expect(texts(one)).toContain('There is no Director now.');
 });
 
 test.each([

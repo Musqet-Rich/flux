@@ -84,7 +84,10 @@ export const useNew = (
     isUp,
     start: () => {
       if (box === undefined || wrong !== undefined) return;
-      fresh.start(box, model.choice, { repo: repo.repo, under: model.team.under });
+      const { under, unlessJustLost } = model.team;
+      unlessJustLost(() => {
+        fresh.start(box, model.choice, { repo: repo.repo, under });
+      });
     },
   };
 };

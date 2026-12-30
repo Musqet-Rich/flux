@@ -77,6 +77,22 @@ test('if there is one, it is said first what becomes of it, and it can be left s
   expect(asked()).toBeNull();
 });
 
+test('a question that another phone has answered goes, and does not come back by itself', () => {
+  const one = atDetails();
+  director(one, 'two');
+  one.click('Make it the Director…');
+  // It would now ask the opposite, under the same finger.
+  director(one, 'one', 21);
+  expect(asked()).toBeNull();
+  director(one, 'two', 22);
+  expect(asked()).toBeNull();
+  one.click('Make it the Director…');
+  director(one, null, 23);
+  director(one, 'two', 24);
+  expect(asked()).toBeNull();
+  expect(changes(one)).toEqual([]);
+});
+
 test('the Director can stop being it, and has nothing that would be refused', () => {
   const one = atDetails();
   director(one, 'one');
@@ -116,6 +132,22 @@ test('a manager that is not there is said, and nothing opens', () => {
   one.goesOn({}, { reportsTo: idOf('gone') });
   expect(one.text()).toContain('RoleBuilder');
   expect(one.text()).toContain('Reports toA Lead that is not there any more');
+});
+
+test('on a phone what came of it is said where it can be seen, as the details cover the rest', async () => {
+  const one = detailsPage({}, { isRoomy: false });
+  one.box(() => {
+    one.parts.panel.change({ folds: ['Session'] });
+  });
+  one.click('Make it the Director');
+  one.box(() => {
+    one.seam.line.refuse(one.seam.line.last('value.set'), 'newer', '');
+  });
+  await one.settled();
+  expect(document.querySelectorAll('.toasts')).toHaveLength(1);
+  expect(document.querySelector('dialog.details .toasts')?.textContent).toContain(
+    'The Director was not changed. It was changed somewhere else just now.',
+  );
 });
 
 test('an agent that may not be the Director is not offered it', () => {
@@ -165,6 +197,10 @@ test('a Lead that goes meanwhile leaves the choice, which is said also while Mor
     'The Lead that was chosen is not there any more, so it reports to nobody.',
   );
   one.type('Message', 'Go');
+  // Under the finger, before anybody can have read it.
+  one.click('Start');
+  expect(one.opens()).toEqual([]);
+  vi.advanceTimersByTime(500);
   one.click('Start');
   expect(args(one)).not.toHaveProperty('reportsTo');
 });
