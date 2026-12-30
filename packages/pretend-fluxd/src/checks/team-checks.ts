@@ -76,10 +76,11 @@ const deleting = (session: string): Change => ({
   body: { deleted: true },
 });
 
-const refusesChange = async (app: CheckApp, change: Change): Promise<void> => {
+const refusesChange = async (app: CheckApp, change: Change): Promise<string> => {
   const { code, text } = await app.refusal('value.set', change);
   must(code === 'not_allowed', `the code is not_allowed, and not ${code}`);
   must(/^[A-Z].*\.$/u.test(text), 'and the box says why in a sentence');
+  return text;
 };
 
 export const teamChecks: readonly SharedCheck[] = [
@@ -149,9 +150,37 @@ export const teamChecks: readonly SharedCheck[] = [
       );
       const { deleted, place } = await app.row(first);
       must(typeof deleted !== 'number' && !place, 'nothing was changed');
+      must(/\bBuilder\b/u.test(await refusesChange(app, deleting(first))), 'one is not counted');
+      const second = await opens(app, bench, first);
+      const two = await refusesChange(app, deleting(first));
+      must(/\b2\b.*Builders/u.test(two), `it says how many are open, and not ${two}`);
       await app.ask('value.set', deleting(builder));
+      await app.ask('value.set', deleting(second));
       await app.ask('value.set', deleting(first));
       must(typeof (await app.row(first)).deleted === 'number', 'without one it can be deleted');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '6-director, 3.1',
+      name: 'the one that was the Director is like any other once another is, and keeps no Lead',
+      needs: 'leader',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const former = await lead(app);
+      const first = await opens(app, bench, 'director');
+      const next = await lead(app);
+      await app.rest(former, 1);
+      must(
+        (await app.row(first)).reportsTo === 'director',
+        'the Lead reports to the Director still',
+      );
+      await refusesChange(app, deleting(next));
+      await app.ask('value.set', deleting(former));
+      must(typeof (await app.row(former)).deleted === 'number', 'the former one can be deleted');
+      await opens(app, bench, 'director');
     },
   ),
 ];

@@ -2,8 +2,9 @@
 import { act } from 'react';
 
 const of = (page: HTMLElement, label: string): HTMLSelectElement => {
-  const found = [...page.querySelectorAll('label')].find(({ textContent }) =>
-    textContent.startsWith(label),
+  // What is before the list is its name, and not only how that begins: "Repo", "Reports to".
+  const found = [...page.querySelectorAll('label')].find(
+    ({ firstChild }) => firstChild?.textContent === label,
   );
   const select = found?.querySelector('select') ?? null;
   if (select === null) throw new Error(`there is nothing to choose for ${label}`);

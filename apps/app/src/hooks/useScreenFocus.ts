@@ -10,11 +10,12 @@ export const useScreenFocus = (
 ): void => {
   const was = useRef(isChat);
   const before = useRef(session);
-  // A session that has just begun takes the place of the screen it was begun on, and of its focus.
+  // Another session takes the place of the screen it was begun on, or of the details that named it,
+  // and of the focus that was there.
   useEffect(() => {
-    const isFromNew = before.current === undefined && session !== undefined;
+    const isOther = before.current !== session && session !== undefined;
     before.current = session;
-    if (!isFromNew || document.activeElement !== document.body) return;
+    if (!isOther || document.activeElement !== document.body) return;
     page.current?.querySelector<HTMLElement>('[data-focus="chat"]')?.focus({ preventScroll: true });
   }, [page, session]);
   useEffect(() => {
