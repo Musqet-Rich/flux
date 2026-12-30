@@ -21,6 +21,7 @@ test.each([
   ['a part of it', 'https://github.com/team/web/pull/12/files'],
   ['something behind it', 'https://github.com/team/web/pull/12?x=1'],
   ['a line behind it', 'https://github.com/team/web/pull/12\n'],
+  ['something before it', 'see https://github.com/team/web/pull/12'],
   ['no number', 'https://github.com/team/web/pull/0'],
   ['a number that GitHub does not take', 'https://github.com/team/web/pull/2147483648'],
   ['a way up as the name', 'https://github.com/team/../pull/12'],

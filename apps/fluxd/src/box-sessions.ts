@@ -20,6 +20,7 @@ export interface BoxSessionsOptions extends Pick<
   | 'live'
   | 'details'
   | 'attachments'
+  | 'hasCommand'
   | 'now'
 > {
   // This box.

@@ -18,8 +18,8 @@ export const askingRepos = (from: ReadsFrom): Methods => ({
     })),
   }),
   'worktree.look': ({ session }) => {
-    const { self, store, now, repos } = from;
-    const parts = { box: self, log: store, now, repos };
+    const { self, store, now, repos, hasCommand } = from;
+    const parts = { box: self, log: store, now, repos, hasCommand };
     const log = sessionLog(parts, session);
     if (!log.created() || log.isDeleted() || !log.isOurs()) {
       return no('not_found', 'this box runs no such session');

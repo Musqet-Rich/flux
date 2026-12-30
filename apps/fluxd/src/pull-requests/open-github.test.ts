@@ -1,4 +1,4 @@
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { expect, onTestFinished, test } from 'vitest';
 
 import { type StandInGh, standInGh } from '../../test/stand-in-gh.ts';
@@ -89,4 +89,10 @@ test('closing it ends the one that runs, and no other starts', async () => {
   hub.close();
   expect(await slow).toBe('no_answer');
   expect(await hub.ask([one])).toBe('no_answer');
+});
+
+test('one that cannot be started is as good as none', async () => {
+  const { gh, hub } = await github('');
+  await writeFile(`${gh.folder}/gh`, '#!/not/there\n');
+  expect(await hub.ask([one])).toBe('no_program');
 });

@@ -34,6 +34,8 @@ export interface SessionParts {
   // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects
   // if that cannot be said.
   readonly endLeftovers: (session: string) => Promise<void>;
+  // Whether a command that the operator typed still runs in this folder, or in one in it.
+  readonly hasCommand: (folder: string) => boolean;
   // Must never be called back from inside a step: `runSessions` sees to that.
   readonly live: (live: Live) => void;
   // What stays of the tools once they were shown. Never throws.

@@ -31,7 +31,11 @@ const hasNone = 'The session has no worktree.';
 
 // What of the sessions keeps its worktree from going, as a sentence for the person. The queue of
 // one that is erased waits for nobody.
-const why = (parts: Known, log: SessionLog, isErased = false): string | undefined => {
+const why = (
+  parts: Known & Pick<SessionParts, 'hasCommand'>,
+  log: SessionLog,
+  isErased = false,
+): string | undefined => {
   const { run, doing = 'none', background, afterTurn } = log.state() ?? {};
   const its = had(log);
   if (!its) return hasNone;
@@ -40,6 +44,7 @@ const why = (parts: Known, log: SessionLog, isErased = false): string | undefine
   if (afterTurn?.worktree || afterTurn?.move)
     return 'The session is about to go to another folder.';
   if (!isErased && log.queue().length > 0) return 'A message waits for the agent.';
+  if (parts.hasCommand(its.folder)) return 'A command in the terminal still runs in it.';
   return isShared(parts, log.session, its.folder) ? 'Another session works in it.' : undefined;
 };
 

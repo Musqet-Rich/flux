@@ -14,7 +14,7 @@ const stays = (why: string): Look => ({ why, ignored: [], count: 0 });
 // Whether the worktree of a session may go now, and what goes with it, for the person who is to say
 // yes. It is looked at anew when it is removed. Never rejects.
 export const lookAtWorktree = async (
-  parts: Pick<SessionParts, 'box' | 'log' | 'now'> & { readonly repos: Repos },
+  parts: Pick<SessionParts, 'box' | 'log' | 'now' | 'hasCommand'> & { readonly repos: Repos },
   log: SessionLog,
 ): Promise<Look> => {
   const why = whyWorktreeStays.why(parts, log);

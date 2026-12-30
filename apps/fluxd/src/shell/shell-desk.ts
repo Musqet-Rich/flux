@@ -20,6 +20,8 @@ export interface ShellDeskOptions extends Pick<ReadsFrom, 'self' | 'store' | 'me
 export interface ShellDesk {
   // What the app that is this member can ask.
   asks: (app: string) => Methods;
+  // Whether a command still runs that was started in this folder, or in one in it.
+  hasCommand: (folder: string) => boolean;
   // Ends every command at once.
   close: () => void;
 }
@@ -28,6 +30,7 @@ export interface ShellDesk {
 interface Kept {
   readonly app: string;
   readonly id: string;
+  readonly folder: string;
   readonly run: ShellRun;
 }
 
@@ -55,8 +58,14 @@ const folderOf = (
     : refusal('no_folder', 'the folder of this is not there now');
 };
 
+const isIn = (folder: string, top: string): boolean =>
+  folder === top || folder.startsWith(top + sep);
+
+const runsIn = (all: readonly Kept[], top: string): boolean =>
+  all.some(({ folder, run }) => !run.isOver && isIn(folder, top));
+
 const asWritten = (folder: string, home: string): string =>
-  folder === home || folder.startsWith(home + sep) ? `~${folder.slice(home.length)}` : folder;
+  isIn(folder, home) ? `~${folder.slice(home.length)}` : folder;
 
 // The commands that the operator types in an app (2-messages-versions, 2.4). Only the app that asked
 // for one sees it, reads what it says and can stop it.
@@ -86,7 +95,8 @@ export const shellDesk = (options: ShellDeskOptions): ShellDesk => {
       if (typeof folder !== 'string') return folder;
       // Otherwise its clock would keep fluxd from ending.
       last?.close();
-      kept.set(place, { app, id, run: new ShellRun({ command, folder, env: around, limits }) });
+      const run = new ShellRun({ command, folder, env: around, limits });
+      kept.set(place, { app, id, folder, run });
       return { parts: [{}] };
     },
     'terminal.read': ({ id, from }) => {
@@ -103,6 +113,7 @@ export const shellDesk = (options: ShellDeskOptions): ShellDesk => {
   });
   return {
     asks,
+    hasCommand: (top) => runsIn([...kept.values()], top),
     close: () => {
       for (const { run } of kept.values()) run.close();
     },

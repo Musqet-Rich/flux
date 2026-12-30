@@ -155,3 +155,12 @@ test('with the setting off only the erasing of a deleted session removes one', a
   expect(did).toEqual(['take', 'clear', 'forget']);
   expect(box.state(session)?.folder).toBeNull();
 });
+
+test('one that was deleted and may come back keeps it', async () => {
+  const { box, add, settle, pass, looked } = await world();
+  const session = add('a', [merged(1)]);
+  settle(session);
+  box.store.append([{ kind: 'session.deleted', session, body: { deleted: true } }]);
+  await pass();
+  expect(looked).toEqual([]);
+});

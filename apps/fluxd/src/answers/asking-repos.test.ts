@@ -114,3 +114,19 @@ test('an app hears what would go with a worktree, or why it stays', async () => 
   append({ kind: 'session.deleted', session, body: { deleted: true } });
   expect(app.refusal('worktree.look', { session })).toBe('not_found');
 });
+
+test('while its agent is at work it stays, and only the box that runs it is asked', async () => {
+  const leaving = vi.fn<Repos['leaving']>();
+  const { greeted, append, session, store } = await answersWorld({ leaving });
+  const app = greeted();
+  const body = { run: 'working', doing: 'turn', folder: '/a/worktree', branch: 'topic' } as const;
+  append({ kind: 'session.state', session, term: 1, body });
+  const id = app.request('worktree.look', { session });
+  await round();
+  expect(answers(app, id)).toMatchObject([{ result: { why: 'The agent is at work.' } }]);
+  const position = { log: store.log, seq: 1000 };
+  const owner = { box: 'another'.padEnd(22, '_'), how: 'taken', position };
+  append({ kind: 'session.owner', session, term: 2, body: owner });
+  expect(app.refusal('worktree.look', { session })).toBe('not_found');
+  expect(leaving).not.toHaveBeenCalled();
+});

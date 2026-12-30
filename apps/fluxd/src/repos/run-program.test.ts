@@ -94,3 +94,9 @@ test('what is not UTF-8 is given byte by byte if that is asked for', async () =>
   const ran = await runProgram('/usr/bin/printf', [String.raw`a\351`], { ...how, isBytes: true });
   expect(ran.output).toBe('a\u00E9');
 });
+
+test('of more than is kept it says that the end is missing', async () => {
+  const script = 'head -c 17000000 /dev/zero';
+  const { how: ended, isCut } = await runProgram('/bin/sh', ['-c', script], how);
+  expect([ended, isCut]).toEqual(['done', true]);
+});

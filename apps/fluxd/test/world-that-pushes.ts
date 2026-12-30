@@ -5,10 +5,9 @@ import { answerAndPush } from '../src/answer-and-push.ts';
 import type { LogStore } from '../src/log/log-store.ts';
 import type { AnswersWorld } from './answers-world.ts';
 import { answersWorld } from './answers-world.ts';
+import { bareBox } from './bare-box.ts';
 import type { HandApp } from './hand-app.ts';
 import { handApp } from './hand-app.ts';
-import { noDetails } from './no-details.ts';
-import { noRepos } from './no-repos.ts';
 import { person } from './people.ts';
 
 export interface PushingWorld extends AnswersWorld {
@@ -27,9 +26,8 @@ export const worldThatPushes = async (
     self: box.id,
     store: around(at.store),
     members: box.members,
-    details: noDetails,
+    ...bareBox,
     attachments: at.attachments,
-    repos: noRepos,
     now: () => 1_000_000,
     version: '3.0.0',
     features: [],

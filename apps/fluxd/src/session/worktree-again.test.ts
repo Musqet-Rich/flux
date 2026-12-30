@@ -62,3 +62,17 @@ test('a session that never had one does not start on another branch than was ask
   expect(asked).toHaveLength(1);
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'worktree_failed' });
 });
+
+test('a worktree that the agent asked for does not start on another branch either', async () => {
+  const { box, session, asked, made, failed } = await removed();
+  made('/a/second');
+  await box.turns(session, 2);
+  const log = sessionLog({ box: BOX, log: box.store, now: () => 1000 }, session);
+  box.store.append([log.change({ afterTurn: { worktree: { repo, branch: 'other' } } })]);
+  box.sessions.look();
+  await box.until(() => asked.length === 3);
+  expect(asked[2]).toMatchObject({ branch: 'other' });
+  failed(gone);
+  await box.until(() => box.state(session)?.why === 'worktree_failed');
+  expect(asked).toHaveLength(3);
+});
