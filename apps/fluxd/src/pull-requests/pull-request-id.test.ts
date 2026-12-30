@@ -43,3 +43,26 @@ test('large and small letters make no other one', () => {
   expect(pullRequestId.isSame('github.com/Team/Web#1', 'github.com/team/web#1')).toBe(true);
   expect(pullRequestId.isSame('github.com/team/web#1', 'github.com/team/web#11')).toBe(false);
 });
+
+test.each([
+  ['https://github.com/team/web/pull/12'],
+  ['https://github.com/team/web/pull/12/files'],
+  ['https://github.com/team/web/pull/12?tab=checks#part'],
+  ['github.com/team/web#12'],
+  ['team/web#12'],
+  ['12'],
+  ['#12'],
+])('an agent may call it %s', (text) => {
+  expect(pullRequestId.named(text, 'github.com/team/web')).toBe('github.com/team/web#12');
+});
+
+test.each([
+  ['a number alone without a repo', '12', undefined],
+  ['a number alone in a repo that is elsewhere', '12', 'example.invalid/team/web'],
+  ['an address elsewhere', 'https://example.invalid/team/web/pull/12', 'github.com/team/web'],
+  ['a branch', 'topic', 'github.com/team/web'],
+  ['more than one line', 'team/web#12\nx', 'github.com/team/web'],
+  ['nothing', '', 'github.com/team/web'],
+])('%s names none', (_, text, repo) => {
+  expect(pullRequestId.named(text, repo)).toBeUndefined();
+});

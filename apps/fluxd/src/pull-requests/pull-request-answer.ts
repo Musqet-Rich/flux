@@ -3,12 +3,26 @@ import type { PullRequest } from '@flux/protocol';
 import { list } from '../agent/list.ts';
 import { record } from '../agent/record.ts';
 import { cutText } from '../cut-text.ts';
+import { type SeenTest, seenTests } from './seen-tests.ts';
 
 export type Seen = Pick<PullRequest, 'state' | 'head' | 'title' | 'checks' | 'review'>;
+
+// What is seen beside that. It stands in no log, so it is known only until fluxd ends.
+export interface SeenDetails {
+  readonly tests: readonly SeenTest[];
+  // There are more tests than these.
+  readonly hasMore: boolean;
+  // With its base branch.
+  readonly hasConflicts: boolean;
+  // When a review asked for changes the last time, by GitHub's clock.
+  readonly changesAt?: number;
+}
 
 export interface GithubAnswer {
   // By id. One that is in neither got no answer this time.
   readonly seen: ReadonlyMap<string, Seen>;
+  // Of the same ones.
+  readonly details: ReadonlyMap<string, SeenDetails>;
   // Those that are gone, or that the sign-in of this box cannot see. GitHub does not say which.
   readonly refused: ReadonlySet<string>;
   // Of its budget for an hour. Missing if it does not say.
@@ -34,11 +48,14 @@ const nodes = (value: unknown): readonly Readonly<Record<string, unknown>>[] =>
 const nameOr = (value: unknown, most: number): string | null =>
   typeof value === 'string' && value !== '' ? cutText(value, most) : null;
 
-// Of its last commit. What is said of another one, as right after a push, tells nothing yet.
+// Right after a push GitHub still tells of the commit before, and that says nothing of this one.
+const isOfLastCommit = (one: Readonly<Record<string, unknown>>): boolean =>
+  record(record(one['statusCheckRollup'])['commit'])['oid'] === one['headRefOid'];
+
 const checksOf = (one: Readonly<Record<string, unknown>>): Seen['checks'] => {
-  const { state, commit, contexts } = record(one['statusCheckRollup']);
+  const { state, contexts } = record(one['statusCheckRollup']);
   if (typeof state !== 'string') return null;
-  if (record(commit)['oid'] !== one['headRefOid'] || running.has(state)) return 'running';
+  if (!isOfLastCommit(one) || running.has(state)) return 'running';
   if (state !== 'SUCCESS') return 'failed';
   // With all of them skipped it says so as well, though nothing was tested.
   return nodes(contexts).every(({ conclusion }) => conclusion === 'SKIPPED') ? null : 'passed';
@@ -58,6 +75,19 @@ const reviewOf = (one: Readonly<Record<string, unknown>>): Seen['review'] => {
   const all = new Set(last.values());
   if (all.has('changes')) return 'changes';
   return all.has('approved') ? 'approved' : null;
+};
+
+const detailsIn = (value: unknown): SeenDetails => {
+  const one = record(record(value)['pullRequest']);
+  const asked = nodes(one['reviews'])
+    .filter(({ state }) => state === 'CHANGES_REQUESTED')
+    .map(({ submittedAt }) => Date.parse(String(submittedAt)))
+    .filter((at) => Number.isFinite(at));
+  return {
+    ...seenTests(isOfLastCommit(one) && record(one['statusCheckRollup'])['contexts']),
+    hasConflicts: one['mergeable'] === 'CONFLICTING',
+    ...(asked.length > 0 && { changesAt: Math.max(...asked) }),
+  };
 };
 
 // `isHidden`: something of its tests could not be read.
@@ -104,13 +134,16 @@ export const pullRequestAnswer = (
     errors.filter(({ path }) => path.includes('statusCheckRollup')).map(({ path }) => path[0]),
   );
   const seen = new Map<string, Seen>();
+  const details = new Map<string, SeenDetails>();
   const refused = new Set<string>();
   for (const [at, id] of ids.entries()) {
     const name = `p${String(at)}`;
     const found = seenIn(data[name], hidden.has(name));
-    if (found) seen.set(id, found);
-    else if (no.has(name)) refused.add(id);
+    if (found) {
+      seen.set(id, found);
+      details.set(id, detailsIn(data[name]));
+    } else if (no.has(name)) refused.add(id);
   }
   const left = leftIn(data['rateLimit']);
-  return { seen, refused, ...(left && { left }) };
+  return { seen, details, refused, ...(left && { left }) };
 };

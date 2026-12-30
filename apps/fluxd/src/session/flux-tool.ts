@@ -24,6 +24,7 @@ export interface ToolPlace {
   readonly isSubagent: boolean;
   // Whether a worktree could be had of this now. Rejects with RepoError if not.
   readonly check: SessionParts['repos']['check'];
+  readonly pullRequests: SessionParts['pullRequests'];
   readonly newId: () => string;
   // The names of the kinds of agent that this box knows.
   readonly agents: readonly string[];

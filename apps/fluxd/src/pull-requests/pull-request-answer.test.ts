@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest';
 
-import { type GithubAnswer, pullRequestAnswer, type Seen } from './pull-request-answer.ts';
+import { lookWords } from './look-words.ts';
+import {
+  type GithubAnswer,
+  pullRequestAnswer,
+  type Seen,
+  type SeenDetails,
+} from './pull-request-answer.ts';
 
 const one = 'github.com/team/web#1';
 const two = 'github.com/team/web#2';
@@ -13,7 +19,7 @@ const plain = {
   statusCheckRollup: null,
 };
 // An answer to the question about these two. If it is none, everything about it is wrong.
-const none: GithubAnswer = { seen: new Map(), refused: new Set(['none']) };
+const none: GithubAnswer = { seen: new Map(), details: new Map(), refused: new Set(['none']) };
 const answer = (data: unknown, errors?: unknown): GithubAnswer =>
   pullRequestAnswer(JSON.stringify({ data, errors }), [one, two]) ?? none;
 // What is seen of one with this.
@@ -138,4 +144,85 @@ test('what is left of the budget is told if it is said in full', () => {
   expect(budget({ remaining: 5, resetAt })).toEqual({ questions: 5, until: Date.parse(resetAt) });
   expect(budget({ remaining: 5 })).toBeUndefined();
   expect(budget({ resetAt })).toBeUndefined();
+});
+
+// The rest of what is seen of one with this.
+const detailsOf = (more: object): SeenDetails | undefined =>
+  answer({ p0: { pullRequest: { ...plain, ...more } } }).details.get(one);
+const contexts = (nodes: readonly unknown[], totalCount?: number, oid = 'abc') => ({
+  statusCheckRollup: { state: 'PENDING', commit: { oid }, contexts: { nodes, totalCount } },
+});
+
+const run = (name: string, status: string, conclusion: string | null) => ({
+  name,
+  status,
+  conclusion,
+});
+const reviewed = (state: string, submittedAt: unknown) => ({ state, submittedAt });
+
+test('each of its tests is told by its name, whoever runs it', () => {
+  const nodes = [
+    run('build', 'COMPLETED', 'SUCCESS'),
+    run('plain', 'COMPLETED', 'NEUTRAL'),
+    run('lint', 'COMPLETED', 'FAILURE'),
+    run('slow', 'COMPLETED', 'TIMED_OUT'),
+    run('docs', 'COMPLETED', 'SKIPPED'),
+    run('e2e', 'IN_PROGRESS', null),
+    // One that is run again keeps what it came to before for a while.
+    run('again', 'QUEUED', 'FAILURE'),
+    { context: 'other/ci', state: 'SUCCESS' },
+    { context: 'other/slow', state: 'PENDING' },
+    { context: 'other/bad', state: 'ERROR' },
+    { name: 'x'.repeat(1000), context: 5 },
+    {},
+  ];
+  expect(
+    detailsOf(contexts(nodes))?.tests.map(({ name, how }) => [name.slice(0, 20), how]),
+  ).toEqual([
+    ['build', 'passed'],
+    ['plain', 'passed'],
+    ['lint', 'failed'],
+    ['slow', 'failed'],
+    ['docs', 'skipped'],
+    ['e2e', 'running'],
+    ['again', 'running'],
+    ['other/ci', 'passed'],
+    ['other/slow', 'running'],
+    ['other/bad', 'failed'],
+    ['x'.repeat(20), 'running'],
+    ['one without a name', 'running'],
+  ]);
+  expect(detailsOf(contexts(nodes))?.tests[10]?.name).toHaveLength(300);
+});
+
+test('it is told if there are more tests than were asked for', () => {
+  expect(detailsOf(contexts([{}], 2))?.hasMore).toBe(true);
+  expect(detailsOf(contexts([{}], 1))?.hasMore).toBe(false);
+  expect(detailsOf({})).toEqual({ tests: [], hasMore: false, hasConflicts: false });
+});
+
+test('right after a push nothing is told of the tests of the commit before', () => {
+  const before = contexts([run('build', 'COMPLETED', 'SUCCESS')], 2, 'before');
+  expect(detailsOf(before)).toMatchObject({ tests: [], hasMore: false });
+  expect(lookWords.stands({ head: 'abc', checks: 'running' }, detailsOf(before))).toBe(
+    'Its last commit is abc. Checks are running.',
+  );
+});
+
+test('conflicts are told once GitHub knows of them', () => {
+  expect(detailsOf({ mergeable: 'CONFLICTING' })?.hasConflicts).toBe(true);
+  expect(detailsOf({ mergeable: 'UNKNOWN' })?.hasConflicts).toBe(false);
+});
+
+test('of the reviews that ask for changes the last one is told', () => {
+  const nodes = [
+    reviewed('CHANGES_REQUESTED', '2030-01-01T00:00:00Z'),
+    reviewed('CHANGES_REQUESTED', '2030-01-02T00:00:00Z'),
+    reviewed('CHANGES_REQUESTED', null),
+    reviewed('APPROVED', '2030-01-03T00:00:00Z'),
+  ];
+  expect(detailsOf({ reviews: { nodes } })?.changesAt).toBe(Date.parse('2030-01-02T00:00:00Z'));
+  expect(
+    detailsOf({ reviews: { nodes: [reviewed('APPROVED', '2030-01-03T00:00:00Z')] } }),
+  ).not.toHaveProperty('changesAt');
 });
