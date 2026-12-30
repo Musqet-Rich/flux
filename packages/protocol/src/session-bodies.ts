@@ -50,6 +50,8 @@ export interface QueueItem {
   // Of an order: to how many sessions it was given, if to more than this one. Its agent is told, so that
   // it does not pass it on.
   sentTo?: number | null | undefined;
+  // The turn it was given in. Of a wake that was removed: the turn that failed before it was read, if
+  // that is why.
   turn?: string | null | undefined;
   // The reports that its agent gets with it, or has read by then. `upTo`, which only a Director that is
   // new to its Leads gets, counts the earlier ones of the same session as well.

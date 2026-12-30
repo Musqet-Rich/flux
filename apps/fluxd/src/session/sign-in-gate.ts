@@ -23,13 +23,6 @@ const margin = minute;
 const fresh = 1000;
 const outWithoutReset = 30 * minute;
 
-// A number from 0 to 1 that goes by the id of a session.
-const inPart = (session: string): number =>
-  Array.from(session, (letter) => letter.codePointAt(0) ?? 0).reduce(
-    (sum, code) => (sum * 31 + code) % 997,
-    0,
-  ) / 997;
-
 export type MayGo = Extract<SignInVerdict, { go: true }>;
 export type MustWait = Exclude<SignInVerdict, MayGo>;
 
@@ -65,7 +58,7 @@ export class SignInGate {
     this.#here = here;
     this.#log = log;
     this.#accounts = boxAccounts(parts.log, parts.box, parts.now);
-    this.#betweenTries = pause - inPart(log.session) * spread;
+    this.#betweenTries = pause - log.part * spread;
   }
 
   // The service failed a moment ago. Each session tries it again by itself, in its own time

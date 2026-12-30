@@ -1,5 +1,7 @@
 import type { SessionRow, WhyCode } from '@flux/protocol';
 
+import { agentHistory } from '../session/agent-history.ts';
+
 const reasons: ReadonlyMap<string, string> = new Map([
   ['question', 'it asks something'],
   ['failed', 'its last turn failed'],
@@ -23,9 +25,17 @@ const runs = {
   finished: 'its turn is over',
 };
 
+const notBegun = 'not begun yet';
+
+// A first turn that is still to come, or the first since the context was cleared, if there is work for it.
+const isToBegin = ({ state, queued }: Pick<SessionRow, 'state' | 'queued'>): boolean =>
+  state?.run === 'finished' &&
+  (!state.turn || (queued > 0 && agentHistory.lastTurn(state) === undefined));
+
 // How a session of a team stands, in words for its manager. A reason of a later version is left out.
-export const stateWords = ({ state }: Pick<SessionRow, 'state'>): string => {
-  if (!state) return 'not begun yet';
+export const stateWords = (row: Pick<SessionRow, 'state' | 'queued'>): string => {
+  const { state } = row;
+  if (!state || isToBegin(row)) return notBegun;
   const reason = state.run === 'working' ? undefined : reasons.get(state.why ?? '');
   return reason === undefined ? runs[state.run] : `${runs[state.run]}, as ${reason}`;
 };

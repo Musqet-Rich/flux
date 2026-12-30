@@ -24,6 +24,8 @@ interface Next {
   readonly hasReadNothing: boolean;
   // What goes in front of it and is only to be known.
   readonly toKnow?: readonly Known[];
+  // What Flux says in front of an order: the reports that go along with it.
+  readonly beside?: string | undefined;
 }
 
 interface Words {
@@ -52,11 +54,11 @@ const reportsWait = ({ log }: Pick<SessionParts, 'log'>, session: SessionLog): s
 // In a team the first line says who speaks. Then comes what holds for the agent: once for each change,
 // and again if it is not in its context any more (4-session-life, 3.8). Then the chat, if the agent knows
 // nothing of it, and last the message. Orders that are only to be known stand before all that, each
-// with a line of its own.
+// with a line of its own, and then the reports that an order takes along.
 export const wordsForAgent = (
   parts: Pick<SessionParts, 'log' | 'attachments' | 'notes'>,
   session: SessionLog,
-  { id, from, sentTo, text, hasReadNothing, toKnow = [] }: Next,
+  { id, from, sentTo, text, hasReadNothing, toKnow = [], beside: along }: Next,
 ): Words => {
   const nameOf = (sender: string): string | undefined =>
     whoSpeaks.nameOf(parts.log, session.session, { from: sender });
@@ -76,9 +78,12 @@ export const wordsForAgent = (
   if (from === 'operator' && !isAlone && !whoSpeaks.isCommand(text)) {
     inFront.push(...reportsWait(parts, session));
   }
-  const known = toKnow.map((one) =>
-    whoSpeaks.withLine(whoSpeaks.lineToKnow(parts.log, session.session, one), one.text),
-  );
+  const known = [
+    ...toKnow.map((one) =>
+      whoSpeaks.withLine(whoSpeaks.lineToKnow(parts.log, session.session, one), one.text),
+    ),
+    ...(along === undefined ? [] : [whoSpeaks.withLine('[From Flux]', along)]),
+  ];
   // Without a line of its own the message has to be told from what stands before it.
   const isBehind = inFront.length > 0 || (known.length > 0 && line === undefined);
   const all = [...inFront, ...(isBehind ? [next] : []), whole].join('\n\n');
