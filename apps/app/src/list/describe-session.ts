@@ -5,10 +5,10 @@ import type { Standing } from './standing.ts';
 import { whenText } from './when-text.ts';
 
 // By code. A map, as a box may send any text and an object answers to `constructor`.
-const words = (all: Record<string, string>): ReadonlyMap<string, string> =>
+const named = (all: Record<string, string>): ReadonlyMap<string, string> =>
   new Map(Object.entries(all));
 
-const doings = words({
+const doings = named({
   compact: 'Making room in its context',
   stop: 'Stopping',
   worktree: 'Making its worktree',
@@ -16,7 +16,7 @@ const doings = words({
   take: 'Being taken over',
 });
 
-const ends = words({ stopped: 'Stopped', cut: 'Cut off' });
+const ends = named({ stopped: 'Stopped', cut: 'Cut off' });
 
 const lastPart = (path: string): string | undefined =>
   path.split(/[/\\]/u).findLast((part) => part !== '');
@@ -26,10 +26,27 @@ const repoName = (repo: Repo | null | undefined): string | undefined => {
   return lastPart(typeof repo.remote === 'string' ? repo.remote : (repo.folder ?? ''));
 };
 
-const mainWords = ({ state, place, asks }: SessionRow, standing: Standing, now: number): string => {
+// Those that would name the wrong one.
+const forManager = new Map([
+  ['question', 'Has a question for its manager'],
+  ['held', 'Messages wait for its manager'],
+]);
+
+interface Words {
+  now: number;
+  // It waits for its manager and not for the operator.
+  isForManager: boolean;
+}
+
+const mainWords = (
+  { state, place, asks }: SessionRow,
+  standing: Standing,
+  { now, isForManager }: Words,
+): string => {
   const doing = doings.get(state?.doing ?? '');
   // A code from a later version is not one we have words for.
-  const reason = shortReasons.get(state?.why ?? '');
+  const words = isForManager ? forManager : shortReasons;
+  const reason = words.get(state?.why ?? '') ?? shortReasons.get(state?.why ?? '');
   const question = state?.why === 'question' ? asks?.trim() : '';
   switch (standing) {
     case 'starting':
@@ -45,7 +62,12 @@ const mainWords = ({ state, place, asks }: SessionRow, standing: Standing, now: 
     case 'settled':
       return 'Settled';
     case 'needs_you':
-      return doing ?? (question === '' ? undefined : question) ?? reason ?? 'Needs you';
+      return (
+        doing ??
+        (question === '' ? undefined : question) ??
+        reason ??
+        (isForManager ? 'Needs its manager' : 'Needs you')
+      );
     case 'finished':
       return doing ?? ends.get(state?.turn?.how ?? '') ?? 'Finished';
     default:
@@ -69,9 +91,10 @@ export const describeSession = (
   row: SessionRow,
   standing: Standing,
   now: number,
+  isForManager = false,
 ): { line: string; standing: string; repo: string | undefined } => {
   const waiting = row.queued === 1 ? '1 message waits' : `${String(row.queued)} messages wait`;
-  const main = mainWords(row, standing, now);
+  const main = mainWords(row, standing, { now, isForManager });
   return {
     line: row.queued === 0 ? main : `${main}. ${waiting}`,
     standing: standing === 'finished' ? main : names[standing],

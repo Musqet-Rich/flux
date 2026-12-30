@@ -1,4 +1,4 @@
-import type { Entry, EntryKind, KnownEntry, Requests } from '@flux/protocol';
+import type { Entry, EntryKind, KnownEntry, Report, Requests } from '@flux/protocol';
 import { entryKinds, ids, stamps } from '@flux/protocol';
 
 import type { Clocks } from './clocks.ts';
@@ -38,6 +38,8 @@ export interface Reads extends Sayings {
   // The last that the agent wrote in it, as far as it is in the log: of a very long text the end is
   // not.
   lastWords: (session: string) => string | undefined;
+  // The last one of a session that counts.
+  lastReport: (session: string) => Report | undefined;
   // Every command that has no result yet, or only `started`, oldest first, so that those of one log
   // are in order. Only a result takes one off this list: whoever is to act on it answers one that
   // came too late with `expired` (2-messages-versions, 3.2). So those for other boxes are in it too,
@@ -150,6 +152,16 @@ const lastWords = ({ sql }: LogFile, session: string): string | undefined => {
   return known(last.all(session)).find(isOf('msg.agent'))?.body.text;
 };
 
+const lastReport = ({ sql }: LogFile, session: string): Report | undefined => {
+  const last = sql(
+    `SELECT log, seq, text
+     FROM (SELECT log, seq FROM d_in_force WHERE kind = 'report' AND session = ?)
+     JOIN d_facts USING (log, seq) JOIN entries USING (log, seq)
+     ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT 1`,
+  );
+  return known(last.all(session)).find(isOf('report'))?.body;
+};
+
 export const reads = (
   file: LogFile,
   { inForce }: Facts,
@@ -164,6 +176,7 @@ export const reads = (
   turns: (session) => run(() => turns(file, session)),
   activity: (session) => run(() => activity(file, toOurs, session)),
   lastWords: (session) => run(() => lastWords(file, session)),
+  lastReport: (session) => run(() => lastReport(file, session)),
   openCommands: () => run(() => openCommands(file)),
   command: (id) => run(() => command(file, id)),
   results: (id) => run(() => results(file, id)),
