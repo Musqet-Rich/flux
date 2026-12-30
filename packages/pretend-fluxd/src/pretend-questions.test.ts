@@ -19,6 +19,14 @@ test('lists every session with its owner and state', () => {
   expect(sessions[1]).toMatchObject({ reportsTo: 'director', queued: 0 });
 });
 
+const costOf = (name: string): unknown =>
+  new TestApp().ask('session.cost', { session: `${network.harbour}-${name}` });
+
+test('the cost of a session whose last turn was cut is only a part of it', () => {
+  expect(costOf('cut')).toEqual({ dollars: 0.0125, unpriced: [], partial: true });
+  expect(costOf('full')).toEqual({ dollars: null, unpriced: ['odd-1'] });
+});
+
 test('there is a session in every state, for every reason, and in every place', () => {
   const app = new TestApp();
   const { sessions } = app.ask('sessions.list', {});

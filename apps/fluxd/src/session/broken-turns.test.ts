@@ -57,6 +57,8 @@ test('an agent that dies after it read a message is not given it again', async (
     { how: 'finished' },
     { how: 'finished', read: [next] },
   ]);
+  // What it used is not known, and nothing says that it was nothing.
+  expect(box.bodies('turn.ended', session)[0]?.usage).toBeUndefined();
   expect(box.bodies('msg.user', session).map(({ from }) => from)).toEqual([
     'operator',
     'flux',

@@ -443,6 +443,12 @@
       "method": "session.cost",
       "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
       "result": { "dollars": null, "unpriced": ["made-up-model"] }
+    },
+    {
+      "name": "the cost of a session with a turn that was cut",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": 1.25, "unpriced": [], "partial": true }
     }
   ]
 }

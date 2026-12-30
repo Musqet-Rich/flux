@@ -1002,10 +1002,11 @@
     {
       "reader": "result",
       "of": "session.cost",
-      "good": { "dollars": 1.5, "unpriced": ["small"] },
+      "good": { "dollars": 1.5, "unpriced": ["small"], "partial": true },
       "bad": {
         "dollars": ["1"],
-        "unpriced": ["x", ["", 5], null]
+        "unpriced": ["x", ["", 5], null],
+        "partial": ["yes", null]
       }
     },
     {

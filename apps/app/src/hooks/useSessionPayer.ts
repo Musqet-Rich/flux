@@ -15,5 +15,5 @@ export const useSessionPayer = (
   const accounts = boxAccounts(values, box);
   const { picked, using, all, allowed } = accounts;
   const isKnown = (picked ?? using ?? all[0] ?? allowed[0]) !== undefined;
-  return isKnown ? whoPaysText(accounts, now) : undefined;
+  return isKnown ? whoPaysText(accounts, now, { isSending: false }) : undefined;
 };

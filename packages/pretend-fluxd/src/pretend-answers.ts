@@ -116,15 +116,16 @@ const page = (
   };
 };
 
-// All turns together. A price that was guessed is not known.
+// All turns together. A price that was guessed is not known, nor is what a cut turn used.
 const cost = (
   { log, sessions }: AnswersFrom,
   { session }: Requests['session.cost']['params'],
 ): Answered<'session.cost'> => {
   if (!sessions.has(session)) return no('not_found', 'there is no such session');
-  const usage = log
+  const turns = log
     .ofSession(session)
-    .flatMap((one) => (one.kind === 'turn.ended' ? (one.body.usage ?? []) : []));
+    .flatMap((one) => (one.kind === 'turn.ended' ? [one.body.usage ?? undefined] : []));
+  const usage = turns.flatMap((one) => one ?? []);
   const lines = usage.map((one) => ({
     name: one.name,
     price: one.guess === true ? undefined : (one.cost ?? undefined),
@@ -132,7 +133,8 @@ const cost = (
   const prices = lines.flatMap(({ price }) => (price === undefined ? [] : [price]));
   const unpriced = lines.filter(({ price }) => price === undefined).map(({ name }) => name);
   const dollars = prices.length === 0 ? null : prices.reduce((sum, price) => sum + price, 0);
-  return { parts: [{ dollars, unpriced: [...new Set(unpriced)] }] };
+  const more = turns.includes(undefined) ? { partial: true } : {};
+  return { parts: [{ dollars, unpriced: [...new Set(unpriced)], ...more }] };
 };
 
 const search = (

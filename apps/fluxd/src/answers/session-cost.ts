@@ -18,7 +18,8 @@ export const sessionCost = (
   if (store.values('session.created', session).length === 0) {
     return refusal('not_found', 'there is no such session');
   }
-  const usage = store.turns(session).flatMap(({ body }) => body.usage ?? []);
+  const turns = store.turns(session).map(({ body }) => body.usage ?? undefined);
+  const usage = turns.flatMap((one) => one ?? []);
   const prices = usage.map((one) => priceOf(one)).filter((price) => price !== undefined);
   const unpriced = usage.filter((one) => priceOf(one) === undefined).map(({ name }) => name);
   return {
@@ -26,6 +27,8 @@ export const sessionCost = (
       {
         dollars: prices.length === 0 ? null : prices.reduce((sum, price) => sum + price, 0),
         unpriced: [...new Set(unpriced)],
+        // Nothing that comes later has what such a turn used.
+        ...(turns.includes(undefined) && { partial: true }),
       },
     ],
   };

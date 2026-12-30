@@ -1,4 +1,4 @@
-import type { Frame, TopicData, TurnEnded } from '@flux/protocol';
+import type { Frame, Requests, TopicData, TurnEnded } from '@flux/protocol';
 import { topics } from '@flux/protocol';
 
 import type { CheckApp } from './check-app.ts';
@@ -37,7 +37,7 @@ const compare = (app: CheckApp, session: string): number => {
 };
 
 // What the ends of these turns say that they used.
-const costOf = (ends: readonly TurnEnded[]): { dollars: number | null; unpriced: string[] } => {
+const costOf = (ends: readonly TurnEnded[]): Requests['session.cost']['result'] => {
   const usage = ends.flatMap((one) => one.usage ?? []);
   const isPriced = ({ cost, guess }: (typeof usage)[number]): boolean =>
     typeof cost === 'number' && guess !== true;
@@ -46,6 +46,7 @@ const costOf = (ends: readonly TurnEnded[]): { dollars: number | null; unpriced:
   return {
     dollars: priced.length === 0 ? null : priced.reduce((sum, { cost }) => sum + (cost ?? 0), 0),
     unpriced: [...new Set(names)],
+    ...(ends.some((one) => !one.usage) && { partial: true }),
   };
 };
 

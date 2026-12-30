@@ -111,6 +111,12 @@ test('the status has its reason, and who pays is said once it is known', () => {
     );
   });
   expect(one.text()).toContain('Uses the API account Team key. It costs per use.');
+  one.box(() => {
+    const state = { account: 'key', signedIn: false, readAt: one.parts.clock.now() };
+    one.seam.line.entries(madeValue(10, 'account.state', state));
+  });
+  // Nobody is sending anything here.
+  expect(one.text()).toContain('It costs per use. It is signed out there.');
 });
 
 test('it can be settled from here, and brought back', () => {

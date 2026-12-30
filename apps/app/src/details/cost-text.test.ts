@@ -12,6 +12,16 @@ test.each([
   expect(costText({ dollars, unpriced })).toBe(text);
 });
 
+test.each([
+  [1.5, [], 'At least $1.50 at API prices'],
+  [0.004, [], 'At least $0.00 at API prices'],
+  [1.5, ['odd'], 'At least $1.50 at API prices, and more for odd: price unknown'],
+  [null, ['odd'], 'Price unknown'],
+  [null, [], 'Not known'],
+])('%j dollars and no price for %j, with a turn that did not say', (dollars, unpriced, text) => {
+  expect(costText({ dollars, unpriced, partial: true })).toBe(text);
+});
+
 test('nothing is said of a session that has used nothing', () => {
   expect(costText({ dollars: null, unpriced: [] })).toBeUndefined();
 });

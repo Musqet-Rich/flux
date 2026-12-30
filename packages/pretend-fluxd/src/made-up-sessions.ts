@@ -29,7 +29,16 @@ const talk = ({ name, box, ...one }: MadeUp, end: number): Draft[] => {
         ...base,
         time,
         kind: 'turn.ended',
-        body: { turn, how, read: [id], account: network.account, tools: 3, files: 1, usage },
+        body: {
+          turn,
+          how,
+          read: [id],
+          account: network.account,
+          tools: 3,
+          files: 1,
+          // Of one that was cut nobody knows it.
+          ...(how !== 'cut' && { usage }),
+        },
       },
     ];
   });

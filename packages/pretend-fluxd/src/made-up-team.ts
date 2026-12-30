@@ -136,7 +136,10 @@ const waiting: readonly MadeUp[] = [
     box: network.harbour,
     title: 'Draw the new icons',
     quiet: 50 * minute,
-    talk: [['Draw six icons.', 'Three are done.']],
+    talk: [
+      ['How many icons are there?', 'Six, and all are old.'],
+      ['Draw them anew.', 'Three are done.'],
+    ],
     state: { run: 'needs_you', why: 'cut' },
     how: 'cut',
   },
