@@ -1,6 +1,7 @@
 import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } from '@flux/protocol';
 
 import type { LongTexts } from './long-texts.ts';
+import { pretendChanges } from './pretend-changes.ts';
 import type { PretendDetails } from './pretend-details.ts';
 import type { PretendFiles } from './pretend-files.ts';
 import type { PretendLog } from './pretend-log.ts';
@@ -151,4 +152,5 @@ export const pretendAnswers: {
   page: typeof page;
   search: typeof search;
   detail: typeof detail;
-} = { list, values, page, search, detail };
+  changes: typeof pretendChanges;
+} = { list, values, page, search, detail, changes: pretendChanges };

@@ -71,3 +71,16 @@ test('what it had started is ended too if only that does not listen', async () =
     expect(() => process.kill(Number(ran.output), 0)).toThrow('ESRCH');
   });
 });
+
+test('one that has said enough is ended, and that is no failure', async () => {
+  const script = 'while :; do echo 12345678; done';
+  const ran = await runProgram('/bin/sh', ['-c', script], { ...how, enough: 20 });
+  expect(ran).toMatchObject({ how: 'done', output: '12345678\n12345678\n12', isCut: true });
+  const all = await runProgram('/bin/sh', ['-c', 'printf 12'], { ...how, enough: 2 });
+  expect(all).toEqual({ how: 'done', code: 0, output: '12', said: '' });
+});
+
+test('what is not UTF-8 is given byte by byte if that is asked for', async () => {
+  const ran = await runProgram('/usr/bin/printf', [String.raw`a\351`], { ...how, isBytes: true });
+  expect(ran.output).toBe('a\u00E9');
+});

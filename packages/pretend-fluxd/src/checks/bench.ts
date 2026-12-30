@@ -11,6 +11,8 @@ export interface Bench {
   agent: string;
   // A message on which the agent writes and uses tools, by turns, until it is stopped.
   long: string;
+  // Gives a folder of the box with a repo in it, in which something has changed since its last commit.
+  changed?: (() => Promise<string> | string) | undefined;
   // Another box of the network, if there is one that can be told to sleep.
   sleeper?: Sleeper | undefined;
   // Milliseconds until something that has not happened counts as missing.

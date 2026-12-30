@@ -10,6 +10,7 @@ import type { Repos } from '../src/repos/open-repos.ts';
 import { besideLog } from './beside-log.ts';
 import type { HandApp, HandLine } from './hand-app.ts';
 import { handApp } from './hand-app.ts';
+import { noRepos } from './no-repos.ts';
 import { tempFolder } from './temp-folder.ts';
 
 export interface AnswersWorld {
@@ -49,7 +50,7 @@ const testBox = async (
 };
 
 // A box with a real log and a real list of members, and what answers its apps.
-export const answersWorld = async (repos?: Pick<Repos, 'list'>): Promise<AnswersWorld> => {
+export const answersWorld = async (repos: Partial<Repos> = {}): Promise<AnswersWorld> => {
   let time = 1_000_000;
   const now = (): number => time;
   const { box, store, file, beside } = await testBox(now);
@@ -68,7 +69,7 @@ export const answersWorld = async (repos?: Pick<Repos, 'list'>): Promise<Answers
     store,
     members: box.members,
     ...beside,
-    ...(repos && { repos }),
+    repos: { ...noRepos, ...repos },
     now,
     version: '3.0.0',
     features: ['x'],

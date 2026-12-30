@@ -47,7 +47,9 @@ export class PretendQuestions {
 
   ask(app: Asking, { id, method, params, to }: Request): void {
     const answered =
-      this.#away(to) ?? this.#read(method, params) ?? this.#write(app, method, params);
+      this.#away(to, method, params) ??
+      this.#read(method, params) ??
+      this.#write(app, method, params);
     if ('error' in answered) {
       app.line.tell({ type: 'res', id, ok: false, error: answered.error });
       return;
@@ -61,9 +63,9 @@ export class PretendQuestions {
   }
 
   // One that is not for this box is passed on, if the other can be reached.
-  #away(to: string | undefined): Answered | undefined {
+  #away(to: string | undefined, method: string, params: unknown): Answered | undefined {
     const { sessions, presence } = this.#parts;
-    if (to === undefined) return undefined;
+    if (to === undefined) return pretendAnswers.changes.away(sessions, method, params);
     const box = sessions.has(to) ? sessions.owner(to).box : to;
     if (!presence.has(box)) return no('not_found', 'nobody here knows that box or session');
     return presence.isAwake(box)
@@ -89,6 +91,12 @@ export class PretendQuestions {
     }
     if (method === 'search' && requests.isParams(method, params)) {
       return pretendAnswers.search(from, params);
+    }
+    if (method === 'diff.list' && requests.isParams(method, params)) {
+      return pretendAnswers.changes.list(sessions, params);
+    }
+    if (method === 'diff.file' && requests.isParams(method, params)) {
+      return pretendAnswers.changes.file(sessions, params);
     }
     if (method === 'session.page' && requests.isParams(method, params)) {
       return pretendAnswers.page(from, params);

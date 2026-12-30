@@ -1,6 +1,7 @@
 import type { BoxRepo, Repo } from '@flux/protocol';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
+import { type Changes, openChanges } from '../changes/open-changes.ts';
 import type { AboutRepo } from './about-repo.ts';
 import { checkStart } from './check-start.ts';
 import { type GitOptions, openGit } from './open-git.ts';
@@ -45,6 +46,9 @@ export interface Repos {
   readonly check: (wanted: Pick<WorktreeWanted, 'repo' | 'branch' | 'mark'>) => Promise<void>;
   // Clones the repo first if this box lacks it. Rejects with RepoError.
   readonly worktree: (wanted: WorktreeWanted) => Promise<WorktreeMade>;
+  // What has changed in the folder of a session.
+  readonly changes: Changes['list'];
+  readonly change: Changes['file'];
   // Ends all that is under way.
   readonly close: () => void;
 }
@@ -67,6 +71,12 @@ export const openRepos = (options: ReposOptions): Repos => {
   const git = openGit(options);
   const known = new KnownRepos(git, { top, home, box, ...(now && { now }) });
   const turns = inTurn();
+  const worktrees = join(data, 'worktrees');
+  const at = (folder: string): { folder: string; isOwn: boolean } => ({
+    folder,
+    isOwn: folder.startsWith(worktrees + sep),
+  });
+  const changes = openChanges(git, at);
   return {
     list: async () => {
       const { repos, isCut } = await known.all();
@@ -84,7 +94,7 @@ export const openRepos = (options: ReposOptions): Repos => {
         ? known.named(repo.remote, mark)
         : known.in(repo.folder ?? ''));
       const made = await makeWorktree(git, {
-        path: join(data, 'worktrees', `${session}-${String(term)}`),
+        path: join(worktrees, `${session}-${String(term)}`),
         repo: about,
         branch,
         tag: session.slice(0, 8),
@@ -94,6 +104,8 @@ export const openRepos = (options: ReposOptions): Repos => {
       });
       return { ...made, repo: nameOf(box, made.repo) };
     },
+    changes: changes.list,
+    change: changes.file,
     close: () => {
       known.close();
       git.close();

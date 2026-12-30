@@ -6,5 +6,7 @@ export const noRepos: Repos = {
   list: () => Promise.resolve({ repos: [] }),
   check: () => Promise.reject(new RepoError('There are no repos here.')),
   worktree: () => Promise.reject(new RepoError('There are no repos here.')),
+  changes: () => Promise.reject(new RepoError('There are no repos here.', 'no_repo')),
+  change: () => Promise.reject(new RepoError('There are no repos here.', 'no_repo')),
   close: () => {},
 };
