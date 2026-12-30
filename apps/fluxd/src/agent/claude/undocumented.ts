@@ -12,6 +12,9 @@ export interface ControlRequest {
   readonly [more: string]: unknown;
 }
 
+// What the agent sees the tools of Flux under.
+const flux = 'flux';
+
 // These begin a new session inside the running one, under another id, and Flux would lose sight
 // of it. With a space in front Claude reads it as plain text. Every other command works as usual.
 const startsAnew = /^\/(?:clear|reset|new)(?!\S)/iu;
@@ -56,6 +59,22 @@ export const undocumented = {
 
   // As root Claude does not start with everything allowed, unless this is set to 1.
   rootMay: 'IS_SANDBOX',
+
+  // Tools that fluxd has, for this process alone: Claude asks for them on the same stream, as
+  // `control_request`, so there is no address, no key and no other program. Only the name is on the
+  // command line. Given there it wins over a server of the same name that a repo brings, which it
+  // would not if `initialize` alone named it. All other servers stay as they are.
+  toolServer: {
+    option: `--mcp-config=${JSON.stringify({ mcpServers: { [flux]: { type: 'sdk', name: flux } } })}`,
+    // What it asks is a message of the Model Context Protocol. Nothing if this is another request.
+    asked: (request: Message): Message | undefined =>
+      request['subtype'] === 'mcp_message' && request['server_name'] === flux
+        ? record(request['message'])
+        : undefined,
+    answer: (message: object): object => ({ mcp_response: message }),
+    // Otherwise it may tell the model only that there is such a tool, which then has to look it up.
+    always: { _meta: { 'anthropic/alwaysLoad': true } },
+  },
 
   // Which messages a row of a history shows as read. Messages that waited together open one turn
   // and leave one row: the last one's id is the row's, the others are in `mergedSendUuids`. A

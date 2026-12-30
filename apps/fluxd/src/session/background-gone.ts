@@ -1,3 +1,4 @@
+import { backgroundEntry } from './background-entry.ts';
 import { leftOpen } from './left-open.ts';
 import { sessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -11,5 +12,5 @@ export const backgroundGone = (parts: SessionParts, session: string): void => {
   // The one that closes this turn also tells the agent what is gone.
   const { turn, given } = leftOpen(log);
   if (turn || given.length > 0) return;
-  writeEntries(parts, [...turnEntries.lost(log), turnEntries.background(log, [])]);
+  writeEntries(parts, [...turnEntries.lost(log), backgroundEntry(log, [])]);
 };

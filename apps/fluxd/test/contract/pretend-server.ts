@@ -27,6 +27,8 @@ export interface Said {
   // Whether the result of a tool is in it, and whether it tells of background work that ended.
   readonly result: boolean;
   readonly notice: boolean;
+  // The tools it can use, by name.
+  readonly tools: readonly unknown[];
 }
 
 const newIn = (body: Readonly<Record<string, unknown>>): Said => {
@@ -38,6 +40,7 @@ const newIn = (body: Readonly<Record<string, unknown>>): Said => {
     marks: [...text.matchAll(/MARK-(\w+)/gu)].map(([, word = '']) => word),
     result: fresh.some((part) => record(part)['type'] === 'tool_result'),
     notice: text.includes('<task-id>'),
+    tools: list(body['tools']).map((tool) => record(tool)['name']),
   };
 };
 

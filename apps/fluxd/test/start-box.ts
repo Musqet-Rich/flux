@@ -15,7 +15,7 @@ export interface Box extends BoxLog {
   readonly sessions: ReturnType<typeof runSessions>;
   readonly live: Live[];
   readonly troubles: unknown[];
-  // Resolves once this holds. Looks again whenever something was written or shown.
+  // Resolves once this holds. Looks again whenever something was written or shown, or a worktree is asked for.
   readonly until: (holds: () => boolean) => Promise<void>;
 }
 
@@ -30,7 +30,7 @@ export interface BoxOptions extends Partial<CommandParts> {
 // also closes it and its store.
 export const startBox = (agent: Agent, folder: string, options: BoxOptions = {}): RunningBox => {
   const { around = (one: Box['store']): Box['store'] => one, ...parts } = options;
-  const { now = (): number => 1000, newId = randomUUID } = parts;
+  const { now = (): number => 1000, newId = randomUUID, repos = bareBox.repos } = parts;
   const written = boxLog(folder, now);
   const { store } = written;
   const live: Live[] = [];
@@ -57,6 +57,13 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     newId,
     isFromMember: () => true,
     ...parts,
+    repos: {
+      worktree: (wanted) => {
+        const making = repos.worktree(wanted);
+        ring();
+        return making;
+      },
+    },
   });
   const box = { folder, sessions, live, troubles, until, ...written };
   return { ...box, ...boxAsks(box, { now, newId }) };

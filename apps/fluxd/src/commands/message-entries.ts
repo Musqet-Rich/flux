@@ -1,6 +1,7 @@
 import type { CommandArgs } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
+import { folderMessage } from '../session/folder-message.ts';
 import type { SessionLog } from '../session/session-log.ts';
 import { turnEntries } from '../session/turn-entries.ts';
 
@@ -13,7 +14,10 @@ const carryOns = (log: SessionLog): Draft[] => {
   if (log.state()?.turn?.how !== 'out') return [];
   const ours = log.queue().filter(({ from }) => from === 'flux');
   if (ours.length === 0) return [];
-  return [...ours.map((item) => turnEntries.drop(log, item)), turnEntries.note(log, replaced)];
+  return [
+    ...ours.map((item) => folderMessage.keep(log, item, 'waiting') ?? turnEntries.drop(log, item)),
+    turnEntries.note(log, replaced),
+  ];
 };
 
 // A message from the operator joins the queue. That also lets go of what was held

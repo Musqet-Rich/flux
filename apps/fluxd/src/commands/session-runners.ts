@@ -1,18 +1,17 @@
 import { backgroundGone } from '../session/background-gone.ts';
+import { isWorktreeDue } from '../session/is-worktree-due.ts';
 import { leftOpen } from '../session/left-open.ts';
 import { type SessionLog, sessionLog } from '../session/session-log.ts';
 import { sessionNames } from '../session/session-names.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { sayNoAgent } from '../session/say-no-agent.ts';
-import { WorktreeStep } from '../session/worktree-step.ts';
 import { keepTrying } from './keep-trying.ts';
 
 // Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
 // leaves it alone.
 const hasMore = (log: SessionLog): boolean => {
-  const { background, doing } = log.state() ?? {};
-  if (log.queue().length > 0 || background || doing === 'worktree') return true;
+  if (log.queue().length > 0 || log.state()?.background || isWorktreeDue(log, false)) return true;
   const { turn, given } = leftOpen(log);
   return turn !== undefined || given.length > 0;
 };
@@ -27,8 +26,6 @@ const betweenTries = 30_000;
 export class SessionRunners {
   readonly #parts: SessionParts;
   readonly #runners = new Map<string, SessionRunner>();
-  // Of the same sessions.
-  readonly #worktrees = new Map<string, WorktreeStep>();
   readonly #poking: ReturnType<typeof keepTrying>;
   readonly #freeing: ReturnType<typeof keepTrying>;
   readonly #takingUp: ReturnType<typeof keepTrying>;
@@ -88,10 +85,9 @@ export class SessionRunners {
     this.#takingUp.again();
     this.#poking.again();
     this.#freeing.again();
-    for (const [session, runner] of this.#runners) {
+    for (const runner of this.#runners.values()) {
       try {
         runner.next();
-        this.#worktrees.get(session)?.next(false);
       } catch (error) {
         // The others are not to wait for it: one of them may have to be ended.
         this.#parts.trouble(error);
@@ -116,8 +112,7 @@ export class SessionRunners {
 
   async close(): Promise<void> {
     this.#isClosed = true;
-    const all = [...this.#runners.values(), ...this.#worktrees.values()];
-    const closing = all.map((one) => one.close());
+    const closing = [...this.#runners.values()].map((one) => one.close());
     await Promise.all([...closing, ...this.#tidied.values()]);
   }
 
@@ -140,13 +135,7 @@ export class SessionRunners {
     }
     const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
     this.#runners.set(session, runner);
-    const made = (): void => {
-      next(runner);
-    };
-    const worktree = this.#worktrees.get(session) ?? new WorktreeStep(this.#parts, session, made);
-    this.#worktrees.set(session, worktree);
     step(runner);
-    worktree.next(true);
   }
 
   // An agent that still runs would work on where nobody hears or can stop it. Ending it takes no

@@ -2,12 +2,12 @@ import type { AgentEvent } from '../agent/agent.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { AgentProcess } from './agent-process.ts';
 import { CurrentTurn } from './current-turn.ts';
-import { leftOpen } from './left-open.ts';
 import { ModelChoice } from './model-choice.ts';
 import { type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Step, stopTask } from './stop-task.ts';
 import { TurnStart } from './turn-start.ts';
+import { WorktreeStep } from './worktree-step.ts';
 
 type Waiting = ReturnType<SessionLog['waiting']>;
 
@@ -39,6 +39,7 @@ export class SessionRunner {
   readonly #process: AgentProcess;
   readonly #choice: ModelChoice;
   readonly #start: TurnStart;
+  readonly #worktree: WorktreeStep;
   // From when a turn goes wrong until it is closed in the log.
   #isCutting = false;
   // Something was left open, by a write that failed or by a fluxd that is gone. Set until that is
@@ -57,8 +58,20 @@ export class SessionRunner {
     this.#parts = parts;
     this.#log = sessionLog(parts, session);
     this.#current = new CurrentTurn(parts, here, this.#log);
-    this.#process = new AgentProcess(parts, here, this.#log, (event) => {
-      this.#hear(event);
+    this.#process = new AgentProcess(parts, here, this.#log, {
+      hear: (event) => {
+        this.#hear(event);
+      },
+      mayAsk: () => this.#canStop() && !this.#isOver && !this.#broken,
+    });
+    this.#worktree = new WorktreeStep({
+      parts,
+      log: this.#log,
+      isFree: () => this.#isFree(),
+      leave: () => this.#process.end(),
+      made: () => {
+        this.next(true);
+      },
     });
     this.#choice = new ModelChoice({
       log: parts.log,
@@ -93,11 +106,13 @@ export class SessionRunner {
     if (this.#isOver || !this.#takeUp()) return;
     if (this.#broken) this.#mend(this.#broken);
     if (!this.#current.isBusy && this.#log.isOurs()) this.#log.renewTerm();
+    // What became of one is written also if the session is deleted by now.
+    if (!this.#current.gate.isPausing) this.#worktree.next(again);
     if (this.#log.isDeleted()) {
       this.#leave();
       return;
     }
-    this.#dropUnagreed();
+    if (!this.#dropUnagreed()) this.#dropForWorktree();
     this.#alsoWait(this.#choice.apply(this.#process.session, !this.#current.isBusy));
     this.#alsoWait(this.#start.steer());
     this.#alsoWait(this.#start.next(again));
@@ -127,7 +142,7 @@ export class SessionRunner {
   // Ends the agent. A turn that runs stays open in the log, as after a crash.
   async close(): Promise<void> {
     this.#isOver = true;
-    await Promise.all([this.#process.end(), this.#step]);
+    await Promise.all([this.#process.end(), this.#worktree.close(), this.#step]);
   }
 
   // What a fluxd that is gone left open is closed like a turn that could not be written. Gives back
@@ -135,8 +150,7 @@ export class SessionRunner {
   #takeUp(): boolean {
     if (this.#hasTakenUp || !this.#log.isOurs()) return true;
     try {
-      const left = leftOpen(this.#log);
-      if (left.hasHistory) this.#process.turnEnded();
+      const left = this.#process.leftOpen();
       if (this.#current.takeUp(left) || this.#log.state()?.background) {
         this.#broken = { waited: this.#log.waiting(), text: wasEnded };
         // What the agent had started lives on, and maybe the agent.
@@ -193,6 +207,24 @@ export class SessionRunner {
       this.#giveUp(error);
     }
     return true;
+  }
+
+  // An agent that still holds a steer would open a turn with it by itself, in the old folder, though a
+  // worktree is due. The steer goes to it in the new one.
+  #dropForWorktree(): void {
+    const isHeld = this.#current.holdsMessages && !this.#current.turn && !this.#isCutting;
+    if (!isHeld || !this.#worktree.isAwaited) return;
+    try {
+      this.#current.write(this.#worktree.leaves());
+    } catch (error) {
+      this.#giveUp(error);
+      return;
+    }
+    this.#alsoWait(this.#cut('cut', { text: 'The agent goes on in its own worktree.' }));
+  }
+
+  #isFree(): boolean {
+    return !this.#current.isBusy && !this.#isCutting && !this.#broken;
   }
 
   #hear(event: AgentEvent): void {

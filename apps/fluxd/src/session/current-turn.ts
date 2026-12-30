@@ -293,14 +293,14 @@ export class CurrentTurn {
   // What the agent has left running by now.
   background(work: readonly BackgroundWork[]): void {
     this.#leftRunning.changed(() => {
-      this.write([turnEntries.background(this.#log, work)]);
+      this.write([this.#leftRunning.entry(work)]);
     });
   }
 
   // Its background work went with the process.
   noBackground(): void {
     if (!this.#log.state()?.background) return;
-    this.write([...turnEntries.lost(this.#log), turnEntries.background(this.#log, [])]);
+    this.write([...turnEntries.lost(this.#log), this.#leftRunning.entry([])]);
   }
 
   // No process runs, and the next one hears nothing of what this one left.

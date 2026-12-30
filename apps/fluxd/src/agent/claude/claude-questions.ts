@@ -1,5 +1,6 @@
-import type { AgentEvent, PermissionAnswer } from '../agent.ts';
+import type { AgentEvent, AgentTools, PermissionAnswer } from '../agent.ts';
 import { record } from './record.ts';
+import { toolServer } from './tool-server.ts';
 
 type Message = Readonly<Record<string, unknown>>;
 
@@ -20,16 +21,19 @@ interface Open {
 export const claudeQuestions = (
   write: (message: object) => void,
   emit: (event: AgentEvent) => void,
+  // Those of Flux, that it may ask for as well.
+  tools?: AgentTools,
 ): ClaudeQuestions => {
   // By the id of the tool call, as that is what the person sees the question at.
   const open = new Map<string, Open>();
+  const server = toolServer(write, tools);
   const respond = (response: object): void => {
     write({ type: 'control_response', response });
   };
   return {
     asked: (message) => {
       const request = message['request_id'];
-      if (typeof request !== 'string') return;
+      if (typeof request !== 'string' || server.asked(message)) return;
       const { subtype, tool_name: tool, input, tool_use_id: call } = record(message['request']);
       if (subtype !== 'can_use_tool' || typeof tool !== 'string') {
         // Left without an answer, Claude would wait for ever.

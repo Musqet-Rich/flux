@@ -52,14 +52,19 @@ export class SignInGate {
     this.#accounts = boxAccounts(parts.log, parts.box, parts.now);
   }
 
+  // The service failed a moment ago. Each session tries it again by itself, in its own time
+  // (5-accounts, 3.4).
+  get isPausing(): boolean {
+    const { run, why, since } = this.#log.state() ?? {};
+    const isOut = run === 'waiting_for_account' && why === 'service';
+    return isOut && this.#parts.now() < (since ?? 0) + pause;
+  }
+
   // `again`: somebody asked for it.
   isDue(again: boolean): boolean {
-    const { run, why, since } = this.#log.state() ?? {};
-    const now = this.#parts.now();
-    // Each session tries the service again by itself, in its own time (5-accounts, 3.4).
-    if (run === 'waiting_for_account' && why === 'service' && now < (since ?? 0) + pause)
-      return false;
+    if (this.isPausing) return false;
     if (again || this.#shut === undefined) return true;
+    const now = this.#parts.now();
     return now >= this.#shut.until || this.#answers() !== this.#shut.answers;
   }
 

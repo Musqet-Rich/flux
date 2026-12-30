@@ -29,11 +29,13 @@ export interface SessionLog {
   // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
   readonly chat: () => Iterable<KnownEntry>;
   readonly isDeleted: () => boolean;
-  // Whether it is to work in a worktree that it does not have. No agent may start before that, as it
-  // would start in the folder that holds all the repos.
+  // Whether it is to work in a worktree that it does not have. No turn may start before that, as it
+  // would run in the folder that holds all the repos, or in the old one after the agent asked.
   readonly needsWorktree: () => boolean;
   // Whether this box is its owner, so that what it writes counts (4-session-life, 2.4).
   readonly isOurs: () => boolean;
+  // The same, and what is written now is of the term that this box has.
+  readonly isCurrent: () => boolean;
   // Entries are of the term this box had when this was called last, or at first. So what is left of
   // a turn never counts as written by a later owner, not even if that is this box again.
   readonly renewTerm: () => void;
@@ -43,9 +45,11 @@ export interface SessionLog {
   readonly change: (change: Partial<SessionState>) => Draft;
 }
 
-// Whether a session of this state is to work in a worktree that it does not have.
+// Whether a session of this state is to work in a worktree that it does not have: as it was opened, or
+// as its agent asked for one.
 const lacksWorktree = (state: SessionState | undefined): boolean =>
-  (state?.repo ?? null) !== null && (state?.folder ?? null) === null;
+  ((state?.repo ?? null) !== null && (state?.folder ?? null) === null) ||
+  (state?.afterTurn?.worktree ?? null) !== null;
 
 const ownerOf = (log: SessionParts['log'], session: string): { box: string; term: number } => {
   const [last] = log.values('session.owner', session);
@@ -81,6 +85,7 @@ export const sessionLog = (
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     needsWorktree: () => lacksWorktree(state()),
     isOurs: () => owner().box === box,
+    isCurrent: () => owner().box === box && owner().term === term,
     renewTerm: () => {
       ({ term } = owner());
     },

@@ -161,3 +161,10 @@ test.each([{ folder: program }, { env: cannotStart }])(
     await expect.poll(() => readdir(inside)).toEqual([]);
   },
 );
+
+test('the tools of Flux are named to it, and nothing else about them', async () => {
+  const tools = { list: [], call: () => Promise.resolve({ text: '', failed: false }) };
+  const option = '--mcp-config={"mcpServers":{"flux":{"type":"sdk","name":"flux"}}}';
+  expect((await start({ tools })).args).toContain(option);
+  expect((await start()).args.join(' ')).not.toContain('mcp');
+});
