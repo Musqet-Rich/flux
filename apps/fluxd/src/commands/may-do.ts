@@ -3,6 +3,7 @@ import { commands, features, ids } from '@flux/protocol';
 
 import { sessionLog } from '../session/session-log.ts';
 import type { SessionParts } from '../session/session-parts.ts';
+import { mayManage } from '../team/may-manage.ts';
 import type { CommandEntry } from './command-entry.ts';
 
 export interface CommandParts extends SessionParts {
@@ -33,9 +34,9 @@ export const mayDo = (
   if (!features.meets(needs, parts.features)) return 'unsupported';
   if (!commands.has(name) || !commands.understands(name, args)) return 'unsupported';
   if (parts.log.toOurs(ids.boxOf(command.log), until) < parts.now()) return 'expired';
-  // What a manager may do is not built yet.
-  if (by.startsWith('session:')) return 'unsupported';
-  if (!ids.isSession(to)) return 'yes';
-  const session = sessionLog(parts, to);
-  return session.created() === undefined || session.isDeleted() ? 'not_possible' : 'yes';
+  if (ids.isSession(to)) {
+    const session = sessionLog(parts, to);
+    if (session.created() === undefined || session.isDeleted()) return 'not_possible';
+  }
+  return by.startsWith('session:') ? mayManage(parts.log, command) : 'yes';
 };

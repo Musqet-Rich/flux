@@ -5,9 +5,9 @@ export interface SharedCheck {
   // Where the design promises it, such as `2-messages-versions, 2.4`.
   section: string;
   name: string;
-  // Besides a box: an agent that runs turns, or a second box that can be told to sleep. Whoever has
-  // not got that yet leaves the check out.
-  needs: 'nothing' | 'turns' | 'sleeper';
+  // Besides a box: an agent that runs turns, one that may lead a team, or a second box that can be told
+  // to sleep. Whoever has not got that yet leaves the check out.
+  needs: 'nothing' | 'turns' | 'leader' | 'sleeper';
   // Fails with a `CheckFailed` that says what was promised.
   run: (bench: Bench) => Promise<void>;
 }

@@ -53,12 +53,27 @@ const over = (how: 'out' | 'finished'): SessionState['turn'] => ({
 });
 const inQueue = (drafts: readonly Draft[]): unknown[] =>
   drafts.filter(({ kind }) => kind === 'queue').map(({ body }) => body);
-const send = (log: SessionLog): readonly Draft[] =>
-  messageEntries(log, { id: 'mine', newId: () => NEW }, { message: { text: 'x' }, mode: 'queue' });
+const send = (log: SessionLog, by = 'app:one'): readonly Draft[] =>
+  messageEntries(
+    log,
+    { id: 'mine', by, newId: () => NEW },
+    { message: { text: 'x' }, mode: 'queue' },
+  );
 
 test('a message in place of "carry on" leaves it', () => {
   const log = logOf({ turn: over('out') }, wake());
   expect(inQueue(send(log))).toEqual([expect.objectContaining({ id: 'mine' })]);
+});
+
+test('only a person takes the place of "carry on", and an order goes behind it', () => {
+  const log = logOf({ turn: over('out') }, { ...wake(), what: 'carry_on' });
+  expect(inQueue(send(log))).toEqual([
+    expect.objectContaining({ id: WAKE, status: 'removed' }),
+    expect.objectContaining({ id: 'mine', from: 'operator' }),
+  ]);
+  expect(inQueue(send(log, 'session:a-lead'))).toEqual([
+    expect.objectContaining({ id: 'mine', from: 'session:a-lead', status: 'waiting' }),
+  ]);
 });
 
 test('with a worktree that was given up it goes into the turn that says so', () => {

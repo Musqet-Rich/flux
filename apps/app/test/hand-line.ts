@@ -105,8 +105,8 @@ export class HandLine implements Line {
     this.events.frame(more ? { ...frame, more } : frame);
   }
 
-  refuse({ id }: Request, code: string): void {
-    this.events.frame({ type: 'res', id, ok: false, error: { code, text: code } });
+  refuse({ id }: Request, code: string, text = code): void {
+    this.events.frame({ type: 'res', id, ok: false, error: { code, text } });
   }
 
   live(topic: string, data: unknown): void {

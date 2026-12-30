@@ -7,10 +7,11 @@ import type { NoticeBoard } from '../page/notice-board.ts';
 export type AskChange = (change: Requests['value.set']['params']) => Promise<number | undefined>;
 
 const failure = (error: unknown): string => {
-  const code = error instanceof AskError ? error.code : 'unknown';
-  return code === 'newer'
-    ? 'Not changed. It was changed somewhere else just now.'
-    : `Not changed. The box said: ${code}.`;
+  const { code, message } = error instanceof AskError ? error : { code: 'unknown', message: '' };
+  if (code === 'newer') return 'Not changed. It was changed somewhere else just now.';
+  // The box says why in words for a person.
+  if (code === 'not_allowed') return `Not changed. ${message}`;
+  return `Not changed. The box said: ${code}.`;
 };
 
 // Asks a box to change something about a session, and gives the new stamp. If it does not, the

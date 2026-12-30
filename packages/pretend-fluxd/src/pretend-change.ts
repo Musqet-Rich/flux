@@ -2,6 +2,7 @@ import type { FrameError, Requests } from '@flux/protocol';
 import { carryOver } from '@flux/protocol';
 
 import type { PretendLog } from './pretend-log.ts';
+import type { PretendTeam } from './pretend-team.ts';
 
 type Change = Requests['value.set']['params'];
 
@@ -36,7 +37,12 @@ export type Changed =
 
 // Changes a value (2-messages-versions, 3.3). One that is newer than the one the app saw stands,
 // and a repeat of the same request is answered without writing.
-export const pretendChange = (log: PretendLog, change: Change, now: number): Changed => {
+export const pretendChange = (
+  log: PretendLog,
+  team: PretendTeam,
+  change: Change,
+  now: number,
+): Changed => {
   const { kind, session, body, stamp } = change;
   const force = log
     .inForce(kind, session)
@@ -47,6 +53,8 @@ export const pretendChange = (log: PretendLog, change: Change, now: number): Cha
     const text = 'this value has changed since';
     return { error: { code: 'newer', text, entry: force.text } };
   }
+  const why = team.whyNotChanged(change);
+  if (why !== undefined) return { error: { code: 'not_allowed', text: why } };
   const written = log.change(
     kind,
     carryOver.intoChanged(force?.body, withTime(change, now)),

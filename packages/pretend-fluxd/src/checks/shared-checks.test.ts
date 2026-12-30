@@ -9,6 +9,6 @@ test.each(sharedChecks)('$section: $name', async (check) => {
 
 test('each says where the design promises it', () => {
   for (const { section } of sharedChecks) {
-    expect(section).toMatch(/^(?:1-log|2-messages-versions|4-session-life), [23]\.\d$/u);
+    expect(section).toMatch(/^(?:1-log|2-messages-versions|4-session-life|6-director), [23]\.\d$/u);
   }
 });
