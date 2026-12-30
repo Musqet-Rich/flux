@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 interface Props<T> {
   value: T;
   // One of them has the value.
-  options: readonly { value: T; name: string }[];
+  options: readonly { value: T; name: string; isOff?: boolean }[];
   isOff: boolean;
   pick: (value: T) => void;
   // The id of what describes it.
@@ -24,8 +24,8 @@ export const OptionSelect = <T,>(props: Props<T>): ReactElement => {
         if (chosen !== undefined) pick(chosen.value);
       }}
     >
-      {options.map(({ name }, at) => (
-        <option key={`${name} ${String(at)}`} value={at}>
+      {options.map(({ name, isOff: isOneOff = false }, at) => (
+        <option key={`${name} ${String(at)}`} value={at} disabled={isOneOff}>
           {name}
         </option>
       ))}

@@ -1,4 +1,4 @@
-import type { SessionRow } from '@flux/protocol';
+import type { SessionRow, SessionState } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
@@ -132,4 +132,73 @@ test('a group counts those that belong in it, also while one is held elsewhere',
   const groups = inbox(rows, { ...options, hold });
   expect(groups.needs).toHaveLength(1);
   expect(countGroups(groups)).toEqual({ needs: 0, working: 2, snoozed: 0, settled: 0 });
+});
+
+const titles = (items: readonly InboxItem[]): string[] =>
+  items.flatMap((one) => [one, ...teamOf(one)]).map(({ row }) => row.title);
+const director = idOf('boss');
+const lead = (name: string, more: Partial<SessionRow> = {}): SessionRow =>
+  madeRow(name, { reportsTo: 'director', ...more });
+const builder = (name: string, of: string, more: Partial<SessionRow> = {}): SessionRow =>
+  madeRow(name, { reportsTo: idOf(of), ...more });
+
+const orderWith = (state: SessionState): string => {
+  const team = [lead('Part 2', { state }), lead('Part 10'), lead('Part 1')];
+  return tree(inbox([madeRow('boss'), ...team], { ...options, director }).needs);
+};
+
+test('a team keeps its order while they come to stand otherwise', () => {
+  const states = [
+    working,
+    needs,
+    madeState({ since: 99 }),
+    madeState({ run: 'working', since: 9 }),
+  ];
+  expect(new Set(states.map((state) => orderWith(state)))).toEqual(
+    new Set(['boss(Part 1 Part 2 Part 10)']),
+  );
+});
+
+test.each([
+  [
+    'Leads without a Director',
+    [lead('lead'), builder('one', 'lead')],
+    null,
+    { needs: 'lead(one)' },
+  ],
+  ['a Lead whose Director is not there', [lead('lead')], idOf('gone'), { needs: 'lead' }],
+  [
+    'a Builder whose Lead is settled',
+    [
+      madeRow('boss'),
+      lead('lead', { place: { place: 'settled', turn: 'turn-1' } }),
+      builder('one', 'lead'),
+    ],
+    director,
+    { needs: 'boss one', settled: 'lead' },
+  ],
+  [
+    'a Builder whose Lead is deleted',
+    [madeRow('boss'), builder('one', 'lead')],
+    director,
+    { needs: 'boss one' },
+  ],
+])('%s have a place of their own, each once', (_name, rows, named, groups) => {
+  expect(show(rows, { director: named })).toEqual(groups);
+  const all = Object.values(inbox(rows, { ...options, director: named })).flat();
+  expect(titles(all).toSorted()).toEqual(rows.map(({ title }) => title).toSorted());
+});
+
+test('of a team only what needs the operator says so, and all of one that has no manager', () => {
+  const asking = { state: madeState({ run: 'needs_you', why: 'question' }) };
+  const rows = [
+    madeRow('boss', asking),
+    lead('for the Director', asking),
+    lead('for you', { ...asking, reportNeeds: 'operator' }),
+    builder('left alone', 'nobody', asking),
+  ];
+  const { needs: heads, working: busy } = inbox(rows, { ...options, director });
+  const teams = [...heads, ...busy].flatMap((one) => teamOf(one));
+  const hot = [heads, busy, teams].flat().filter(({ needsYou }) => needsYou);
+  expect(hot.map(({ row }) => row.title).toSorted()).toEqual(['boss', 'for you', 'left alone']);
 });

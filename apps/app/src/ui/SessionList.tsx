@@ -21,13 +21,15 @@ interface Props {
   director: string | undefined;
   open: (session: string) => void;
   places: InboxPlaces;
+  teams: ListActions['teams'];
   // The operator has put this session somewhere else in the list.
   released: () => void;
 }
 
 // All sessions, in groups.
 export const SessionList = (props: Props): ReactElement => {
-  const { inbox, deleted, state, text, now, current, director, open, places, released } = props;
+  const { inbox, deleted, state, text, now, current, director, open, places, released, teams } =
+    props;
   const moves = useRowMoves(inbox, places);
   const menu = useSessionMenu({
     places,
@@ -36,7 +38,7 @@ export const SessionList = (props: Props): ReactElement => {
       if (session === current) released();
     },
   });
-  const actions: ListActions = { open, menu: menu.open, move: moves.moveBy };
+  const actions: ListActions = { open, menu: menu.open, move: moves.moveBy, teams };
   const shared = { now, current, director, actions, mark: moves.mark };
   const isEmpty = [deleted, ...Object.values(inbox)].every(({ length }) => length === 0);
   return (

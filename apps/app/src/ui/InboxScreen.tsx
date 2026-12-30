@@ -20,7 +20,7 @@ interface Props {
 
 // The list of sessions, and above it what went wrong in one that is not on screen.
 export const InboxScreen = ({ parts, view, current, shown }: Props): ReactElement => {
-  const { clock, connection, deliveries, navigation, places } = parts;
+  const { clock, connection, deliveries, navigation, places, teams } = parts;
   const { inbox, deleted, state, now, director, text, release } = view;
   const { arrived } = useWatched(deliveries);
   const commands = useWatched(connection.commands);
@@ -41,7 +41,7 @@ export const InboxScreen = ({ parts, view, current, shown }: Props): ReactElemen
         dismiss={connection.dismiss}
       />
       <SessionList
-        {...{ inbox, deleted, state, now, director, places, current }}
+        {...{ inbox, deleted, state, now, director, places, teams, current }}
         text={text.list}
         open={navigation.open}
         released={release}

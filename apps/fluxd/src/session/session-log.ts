@@ -10,6 +10,7 @@ import { ids } from '@flux/protocol';
 import type { Draft } from '../log/log-store.ts';
 import { team } from '../team/team.ts';
 import { chatBack } from './chat-back.ts';
+import { openedBefore } from './opened-before.ts';
 import type { SessionParts } from './session-parts.ts';
 
 type OwnersKind =
@@ -43,6 +44,9 @@ export interface SessionLog {
   readonly removed: () => string[];
   // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
   readonly chat: () => Iterable<KnownEntry>;
+  // What the agent is to hear of the sessions that it opened in this turn, its last one, if it may have
+  // missed the answer. Nothing if there are none.
+  readonly openedIn: (turn: string) => string | undefined;
   readonly isDeleted: () => boolean;
   // Whether it reports to somebody, also if that one is not there at the moment (6-director, 2).
   readonly isManaged: () => boolean;
@@ -73,6 +77,17 @@ const ownerOf = (log: SessionParts['log'], session: string): { box: string; term
   return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
 };
 
+// Of all that ever stood in its queue.
+const itemsThat = (
+  log: SessionParts['log'],
+  session: string,
+  are: 'given' | 'removed',
+): QueueItem[] =>
+  log
+    .values('queue', session)
+    .map(({ body }) => body)
+    .filter(({ status }) => status === are);
+
 export const sessionLog = (
   { box, log, now }: Pick<SessionParts, 'box' | 'log' | 'now'>,
   session: string,
@@ -88,17 +103,10 @@ export const sessionLog = (
     state,
     queue,
     waiting: () => queue().filter(({ status }) => status === 'waiting'),
-    given: () =>
-      log
-        .values('queue', session)
-        .map(({ body }) => body)
-        .filter(({ status }) => status === 'given'),
-    removed: () =>
-      log
-        .values('queue', session)
-        .filter(({ body }) => body.status === 'removed')
-        .map(({ body }) => body.id),
+    given: () => itemsThat(log, session, 'given'),
+    removed: () => itemsThat(log, session, 'removed').map(({ id }) => id),
     chat: () => chatBack(log, session),
+    openedIn: (turn) => openedBefore(log, session, turn),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     isManaged: () => ['lead', 'builder'].includes(team.roleNow(log, session)),
     needsWorktree: () => lacksWorktree(state()),

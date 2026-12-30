@@ -74,3 +74,14 @@ test('names the repo by its last part, from the state if that has one', () => {
   const state = madeState({ repo: { remote: 'example.invalid/team/new' } });
   expect(repo({ state, repo: { remote: 'example.invalid/team/old' } })).toBe('new');
 });
+
+const words = (more: Partial<SessionRow>): string =>
+  describeSession(madeRow('one', more), 'needs_you', noon, true).line;
+
+test('one in a team that waits for its manager does not say that it waits for you', () => {
+  expect(words(needs('question'))).toBe('Has a question for its manager');
+  expect(words({ ...needs('question'), asks: 'Both?' })).toBe('Both?');
+  expect(words(needs('held'))).toBe('Messages wait for its manager');
+  expect(words(needs('failed'))).toBe('Its last turn failed');
+  expect(words(needs(null))).toBe('Needs its manager');
+});

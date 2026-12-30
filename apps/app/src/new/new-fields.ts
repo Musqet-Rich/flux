@@ -22,6 +22,8 @@ export interface NewFields {
   box: Watchable<string | null>;
   // The model and effort that were chosen, `null` for the default.
   choice: Watchable<Choice>;
+  // Whom it is to report to, as `underWhom` has it. `null`: nobody.
+  under: Watchable<string | null>;
 }
 
 const byDefault: Choice = { model: null, effort: null };
@@ -33,6 +35,7 @@ const make = (): NewFields => ({
   branch: watched(''),
   box: watched<string | null>(null),
   choice: watched(byDefault),
+  under: watched<string | null>(null),
 });
 
 // For the next one, on the same box. What was written after the time of `sent` had run out is for
@@ -44,6 +47,7 @@ const empty = (fields: NewFields, sent: string): void => {
   fields.repo.set(repoChoice.none);
   fields.branch.set('');
   fields.choice.set(byDefault);
+  fields.under.set(null);
 };
 
 const read = ({

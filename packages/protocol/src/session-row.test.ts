@@ -39,3 +39,9 @@ test('its stamps are there for what was set, and only for that', () => {
   expect(sessionRow({ ...row, stamps: { order: null } })).toBe(false);
   expect(sessionRow({ ...row, stamps: 7 })).toBe(false);
 });
+
+test('it can say whom its last report needs, also in a word from a later version', () => {
+  expect(sessionRow({ ...row, reportNeeds: 'operator' })).toBe(true);
+  expect(sessionRow({ ...row, reportNeeds: 'somebody_else' })).toBe(true);
+  expect(sessionRow({ ...row, reportNeeds: 5 })).toBe(false);
+});

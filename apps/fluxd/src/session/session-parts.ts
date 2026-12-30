@@ -28,9 +28,12 @@ export interface SessionParts {
   readonly signIn: () => SignInHere;
   // Where the agent of a session without a repo starts.
   readonly reposFolder: string;
-  // Makes the folder of a session that works in a repo, has what its agent gives the person in the
-  // shared one, and removes it.
-  readonly repos: Pick<Repos, 'worktree' | 'check' | 'files' | 'leaving' | 'isGone' | 'finish'>;
+  // Knows the repos of this box. Makes the folder of a session that works in one, has what its agent
+  // gives the person in the shared one, and removes it.
+  readonly repos: Pick<
+    Repos,
+    'list' | 'worktree' | 'check' | 'files' | 'leaving' | 'isGone' | 'finish'
+  >;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
   // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects

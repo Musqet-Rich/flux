@@ -2,11 +2,30 @@ import type { AgentTools } from '../agent/agent.ts';
 import { team } from '../team/team.ts';
 import type { ToolPlace } from './flux-tool.ts';
 import { fluxTools } from './flux-tools.ts';
+import { giveOrder } from './give-order.ts';
+import { idOfCall } from './id-of-call.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import { writeEntries } from './write-entries.ts';
 
 const notNow = { text: 'Not now: your turn is being ended.', failed: true };
+
+// What a tool sees of the box, and of the session, that is the same for every call.
+const placeIn = (
+  parts: SessionParts,
+  log: SessionLog,
+  isOver: () => boolean,
+): Omit<ToolPlace, 'isSubagent' | 'order' | 'write' | 'report'> => ({
+  box: parts.box,
+  log,
+  store: parts.log,
+  check: (wanted) => parts.repos.check(wanted),
+  newId: () => parts.newId(),
+  give: (path) =>
+    parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path, () => !isOver()),
+  agents: [...parts.agents.keys()],
+  repos: async () => (await parts.repos.list()).repos,
+});
 
 // The tools of Flux, for one process of the agent of a session. `mayAsk`: whether a turn runs that is
 // to go on. What it writes would else count for nothing, or come as a surprise. `report`: see `ToolPlace`.
@@ -16,8 +35,10 @@ export const toolCalls = (
   mayAsk: () => boolean,
   report: ToolPlace['report'] = () => false,
 ): AgentTools => ({
-  list: fluxTools.list(parts.repos.files.shared.folder, team.roleNow(parts.log, log.session)),
-  call: async (name, input, isSubagent = false) => {
+  get list() {
+    return fluxTools.list(parts.repos.files.shared.folder, team.roleNow(parts.log, log.session));
+  },
+  call: async (name, input, isSubagent = false, id = parts.newId()) => {
     const turnNow = (): string | undefined => log.state()?.turn?.id;
     const turn = turnNow();
     // Also if another turn runs by now, as what was asked in one that was stopped is not wanted there.
@@ -30,18 +51,16 @@ export const toolCalls = (
       isLate = isOver();
       if (isLate) throw new TypeError('the turn is over');
     };
+    const write: ToolPlace['write'] = (drafts) => {
+      mustGoOn();
+      writeEntries(parts, drafts);
+    };
     const place: ToolPlace = {
-      box: parts.box,
-      log,
+      ...placeIn(parts, log, isOver),
       isSubagent,
-      check: (wanted) => parts.repos.check(wanted),
-      newId: () => parts.newId(),
-      give: (path) =>
-        parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path, () => !isOver()),
-      write: (drafts) => {
-        mustGoOn();
-        writeEntries(parts, drafts);
-      },
+      order: (order) =>
+        giveOrder({ store: parts.log, log, write }, idOfCall(log.session, turn ?? '', id), order),
+      write,
       report: (said) => {
         mustGoOn();
         return report(said);

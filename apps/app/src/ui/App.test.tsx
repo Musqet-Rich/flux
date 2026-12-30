@@ -65,7 +65,11 @@ test('snoozed and settled ones are folded, with a count, unless the open one is 
 test('a team is folded to a line that says who needs the operator', () => {
   const rows = [
     madeRow('boss'),
-    madeRow('lead', { reportsTo: idOf('boss'), state: madeState({ run: 'needs_you' }) }),
+    madeRow('lead', {
+      reportsTo: idOf('boss'),
+      state: madeState({ run: 'needs_you' }),
+      reportNeeds: 'operator',
+    }),
     madeRow('builder', { reportsTo: idOf('lead'), state: madeState({ run: 'working' }) }),
   ];
   expect(draw(rows)).toContain('Team of 2, 1 working, <b class="bad">1 needs you</b>');

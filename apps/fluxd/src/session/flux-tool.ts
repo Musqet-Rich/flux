@@ -1,8 +1,9 @@
-import type { TeamRole } from '@flux/protocol';
+import type { BoxRepo, CommandName, CommandResult, TeamRole } from '@flux/protocol';
 
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { GivenFile } from '../files/copy-in.ts';
-import type { Draft } from '../log/log-store.ts';
+import type { Draft, LogStore } from '../log/log-store.ts';
+import type { Order } from './give-order.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import type { SaidOfTurn } from './turn-report.ts';
@@ -12,11 +13,20 @@ import type { SaidOfTurn } from './turn-report.ts';
 export interface ToolPlace {
   readonly box: string;
   readonly log: SessionLog;
+  // Of all sessions. To be read only.
+  readonly store: LogStore;
   // Not the agent of the session itself, but one that it has started.
   readonly isSubagent: boolean;
   // Whether a worktree could be had of this now. Rejects with RepoError if not.
   readonly check: SessionParts['repos']['check'];
   readonly newId: () => string;
+  // The names of the kinds of agent that this box knows.
+  readonly agents: readonly string[];
+  // The repos that this box knows, looked for anew.
+  readonly repos: () => Promise<readonly BoxRepo[]>;
+  // Has something done as this session, once for this call of the tool. A call orders one thing. Nothing
+  // if it is not done yet. Throws as `write` does.
+  readonly order: <K extends CommandName>(order: Order<K>) => Promise<CommandResult | undefined>;
   // Has the file at this path, from the folder that the agent works in, in the shared one. Rejects with
   // RepoError and DiskFullError.
   readonly give: (path: string) => Promise<GivenFile>;

@@ -40,7 +40,7 @@ A report has at most 4,000 characters, its status and its next together. A longe
 | ------------------------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `flux_report`, `flux_choices`, `flux_push` | as in V2       | none                                                                                                                                                                                                                          |
 | `flux_pr`                                  | as in V2       | may name a commit, and a check that must be among those that passed (4-session-life, 2.1)                                                                                                                                     |
-| `flux_open`                                | Director, Lead | optional `box`; the default is the caller's own                                                                                                                                                                               |
+| `flux_open`                                | Director, Lead | optional `box`; the default is the caller's own. What it takes and answers is below                                                                                                                                           |
 | `flux_send`                                | Director, Lead | also takes the id of an order to withdraw, and can say that an order is only to be known (3.2)                                                                                                                                |
 | `flux_read`                                | Director, Lead | with no target it shows what a wake would, so no text from a limited member (3.3), and also lists the boxes: awake or away since when, load, account in use. The reports it showed count as given once that turn has finished |
 | `flux_update`                              | Director, Lead | `close` replaces archive (it settles the session); `box` moves it (Director only)                                                                                                                                             |
@@ -57,6 +57,16 @@ A report has at most 4,000 characters, its status and its next together. A longe
 - The chat gets a line only when an ordinary session becomes the Director or the other way round.
 
 **Who speaks** is the first line of every message to a session with a role, also of a steer: `[From the operator]`, `[From the Director, "title"]`, `[From your Lead, "title"]`, `[From a former Director, "title"]` for an order of one that was replaced since, or `[From Flux]`. fluxd writes it from what the queue says of the sender, never from the text, and a title cannot leave its line or its quotes. An agent may run messages that waited together into one text, so a line like it in a message gets `>` in front, and every one without that is Flux's. The card says so. The chat shows the message as it was written. A command of the operator's, such as `/review`, goes without the line, as it would be none any more. An order that begins with `/` has it, and is read as plain text.
+
+**An agent is told only of the tools for its role,** when its process starts. If the session gets or loses a role, the process is started anew before the next turn, with its history. While work of it goes on in the background that waits, as it would end with the process; the one that runs is then told that its tools are others now, right before its next turn, if the agent can take that. Claude Code then has the new ones, and keeps those that are gone. Each call looks at the role again, so a former Director that still has a tool can do nothing with it.
+
+**`flux_open` takes** the first message, and if wanted a title, repo, branch, whether it gets a worktree, kind of agent, model and effort. What is left out is as in the operator's own form for a new session. A few things are checked before anything is opened, and refused in words that say what to do:
+
+- **The repo** can be a full name, an address, a folder, or the last part of a name if only one repo of the box ends in it. A name that is only like one is never taken: the answer has up to five that are near.
+- **Whether a worktree can be made of it,** with that branch. If it still fails later, the new session is in Needs you and says why.
+- **A model or effort** that the agent does not list.
+
+A subagent cannot open one, as the session would report to somebody else. The answer has the new session's id, where it works, and how many of the places are taken.
 
 ## 3. Flows
 
@@ -85,12 +95,12 @@ A session checks that it is still the Director before each turn, and the target 
 
 If it fails here:
 
-- **The manager's box dies before 1 is on disk:** nothing was sent. **After it:** the order is sent, and the "carry on" message lists the orders saved in the cut turn, so that they are not repeated.
+- **The manager's box dies before 1 is on disk:** nothing was sent. **After it:** the order is sent, and the "carry on" message lists the orders saved in the cut turn, so that they are not repeated. The id of a command comes from the session, the turn and the agent's own id of that call, so a call that the agent makes twice is one order.
 - **The target's box sleeps:** the order waits. On waking the box does all waiting commands before starting a turn, so an order and its withdrawal cancel out. Friday's order does not run on Monday.
 - **The target's box dies during 3:** all or none of it is on disk. The same id is done once.
 - **The target moved or was taken over:** the command names the session, so the new owner acts on it.
 
-`flux_open` is the same with a box as its target, and the result carries the new session's id. The manager's box checks the limit on open sessions first, counting opens not yet answered. A missing repo is cloned by its name (4-session-life, 2.1). An order to several sessions is one command each.
+`flux_open` is the same with a box as its target, and the result carries the new session's id. The manager's box checks the limit on open sessions first, counting opens not yet answered. A missing repo is cloned by its name (4-session-life, 2.1). If the result is not there within a few seconds, the answer is that it is asked for and not to be asked for again. An order to several sessions is one command each.
 
 ### 3.3 Reports and wakes
 

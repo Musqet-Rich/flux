@@ -240,6 +240,10 @@ export class ClaudeSession implements AgentSession {
     return this.#control.ask(requests.stopBackground(workId), nothing);
   }
 
+  toolsChanged(): Promise<void> {
+    return this.#control.ask(requests.toolsChanged(), nothing);
+  }
+
   end(): Promise<void> {
     return this.#endAs('ended', 'asked to end');
   }

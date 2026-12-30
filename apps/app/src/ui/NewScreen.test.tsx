@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { choosers } from '../../test/choosers.ts';
 import { box as home } from '../../test/hand-line.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
 import type { NewPage } from '../../test/new-screen.ts';
@@ -190,7 +191,7 @@ test('the boxes are there by name, one that is away cannot be chosen, and the fi
     one.seam.line.live('boxes', { box: home, awake: false });
     one.seam.line.live('boxes', { box: second, awake: true });
   });
-  const boxes = [...one.page.querySelectorAll('option')].map((each) => [
+  const boxes = [...choosers.of(one.page, 'Box').options].map((each) => [
     each.textContent,
     each.disabled,
     each.selected,

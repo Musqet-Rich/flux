@@ -1,4 +1,3 @@
-import type { Repo } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { CommandState } from '../connection/commander.ts';
@@ -27,8 +26,8 @@ export type Starting =
 export interface NewSession extends NewFields {
   starting: Watched<Starting>;
   // Does nothing while another start is on its way, or with nothing written.
-  // `repo`: what the choice of one comes to on that box.
-  start: (box: string, choice?: Choice, repo?: Repo) => void;
+  // `repo`, `under`: what the choice of one comes to now, on that box.
+  start: (box: string, choice?: Choice, work?: Partial<Pick<Written, 'repo' | 'under'>>) => void;
   // If the box has not begun by then. What is written stays.
   withdraw: () => void;
 }
@@ -38,6 +37,7 @@ interface Parts {
   navigation: Pick<Navigation, 'now' | 'open'>;
   isPhone: Watched<boolean>;
   attached: Places['attached'];
+  direct: Places['direct'];
 }
 
 const isEnded = (starting: Starting): boolean =>
@@ -70,15 +70,15 @@ const follow = (sent: Watched<CommandState>, hears: (state: CommandState) => voi
   look();
 };
 
-export const newSession = ({ connection, navigation, isPhone, attached }: Parts): NewSession => {
+export const newSession = ({ connection, navigation, isPhone, ...hands }: Parts): NewSession => {
   const fields = newFields.make();
   const starting = watched<Starting>({ is: 'nothing' });
-  const places = { ...fields, attached };
+  const places = { ...fields, ...hands };
   dropMended({ ...fields, starting });
 
   const begun = (id: string, written: Written, session?: string): void => {
     if (!sentAs(id, starting.now())) return;
-    writtenStart.empty(places, written);
+    writtenStart.begun(places, written, session);
     starting.set({ is: 'nothing' });
     if (session !== undefined && isOnScreen(navigation.now(), isPhone.now()))
       navigation.open(session);
@@ -102,9 +102,9 @@ export const newSession = ({ connection, navigation, isPhone, attached }: Parts)
   return {
     ...fields,
     starting,
-    start: (to, choice = newFields.byDefault, repo) => {
+    start: (to, choice = newFields.byDefault, { repo, under } = {}) => {
       const written = isEnded(starting.now())
-        ? writtenStart.take(places, to, { choice, repo })
+        ? writtenStart.take(places, to, { choice, repo, under })
         : undefined;
       if (!written) return;
       const { args, needs } = writtenStart.orderOf(written, to);
