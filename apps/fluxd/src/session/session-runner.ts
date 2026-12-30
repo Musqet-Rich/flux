@@ -7,6 +7,7 @@ import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type RemovalAsked, type StepsBetween, stepsBetween } from './steps-between.ts';
 import { type Step, stopTask } from './stop-task.ts';
 import { TurnStart } from './turn-start.ts';
+import { type WordsAfterCompact, wordsAfterCompact } from './words-after-compact.ts';
 
 interface Cutting {
   readonly text?: string;
@@ -28,6 +29,7 @@ export class SessionRunner {
   readonly #current: CurrentTurn;
   readonly #process: AgentProcess;
   readonly #choice: ModelChoice;
+  readonly #afterCompact: WordsAfterCompact;
   readonly #start: TurnStart;
   readonly #between: StepsBetween;
   readonly #events: AgentEvents;
@@ -51,11 +53,13 @@ export class SessionRunner {
     this.#parts = parts;
     this.#log = sessionLog(parts, session);
     this.#current = new CurrentTurn(parts, here, this.#log);
+    this.#afterCompact = wordsAfterCompact(parts, this.#log);
     this.#process = new AgentProcess(parts, here, this.#log, {
       hear: (event) => {
         this.#events.hear(event);
       },
       mayAsk: () => this.#canStop(),
+      afterCompact: this.#afterCompact.give,
       leaving: (agent) => this.#current.leaving(agent, this.#isOver),
     });
     this.#choice = new ModelChoice({
@@ -116,6 +120,7 @@ export class SessionRunner {
       log: this.#log,
       current: this.#current,
       process: this.#process,
+      afterCompact: this.#afterCompact,
       choice: this.#choice,
       canCompact,
       hasTakenUp: () => this.#hasTakenUp,

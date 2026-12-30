@@ -11,6 +11,7 @@ export interface Scenario {
   // The settings of the person, all made up, in the folder of the account.
   readonly settings?: object;
   readonly tools?: AgentStart['tools'];
+  readonly afterCompact?: AgentStart['afterCompact'];
   // What the repo has that it works in, by name.
   readonly files?: Readonly<Record<string, string>>;
   // Programs that are found before those of the box, by name: each a script of the shell.

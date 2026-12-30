@@ -9,6 +9,16 @@ test('the requests have the form Claude was seen to understand', () => {
   expect(requests.contextSize()).toEqual({ subtype: 'get_context_usage', detail: 'summary' });
 });
 
+test('hooks are named in the first request, and only if there are any', () => {
+  const { requests } = undocumented;
+  expect(requests.initialize()).toEqual({ subtype: 'initialize' });
+  expect(requests.initialize([])).toEqual({ subtype: 'initialize' });
+  expect(requests.initialize(['SessionStart'])).toEqual({
+    subtype: 'initialize',
+    hooks: { SessionStart: [{ matcher: null, hookCallbackIds: ['SessionStart'], timeout: 30 }] },
+  });
+});
+
 test('a message is to be read at the next step, not after the turn', () => {
   expect(undocumented.userMessage('a', 'hello')).toEqual({
     type: 'user',

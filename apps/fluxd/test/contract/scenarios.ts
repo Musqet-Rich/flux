@@ -2,6 +2,7 @@
 // see. The same list runs with the recordings, in every test run, and with a real program, by
 // hand: see claude.ts.
 import { backgroundScenarios } from './background-scenarios.ts';
+import { hookScenarios } from './hook-scenarios.ts';
 import { failingScenarios } from './failing-scenarios.ts';
 import { A, B, C } from './message-ids.ts';
 import { modelScenarios } from './model-scenarios.ts';
@@ -248,6 +249,7 @@ export const scenarios: readonly Scenario[] = [
   ...backgroundScenarios,
   ...failingScenarios,
   ...toolScenarios,
+  ...hookScenarios,
   {
     // A hook of the person's runs at the start, and it thinks before it answers. Flux shows neither.
     name: 'known-kinds',
