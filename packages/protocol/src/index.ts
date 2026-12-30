@@ -77,6 +77,7 @@ export type {
   BackgroundWork,
   CompactPoint,
   HistoryBegun,
+  InstructionsGiven,
   LatestTurn,
   PullRequest,
   PullRequestTrouble,

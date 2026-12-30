@@ -125,6 +125,47 @@
   opacity: 0.55;
   cursor: default;
 }
+/* The text that all agents are given. */
+.instructions {
+  gap: 10px;
+}
+.instructions textarea,
+.theirs pre {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 10px;
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.instructions textarea {
+  resize: vertical;
+}
+.instructions .theirs {
+  padding: 10px 12px 12px;
+  background: var(--panel2);
+  border-radius: 9px;
+}
+.theirs pre {
+  max-height: 40vh;
+  margin-bottom: 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.instructions .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.instructions .btn {
+  min-height: 44px;
+}
 @media (max-width: 760px) {
   .settings {
     width: 100%;

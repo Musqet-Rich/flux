@@ -89,6 +89,22 @@ export interface HistoryBegun {
   after: string;
 }
 
+// Which instructions for all agents its agent was given last (4-session-life, 3.8). `now` and `before`
+// tell one text from another and are not the text. `null` is none, and `old` is one that the agent may
+// know only in part, as its context was compacted.
+export interface InstructionsGiven {
+  now?: string | null | undefined;
+  // What it had been given before that. That counts again if the message was not read.
+  before?: string | null | undefined;
+  // They went in front of this message, in this turn.
+  message: string;
+  turn: string;
+  // `contextCompacted` as it was then.
+  compacted?: number | null | undefined;
+  // Nobody can tell whether that message was read, so they go again with the next one.
+  unsure?: boolean | null | undefined;
+}
+
 export interface SessionState {
   run: 'working' | 'waiting_for_account' | 'needs_you' | 'finished';
   // When it entered `run`. A snoozed session shows again if this is Needs you and later than the
@@ -133,6 +149,7 @@ export interface SessionState {
   // The model that answered last, by its full name, and the turn it did that in. Taken from the
   // answers, so it can be another one than was chosen.
   answered?: { turn: string; model: string } | null | undefined;
+  instructions?: InstructionsGiven | null | undefined;
 }
 
 const { isShape, isOneOf, isMaybe, isList, isText, isBoolean } = guards;
@@ -200,5 +217,15 @@ export const sessionState: Guard<SessionState> = isShape<SessionState>({
   effort: isMaybe(isName),
   answered: isMaybe(
     isShape<{ turn: string; model: string }>({ turn: ids.isRandom, model: isName }),
+  ),
+  instructions: isMaybe(
+    isShape<InstructionsGiven>({
+      now: isMaybe(ids.isRandom),
+      before: isMaybe(ids.isRandom),
+      message: ids.isRandom,
+      turn: ids.isRandom,
+      compacted: isMaybe(isCount),
+      unsure: isMaybe(isBoolean),
+    }),
   ),
 });

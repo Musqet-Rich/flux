@@ -8,10 +8,13 @@ interface Props {
   isKnown: boolean;
   // Whether a box can be reached.
   isUp: boolean;
+  // Said in place of how the change stands.
+  instead?: string | undefined;
 }
 
-const textOf = ({ change, isKnown, isUp }: Props): string | undefined => {
+const textOf = ({ change, isKnown, isUp, instead }: Props): string | undefined => {
   if (!isKnown) return 'You can change this once a box has been reached.';
+  if (instead !== undefined) return instead;
   if (change === undefined) return undefined;
   if (change.is === 'saved') return 'Saved.';
   if (change.is === 'sent') {

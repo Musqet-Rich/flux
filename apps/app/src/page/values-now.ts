@@ -14,6 +14,7 @@ export type SharedSort =
   | 'director'
   | 'model'
   | 'effort'
+  | 'instructions'
   | 'name';
 
 // By its sort, and for `model` and `effort` the agent, or for `name` the box.

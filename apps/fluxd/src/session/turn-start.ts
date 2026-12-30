@@ -1,11 +1,11 @@
 import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
 import type { StartedProcess } from './agent-process.ts';
 import type { CompactStep } from './compact-step.ts';
-import { chatInFront } from './chat-in-front.ts';
 import { lacksFeature } from './lacks-feature.ts';
 import { type Judged, type Looked, type MayGo, type MustWait, SignInGate } from './sign-in-gate.ts';
 import { Steering, type SteeringParts } from './steering.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
+import { wordsForAgent } from './words-for-agent.ts';
 
 export interface TurnStartParts extends SteeringParts {
   readonly compacting: CompactStep;
@@ -193,11 +193,11 @@ export class TurnStart {
       }
       const { id } = given.item;
       const { text, pictures } = this.#steering.waiting.given(given.message);
-      const answer = session.send({
-        id,
-        text: process.hasReadNothing ? chatInFront(this.#parts.parts, log, { id, text }) : text,
-        pictures,
-      });
+      const { hasReadNothing } = process;
+      const words = wordsForAgent(this.#parts.parts, log, { id, text, hasReadNothing });
+      // Before they are sent: what was not read after all is known by its message.
+      if (words.entries.length > 0) current.write(words.entries);
+      const answer = session.send({ id, text: words.text, pictures });
       if (answer === 'resume-first' && !isFresh) {
         // It dropped this message before, as at a Stop, and only another process takes it again.
         current.noBackground();

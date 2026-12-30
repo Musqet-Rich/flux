@@ -239,7 +239,14 @@
         ],
         "model": "large",
         "effort": "high",
-        "answered": { "turn": "t1", "model": "large-1" }
+        "answered": { "turn": "t1", "model": "large-1" },
+        "instructions": {
+          "now": "h2",
+          "before": "h1",
+          "message": "m1",
+          "turn": "t1",
+          "compacted": 5
+        }
       },
       "bad": {
         "run": ["odd", null],
@@ -305,7 +312,14 @@
         "effort": [""],
         "answered": ["large-1"],
         "answered.turn": ["a b", null],
-        "answered.model": ["", null]
+        "answered.model": ["", null],
+        "instructions": ["Be brief"],
+        "instructions.now": ["Be brief"],
+        "instructions.before": ["Be brief"],
+        "instructions.message": ["a b", null],
+        "instructions.turn": ["a b", null],
+        "instructions.compacted": [-1],
+        "instructions.unsure": ["yes"]
       }
     },
     {
