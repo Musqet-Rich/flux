@@ -52,7 +52,7 @@ const some = (names: readonly string[]): string => {
 
 const settledWords = (reader: Reader, settled: readonly SessionRow[]): string => {
   const waiting = settled.flatMap((row) => {
-    const count = memberReports(reader, row).filter((one) => isNew(one)).length;
+    const count = (reader.news.get(row.session) ?? []).length;
     return count === 0 ? [] : [`${shownTitle(row)}, id ${row.session} (${String(count)})`];
   });
   return [

@@ -2,11 +2,11 @@ import type { Place, SessionRow } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { ToolAnswer } from '../agent/agent.ts';
+import { newReports } from '../team/new-reports.ts';
 import { quoteRule } from '../team/quote-rule.ts';
 import { readMember } from '../team/read-member.ts';
 import { readTeam } from '../team/read-team.ts';
 import type { Reader } from '../team/reader.ts';
-import { reportsOf } from '../team/reports-of.ts';
 import { team } from '../team/team.ts';
 import type { FluxTool, ToolPlace } from './flux-tool.ts';
 
@@ -35,7 +35,7 @@ const readerOf = (place: ToolPlace, manager: SessionRow): Reader => {
     box,
     manager,
     now: log.now(),
-    named: reportsOf.namedTo(store, manager.session, reportsRead),
+    news: newReports(store, manager.session, reportsRead),
     counts: !isSubagent,
   };
 };
