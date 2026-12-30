@@ -37,7 +37,12 @@ const All = ({ items, late, sought, ...rest }: Props): ReactElement => {
           goal={item === found ? goal : undefined}
         />
       ))}
-      <SoughtLine goal={goal} isShown={found !== undefined} drop={sought.drop} />
+      <SoughtLine
+        goal={goal}
+        isShown={found !== undefined}
+        typed={sought.typed}
+        drop={sought.drop}
+      />
     </>
   );
 };

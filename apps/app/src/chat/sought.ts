@@ -13,12 +13,17 @@ export interface Goal {
   state: 'looking' | 'here' | 'gone' | 'stuck';
   // If it is a message of the operator, its id: one that was given again is shown where that was last.
   message?: string | undefined;
+  // The operator began to write while it was looked for. It is shown where it is, and no more: neither
+  // the focus nor what is in sight is taken from under their hands.
+  isWriting?: boolean;
 }
 
 // The message that the operator wants to see in the chat that is open, if there is one.
 export interface Sought extends Watched<Goal | undefined> {
   // In the session that is open by now.
   to: (place: Place) => void;
+  // The operator writes something.
+  typed: () => void;
   // It need not be looked for any more.
   drop: () => void;
 }
@@ -63,6 +68,11 @@ export const sought = (chat: Chat): Sought => {
       if (session === undefined) return;
       goal.set({ session, place, state: 'looking' });
       look(true);
+    },
+    typed: () => {
+      const wanted = goal.now();
+      if (wanted?.state !== 'looking' || wanted.isWriting === true) return;
+      goal.set({ ...wanted, isWriting: true });
     },
     drop: () => {
       if (goal.now() !== undefined) goal.set(undefined);

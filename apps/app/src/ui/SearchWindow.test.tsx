@@ -149,6 +149,31 @@ test('a second search that leads to the same message goes there again', () => {
   shown.mockRestore();
 });
 
+test('one who began to write while a message was looked for is left alone when it is there', () => {
+  const one = openPage(sessions, { open: idOf('Other') });
+  const about = { session: idOf('Other') };
+  one.box(() => {
+    one.seam.line.page([made({ seq: 60, ...about })], 60, true);
+  });
+  one.box(() => {
+    one.parts.sought.to({ log, seq: 5 });
+  });
+  const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+  const writing = one.page.querySelector('textarea');
+  writing?.focus();
+  act(() => {
+    writing?.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  one.box(() => {
+    one.seam.line.page([made({ seq: 5, ...about })], 60);
+  });
+  expect(one.page.querySelector('.found-item')?.textContent).toContain('piece 5');
+  expect(document.activeElement).toBe(writing);
+  expect(writing).not.toBeNull();
+  expect(shown).not.toHaveBeenCalled();
+  shown.mockRestore();
+});
+
 test('a message that is gone is said to be, until that is read', () => {
   const one = openPage(sessions, { open: idOf('Other') });
   one.box(() => {
