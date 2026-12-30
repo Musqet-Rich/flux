@@ -89,8 +89,9 @@ export class Attachments {
   }
 
   // One that the agent of this session gives the person, all of it. Throws like `put`, and a RepoError
-  // if that would be too much for one session, and then nothing of it is kept. It is the session's only once it is whole: what a fluxd that is ended leaves
-  // of it is deleted like any other that nobody sent.
+  // if that would be too much for one session, and then nothing of it is kept. It is the session's only
+  // once it is whole: what a fluxd that is ended leaves of it is deleted like any other that nobody
+  // sent.
   async keep(session: string, id: string, bytes: Buffer): Promise<void> {
     this.#load();
     const { length: size } = bytes;

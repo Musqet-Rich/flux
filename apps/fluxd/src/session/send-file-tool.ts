@@ -45,7 +45,7 @@ const use: FluxTool['use'] = async (place, { path, note }) => {
   try {
     await send(place, await place.take(path), shownNote(note ?? ''));
   } catch (error) {
-    if (error instanceof RepoError) return refuse(`${error.message} Nothing was sent.`);
+    if (error instanceof RepoError) return refuse(`Nothing was sent. ${error.message}`);
     if (error instanceof DiskFullError) return refuse(isFull);
     throw error;
   }

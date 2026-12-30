@@ -104,7 +104,7 @@ test('the agent hears why a file cannot be had, and nothing is sent', async () =
   );
   expect(await send({ path: 'a' })).toEqual({
     failed: true,
-    text: 'This is a folder. Nothing was sent.',
+    text: 'Nothing was sent. This is a folder.',
   });
   expect([sent(), box.troubles]).toEqual([[], []]);
 });
