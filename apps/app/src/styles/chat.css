@@ -40,6 +40,26 @@
   flex-direction: column;
   gap: 8px;
 }
+/* Not the operator's: as wide as the chat, with a line at its side. */
+.them,
+.told {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+}
+.them {
+  border-left-color: var(--accent);
+}
+.go {
+  max-width: 100%;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
 .ag {
   display: flex;
   flex-direction: column;
@@ -96,6 +116,21 @@
 .fin .btn {
   color: var(--fg);
 }
+.act .clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.within {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin: 4px 0 6px 9px;
+  padding-left: 15px;
+}
 .act > button {
   display: flex;
   align-items: center;
@@ -145,6 +180,18 @@
   border: 1px dashed var(--muted);
   max-height: 12em;
   overflow-y: auto;
+}
+/* An order stands where it will in the chat. */
+.waits.order {
+  align-items: stretch;
+}
+.waits .them {
+  border-left-style: dashed;
+  max-height: 12em;
+  overflow-y: auto;
+}
+.waits.order .acts {
+  justify-content: flex-start;
 }
 /* A message that is being changed, as wide as it can be. */
 .edits {

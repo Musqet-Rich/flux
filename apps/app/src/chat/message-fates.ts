@@ -1,6 +1,7 @@
 import type { Entry } from '@flux/protocol';
-import { entryKinds, stamps } from '@flux/protocol';
+import { stamps } from '@flux/protocol';
 
+import { isKnown } from './is-known.ts';
 import { unsureMessages } from './unsure-messages.ts';
 
 // `given`: the agent has it, and no turn has ended that says it was read. `read`: only the newest
@@ -13,7 +14,7 @@ export type Fate = 'given' | 'read' | 'unsure' | 'queued' | undefined;
 const backInQueue = (entries: readonly Entry[]): ReadonlySet<string> => {
   const newest = new Map<string, { entry: Entry; isGiven: boolean }>();
   for (const entry of entries) {
-    if (!entryKinds.understands(entry) || entry.kind !== 'queue') continue;
+    if (!isKnown(entry) || entry.kind !== 'queue') continue;
     const { id, status } = entry.body;
     const before = newest.get(id);
     if (before !== undefined && stamps.byForce(entry, before.entry) <= 0) continue;
@@ -24,9 +25,7 @@ const backInQueue = (entries: readonly Entry[]): ReadonlySet<string> => {
 
 const readMessages = (entries: readonly Entry[]): ReadonlySet<string> =>
   new Set(
-    entries.flatMap((one) =>
-      entryKinds.understands(one) && one.kind === 'turn.ended' ? one.body.read : [],
-    ),
+    entries.flatMap((one) => (isKnown(one) && one.kind === 'turn.ended' ? one.body.read : [])),
   );
 
 // What is known of each message that an agent was given, as its box says it and no more.
@@ -37,9 +36,7 @@ export const messageFates = (entries: readonly Entry[]): ((id: string) => Fate) 
     readMessages(entries),
   ];
   const own = entries.flatMap((one) =>
-    entryKinds.understands(one) && one.kind === 'msg.user' && one.body.from === 'operator'
-      ? [one.body.id]
-      : [],
+    isKnown(one) && one.kind === 'msg.user' && one.body.from === 'operator' ? [one.body.id] : [],
   );
   const lastRead = own.findLast((id) => read.has(id) && !queued.has(id));
   const given = new Set(own.filter((id) => !read.has(id)));

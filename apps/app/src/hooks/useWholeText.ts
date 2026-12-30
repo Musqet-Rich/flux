@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { Words } from '../chat/chat-items.ts';
+import type { Words } from '../chat/chat-item.ts';
 import { AskError } from '../connection/ask-error.ts';
 
 export type ReadWhole = (id: string) => Promise<Uint8Array<ArrayBuffer>>;

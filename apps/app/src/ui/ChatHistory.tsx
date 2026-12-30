@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { memo } from 'react';
 
-import type { ChatItem } from '../chat/chat-items.ts';
+import type { ChatItem } from '../chat/chat-item.ts';
 import type { Goal, Sought } from '../chat/sought.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { HistoryItemProps } from './HistoryItem.tsx';
@@ -19,7 +19,7 @@ const isGoal = (item: ChatItem, goal: Goal | undefined): boolean => {
   const { place, message } = goal;
   return (
     item.key === `${place.log} ${String(place.seq)}` ||
-    (message !== undefined && item.kind === 'said' && item.id === message)
+    (message !== undefined && 'id' in item && item.id === message)
   );
 };
 

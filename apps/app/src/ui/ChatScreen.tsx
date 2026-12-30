@@ -28,16 +28,16 @@ const plain = (
 
 const Heading = ({ found, now }: Pick<Props, 'found' | 'now'>): ReactElement => {
   if (found === undefined) return plain;
-  const { row, standing, box } = found;
-  const { standing: words, repo } = describeSession(row, standing, now);
+  const { row, standing, box, stands, isForManager } = found;
+  const { repo } = describeSession(row, standing, now);
   return (
     <>
       <h2 className="ttl ell" dir="auto" tabIndex={-1} data-focus="chat">
         {row.title.trim() === '' ? 'No title' : row.title}
       </h2>
       {/* Read out when it changes, so that whoever cannot see the page knows when a turn is over. */}
-      <output className={`chip ell${standing === 'needs_you' ? ' hot' : ''}`}>
-        {words}
+      <output className={`chip ell${standing === 'needs_you' && !isForManager ? ' hot' : ''}`}>
+        {stands}
         <span className="muted">
           {' '}
           · {repo ?? 'No repo'}

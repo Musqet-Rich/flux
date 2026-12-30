@@ -5,6 +5,8 @@ import { WaitingFiles } from './WaitingFiles.tsx';
 
 interface Props {
   text: string;
+  // Any other stands where the messages of others stand.
+  isOperators?: boolean;
   files?: WaitingFilesProps | undefined;
   note: string;
   isBad?: boolean;
@@ -15,14 +17,15 @@ interface Props {
 // A message that the agent has not read, how it stands, and what can be done about it.
 export const WaitingMessage = ({
   text,
+  isOperators = true,
   files,
   note,
   isBad = false,
   children,
 }: Props): ReactElement => (
-  <div className="waits" data-row tabIndex={-1}>
+  <div className={isOperators ? 'waits' : 'waits order'} data-row tabIndex={-1}>
     {text === '' ? null : (
-      <p className="me words" dir="auto">
+      <p className={isOperators ? 'me words' : 'them words'} dir="auto">
         {text}
       </p>
     )}

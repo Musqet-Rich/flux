@@ -85,3 +85,40 @@ test('one in a team that waits for its manager does not say that it waits for yo
   expect(words(needs('failed'))).toBe('Its last turn failed');
   expect(words(needs(null))).toBe('Needs its manager');
 });
+
+const reported = (reportKind: string, reportStatus: string | null): Partial<SessionRow> => ({
+  ...needs('question'),
+  asks: 'Old question?',
+  reportKind,
+  reportStatus,
+});
+const toEach = (more: Partial<SessionRow>): string[] =>
+  [false, true].map(
+    (isForManager) => describeSession(madeRow('one', more), 'needs_you', noon, isForManager).line,
+  );
+
+test('without a report by the agent it is the question in its last reply that counts', () => {
+  // Flux wrote one in its place, with the whole reply in it.
+  expect(toEach(reported('stopped', 'All done. Old question?'))).toEqual([
+    'Old question?',
+    'Old question?',
+  ]);
+});
+
+test('one that asks no question is not said to have one, but what it reports', () => {
+  expect(toEach(reported('done', 'The key is needed.'))).toEqual([
+    'The key is needed.',
+    'The key is needed.',
+  ]);
+  expect(toEach(reported('blocked', ' '))).toEqual(['Needs you', 'Needs its manager']);
+  expect(toEach(reported('done', null))).toEqual(['Needs you', 'Needs its manager']);
+  expect(toEach(reported('question', 'Which one?'))).toEqual(['Old question?', 'Old question?']);
+  expect(toEach({ ...reported('question', 'Which one?'), asks: null })).toEqual([
+    'Which one?',
+    'Which one?',
+  ]);
+  // It is there for another reason by now.
+  expect(line('needs_you', { ...reported('done', 'Old.'), ...needs('failed') })).toBe(
+    'Its last turn failed',
+  );
+});

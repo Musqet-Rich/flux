@@ -1,3 +1,4 @@
+import type { SessionRow } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
@@ -44,4 +45,22 @@ test('while nobody has said who the Director is, none that may be it is put away
   expect(canPutAway(other, { leads: new Set(['director']) })).toBe(false);
   // There is none, so one with a team is like any other.
   expect(canPutAway(boss, { director: null, leads: byId })).toBe(true);
+});
+
+test('one that waits for its manager is said to, unless there is none or the operator is needed', () => {
+  const state = madeState({ run: 'needs_you', why: 'question' });
+  const settled = { place: { place: 'settled', turn: 'turn-1', at: noon } } as const;
+  const stands = (more: Partial<SessionRow>, lead: Partial<SessionRow> = {}): unknown[] => {
+    const row = madeRow('one', { state, reportsTo: idOf('lead'), ...more });
+    const all = [row, madeRow('boss'), madeRow('lead', lead)];
+    const found = findSession(row.session, all, [], judge);
+    return [found?.isForManager, found?.stands];
+  };
+  expect(stands({})).toEqual([true, 'Needs its manager']);
+  expect(stands({ reportsTo: 'director' })).toEqual([true, 'Needs its manager']);
+  expect(stands({ reportNeeds: 'operator' })).toEqual([false, 'Needs you']);
+  expect(stands({ reportsTo: null })).toEqual([false, 'Needs you']);
+  expect(stands({ reportsTo: idOf('gone') })).toEqual([false, 'Needs you']);
+  expect(stands({ state: madeState() }).at(0)).toBe(false);
+  expect(stands({}, { ...settled, state: madeState() })).toEqual([false, 'Needs you']);
 });

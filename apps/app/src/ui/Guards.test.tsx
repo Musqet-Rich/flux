@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { drawPage } from '../../test/DrawPage.tsx';
 import { madeRow } from '../../test/made-row.ts';
 import { mount } from '../../test/mount.ts';
-import type { ChatItem } from '../chat/chat-items.ts';
+import type { ChatItem } from '../chat/chat-item.ts';
 import { ChatHistory } from './ChatHistory.tsx';
 import { QueueList } from './QueueList.tsx';
 import { RunningTurn } from './RunningTurn.tsx';
@@ -40,6 +40,7 @@ test('a message that cannot be drawn leaves the others', () => {
       late={nobody}
       sought={{ now: none, watch: () => none, to: none, typed: none, drop: none }}
       session="s"
+      names={() => ({ title: undefined, role: undefined })}
       read={vi.fn<() => Promise<never>>()}
       parts={drawPage([]).parts}
     />,
@@ -56,7 +57,8 @@ test('a message of the queue that cannot be drawn leaves the others', () => {
       session="s"
       box="b"
       shown={{
-        view: { state: 'ready', entries: [], queue, older: false, tools: [] },
+        names: () => ({ title: undefined, role: undefined }),
+        view: { state: 'ready', entries: [], queue, beside: [], older: false, tools: [] },
         out: { sends: [], failures: [], isStopping: () => false, asked: none },
         late: nobody,
       }}

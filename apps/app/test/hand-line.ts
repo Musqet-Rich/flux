@@ -120,4 +120,10 @@ export class HandLine implements Line {
   page(entries: string[], last: number, older = false, queue: string[] = []): void {
     this.answer(this.last('session.page'), { entries, queue, seen: seen(last), older });
   }
+
+  // The same with what the chat needs beside it.
+  pageBeside(entries: string[], beside: string[], last = 99, older = false): void {
+    const answered = { entries, queue: [], beside, seen: seen(last), older };
+    this.answer(this.last('session.page'), answered);
+  }
 }

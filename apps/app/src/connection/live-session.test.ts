@@ -31,7 +31,14 @@ const pages = (seam: HandSeam): unknown[] =>
 test('loads the end, then adds what comes live, each once and in order', () => {
   const { seam, feed, held } = start();
   expect(pages(seam)).toEqual([{ session, seen: {} }]);
-  expect(feed.now()).toEqual({ state: 'loading', entries: [], queue: [], older: false, tools: [] });
+  expect(feed.now()).toEqual({
+    state: 'loading',
+    entries: [],
+    queue: [],
+    beside: [],
+    older: false,
+    tools: [],
+  });
   seam.line.page([made({ seq: 1 }), made({ seq: 2 })], 2);
   expect(feed.now().state).toBe('ready');
   seam.line.entries(made({ seq: 2 }), made({ seq: 5 }), made({ seq: 4, session: other }));
