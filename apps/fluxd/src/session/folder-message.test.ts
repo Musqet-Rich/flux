@@ -44,6 +44,7 @@ test('of the message that says where it works, that is kept, and not that it is 
 test.each([
   ['another message of Flux', item({ message: { text: `This is from Flux. ${goOn}` } }), {}],
   ['the same words of the person', item({ from: 'operator' }), {}],
+  ['the same words in what is not of its work', item({ what: 'wake' }), {}],
   ['one about a folder it has left', item(), { folder: '/b' }],
   ['one in a session without a worktree', item(), { branch: null }],
   ['one without a text', item({ message: null }), {}],

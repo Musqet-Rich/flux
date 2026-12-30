@@ -1,5 +1,6 @@
 // Boxes that each break one promise, by spoiling what crosses the line. Not a test itself.
 import { network } from '../src/network.ts';
+import { brokenTeams } from './broken-teams.ts';
 import { brokenTerminals } from './broken-terminals.ts';
 import { brokenTurns } from './broken-turns.ts';
 import type { Broken } from './spoil.ts';
@@ -188,6 +189,7 @@ export const brokenVersions: readonly Broken[] = [
   ...lists,
   ...values,
   ...orders,
+  ...brokenTeams,
   ...repos,
   ...pages,
   ...brokenTurns,

@@ -229,6 +229,22 @@
         }
       },
       "good": true
+    },
+    {
+      "name": "send something that is only to be known",
+      "of": "session.send",
+      "value": {
+        "message": { "text": "The other one is done" },
+        "mode": "queue",
+        "onlyToKnow": true
+      },
+      "good": true
+    },
+    {
+      "name": "send, and say that it is not only to be known",
+      "of": "session.send",
+      "value": { "message": { "text": "Go" }, "mode": "steer", "onlyToKnow": null },
+      "good": true
     }
   ]
 }

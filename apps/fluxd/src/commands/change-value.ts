@@ -3,6 +3,8 @@ import { carryOver, settings } from '@flux/protocol';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { LogStore } from '../log/log-store.ts';
+import { team } from '../team/team.ts';
+import { whyNotChanged } from '../team/why-not-changed.ts';
 
 type Change = Requests['value.set']['params'];
 
@@ -11,7 +13,9 @@ export type ChangeVerdict =
   | { readonly body: Change['body'] }
   // The same request came before, and this is what it wrote. Nothing is to be written.
   | { readonly stamp: number }
-  | { readonly refused: 'not_allowed' | 'not_found' }
+  // `text`: why, for the person who asked.
+  | { readonly refused: 'not_allowed'; readonly text?: string }
+  | { readonly refused: 'not_found' }
   // The one in force is not the one they saw.
   | { readonly refused: 'newer'; readonly entry: string };
 
@@ -25,9 +29,8 @@ const isKnownSubscription = (log: LogStore, account: unknown): boolean =>
 const forDirector: ReadonlySet<SettingSort | undefined> = new Set<SettingSort>(['current', 'next']);
 
 const isDirector = (log: LogStore, by: string): boolean => {
-  const found = log.values('setting').find(({ body }) => body.name === 'director');
-  const director = settings.resolve('director', found?.body.value, 'full');
-  return director !== null && by === `session:${director}`;
+  const director = team.director(log);
+  return director !== undefined && by === `session:${director.session}`;
 };
 
 // The Director picks which account a box uses, between subscriptions (5-accounts, 2; 6-director,
@@ -71,7 +74,12 @@ export const changeValue = (
   const force = log
     .values(kind, session)
     .find((one) => nameOf(kind, one.body) === nameOf(kind, body));
-  if (force === undefined || force.stamp === stamp) return { body: withTime(change, now()) };
+  if (force === undefined || force.stamp === stamp) {
+    const text = whyNotChanged(log, change);
+    return text === undefined
+      ? { body: withTime(change, now()) }
+      : { refused: 'not_allowed', text };
+  }
   const at = fieldOf(fieldOf(force.body, 'value'), 'at');
   const wanted = carryOver.intoChanged(force.body, withTime(change, at));
   const isRepeat = force.stamp > (stamp ?? -1) && isDeepStrictEqual(wanted, force.body);

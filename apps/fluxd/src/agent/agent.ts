@@ -201,6 +201,9 @@ export interface AgentStart {
   // Nothing is added from fluxd's own.
   readonly env: Readonly<Record<string, string>>;
   readonly tools?: AgentTools;
+  // Asked each time its context was compacted, in the middle of a turn too: what it is to know from
+  // there on, in no more than so many characters. An agent that has no way for this never asks.
+  readonly afterCompact?: (most: number) => string | undefined;
   // Called in order, one event at a time.
   readonly onEvent: (event: AgentEvent) => void;
 }

@@ -45,6 +45,7 @@ interface Work {
   isAsked: boolean;
   // How often it was another file all of a sudden.
   changes: number;
+  readonly stopped: PromiseWithResolvers<void>;
 }
 
 export interface DownloadOptions {
@@ -95,13 +96,14 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
     const state = this.now().get(key)?.state;
     if (busy.has(state) || state === 'ready') return;
     const none = { as: undefined, held: undefined, blob: undefined, isAsked: false };
-    const work: Work = { key, file, has: 0, changes: 0, ...none };
+    const stopped = Promise.withResolvers<void>();
+    const work: Work = { key, file, has: 0, changes: 0, stopped, ...none };
     this.#works.set(key, work);
     this.#set(key, { state: 'queued', has: 0, size: file.size ?? 0 });
     this.#line(work);
   }
 
-  // Nothing of it stays here.
+  // Nothing of it stays here, and the next one begins at once, whatever this one still waits for.
   stop(file: Which): void {
     const key = Downloads.keyOf(file);
     const work = this.#works.get(key);
@@ -109,6 +111,7 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
     const left = new Map(this.now());
     left.delete(key);
     this.#view.set(left);
+    work?.stopped.resolve();
     void work?.held?.drop();
   }
 
@@ -136,6 +139,10 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
     await before;
     if (!this.#isWanted(work)) return;
     this.#change(work, { state: 'going' });
+    await Promise.race([this.#load(work), work.stopped.promise]);
+  }
+
+  async #load(work: Work): Promise<void> {
     try {
       await this.#all(work, new PartsAhead(this.#options.read(work.file), work.has));
     } catch (error) {
@@ -179,6 +186,7 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
       return false;
     }
     await work.held.add(bytes);
+    if (!this.#isWanted(work)) return false;
     work.has = has;
     this.#change(work, { has });
     if (has === size) await this.#whole(work, work.held);
@@ -203,6 +211,7 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
     if (work.changes > 0) throw own('changed', 'the file keeps changing');
     work.changes += 1;
     await work.held?.drop();
+    if (!this.#isWanted(work)) return;
     Object.assign(work, { has: 0, as: undefined, held: undefined });
     this.#change(work, { has: 0 });
     await this.#all(work, new PartsAhead(this.#options.read(work.file), 0));
@@ -238,9 +247,10 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
     return this.#works.get(work.key) === work;
   }
 
-  #change({ key }: Work, change: Partial<Download>): void {
-    const before = this.now().get(key);
-    if (before) this.#set(key, { ...before, ...change });
+  // One that was stopped may still be at its last step, when the same file is on its way anew.
+  #change(work: Work, change: Partial<Download>): void {
+    const before = this.now().get(work.key);
+    if (before && this.#isWanted(work)) this.#set(work.key, { ...before, ...change });
   }
 
   #set(key: string, download: Download): void {

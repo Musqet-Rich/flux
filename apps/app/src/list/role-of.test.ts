@@ -2,12 +2,16 @@ import { expect, test } from 'vitest';
 
 import { roleOf } from './role-of.ts';
 
-const none = undefined;
+test.each([
+  [undefined, 'boss', undefined],
+  [null, undefined, undefined],
+  ['director', undefined, 'Lead'],
+  ['boss', 'boss', 'Builder'],
+  ['lead', 'boss', 'Builder'],
+])('one that reports to %s, while %s is the Director', (reportsTo, director, words) => {
+  expect(roleOf({ session: 'one', reportsTo }, director)).toBe(words);
+});
 
-test('the role follows from whom a session reports to', () => {
-  expect(roleOf({}, 'boss')).toBeUndefined();
-  expect(roleOf({ reportsTo: null }, none)).toBeUndefined();
-  expect(roleOf({ reportsTo: 'director' }, none)).toBe('Lead');
-  expect(roleOf({ reportsTo: 'boss' }, 'boss')).toBe('Lead');
-  expect(roleOf({ reportsTo: 'lead' }, 'boss')).toBe('Builder');
+test('the Director has a place of its own, so its row says nothing', () => {
+  expect(roleOf({ session: 'boss' }, 'boss')).toBeUndefined();
 });

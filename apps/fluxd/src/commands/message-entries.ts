@@ -1,4 +1,5 @@
 import type { CommandArgs } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
 import { folderMessage } from '../session/folder-message.ts';
@@ -8,6 +9,8 @@ import { worktreeEntries } from '../session/worktree-entries.ts';
 
 interface Sent {
   readonly id: string;
+  // Who sent it, as in the command.
+  readonly by: string;
   readonly newId: () => string;
   readonly hasFiles?: boolean;
 }
@@ -19,7 +22,7 @@ const replaced =
 // a crash stays, as the agent has yet to hear what became of its work.
 const carryOns = (log: SessionLog): Draft[] => {
   if (log.state()?.turn?.how !== 'out') return [];
-  const ours = log.queue().filter(({ from }) => from === 'flux');
+  const ours = log.queue().filter((one) => fluxItem.isOfItsWork(one));
   if (ours.length === 0) return [];
   return [
     ...ours.map((item) => folderMessage.keep(log, item, 'waiting') ?? turnEntries.drop(log, item)),
@@ -27,26 +30,28 @@ const carryOns = (log: SessionLog): Draft[] => {
   ];
 };
 
-// A message from the operator joins the queue. That also lets go of what was held
+// A message from the operator or a manager joins the queue. That also lets go of what was held
 // (4-session-life, 3.4), and of a worktree that the agent asked for and that could not be made (3.5).
 // `hasFiles`: all that belong to it are here, so that it can go.
 export const messageEntries = (
   log: SessionLog,
-  { id, newId, hasFiles = true }: Sent,
+  { id, by, newId, hasFiles = true }: Sent,
   { message, mode }: CommandArgs['session.send'],
 ): Draft[] => {
+  const isPerson = !by.startsWith('session:');
   const givenUp = worktreeEntries.givenUp(log, newId, hasFiles);
-  const isFirst = log.queue().every(({ from }) => from === 'flux');
+  const isFirst = log.queue().every((one) => fluxItem.isOfItsWork(one));
   // What Flux says of that opens the turn, and a steer goes into the same one.
-  const [first] = givenUp.length === 0 ? [] : log.queue().filter(({ from }) => from !== 'flux');
+  const [first] =
+    givenUp.length === 0 ? [] : log.queue().filter((one) => !fluxItem.isOfItsWork(one));
   return [
     ...turnEntries.letGo(log),
-    ...(hasFiles ? carryOns(log) : []),
+    ...(hasFiles && isPerson ? carryOns(log) : []),
     ...givenUp,
     ...(first ? [log.entry('queue', { ...first, mode: 'steer', status: 'waiting' })] : []),
     log.entry('queue', {
       id,
-      from: 'operator',
+      from: isPerson ? 'operator' : by,
       mode: givenUp.length > 0 && isFirst ? 'steer' : mode,
       status: 'waiting',
       turn: null,

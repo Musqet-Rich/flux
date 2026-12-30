@@ -25,6 +25,13 @@ test('a turn is stopped only when it was broken off and Flux asked for that', ()
   expect(turnEnd(failed, { stopping: true })).toMatchObject({ how: 'failed' });
 });
 
+// So it ends one that is stopped while it answers what a `Stop` hook had asked.
+test('a turn that was broken off is stopped also if Claude calls it a success', () => {
+  const result = { subtype: 'success', is_error: false, terminal_reason: 'aborted_streaming' };
+  expect(turnEnd(result, { stopping: true })).toEqual({ how: 'stopped' });
+  expect(turnEnd(result, going)).toEqual({ how: 'finished' });
+});
+
 test.each([
   [{ api_error_status: 401 }, 'signed-out'],
   [{ api_error_status: 403 }, 'signed-out'],

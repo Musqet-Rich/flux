@@ -8,11 +8,13 @@ import type { CurrentTurn } from './current-turn.ts';
 import type { SessionLog } from './session-log.ts';
 import type { Step } from './stop-task.ts';
 import { timeLimit } from './time-limit.ts';
+import type { WordsAfterCompact } from './words-after-compact.ts';
 
 export interface CompactStepParts {
   readonly log: SessionLog;
   readonly current: CurrentTurn;
   readonly process: AgentProcess;
+  readonly afterCompact: WordsAfterCompact;
   // The size to compact at, or nothing for an agent that cannot.
   readonly setting: () => number | undefined;
   // Whether what the session holds is too much for the model that was chosen.
@@ -122,7 +124,7 @@ export class CompactStep {
     const run = this.#run;
     // One that ended only because fluxd does is as after a crash.
     if (!run || this.#isOver) return;
-    const { log, current, process, setting, trouble, over, end } = this.#its;
+    const { log, current, process, setting, trouble, over, end, afterCompact } = this.#its;
     if (!run.outcome) {
       const { agreed } = process;
       // Nobody waits for it, or who pays for it does not want to any more.
@@ -131,7 +133,10 @@ export class CompactStep {
     }
     try {
       const { drafts, isFull } = compactEntries.over(log, setting(), run.outcome);
-      current.write([...drafts, ...compactEntries.result(run.stoppedBy)]);
+      const { outcome } = run;
+      const given = outcome.how === 'compacted' ? afterCompact.entries(outcome.size.size) : [];
+      current.write([...drafts, ...given, ...compactEntries.result(run.stoppedBy)]);
+      afterCompact.written();
       // Whatever has a full one try again is to do just that.
       if (isFull) this.#tried = undefined;
     } catch (error) {
@@ -158,9 +163,13 @@ export class CompactStep {
 
   // The agent did it by itself inside a turn.
   heard(before: number, after: number): void {
-    const { log, current, setting } = this.#its;
+    const { log, current, setting, afterCompact } = this.#its;
     const size = { size: after, ...(this.#most !== undefined && { compactsAtMost: this.#most }) };
-    current.write(compactEntries.inside(log, setting(), { before, size }));
+    current.write([
+      ...compactEntries.inside(log, setting(), { before, size }),
+      ...afterCompact.entries(after),
+    ]);
+    afterCompact.written();
   }
 
   // What a fluxd that is gone left open. Gives back whether it did.

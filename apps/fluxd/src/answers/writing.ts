@@ -67,7 +67,7 @@ const accept = (
 };
 
 const whyNot = {
-  not_allowed: 'an app may not change this',
+  not_allowed: 'An app may not change this.',
   not_found: 'there is no such session',
   newer: 'this value has changed since',
 };

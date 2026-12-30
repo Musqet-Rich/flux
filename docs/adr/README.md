@@ -82,3 +82,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0065 | V3 starts clean on its own branch                                                                  | accepted           |
 | 0066 | fluxd runs the installed Claude Code, and the person's own sign-in decides who pays                | accepted           |
 | 0067 | The pretend fluxd and the shared checks are a package of their own                                 | accepted           |
+| 0068 | Reports that only inform start no turn, and each report is given once                              | accepted           |

@@ -10,16 +10,19 @@ import { ids } from '@flux/protocol';
 
 import { freshState } from './fresh-state.ts';
 import type { PretendLog } from './pretend-log.ts';
+import { PretendTeam } from './pretend-team.ts';
 
 type QueueEntry = Extract<KnownEntry, { kind: 'queue' }>;
 
 // What follows from the entries about sessions (1-log, 2.4; 4-session-life, 2.4). Worked out anew
 // each time, as there are few.
 export class PretendSessions {
+  readonly team: PretendTeam;
   readonly #log: PretendLog;
 
   constructor(log: PretendLog) {
     this.#log = log;
+    this.team = new PretendTeam(log, this);
   }
 
   has(session: string): boolean {

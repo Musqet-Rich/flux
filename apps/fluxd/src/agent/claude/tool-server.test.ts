@@ -89,7 +89,7 @@ test('what is for others it leaves alone, and without tools it says that there i
   // Claude would wait for ever without an answer.
   claudeQuestions(write, () => {}).asked(asks(list));
   expect(wrote).toMatchObject([{ response: { subtype: 'error' } }]);
-  claudeQuestions(write, () => {}, tools).asked(asks(list));
+  claudeQuestions(write, () => {}, { tools }).asked(asks(list));
   await rounds(2);
   expect(wrote[1]).toMatchObject({ response: { subtype: 'success' } });
 });
@@ -109,10 +109,12 @@ test('a call that a subagent makes is known as such, for as long as it runs', as
     },
     () => {},
     {
-      ...tools,
-      call: (_, _given, isSubagent) => {
-        by.push(isSubagent);
-        return Promise.resolve({ text: '', failed: false });
+      tools: {
+        ...tools,
+        call: (_, _given, isSubagent) => {
+          by.push(isSubagent);
+          return Promise.resolve({ text: '', failed: false });
+        },
       },
     },
   );

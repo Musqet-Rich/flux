@@ -51,7 +51,7 @@ test.each([
   ['a branch without a repo', { branch: 'main' }, 'unsupported'],
   ['a branch in the folder itself', { ...here, branch: 'main' }, 'unsupported'],
   ['a worktree of nothing', { worktree: true }, 'not_possible'],
-  ['a manager', { reportsTo: `${BOX}-1` }, 'unsupported'],
+  ['a manager that is not there', { reportsTo: `${BOX}-1` }, 'no_manager'],
   ['a folder that is not there', { repo: { box: BOX, folder: '/not/there' } }, 'not_possible'],
   ['a folder of another box', { repo: { box: OTHER, folder: '/' } }, 'not_possible'],
 ])('opening with %s is refused', async (_, more, code) => {
@@ -85,7 +85,6 @@ test('what this box cannot do is refused, and never met with silence', async () 
   const cut = { text: 'hello', whole: 'a'.repeat(22) };
   const asked = [
     box.command('session.open', opening, { needs: ['made-up'] }),
-    box.command('session.open', opening, { by: `session:${session}` }),
     box.command('session.open', opening, { name: 'made.up' }),
     box.command('session.open', opening, { args: { agent: 3 } }),
     box.command('session.move', { box: 'made.up', now: false }, { to: session }),

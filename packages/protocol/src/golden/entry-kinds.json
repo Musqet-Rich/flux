@@ -305,6 +305,111 @@
       "name": "a session whose agent fell back to another model than the chosen one",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":108,\"stamp\":1108,\"time\":1798000000108,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"model\":\"large\",\"effort\":null,\"answered\":{\"turn\":\"t1\",\"model\":\"small-1\"}}}",
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "Flux tells it to carry on",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":109,\"stamp\":1109,\"time\":1798000000109,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m6\",\"from\":\"flux\",\"what\":\"carry_on\",\"mode\":\"steer\",\"status\":\"waiting\",\"turn\":null,\"reports\":null,\"message\":{\"text\":\"Carry on\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m6\"]"
+    },
+    {
+      "name": "Flux tells it to carry on, from before items said what they are",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":110,\"stamp\":1110,\"time\":1798000000110,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m7\",\"from\":\"flux\",\"mode\":\"steer\",\"status\":\"waiting\",\"turn\":null,\"reports\":null,\"message\":{\"text\":\"Carry on\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m7\"]"
+    },
+    {
+      "name": "Flux tells it where its worktree is",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":111,\"stamp\":1111,\"time\":1798000000111,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m8\",\"from\":\"flux\",\"what\":\"worktree\",\"mode\":\"steer\",\"status\":\"waiting\",\"turn\":null,\"reports\":null,\"message\":{\"text\":\"You work in this folder now\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m8\"]"
+    },
+    {
+      "name": "Flux tells it that its pull request has passed",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":112,\"stamp\":1112,\"time\":1798000000112,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m9\",\"from\":\"flux\",\"what\":\"pull_request\",\"mode\":\"queue\",\"status\":\"waiting\",\"turn\":null,\"reports\":null,\"message\":{\"text\":\"example.com/team/web#12 has passed\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m9\"]"
+    },
+    {
+      "name": "a wake that says it is one",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":113,\"stamp\":1113,\"time\":1798000000113,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m10\",\"from\":\"flux\",\"what\":\"wake\",\"mode\":\"queue\",\"status\":\"given\",\"turn\":\"t2\",\"reports\":[{\"id\":\"r1\"},{\"id\":\"r2\"}],\"message\":null}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m10\"]"
+    },
+    {
+      "name": "reports that a manager read itself, without a text",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":114,\"stamp\":1114,\"time\":1798000000114,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m11\",\"from\":\"flux\",\"what\":\"reports_read\",\"mode\":\"queue\",\"status\":\"given\",\"turn\":\"t2\",\"reports\":[{\"id\":\"r1\"},{\"id\":\"r2\"}],\"message\":null}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m11\"]"
+    },
+    {
+      "name": "future: something else from Flux",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":115,\"stamp\":1115,\"time\":1798000000115,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m12\",\"from\":\"flux\",\"what\":\"weather\",\"mode\":\"queue\",\"status\":\"waiting\",\"turn\":null,\"reports\":null,\"message\":{\"text\":\"It rains\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m12\"]"
+    },
+    {
+      "name": "an order that brings reports with it",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":116,\"stamp\":1116,\"time\":1798000000116,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m13\",\"from\":\"session:boxB-boxB_boxB-boxB_02-s7\",\"what\":null,\"mode\":\"steer\",\"status\":\"given\",\"turn\":\"t2\",\"reports\":[{\"id\":\"r1\"}],\"message\":null}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m13\"]"
+    },
+    {
+      "name": "an order that is only to be known",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":117,\"stamp\":1117,\"time\":1798000000117,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m14\",\"from\":\"session:boxB-boxB_boxB-boxB_02-s7\",\"what\":null,\"mode\":\"queue\",\"status\":\"waiting\",\"onlyToKnow\":true,\"turn\":null,\"reports\":null,\"message\":{\"text\":\"The other one is done\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m14\"]"
+    },
+    {
+      "name": "a withdrawn order",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":118,\"stamp\":1118,\"time\":1798000000118,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m15\",\"from\":\"session:boxB-boxB_boxB-boxB_02-s7\",\"what\":null,\"mode\":\"queue\",\"status\":\"removed\",\"onlyToKnow\":null,\"turn\":null,\"reports\":null,\"message\":null}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m15\"]"
+    },
+    {
+      "name": "it waits for the checks of one commit, and for a check by its name",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":119,\"stamp\":1119,\"time\":1798000000119,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":1798000000000,\"how\":\"finished\"},\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true,\"wait\":{\"since\":1798000000000,\"commit\":\"abc123\",\"check\":\"e2e\"}}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "it waits for whatever comes first, and for another no more",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":120,\"stamp\":1120,\"time\":1798000000120,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":1798000000000,\"how\":\"finished\"},\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true,\"wait\":{\"since\":1798000000000,\"commit\":null,\"check\":null}},{\"id\":\"example.com/team/web#13\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":false,\"wait\":null}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "future: it waits for something new",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":121,\"stamp\":1121,\"time\":1798000000121,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":1798000000000,\"how\":\"finished\"},\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true,\"wait\":{\"since\":1798000000000,\"label\":\"ready\"}}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a report of the agent, without a code",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":122,\"stamp\":1122,\"time\":1798000000122,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r3\",\"turn\":\"t1\",\"kind\":\"done\",\"needs\":\"manager\",\"code\":null,\"status\":\"Ready\",\"next\":null}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r3\"]"
+    },
+    {
+      "name": "Flux reports a turn that ended without a report",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":123,\"stamp\":1123,\"time\":1798000000123,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r4\",\"turn\":\"t1\",\"kind\":\"stopped\",\"needs\":\"manager\",\"code\":\"no_report\",\"status\":\"The turn ended without a report\",\"next\":null}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r4\"]"
+    },
+    {
+      "name": "Flux reports a session that somebody stopped",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":124,\"stamp\":1124,\"time\":1798000000124,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r5\",\"turn\":\"t1\",\"kind\":\"stopped\",\"needs\":\"none\",\"code\":\"stopped\",\"status\":\"Stopped by the operator\",\"next\":null}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r5\"]"
+    },
+    {
+      "name": "Flux reports a turn that ended by compacting",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":125,\"stamp\":1125,\"time\":1798000000125,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r6\",\"turn\":\"t1\",\"kind\":\"stopped\",\"needs\":\"manager\",\"code\":\"compacted\",\"status\":\"The turn ended while its context was compacted\",\"next\":null}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r6\"]"
+    },
+    {
+      "name": "Flux reports the same failure for the third time",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":126,\"stamp\":1126,\"time\":1798000000126,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r7\",\"turn\":\"t1\",\"kind\":\"stopped\",\"needs\":\"operator\",\"code\":\"failed_again\",\"status\":\"Three turns in a row failed\",\"next\":null}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r7\"]"
+    },
+    {
+      "name": "Flux reports a session that needs somebody, with the reason of its state",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":127,\"stamp\":1127,\"time\":1798000000127,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r8\",\"turn\":\"t1\",\"kind\":\"stopped\",\"needs\":\"manager\",\"code\":\"worktree_failed\",\"status\":\"The worktree could not be made\",\"next\":null}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r8\"]"
+    },
+    {
+      "name": "future: Flux reports for a new reason",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":128,\"stamp\":1128,\"time\":1798000000128,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r9\",\"turn\":\"t1\",\"kind\":\"stopped\",\"needs\":\"manager\",\"code\":\"too_hot\",\"status\":\"It is too hot\",\"next\":null}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r9\"]"
+    },
+    {
+      "name": "a wake that tells of an order that came to nothing",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":131,\"stamp\":1131,\"time\":1798000000131,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m16\",\"from\":\"flux\",\"what\":\"wake\",\"mode\":\"queue\",\"status\":\"given\",\"turn\":\"t3\",\"reports\":null,\"orders\":[{\"id\":\"c4\"}],\"message\":null}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m16\"]"
     }
   ],
   "others": [
@@ -331,6 +436,10 @@
     {
       "name": "a command was refused",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":13,\"stamp\":1013,\"time\":1798000000013,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"refused\",\"code\":\"expired\"}}"
+    },
+    {
+      "name": "a session was not opened, as its Lead has as many as it may",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":132,\"stamp\":1132,\"time\":1798000000132,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"refused\",\"code\":\"team_full\"}}"
     },
     {
       "name": "future: failed for a new reason",
@@ -375,6 +484,14 @@
     {
       "name": "a command that says nothing about needs",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":91,\"stamp\":1091,\"time\":1798000000091,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"x\",\"args\":{},\"by\":\"app:appA-appA_appA-appA_01\",\"until\":5}}"
+    },
+    {
+      "name": "an order that is only to be known",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":129,\"stamp\":1129,\"time\":1798000000129,\"kind\":\"command\",\"body\":{\"id\":\"c4\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"session.send\",\"args\":{\"message\":{\"text\":\"The other one is done\"},\"mode\":\"queue\",\"onlyToKnow\":true},\"needs\":[\"only-to-know\"],\"by\":\"session:boxB-boxB_boxB-boxB_02-s7\",\"term\":3,\"until\":1798086400000}}"
+    },
+    {
+      "name": "a manager withdraws an order",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":130,\"stamp\":1130,\"time\":1798000000130,\"kind\":\"command\",\"body\":{\"id\":\"c5\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"cancel\",\"args\":{\"command\":\"c4\"},\"needs\":[],\"by\":\"session:boxB-boxB_boxB-boxB_02-s7\",\"term\":3,\"until\":1798086400000}}"
     }
   ],
   "notUnderstood": [

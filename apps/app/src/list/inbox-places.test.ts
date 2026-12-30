@@ -74,6 +74,17 @@ test('says that nothing changed if the box refuses', async () => {
   expect(places.notices.now()[1]?.text).toBe('Not changed. The box said: failed.');
 });
 
+test('what the box does not allow is told in the words of the box', async () => {
+  const one = start();
+  const { seam, places } = one;
+  seam.line.hello();
+  places.settle(madeRow('one'));
+  await settle(one, () => {
+    seam.line.refuse(seam.line.last('value.set'), 'not_allowed', 'It has open Builders.');
+  });
+  expect(places.notices.now()[0]?.text).toBe('Not changed. It has open Builders.');
+});
+
 test('without a line it says that it waits, for as long as it does', async () => {
   const one = start();
   const { seam, places } = one;

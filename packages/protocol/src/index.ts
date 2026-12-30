@@ -15,6 +15,8 @@ export type { EntryBodies, EntryKind, KnownEntry } from './entry-kinds.ts';
 export { entryKinds } from './entry-kinds.ts';
 export { features } from './features.ts';
 export type { Attachment, Place, Repo } from './fields.ts';
+export type { FluxItem } from './flux-item.ts';
+export { fluxItem } from './flux-item.ts';
 export type { FolderAsked, FolderFile, SentRow } from './folder-files.ts';
 export { folderFiles } from './folder-files.ts';
 export type { ErrorCode, Frame, FrameError } from './frame.ts';
@@ -68,6 +70,7 @@ export type {
   Choices,
   QueueItem,
   Report,
+  ReportCode,
   SentFile,
   SessionCreated,
   SessionOwner,
@@ -85,6 +88,7 @@ export type {
   LatestTurn,
   PullRequest,
   PullRequestTrouble,
+  PullRequestWait,
   SessionState,
   WhyCode,
 } from './session-state.ts';
@@ -94,6 +98,8 @@ export { settings } from './settings.ts';
 export type { FoundAddress, FoundSignIn, ServerAddress, SignInAnswer } from './sign-in.ts';
 export { signIn } from './sign-in.ts';
 export { stamps } from './stamps.ts';
+export type { TeamRole } from './team-role.ts';
+export { teamRole } from './team-role.ts';
 export type { CutShort, TerminalEnd, TerminalRequests } from './terminal-asks.ts';
 export { terminalAsks } from './terminal-asks.ts';
 export type { ToolDetail } from './tool-details.ts';
