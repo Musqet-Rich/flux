@@ -11,10 +11,18 @@ import type { Turn } from './turn.ts';
 import { turnResult } from './turn-result.ts';
 import { usageLines } from './usage-lines.ts';
 
+export interface ToKnow {
+  readonly item: QueueItem;
+  readonly message: Message;
+}
+
 // A message on its way from the queue to the agent.
 export interface GivenMessage {
   readonly item: QueueItem;
   readonly message: Message;
+  // The orders in front of it that are only to be known. The agent gets all as one message, so what
+  // became of this one became of them.
+  readonly toKnow?: readonly ToKnow[];
   // Whether the agent was handed it, so that only the agent can say what became of it.
   sent: boolean;
   // The agent said that it read it. Its history outranks this, if it has one.
@@ -97,10 +105,15 @@ const over = (
     ...(model !== undefined && { answered: { turn: id, model } }),
   });
 
-const give = (log: SessionLog, turn: Turn, { item, message }: GivenMessage): Draft[] => [
-  log.entry('queue', { ...item, status: 'given', turn: turn.id, message: null }),
-  log.entry('msg.user', { ...message, id: item.id, from: item.from, turn: turn.id }),
-];
+const give = (log: SessionLog, turn: Turn, { toKnow = [], ...given }: GivenMessage): Draft[] =>
+  [...toKnow, given].flatMap(({ item, message }) => [
+    log.entry('queue', { ...item, status: 'given', turn: turn.id, message: null }),
+    log.entry('msg.user', { ...message, id: item.id, from: item.from, turn: turn.id }),
+  ]);
+
+// With those of the orders in front of each.
+const idsOf = (given: readonly GivenMessage[]): string[] =>
+  given.flatMap(({ item, toKnow = [] }) => [...toKnow.map((one) => one.item.id), item.id]);
 
 // `isStart`: no process of the agent runs yet, so none of its background work does either.
 const begin = (
@@ -160,13 +173,21 @@ const end = (
   ];
 };
 
+// What was only to be known waits for the next message, whatever comes of the one it was given with.
+const keepToKnow = (log: SessionLog, { toKnow = [] }: GivenMessage): Draft[] =>
+  toKnow.map(({ item, message }) =>
+    log.entry('queue', { ...item, status: 'waiting', turn: null, message }),
+  );
+
 // To the front of the queue. It keeps its place, which goes by its first entry, and is a steer from
 // now on, so that no later one gets before it.
-const takeBack = (
-  log: SessionLog,
-  { item, message }: GivenMessage,
-  status: 'waiting' | 'held',
-): Draft => log.entry('queue', { ...item, mode: 'steer', status, turn: null, message });
+const takeBack = (log: SessionLog, given: GivenMessage, status: 'waiting' | 'held'): Draft[] => {
+  const { item, message } = given;
+  return [
+    ...keepToKnow(log, given),
+    log.entry('queue', { ...item, mode: 'steer', status, turn: null, message }),
+  ];
+};
 
 // Out of the queue, unread.
 const drop = (log: SessionLog, item: QueueItem): Draft =>
@@ -186,8 +207,8 @@ const takeOut = (log: SessionLog, item: QueueItem): Draft[] => {
 // After a Stop. That the agent is to carry on is not true any more.
 const stopped = (log: SessionLog, given: GivenMessage): Draft[] =>
   fluxItem.isOfItsWork(given.item)
-    ? takeOut(log, { ...given.item, message: given.message })
-    : [takeBack(log, given, 'held')];
+    ? [...keepToKnow(log, given), ...takeOut(log, { ...given.item, message: given.message })]
+    : takeBack(log, given, 'held');
 
 const asksFirst = (log: SessionLog, { since }: Away): Partial<SessionState> => ({
   run: 'needs_you',
@@ -335,15 +356,15 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
     log.entry('turn.ended', {
       turn: turn.id,
       how,
-      read: read.map(({ item }) => item.id),
-      unsure: unsure.map(({ item }) => item.id),
+      read: idsOf(read),
+      unsure: idsOf(unsure),
       account,
       ...(turn.tools !== undefined && { tools: turn.tools }),
       ...(usage && { usage: usageLines(usage) }),
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
     ...unread.flatMap((one) =>
-      how === 'stopped' ? stopped(log, one) : [takeBack(log, one, hold ? 'held' : 'waiting')],
+      how === 'stopped' ? stopped(log, one) : takeBack(log, one, hold ? 'held' : 'waiting'),
     ),
     ...(hold ? holdAll(log) : []),
     // In place of one that waited already, or it would be told twice.
@@ -374,6 +395,7 @@ export const turnEntries = {
   cameOf,
   working,
   give,
+  idsOf,
   begin,
   works: (log: SessionLog): Draft => log.change(works),
   say,

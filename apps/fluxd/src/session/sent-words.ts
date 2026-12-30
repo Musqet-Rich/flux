@@ -4,7 +4,8 @@ import { team } from '../team/team.ts';
 import type { ToolPlace } from './flux-tool.ts';
 import { sendTargets } from './send-targets.ts';
 
-type Mode = 'steer' | 'queue';
+// `to know`: it is only to be known, and starts nothing.
+type Mode = 'steer' | 'queue' | 'to know';
 type State = SessionRow['state'];
 
 // A session right before it gets an order.
@@ -33,6 +34,11 @@ const forOperator = new Set<unknown>([
   'unusable_agent',
 ]);
 
+const inTurn = 'It reads it in the turn that runs, or right after that.';
+const begins = 'It begins a turn with it.';
+// With these its agent has it as good as now, so there is no time left to withdraw it.
+const atOnce = new Set([inTurn, begins]);
+
 // When its agent gets it. `ahead`: how many wait before it.
 const whenRead = (state: State, mode: Mode, ahead: number): string => {
   if (state?.run === 'needs_you' && forOperator.has(state.why)) {
@@ -45,11 +51,9 @@ const whenRead = (state: State, mode: Mode, ahead: number): string => {
     return 'It waits for an account, and gets it once it has one.';
   }
   const doing = state?.doing ?? 'none';
-  if (doing === 'turn' && mode === 'steer') {
-    return 'It reads it in the turn that runs, or right after that.';
-  }
+  if (doing === 'turn' && mode === 'steer') return inTurn;
   if (doing === 'turn') return `It gets it after the turn that runs.${othersFirst(ahead)}`;
-  if (doing === 'none' && ahead === 0) return 'It begins a turn with it.';
+  if (doing === 'none' && ahead === 0) return begins;
   return `It gets it as soon as it is ready for it.${othersFirst(ahead)}`;
 };
 
@@ -59,6 +63,23 @@ const whyRefused = ({ store }: ToolPlace, { session }: SessionRow, code: string)
   return row && team.isThere(row)
     ? 'This box could not do it. Try it once more, and if that fails too, tell the operator.'
     : 'It was deleted. Open another one for the work.';
+};
+
+const takeBack = (id: string): string => `Until then you can withdraw it as ${id}.`;
+
+// Only of one whose result is there: without it the log may be closed by now, and must not be read.
+const deliveredTo = (
+  { store }: ToolPlace,
+  { session, state }: SessionRow,
+  { id, mode }: { id: string; mode: Mode },
+): string => {
+  if (mode === 'to know') {
+    return `saved. It gets it with the next message that begins a turn, and does nothing for it before. ${takeBack(id)}`;
+  }
+  const ahead = store.queue(session).findIndex(({ body }) => body.id === id);
+  const when = whenRead(state, mode, Math.max(ahead, 0));
+  const isWaiting = ahead !== -1 && !atOnce.has(when);
+  return `delivered. ${when}${isWaiting ? ` ${takeBack(id)}` : ''}`;
 };
 
 // What the manager is told of one that it sent an order to.
@@ -72,13 +93,11 @@ const lineFor = (
     const why = whyRefused(place, row, result.code ?? '');
     return { text: `${name}: not sent. ${why}`, isSent: false };
   }
-  // Without a result the log may be closed by now, and must not be read.
-  const ahead = (): number =>
-    place.store.queue(row.session).findIndex(({ body }) => body.id === id);
+  const again =
+    byOperator && mode !== 'to know' ? ' The operator stopped it. This starts it again.' : '';
   const words = result
-    ? `delivered. ${whenRead(row.state, mode, Math.max(ahead(), 0))}`
-    : 'saved, and it gets it as soon as this box can. Do not send it again.';
-  const again = byOperator ? ' The operator stopped it. This starts it again.' : '';
+    ? deliveredTo(place, row, { id, mode })
+    : `saved, and it gets it as soon as this box can. Do not send it again. ${takeBack(id)}`;
   return { text: `${name}: ${words}${again}`, isSent: true };
 };
 

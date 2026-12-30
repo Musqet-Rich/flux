@@ -29,6 +29,7 @@ const page = (asked: object = {}): Page => {
   return answer;
 };
 const besideOf = (asked?: object): string[] => page(asked).beside ?? [];
+const queueOf = (): string[] => page().queue ?? [];
 // By their ids, as one of each is enough to tell them apart.
 const besides = (asked?: object): string[] =>
   logs
@@ -126,6 +127,28 @@ test('a page that begins with a wake has what the queue says of it, and its repo
   const { log } = a;
   // The page before has it in its place, and so the reports too.
   expect(besides({ before: { log, seq: 3 }, seen: { [log]: 52 } })).toEqual(['r1']);
+});
+
+test('an order that is only to be known says so beside a page that begins with it, and live', () => {
+  const a = logs.writer('a');
+  const from = `session:${other}`;
+  const order = (id: string, status: string, stamp: number): string =>
+    a.text('queue', { id, from, mode: 'queue', status, onlyToKnow: true }, { ...own, stamp });
+  logs.give(
+    store,
+    say(a, 1),
+    order('known', 'given', 10),
+    told(a, 'known', 11, from),
+    ...Array.from({ length: 49 }, (_one, at) => say(a, 20 + at)),
+    order('waits', 'waiting', 80),
+  );
+  expect(logs.bodies(besideOf())).toMatchObject([{ id: 'known', onlyToKnow: true }]);
+  expect(logs.bodies(queueOf())).toMatchObject([{ id: 'waits', onlyToKnow: true }]);
+  const live = store.shown(a.log, 0).filter(({ kind }) => kind === 'queue');
+  expect(logs.bodies(live.map(({ text }) => text))).toMatchObject([
+    { id: 'known', onlyToKnow: true },
+    { id: 'waits', onlyToKnow: true },
+  ]);
 });
 
 test('who stopped it or had it go on is beside it with the results, and no other command', () => {

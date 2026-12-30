@@ -151,7 +151,8 @@ const page = (
   });
   const logs = new Set(all.map((one) => one.log));
   const ofSession = Object.fromEntries(Object.entries(seen).filter(([name]) => logs.has(name)));
-  const queue = before ? undefined : sessions.waiting(session).map((one) => textOf(one));
+  const waiting = [...sessions.waiting(session), ...sessions.toKnow(session)];
+  const queue = before ? undefined : waiting.map((one) => textOf(one));
   return {
     parts: withMore(texts, queue, beside, partSize).map((part) => ({
       entries: part.entries,

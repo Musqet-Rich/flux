@@ -14,6 +14,7 @@ import type { PageGiven } from './pretend-beside.ts';
 import { pretendBeside } from './pretend-beside.ts';
 import type { PretendLog } from './pretend-log.ts';
 import { PretendTeam } from './pretend-team.ts';
+import { pretendToKnow, type ToKnow } from './pretend-to-know.ts';
 
 type QueueEntry = Extract<KnownEntry, { kind: 'queue' }>;
 
@@ -102,8 +103,31 @@ export class PretendSessions {
     return pretendBeside.live(this.#log, entries);
   }
 
-  // Those that have not been given or removed.
+  // Those that have not been given or removed. One that is only to be known waits for nothing, and is not
+  // among them (6-director, 3.2).
   waiting(session: string): QueueEntry[] {
+    return this.#left(session).filter(({ body }) => body.onlyToKnow !== true);
+  }
+
+  // The orders that its agent is only to know, and does not have yet.
+  toKnow(session: string): QueueEntry[] {
+    return this.#left(session).filter(({ body }) => body.onlyToKnow === true);
+  }
+
+  // The same, sorted: those that its agent gets with the next message, and those that it never gets.
+  sortedToKnow(session: string, now: number, coming = 0): ToKnow {
+    return pretendToKnow(this, session, now, coming);
+  }
+
+  // When a message was sent.
+  sentAt(message: string): number {
+    const sent = this.#log
+      .all()
+      .find(({ kind, body }) => kind === 'command' && body.id === message);
+    return sent?.time ?? 0;
+  }
+
+  #left(session: string): QueueEntry[] {
     return this.queueEntries(session).filter(
       ({ body: { status } }) => status === 'waiting' || status === 'held',
     );

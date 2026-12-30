@@ -13,9 +13,11 @@ const orders: ReadonlySet<string> = new Set<CommandName>([
   'session.send',
   'session.stop',
   'session.model',
+  // Of an order that waits. Whether it names one is for `cancel` to say.
+  'cancel',
 ]);
 // Also a manager's, and not built yet.
-const later: ReadonlySet<string> = new Set<CommandName>(['cancel', 'session.clear']);
+const later: ReadonlySet<string> = new Set<CommandName>(['session.clear']);
 
 // Whether a session may have this done (3-security, 3.6). It goes by who is what when the command is
 // done, not when it was written, so a Director that was replaced meanwhile gets nothing more done.

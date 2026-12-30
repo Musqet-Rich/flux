@@ -1,10 +1,11 @@
 import type { ToolAnswer } from '../agent/agent.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { team } from '../team/team.ts';
-import type { FluxTool } from './flux-tool.ts';
-import { sendTargets } from './send-targets.ts';
+import type { FluxTool, ToolPlace } from './flux-tool.ts';
+import { type SendTargets, sendTargets } from './send-targets.ts';
 import { sentWords } from './sent-words.ts';
 import { tooLong } from './too-long.ts';
+import { withdrawOrders } from './withdraw-orders.ts';
 
 const refuse = (text: string): ToolAnswer => ({ text: `Nothing was sent. ${text}`, failed: true });
 
@@ -15,38 +16,77 @@ const notManager =
 const noMessage = 'The message is missing. Say in "message" what is to be done.';
 const badMode = 'The mode could not be read. Give "steer" or "queue", or leave it out.';
 
-const use: FluxTool['use'] = async (place, { to, message, mode: given }) => {
+const badToKnow = '"onlyToKnow" could not be read. Say true, or leave it out.';
+const neverSteer =
+  'What is only to be known is never read in the middle of a turn. Leave "mode" out, or leave "onlyToKnow" out if it is to act on it now.';
+
+interface Order {
+  readonly message: string;
+  readonly mode: 'steer' | 'queue';
+  readonly isToKnow: boolean;
+}
+
+// What is to be sent, or what is wrong with it.
+const orderIn = ({
+  message,
+  mode: given,
+  onlyToKnow,
+}: Readonly<Record<string, unknown>>): Order | string => {
+  if (typeof message !== 'string' || message.trim() === '') return noMessage;
+  if (typeof (onlyToKnow ?? false) !== 'boolean') return badToKnow;
+  const isToKnow = onlyToKnow === true;
+  const mode = given ?? (isToKnow ? 'queue' : 'steer');
+  if (mode !== 'steer' && mode !== 'queue') return badMode;
+  return isToKnow && mode === 'steer' ? neverSteer : { message, mode, isToKnow };
+};
+
+// Gives the order to each, and says what came of it for each.
+const giveTo = async (
+  place: ToolPlace,
+  { rows, words }: SendTargets,
+  { message, mode, isToKnow }: Order,
+): Promise<ToolAnswer> => {
+  const before = rows.map((row) => sentWords.lookAt(place, row));
+  const order = {
+    name: 'session.send',
+    args: {
+      message: { text: message },
+      mode,
+      ...(isToKnow && { onlyToKnow: true }),
+      ...(rows.length > 1 && { sentTo: rows.length }),
+    },
+    // A box without it would start a turn.
+    needs: isToKnow ? ['only-to-know'] : undefined,
+  } as const;
+  const { name, args, needs } = order;
+  const came = await place.orders(rows.map(({ session: to }) => ({ to, name, args, needs })));
+  const lines = before.flatMap((target, at) => {
+    const one = came[at];
+    if (!one) return [];
+    const { id, result } = one;
+    return [sentWords.lineFor(place, target, { id, result, mode: isToKnow ? 'to know' : mode })];
+  });
+  return {
+    text: [...lines.map(({ text }) => text), ...words].join('\n'),
+    failed: lines.every(({ isSent }) => !isSent),
+  };
+};
+
+const use: FluxTool['use'] = async (place, input) => {
   const { store, log, isSubagent } = place;
   if (isSubagent) return refuse(notYours);
   const manager = team.row(store, log.session);
   if (!manager || !['director', 'lead'].includes(team.roleOf(store, manager))) {
     return refuse(notManager);
   }
-  if (typeof message !== 'string' || message.trim() === '') return refuse(noMessage);
-  const mode = given ?? 'steer';
-  if (mode !== 'steer' && mode !== 'queue') return refuse(badMode);
-  const targets = sendTargets.read(place, manager, to);
+  if ((input['withdraw'] ?? undefined) !== undefined) return withdrawOrders(place, manager, input);
+  const order = orderIn(input);
+  if (typeof order === 'string') return refuse(order);
+  const targets = sendTargets.read(place, manager, input['to'], !order.isToKnow);
   if (typeof targets === 'string') return refuse(targets);
-  const { rows, words } = targets;
-  if (rows.length === 0) return refuse(words.join('\n'));
-  const before = rows.map((row) => sentWords.lookAt(place, row));
-  const args = {
-    message: { text: message },
-    mode,
-    ...(rows.length > 1 && { sentTo: rows.length }),
-  } as const;
+  if (targets.rows.length === 0) return refuse(targets.words.join('\n'));
   try {
-    const came = await place.orders(
-      rows.map(({ session }) => ({ to: session, name: 'session.send', args })),
-    );
-    const lines = before.flatMap((target, at) => {
-      const one = came[at];
-      return one ? [sentWords.lineFor(place, target, { ...one, mode })] : [];
-    });
-    return {
-      text: [...lines.map(({ text }) => text), ...words].join('\n'),
-      failed: lines.every(({ isSent }) => !isSent),
-    };
+    return await giveTo(place, targets, order);
   } catch (error) {
     if (error instanceof EntryRefusedError) return refuse(tooLong);
     throw error;
@@ -66,7 +106,7 @@ export const sendTool: FluxTool = {
   },
   leads: true,
   about: () =>
-    'Give an order to one session of your team, to several, or to all that report to you. Each gets it as a message from you: one that is at work reads it in the middle of its turn, and any other begins a turn with it, also one that was stopped. "all" leaves out those that the operator stopped. The answer has a line for each. It says nothing of what comes of the order: that comes with the report of that session. No files can go with it, so name their full paths in the message.',
+    'Give an order to one session of your team, to several, or to all that report to you. Each gets it as a message from you: one that is at work reads it in the middle of its turn, and any other begins a turn with it, also one that was stopped. "all" leaves out those that the operator stopped. The answer has a line for each. It says nothing of what comes of the order: that comes with the report of that session. With "onlyToKnow" it only hears of something, and nobody starts. An order that its agent does not have yet can be withdrawn. No files can go with it, so name their full paths in the message.',
   input: {
     type: 'object',
     properties: {
@@ -83,8 +123,18 @@ export const sendTool: FluxTool = {
         description:
           'Say "queue" to have it wait until the turn that runs is over. Left out: steer, so it is read in that turn.',
       },
+      onlyToKnow: {
+        type: 'boolean',
+        description:
+          'Say true for what it is only to know, such as a decision that touches its work later. It begins no turn. It gets it in front of the next message that begins one, whoever sends that, or never if none comes within 24 hours.',
+      },
+      withdraw: {
+        type: ['string', 'array'],
+        items: { type: 'string' },
+        description:
+          'In place of all else here: the id of an order to take back, or a list. The answer to an order names its id for as long as that is possible.',
+      },
     },
-    required: ['to', 'message'],
     additionalProperties: false,
   },
   use,

@@ -71,6 +71,18 @@ const queue: Broken[] = [
       args: {},
     })),
   },
+  {
+    // A box that does not know the difference.
+    check: 'what is only to be known starts nothing, and goes in front of the next message',
+    toBox: command('session.send', (order) => ({
+      ...order,
+      args: { ...order.args, onlyToKnow: undefined },
+    })),
+  },
+  {
+    check: 'what is only to be known is shown, edited and removed, and never sent now',
+    toBox: command('queue.now', (order) => ({ ...order, name: 'queue.remove' })),
+  },
 ];
 
 const steers: Broken[] = [

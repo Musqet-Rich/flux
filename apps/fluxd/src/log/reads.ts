@@ -29,6 +29,9 @@ export interface Reads extends Sayings {
   // The versions in force of the messages that wait or are held, in the order they will run
   // (4-session-life, 3.3).
   queue: (session: string) => OfKind<'queue'>[];
+  // The orders of a session that are only to be known and that its agent does not have yet, the oldest
+  // first. The queue has none of them, as they wait for nothing (6-director, 3.2).
+  toKnow: (session: string) => OfKind<'queue'>[];
   // The end of every turn of a session, in order. Also one that came too late to count: what it used
   // was used all the same (5-accounts, 3.5).
   turns: (session: string) => TurnEnd[];
@@ -65,13 +68,23 @@ const isOf =
 const known = (rows: readonly Record<string, unknown>[]): KnownEntry[] =>
   rows.map((row) => stored.sound(row)).filter((one) => entryKinds.understands(one));
 
-const queue = ({ sql }: LogFile, session: string): OfKind<'queue'>[] => {
+// SQLite takes the index of both only if it is told once more that `waits` is above 0.
+const waiting = {
+  queue: 'SELECT key, log, seq FROM d_in_force WHERE session = ? AND waits > 0 AND waits = 1',
+  toKnow: 'SELECT key, log, seq FROM d_in_force WHERE session = ? AND waits > 0 AND waits = 2',
+};
+
+const queue = (
+  { sql }: LogFile,
+  session: string,
+  which: keyof typeof waiting = 'queue',
+): OfKind<'queue'>[] => {
   const first = sql(
     `SELECT term, stamp, log, seq FROM d_facts WHERE key = ? AND counts = 1
      ORDER BY term, stamp, log, seq LIMIT 1`,
   );
   const text = sql('SELECT log, seq, text FROM entries WHERE log = ? AND seq = ?');
-  return sql('SELECT key, log, seq FROM d_in_force WHERE session = ? AND waits = 1')
+  return sql(waiting[which])
     .all(session)
     .flatMap(({ key = null, log = null, seq = null }) => {
       const row = first.get(key);
@@ -188,7 +201,7 @@ const activity = (
   session: string,
 ): ReturnType<Reads['activity']> => {
   const queued = file
-    .sql('SELECT count(*) AS n FROM d_in_force WHERE session = ? AND waits = 1')
+    .sql('SELECT count(*) AS n FROM d_in_force WHERE session = ? AND waits > 0 AND waits = 1')
     .get(session);
   const last = lastIn(file, session);
   return {
@@ -225,8 +238,16 @@ export const reads = (
   ...sayings(file, holding(file).last, run),
   values: (kind, session) => run(() => inForce(kind, session)).filter(isOf(kind)),
   page: (asked) =>
-    run(() => sessionPage(file, holding(file).last, (session) => queue(file, session), asked)),
+    run(() =>
+      sessionPage(
+        file,
+        holding(file).last,
+        (session) => [...queue(file, session), ...queue(file, session, 'toKnow')],
+        asked,
+      ),
+    ),
   queue: (session) => run(() => queue(file, session)),
+  toKnow: (session) => run(() => queue(file, session, 'toKnow')),
   turns: (session) => run(() => turns(file, session)),
   activity: (session) => run(() => activity(file, toOurs, session)),
   lastWords: (session) => run(() => lastWords(file, session)),

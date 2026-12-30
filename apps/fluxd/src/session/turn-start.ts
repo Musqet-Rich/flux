@@ -171,13 +171,15 @@ export class TurnStart {
     const isStart = !process.isFor(agreed) || process.isOutdated;
     const lost = process.agreed && isStart ? turnEntries.lost(log) : [];
     process.expectHistory();
-    const entries = [...verdict.entries, ...lost];
-    const given = current.begin({ ...verdict, item, entries, isStart, note: files.note });
+    const { due, old } = this.#steering.waiting.toKnow(item);
+    const entries = [...verdict.entries, ...lost, ...old.map((one) => turnEntries.drop(log, one))];
+    const { note } = files;
+    const given = current.begin({ ...verdict, item, entries, isStart, note, toKnow: due });
     if (given) await this.#give(given, { agreed, payer, looked }, isStart);
   }
 
   async #give(given: GivenMessage, how: Judged, isStart: boolean, isFresh = false): Promise<void> {
-    const { log, current, process, settle, fail, stopped } = this.#parts;
+    const { current, process, settle, fail, stopped } = this.#parts;
     const { turn } = current;
     try {
       const session = isStart ? await this.#start(how) : process.session;
@@ -202,13 +204,11 @@ export class TurnStart {
         return;
       }
       const { id } = given.item;
-      const { text, pictures } = this.#steering.waiting.given(given.message);
-      const { hasReadNothing } = process;
-      const words = wordsForAgent(this.#parts.parts, log, { ...given.item, text, hasReadNothing });
+      const { text, pictures, entries } = this.#messageOf(given);
       // Before they are sent: what was not read after all is known by its message.
-      if (words.entries.length > 0) current.write(words.entries);
+      if (entries.length > 0) current.write(entries);
       void process.tellOfTools();
-      const answer = session.send({ id, text: words.text, pictures });
+      const answer = session.send({ id, text, pictures });
       if (answer === 'resume-first' && !isFresh) {
         // It dropped this message before, as at a Stop, and only another process takes it again.
         current.noBackground();
@@ -223,6 +223,31 @@ export class TurnStart {
     } catch (error) {
       await this.#notGiven(error, how.looked);
     }
+  }
+
+  // As the agent gets it, with all that goes in front of it, and what has to be in the log before it does.
+  #messageOf({
+    item,
+    message,
+    toKnow = [],
+  }: GivenMessage): ReturnType<typeof wordsForAgent> &
+    Pick<ReturnType<Steering['waiting']['given']>, 'pictures'> {
+    const { parts, log, process } = this.#parts;
+    const { waiting } = this.#steering;
+    const { text, pictures } = waiting.given(message);
+    const before = toKnow.map((one) => ({ item: one.item, ...waiting.given(one.message) }));
+    const words = wordsForAgent(parts, log, {
+      ...item,
+      text,
+      hasReadNothing: process.hasReadNothing,
+      toKnow: before.map((one) => ({
+        id: one.item.id,
+        from: one.item.from,
+        sentTo: one.item.sentTo,
+        text: one.text,
+      })),
+    });
+    return { ...words, pictures: [...before.flatMap((one) => one.pictures), ...pictures] };
   }
 
   // Nothing if it was let go of meanwhile.

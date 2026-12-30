@@ -57,7 +57,7 @@ export const openWorld = async (
   const { claude, agents, starts } = busyAgents();
   const box = await runningBox(claude, {
     repos: hand.repos,
-    features: ['worktree'],
+    features: ['worktree', 'only-to-know'],
     agents,
     ...options,
   });
