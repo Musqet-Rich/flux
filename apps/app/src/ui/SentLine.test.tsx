@@ -109,3 +109,20 @@ test('without a line it says that it waits for one', async () => {
   });
   expect(one.seam.line.asked('files.read')).toHaveLength(1);
 });
+
+test('the same path given again with something else in it is not said to be downloaded', async () => {
+  saves();
+  const one = start();
+  one.click(one.line());
+  await one.settled();
+  await one.says(() => {
+    answer(one, 'onetwo');
+  });
+  expect(one.line()).toContain('Downloaded.');
+  one.box(() => {
+    const body = { ...given, id: 'f2', version: 'v2' };
+    one.seam.line.entries(made({ seq: 200, kind: 'msg.file', body }));
+  });
+  const [, second] = one.page.querySelectorAll('.sent-file');
+  expect(second?.textContent).toBe('A file for you: film.mov 6 bytes The film Download');
+});

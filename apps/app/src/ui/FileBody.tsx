@@ -38,7 +38,13 @@ const useRead = ({ parts, session, file }: Props): ReadPart => {
   );
 };
 
-const Save = ({ reading, save }: { reading: OpenedFile; save: () => void }): ReactElement => (
+const DownloadWhole = ({
+  reading,
+  save,
+}: {
+  reading: OpenedFile;
+  save: () => void;
+}): ReactElement => (
   <button
     type="button"
     className="btn"
@@ -47,7 +53,7 @@ const Save = ({ reading, save }: { reading: OpenedFile; save: () => void }): Rea
       if (!reading.isLoading) save();
     }}
   >
-    Save
+    Download
   </button>
 );
 
@@ -81,7 +87,7 @@ export const FileBody = (props: Props): ReactElement => {
           }
         >
           {said === undefined || shared !== undefined ? null : (
-            <Save reading={reading} save={() => void save()} />
+            <DownloadWhole reading={reading} save={() => void save()} />
           )}
         </ReadingState>
         {isChanged ? <p className="muted">{filesText.changed}</p> : null}

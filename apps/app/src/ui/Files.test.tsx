@@ -172,13 +172,13 @@ test('a long file comes a part at a time, and says how much is here', async () =
   expect(one.text()).not.toContain('The first');
 });
 
-test('Save gets all of a long file, and shows no more of it than before', async () => {
+test('Download gets all of a long file, and shows no more of it than before', async () => {
   const one = await atFiles();
   await press(one, 'a.txt');
   await answers(one, 'files.read', part('one ', 7));
   const make = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:made');
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
-  one.click('Save');
+  one.click('Download');
   expect(asked(one, 'files.read')).toEqual({ session, path: 'a.txt', from: 4 });
   await answers(one, 'files.read', part('two', 7));
   expect(make.mock.calls[0]?.[0]).toMatchObject({ size: 7 });
@@ -186,7 +186,7 @@ test('Save gets all of a long file, and shows no more of it than before', async 
   expect(one.text()).toContain('The first 4 bytes of 7 bytes.');
   // Once more it is all here.
   const before = one.seam.line.asked('files.read').length;
-  one.click('Save');
+  one.click('Download');
   await one.settled();
   expect(click).toHaveBeenCalledTimes(2);
   expect(one.seam.line.asked('files.read')).toHaveLength(before);
@@ -204,13 +204,13 @@ test('a picture is shown once all of it is here', async () => {
   expect(make.mock.calls).toMatchObject([[{ type: 'image/png', size: 10 }]]);
 });
 
-test('Save of a file that has changed gives the newest, and says that what is shown is older', async () => {
+test('Download of a file that has changed gives the newest, and says that what is shown is older', async () => {
   const one = await atFiles();
   await press(one, 'a.txt');
   await answers(one, 'files.read', part('one ', 7));
   const make = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:made');
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
-  one.click('Save');
+  one.click('Download');
   await answers(one, 'files.read', part('new', 9, 'v2'));
   await answers(one, 'files.read', part('all of it', 9, 'v2'));
   expect(make.mock.calls[0]?.[0]).toMatchObject({ size: 9 });
@@ -238,7 +238,7 @@ test('what cannot be shown says so, and a file that is too large is not asked fo
   const one = await atFiles();
   await press(one, 'f2');
   await answers(one, 'files.read', part('a\0b'));
-  expect(one.text()).toContain('This kind of file is not shown here. Save it to open it.');
+  expect(one.text()).toContain('This kind of file is not shown here. Download it to open it.');
   one.click('All files');
   const before = one.seam.line.asked('files.read').length;
   await press(one, 'huge.iso');
@@ -343,4 +343,13 @@ test('a box from before there were shared folders says that it is too old', asyn
   await one.settled();
   await refuses(one, 'files.list', 'bad_request');
   expect(one.text()).toContain('Flux on its box is too old to show this.');
+});
+
+test('a picture that has grown too large since it was given is not read whole', async () => {
+  const one = await atFiles([{ ...report, name: 'chart.png' }]);
+  await press(one, 'f1');
+  const huge = part('\u0089PNG\r\n\u001A\n', 110 * 1_048_576);
+  await answers(one, 'files.read', huge);
+  expect(one.text()).toContain('Flux shows at most 20 MB. It can be downloaded.');
+  expect(one.seam.line.asked('files.read')).toHaveLength(1);
 });

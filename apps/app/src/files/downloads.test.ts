@@ -211,3 +211,16 @@ test('where a press is needed it waits for one, and for another if the person le
   await pass(5000);
   expect(device.held).toBe(0);
 });
+
+test('a second press while the device asks where to does not ask again', async () => {
+  const { device, downloads, now } = start({ needsPress: true });
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  const ask = vi.spyOn(device.keep, 'ask').mockReturnValue(promise);
+  downloads.start(wanted);
+  await pass(5000);
+  const both = [downloads.save(place), downloads.save(place)];
+  resolve(true);
+  await Promise.all(both);
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(now()?.state).toBe('done');
+});

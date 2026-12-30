@@ -39,11 +39,7 @@ export const FileShown = ({ back, ...props }: Props): ReactElement => {
       {note === undefined ? null : <p dir="auto">{note}</p>}
       {shared === undefined ? null : (
         <div>
-          <DownloadFile
-            parts={props.parts}
-            file={{ box: shared.box, path: shared.path, name, size }}
-            given={shared.version}
-          />
+          <DownloadFile parts={props.parts} file={{ ...shared, name, size }} />
         </div>
       )}
       {why === undefined ? (

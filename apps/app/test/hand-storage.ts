@@ -66,8 +66,7 @@ export class HandStorage {
       abort: () => Promise.reject(new TypeError('it is closed')),
     };
     return {
-      createWritable: () =>
-        this.canWrite ? Promise.resolve(writer) : Promise.reject(new TypeError('no such thing')),
+      createWritable: this.canWrite ? () => Promise.resolve(writer) : undefined,
       getFile: () => Promise.resolve(this.files.get(name)),
     };
   }

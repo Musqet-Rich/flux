@@ -11,14 +11,12 @@ import { DownloadState } from './DownloadState.tsx';
 interface Props {
   parts: Pick<AppParts, 'connection' | 'downloads'>;
   file: Wanted;
-  // The version that was given to the person, if it was.
-  given?: string | undefined;
   // What the button is about, if it is more than a button.
   children?: ReactNode;
 }
 
 // A press gets a file from the shared folder of its box onto this device.
-export const DownloadFile = ({ parts, file, given, children }: Props): ReactElement => {
+export const DownloadFile = ({ parts, file, children }: Props): ReactElement => {
   const { now, isBusy, press, stop } = useDownload(parts, file);
   const isUp = useWatched(parts.connection).state === 'ready';
   const button = useRef<HTMLButtonElement>(null);
@@ -48,7 +46,8 @@ export const DownloadFile = ({ parts, file, given, children }: Props): ReactElem
         )}
       </button>
       <DownloadState
-        {...{ name: file.name, now, given, isUp }}
+        {...{ name: file.name, now, isUp }}
+        given={file.version}
         stop={isBusy || now?.state === 'ready' ? cancel : undefined}
       />
     </>

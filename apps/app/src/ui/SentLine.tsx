@@ -31,11 +31,7 @@ export const SentLine = ({ parts, box, file }: Props): ReactElement => {
   return (
     <div className="sent-file">
       {typeof path === 'string' ? (
-        <DownloadFile
-          parts={parts}
-          file={{ box, path, name, size }}
-          given={typeof version === 'string' ? version : undefined}
-        >
+        <DownloadFile parts={parts} file={{ box, path, name, size, version: version ?? undefined }}>
           {about}
         </DownloadFile>
       ) : (

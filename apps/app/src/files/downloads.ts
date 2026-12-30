@@ -14,7 +14,12 @@ export interface Wanted {
   name: string;
   // In bytes, if that is known.
   size?: number | undefined;
+  // The one that was given to the person, if it was. An agent may give the same path again with something
+  // else in it, so each that was given is a download of its own.
+  version?: string | undefined;
 }
+
+type Which = Pick<Wanted, 'box' | 'path' | 'version'>;
 
 export interface Download {
   // `queued`: another one is loaded first. `waits`: its box does not answer, and is asked again.
@@ -36,6 +41,8 @@ interface Work {
   as: Pick<Piece, 'size' | 'version'> | undefined;
   held: HeldFile | undefined;
   blob: Blob | undefined;
+  // The device is asking the person where to.
+  isAsked: boolean;
   // How often it was another file all of a sudden.
   changes: number;
 }
@@ -78,8 +85,8 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
   readonly now = this.#view.now;
   readonly watch = this.#view.watch;
 
-  static keyOf({ box, path }: Pick<Wanted, 'box' | 'path'>): string {
-    return `${box} ${path}`;
+  static keyOf({ box, path, version = '' }: Which): string {
+    return JSON.stringify([box, path, version]);
   }
 
   // Also one that failed or that the device has: it is loaded anew.
@@ -87,7 +94,7 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
     const key = Downloads.keyOf(file);
     const state = this.now().get(key)?.state;
     if (busy.has(state) || state === 'ready') return;
-    const none = { as: undefined, held: undefined, blob: undefined };
+    const none = { as: undefined, held: undefined, blob: undefined, isAsked: false };
     const work: Work = { key, file, has: 0, changes: 0, ...none };
     this.#works.set(key, work);
     this.#set(key, { state: 'queued', has: 0, size: file.size ?? 0 });
@@ -95,7 +102,7 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
   }
 
   // Nothing of it stays here.
-  stop(file: Pick<Wanted, 'box' | 'path'>): void {
+  stop(file: Which): void {
     const key = Downloads.keyOf(file);
     const work = this.#works.get(key);
     this.#works.delete(key);
@@ -106,10 +113,14 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
   }
 
   // Gives one that is `ready` to the device. Has to be called while the browser still knows of the press.
-  async save(file: Pick<Wanted, 'box' | 'path'>): Promise<void> {
+  // A second press while the device still asks does nothing: it cannot ask twice.
+  async save(file: Which): Promise<void> {
     const work = this.#works.get(Downloads.keyOf(file));
-    if (work?.blob === undefined) return;
-    if (await this.#options.keep.ask(work.blob, work.file.name)) this.#given(work);
+    if (work?.blob === undefined || work.isAsked) return;
+    work.isAsked = true;
+    const isTaken = await this.#options.keep.ask(work.blob, work.file.name);
+    work.isAsked = false;
+    if (isTaken && this.#isWanted(work)) this.#given(work);
   }
 
   get isBusy(): boolean {
@@ -141,13 +152,19 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
     }
   }
 
-  // From here to its end.
+  // From here to its end. What waits here for the end holds no part: with one in each of these calls the
+  // whole file would be in memory.
   async #all(work: Work, ahead: PartsAhead): Promise<void> {
+    if (await this.#one(work, ahead)) await this.#all(work, ahead);
+  }
+
+  // Takes one part. Says whether another comes after it.
+  async #one(work: Work, ahead: PartsAhead): Promise<boolean> {
     const piece = await ahead.next();
-    if (!this.#isWanted(work)) return;
+    if (!this.#isWanted(work)) return false;
     if (work.as !== undefined && this.#isAnother(work.as, piece)) {
       await this.#anew(work);
-      return;
+      return false;
     }
     const { bytes, size, version } = piece;
     const has = work.has + bytes.length;
@@ -159,13 +176,13 @@ export class Downloads implements Watched<ReadonlyMap<string, Download>> {
     // It may have been stopped meanwhile, when nobody knew of the place yet.
     if (!this.#isWanted(work)) {
       await work.held.drop();
-      return;
+      return false;
     }
     await work.held.add(bytes);
     work.has = has;
     this.#change(work, { has });
-    if (has < size) await this.#all(work, ahead);
-    else await this.#whole(work, work.held);
+    if (has === size) await this.#whole(work, work.held);
+    return has < size;
   }
 
   #isAnother(

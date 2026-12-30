@@ -21,7 +21,9 @@ export const heldOnDisk = async (): Promise<HeldFile | undefined> => {
     const place = await privateFiles.open();
     const file = await place.getFileHandle(name, { create: true });
     const remove = (): Promise<void> => quietly(() => place.removeEntry(name));
-    const writer = await file.createWritable().catch(async (error: unknown) => {
+    // An older Safari has no such function at all.
+    const open = async (): Promise<FileSystemWritableFileStream> => file.createWritable();
+    const writer = await open().catch(async (error: unknown) => {
       await remove();
       throw error;
     });
