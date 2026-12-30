@@ -1,9 +1,11 @@
-import type { Watched } from '../connection/watched.ts';
+import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import { detailsSteps } from './details-steps.ts';
 import { oneStepBack } from './one-step-back.ts';
 import type { Place } from './place-address.ts';
 import { placeAddress } from './place-address.ts';
+import { searchSteps } from './search-steps.ts';
+import type { StepParts } from './settings-steps.ts';
 import { settingsSteps } from './settings-steps.ts';
 
 export interface Navigation extends Watched<Place> {
@@ -24,6 +26,10 @@ export interface Navigation extends Watched<Place> {
   backToMenu: () => void;
   // To what is behind them.
   closeSettings: () => void;
+  openSearch: () => void;
+  closeSearch: () => void;
+  // Closes it, and goes on once what is behind it is there again.
+  leaveSearch: (then: () => void) => void;
 }
 
 export interface Page {
@@ -34,51 +40,68 @@ export interface Page {
 
 // What a step says of the one before it.
 const fromList = 'from the list';
-const nothingOver = { isDetails: undefined, isFile: undefined, settings: undefined };
+const nothingOver = {
+  isDetails: undefined,
+  isFile: undefined,
+  settings: undefined,
+  isSearch: undefined,
+};
 
 const isSame = (one: Place, other: Place): boolean =>
   one.session === other.session &&
   one.isChat === other.isChat &&
   one.isDetails === other.isDetails &&
   one.isFile === other.isFile &&
+  one.isSearch === other.isSearch &&
   (one.settings === undefined) === (other.settings === undefined) &&
   one.settings?.page === other.settings?.page;
+
+// How to change the address, and what is known of the place by it.
+const stepsOf = (
+  { history, location }: Page,
+  place: Watchable<Place>,
+): StepParts & { look: () => void } => {
+  const look = (): void => {
+    const next = placeAddress.read(location.hash, place.now());
+    if (!isSame(next, place.now())) place.set(next);
+  };
+  const addressOf = (to: Partial<Place>): string => placeAddress.write({ ...place.now(), ...to });
+  return {
+    now: place.now,
+    history,
+    look,
+    push: (state, to) => {
+      history.pushState(state, '', addressOf(to));
+      look();
+    },
+    replace: (state, to) => {
+      history.replaceState(state, '', addressOf(to));
+      look();
+    },
+    goBack: oneStepBack(place.now, history),
+  };
+};
 
 // Which session is open, and whether the settings are: a reload stays where it is, and the back
 // gesture of a phone goes from the chat to the list.
 export const navigation = (page: Page): Navigation => {
   const nowhere: Place = { session: undefined, isChat: false };
   const place = watched(placeAddress.read(page.location.hash, nowhere));
-
-  const look = (): void => {
-    const next = placeAddress.read(page.location.hash, place.now());
-    if (!isSame(next, place.now())) place.set(next);
-  };
-  page.addEventListener('popstate', look);
-  page.addEventListener('hashchange', look);
-
-  const addressOf = (to: Partial<Place>): string => placeAddress.write({ ...place.now(), ...to });
-  const replace = (state: unknown, to: Partial<Place>): void => {
-    page.history.replaceState(state, '', addressOf(to));
+  const steps = stepsOf(page, place);
+  const { push, replace, look } = steps;
+  const { looked, ...search } = searchSteps(steps);
+  const moved = (): void => {
     look();
+    looked();
   };
-  const push = (state: string, to: Partial<Place>): void => {
-    page.history.pushState(state, '', addressOf(to));
-    look();
-  };
+  page.addEventListener('popstate', moved);
+  page.addEventListener('hashchange', moved);
+
   const goTo = (session?: string): void => {
     const to = { session, isChat: true, ...nothingOver };
     // From one chat to another the list stays one step back.
     if (place.now().isChat) replace(page.history.state, to);
     else push(fromList, to);
-  };
-
-  const steps = {
-    now: place.now,
-    history: page.history,
-    push,
-    replace,
-    goBack: oneStepBack(place.now, page.history),
   };
   return {
     now: place.now,
@@ -94,5 +117,6 @@ export const navigation = (page: Page): Navigation => {
     },
     ...detailsSteps(steps),
     ...settingsSteps(steps),
+    ...search,
   };
 };

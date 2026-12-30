@@ -22,6 +22,15 @@ const saidIn = (one: KnownEntry): Required<Pick<SearchHit, 'by' | 'text'>> | und
     : undefined;
 };
 
+// Whether the agent has this message from another turn by now, or not any more. The entry of the
+// queue says in which it was given last.
+const isGivenElsewhere = (one: KnownEntry, log: PretendLog): boolean => {
+  if (one.kind !== 'msg.user') return false;
+  const { id, turn } = one.body;
+  const last = log.inForce('queue', one.session).find(({ body }) => body.id === id);
+  return last !== undefined && (last.body.status !== 'given' || last.body.turn !== turn);
+};
+
 // Finds what a real fluxd does, and looks through everything for it.
 export const pretendSearch = (
   { log, sessions }: From,
@@ -36,7 +45,7 @@ export const pretendSearch = (
     if (row === undefined || said === undefined || typeof row.deleted === 'number') return [];
     if (said.by === 'title' && said.text !== row.title) return [];
     const found = searchText.partsIn(said.text, words);
-    if (found === undefined) return [];
+    if (found === undefined || isGivenElsewhere(one, log)) return [];
     const place = { log: one.log, seq: one.seq };
     const { title } = row;
     return [{ session, place, by: said.by, title, time, ...searchPiece(said.text, found) }];

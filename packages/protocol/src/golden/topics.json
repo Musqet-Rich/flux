@@ -142,6 +142,25 @@
       "good": true
     },
     {
+      "name": "a session that the list leaves out",
+      "of": "session",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "agent": "claude",
+        "title": "Fix it",
+        "owner": "boxA-boxA_boxA-boxA_01",
+        "term": 1,
+        "place": {
+          "place": "settled",
+          "at": 5
+        },
+        "queued": 0,
+        "active": 5,
+        "unlisted": true
+      },
+      "good": true
+    },
+    {
       "name": "a session without its owner",
       "of": "session",
       "value": {

@@ -10,17 +10,16 @@ import type { ChatActions } from './chat-actions.ts';
 import { chatActions } from './chat-actions.ts';
 import type { Deliveries } from './deliveries.ts';
 import { deliveries } from './deliveries.ts';
-import type { Drafts } from './drafts.ts';
-import { drafts } from './drafts.ts';
-import { Edits } from './edits.ts';
 import type { Chat } from './open-chat.ts';
 import { openChat } from './open-chat.ts';
+import type { Sought } from './sought.ts';
+import { sought } from './sought.ts';
+import type { WrittenParts } from './written-parts.ts';
+import { writtenParts } from './written-parts.ts';
 
-export interface ChatParts extends FileParts {
+export interface ChatParts extends FileParts, WrittenParts {
   chat: Chat;
-  drafts: Drafts;
-  // The messages of the queue that are being changed.
-  edits: Edits;
+  sought: Sought;
   deliveries: Deliveries;
   actions: ChatActions;
   // What the operator says about the accounts of a box.
@@ -32,16 +31,16 @@ export interface ChatParts extends FileParts {
 // What a chat has besides its screen: all of it lives as long as the page.
 export const chatParts = (connection: Connection, navigation: Navigation): ChatParts => {
   const files = fileParts(connection);
-  const written = drafts();
+  const written = writtenParts(connection);
   const chat = openChat(connection, navigation);
   const sent = deliveries(connection, chat);
   return {
     ...files,
+    ...written,
     chat,
-    drafts: written,
-    edits: new Edits(connection),
+    sought: sought(chat),
     deliveries: sent,
-    actions: chatActions(connection, written, sent, files.attached),
+    actions: chatActions(connection, written.drafts, sent, files.attached),
     answers: boxAnswers(connection),
     terminals: terminals(connection),
   };

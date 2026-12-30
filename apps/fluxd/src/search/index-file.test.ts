@@ -3,6 +3,7 @@ import { rmSync, statSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
 
+import { freeRoom } from '../../test/free-room.ts';
 import { spoil } from '../../test/spoil.ts';
 import { searchWorld, sessionOf } from '../../test/search-world.ts';
 
@@ -133,4 +134,132 @@ test('an entry that was damaged is found once it is good again', async () => {
   expect(await world.found('relay')).toEqual(['one: another relay']);
   expect(world.store.take(good)).toEqual(['taken']);
   expect(await world.found('relay')).toHaveLength(2);
+});
+
+test('a session that is forgotten leaves the index at once, and it is not made anew', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.created(two, 'x');
+  world.sayAll(
+    one,
+    Array.from({ length: 50 }, (_, at) => `zebrafish${String(at)} and more`),
+  );
+  world.say(two, 'the relay');
+  world.work();
+  const { ino } = statSync(world.path);
+  world.deleted(one);
+  world.pass(week);
+  // Nothing else of the index has had its turn.
+  await world.forget(one);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(world.store.erase(one)).toBe(true);
+  world.work();
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(statSync(world.path).ino).toBe(ino);
+});
+
+test('what the index had not read yet of one that is forgotten is not put in later', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.work();
+  world.stop();
+  world.say(one, 'zebrafish again');
+  world.start();
+  await world.forget(one);
+  world.deleted(one);
+  world.pass(week);
+  world.work();
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  // It was brought back before the log erased it.
+  world.deleted(one, false);
+  world.work();
+  expect(await world.found('zebrafish')).toHaveLength(2);
+});
+
+test('one that is brought back while it is forgotten is found again', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.sayAll(
+    one,
+    Array.from({ length: 100 }, (_, at) => `zebrafish${String(at)} and more`),
+  );
+  world.work();
+  world.deleted(one);
+  world.work();
+  const forgetting = world.forget(one);
+  world.deleted(one, false);
+  world.work();
+  await forgetting;
+  world.work();
+  expect(await world.found('zebrafish7')).toHaveLength(11);
+});
+
+test('forgetting makes a damaged index anew, without that session', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.created(two, 'x');
+  world.say(two, 'the relay');
+  world.work();
+  world.deleted(one);
+  world.pass(week);
+  world.stop();
+  writeFileSync(world.path, 'x'.repeat(10_000));
+  world.start();
+  await world.forget(one);
+  world.work();
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+});
+
+test('with little room on the disk the words go all the same', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.created(two, 'the relay');
+  world.work();
+  freeRoom(1000);
+  await world.forget(one);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+});
+
+test('if they cannot be taken out the index goes, and is made anew once it can be', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.created(two, 'the relay');
+  world.work();
+  world.deleted(one);
+  world.pass(week);
+  // Somebody else writes to it for as long as this is open.
+  const other = new DatabaseSync(world.path);
+  other.exec('BEGIN IMMEDIATE');
+  await world.forget(one);
+  other.close();
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(world.store.erase(one)).toBe(true);
+  world.work();
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+});
+
+test('forgetting stops as soon as it may not go on, and nothing is missing then', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.sayAll(
+    one,
+    Array.from({ length: 100 }, (_, at) => `zebrafish${String(at)} and more`),
+  );
+  world.work();
+  let asked = 0;
+  await world.forget(one, () => {
+    asked += 1;
+    return asked < 3;
+  });
+  expect(asked).toBe(3);
+  world.work();
+  expect(await world.found('zebrafish7')).toHaveLength(11);
 });

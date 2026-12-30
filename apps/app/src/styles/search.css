@@ -1,0 +1,140 @@
+/* The way in, above the list. */
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 11px;
+  color: var(--muted);
+  text-align: start;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.find kbd {
+  font-family: inherit;
+}
+.search {
+  width: min(620px, 100% - 32px);
+  max-width: none;
+  max-height: 76vh;
+  margin: 9vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  flex-direction: column;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px #0006;
+}
+.search[open] {
+  display: flex;
+}
+.search::backdrop {
+  background: #0007;
+}
+.search .bar {
+  padding: 0 9px;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  font: inherit;
+  /* Smaller, and the browser of an iPhone zooms in on it. */
+  font-size: max(16px, 1em);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.search h3 {
+  font-weight: 400;
+  padding: 10px 15px 3px;
+}
+.search > output {
+  padding: 9px 15px calc(11px + env(safe-area-inset-bottom));
+}
+.search > output:empty {
+  display: none;
+}
+.res {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 12px);
+  min-height: 42px;
+  margin: 0 6px;
+  padding: 5px 9px;
+  text-align: start;
+}
+.res:hover,
+.search:has(input:focus) .enters {
+  background: var(--panel2);
+}
+.res .icon {
+  color: var(--muted);
+}
+.res .ell {
+  display: block;
+}
+.res .says {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.res mark {
+  font-weight: 650;
+  color: inherit;
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+/* The message that was looked for. */
+.found-item {
+  scroll-margin-top: 14px;
+  border-radius: 14px;
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+.sought {
+  position: sticky;
+  bottom: 10px;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 5px 5px 5px 13px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+@media (max-width: 760px) {
+  .find {
+    min-height: 44px;
+  }
+  .search {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .search .bar {
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 6px 0 10px;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .res {
+    min-height: 50px;
+  }
+}

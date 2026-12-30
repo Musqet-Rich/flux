@@ -99,6 +99,7 @@ export class SearchIndex {
     return rows.map((row) => String(row['name']));
   }
 
+  // Those that were taken out. Nothing of them is put in again.
   leftOut(): string[] {
     const rows = this.#db.prepare('SELECT session FROM left_out').all();
     return rows.map((row) => String(row['session']));
@@ -169,7 +170,7 @@ export class SearchIndex {
 
   #put({ place, session, stamp, text }: Said): void {
     const words = indexWords.ofText(text);
-    if (words === '') return;
+    if (words === '' || this.#isLeftOut(session)) return;
     const id = this.#freeId(Math.min(stamp, lastStamp) * perStamp);
     const shard = this.#shardFor(text.length);
     this.#db.prepare('INSERT OR IGNORE INTO sessions (name) VALUES (?)').run(session);
@@ -180,6 +181,11 @@ export class SearchIndex {
       )
       .run(id, place.log, place.seq, session, shard);
     this.#db.prepare(`INSERT INTO words_${String(shard)} (rowid, t) VALUES (?, ?)`).run(id, words);
+  }
+
+  #isLeftOut(session: string): boolean {
+    const row = this.#db.prepare('SELECT 1 FROM left_out WHERE session = ?').get(session);
+    return row !== undefined;
   }
 
   #freeId(from: number): number {

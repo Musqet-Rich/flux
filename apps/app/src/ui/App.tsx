@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { useRef } from 'react';
 
 import { useInbox } from '../hooks/useInbox.ts';
+import { useSearchKey } from '../hooks/useSearchKey.ts';
 import { useScreenFocus } from '../hooks/useScreenFocus.ts';
 import { useSwipe } from '../hooks/useSwipe.ts';
 import { useWatched } from '../hooks/useWatched.ts';
@@ -20,6 +21,7 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   const visible = useWatched(parts.visible);
   const page = useRef<HTMLDivElement>(null);
   useScreenFocus(page, { isPhone, isChat, session });
+  useSearchKey(parts);
   const swipe = useSwipe((direction) => {
     if (!isPhone) return;
     if (direction === 'right') navigation.back();

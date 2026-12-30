@@ -1,4 +1,4 @@
-import { limits, rcFormat } from '@flux/protocol';
+import { handshake, limits, rcFormat } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { besideLog } from '../../test/beside-log.ts';
@@ -21,6 +21,8 @@ interface Reader extends Pick<DoorWorld, 'warnings' | 'jam' | 'free'> {
   remove: () => void;
   store: LogStore;
   session: string;
+  // Calls the box as a limited member, and gives what comes of it.
+  limited: (asks: object) => Promise<{ got: number; isDropped: boolean }>;
 }
 
 // An app that has said hello to a box with one session, in which this is written.
@@ -45,7 +47,15 @@ const reader = async (write: (store: LogStore, session: string) => void): Promis
   const remove = (): void => {
     door.pass(box.members.remove(who.id));
   };
-  return { app, store, session, warnings, jam, free, remove };
+  const limited: Reader['limited'] = async (asks) => {
+    const small = await member('limited');
+    const guest = visit(small);
+    const { hello: call } = await handshake.call(small.pair, box.pair.publicKey);
+    await guest.data(call);
+    await guest.data(new TextEncoder().encode(JSON.stringify(asks)));
+    return { got: guest.got.size(), isDropped: guest.isDropped() };
+  };
+  return { app, store, session, warnings, jam, free, remove, limited };
 };
 
 test('an app gets past the door, reads a page in parts, and hears what is new', async () => {
@@ -118,4 +128,21 @@ test('a command that still waits when its app is removed is not run', async () =
   one.free();
   expect(one.store.command(id)).toBeUndefined();
   expect(one.warnings).toEqual([]);
+});
+
+const pageOf = (session: string): object => ({
+  type: 'req',
+  id: 'a',
+  method: 'session.page',
+  params: { session, seen: {} },
+});
+
+test('a limited member gets the same for a session of long ago as for none: nothing', async () => {
+  const one = await reader((log, session) => {
+    const place = { place: 'settled', at: 1 };
+    log.append([{ kind: 'session.mark', session, body: { name: 'place', value: place } }]);
+  });
+  const nothing = { got: 0, isDropped: true };
+  expect(await one.limited(pageOf(one.session))).toEqual(nothing);
+  expect(await one.limited(pageOf(`${one.session}-none`))).toEqual(nothing);
 });

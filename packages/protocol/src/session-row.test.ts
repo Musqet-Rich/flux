@@ -27,6 +27,11 @@ test('its state and place are checked like the entries they come from', () => {
   expect(sessionRow({ ...row, place: 'settled' })).toBe(false);
 });
 
+test('one that the list leaves out says so, and no other says anything of it', () => {
+  expect(sessionRow({ ...row, unlisted: true })).toBe(true);
+  expect(sessionRow({ ...row, unlisted: false })).toBe(false);
+});
+
 test('its stamps are there for what was set, and only for that', () => {
   expect(sessionRow({ ...row, stamps: {} })).toBe(true);
   // Set once and taken back: the row shows no value, and still says what to answer.

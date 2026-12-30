@@ -262,6 +262,14 @@ const search: Broken[] = [
     ),
   },
   {
+    check: 'a message given twice is found once, where it was given last',
+    toApp: results((result) =>
+      Array.isArray(result['hits'])
+        ? { ...result, hits: result['hits'].flatMap((hit: object) => [hit, hit]) }
+        : result,
+    ),
+  },
+  {
     check: 'a title is found, and nothing of a session that was deleted',
     toApp: results((result) => ('hits' in result ? { ...result, hits: [] } : result)),
   },

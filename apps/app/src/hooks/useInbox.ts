@@ -43,7 +43,7 @@ export const useInbox = (
   const settleAfter = valuesNow.setting(values, 'settle-after') ?? 'off';
   const director = valuesNow.director(inForce);
   const judge = { now, settleAfter, director, leads: view.leads };
-  const found = findSession(session, view.sessions, values, judge);
+  const found = findSession(session, view.known, values, judge);
   const { hold, release } = useHold(held, found);
   return {
     deleted: view.deleted,

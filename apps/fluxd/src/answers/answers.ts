@@ -64,6 +64,11 @@ export class Answers {
       hello: { version, features: [...features], clock: now() },
       from: this.#options,
       soFar: (session) => this.#soFar.of(session),
+      // Not of one that was deleted: whoever finds it in a search that is older has nothing to open.
+      unlisted: (session) =>
+        changedRows(this.#options, new Set([session])).find(
+          ({ unlisted, deleted }) => unlisted === true && typeof deleted !== 'number',
+        ),
       isLate: (session) => this.#late.has(session),
       waits: () => {
         this.#limit(line.id);
@@ -134,7 +139,7 @@ export class Answers {
       return;
     }
     this.#tell([...late, ...fresh].map(({ text }) => text));
-    for (const row of changedRows(store, sessions)) {
+    for (const row of changedRows(this.#options, sessions)) {
       for (const app of this.#apps) app.row(row);
     }
     for (const session of sessions) for (const app of this.#apps) app.queue(session);

@@ -66,10 +66,10 @@ test('all details of one session can be deleted at once, in small steps', async 
   await forget('one', () => false);
   expect(details.sessions().toSorted()).toEqual(['one', 'other']);
   let asked = 0;
-  // Brought back after the first step.
+  // Brought back after the first step. It is asked once before that, for the search.
   await forget('one', () => {
     asked += 1;
-    return asked === 1;
+    return asked <= 2;
   });
   expect(details.sessions().toSorted()).toEqual(['one', 'other']);
   await forget('one', () => true);

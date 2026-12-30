@@ -2,6 +2,7 @@ import { scrollPlace } from '../chat/scroll-place.ts';
 import type { HeldPlace } from './held-place.ts';
 import { heldPlace } from './held-place.ts';
 import { lowestInSight } from './lowest-in-sight.ts';
+import { pinnedMessage } from './pinned-message.ts';
 import { whatIsRead } from './what-is-read.ts';
 
 // What the operator pressed. Not the button for older ones, which goes up as they come in.
@@ -34,30 +35,29 @@ export const stayPut = (
 ): (() => void) => {
   const held = heldPlace(box);
   const { element, hold, keep, scrolled } = held;
+  const pinned = pinnedMessage.follow(box, held);
   const look = (): void => {
     if (scrollPlace.isNearStart(box)) nearStart();
-    if (scrollPlace.isAtEnd(box)) {
-      hold();
-      return;
-    }
     const { top } = box.getBoundingClientRect();
-    const read = whatIsRead(column, top, scrollPlace.isAtStart(box));
+    const isEnd = scrollPlace.isAtEnd(box);
+    const read = isEnd ? undefined : whatIsRead(column, top, scrollPlace.isAtStart(box));
     // With the same one the first measure stays, or the roundings would add up.
-    if (read !== element()) hold(read);
+    if (isEnd || read !== element()) hold(read);
   };
   const grew = (): void => {
+    if (pinned.keep()) return;
     // Gone to the end, so what was held is not to be brought back.
     if (scrolled() === 0 || !scrollPlace.isAtEnd(box)) keep();
     look();
   };
   const moved = (): void => {
+    if (pinned.keep()) return;
     const lowest = lowestOnTheWayUp(box, column, held);
-    if (lowest === undefined) {
-      grew();
-      return;
+    if (lowest === undefined) grew();
+    else {
+      hold(lowest);
+      if (scrollPlace.isNearStart(box)) nearStart();
     }
-    hold(lowest);
-    if (scrollPlace.isNearStart(box)) nearStart();
   };
   // What the operator unfolds stays under the finger, at the end as well.
   const pressed = ({ target }: Event): void => {
@@ -71,6 +71,7 @@ export const stayPut = (
   column.addEventListener('click', pressed, { capture: true });
   return () => {
     grown.disconnect();
+    pinned.stop();
     box.removeEventListener('scroll', moved);
     column.removeEventListener('click', pressed, { capture: true });
   };

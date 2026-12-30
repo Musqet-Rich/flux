@@ -9,6 +9,7 @@ import type { Filling } from './fill-index.ts';
 import { fillIndex } from './fill-index.ts';
 import { searchFile } from './search-file.ts';
 import { SearchIndex } from './search-index.ts';
+import { takeOutSome } from './take-out-some.ts';
 
 export interface KeeperOptions {
   readonly path: string;
@@ -83,6 +84,34 @@ export class IndexKeeper {
     return this.#isWhole && this.#index !== undefined && this.#safely(() => this.#fill()) === true;
   }
 
+  // A short step towards an index without the words of this session, which the log still has. Says
+  // whether there is more to do. The index is only a cache: if they cannot be taken out, whatever the
+  // reason, its file goes and is made anew later. Throws if even that cannot be done.
+  forget(session: string): boolean {
+    if (this.#isClosed) return false;
+    try {
+      // Deleting may use the room that is left free, and mostly gives some back.
+      this.#index ??= new SearchIndex(this.#options.path);
+      const index = this.#index;
+      const isMore = takeOutSome(this.#options.store, index, session);
+      if (isMore === undefined) this.#anew();
+      if (isMore === true) return true;
+      // It may have been brought back meanwhile, and then its words have to be put in again.
+      this.#isCleaningDue = true;
+      if (this.#cancel === undefined) this.#plan(0);
+      return isMore === undefined || index.shrinkSome();
+    } catch {
+      this.startAnew();
+      return false;
+    }
+  }
+
+  // Throws the index away, and makes it from the log again in its own time.
+  startAnew(): void {
+    this.#anew();
+    this.#plan(0);
+  }
+
   close(): void {
     this.#isClosed = true;
     this.#cancel?.();
@@ -95,8 +124,7 @@ export class IndexKeeper {
   damaged(error: unknown): void {
     if (!searchFile.isDamage(error) || this.#timesAnew === mostTimesAnew) throw error;
     this.#timesAnew += 1;
-    this.#anew();
-    this.#plan(0);
+    this.startAnew();
   }
 
   #changed(change: Change): void {
@@ -153,13 +181,17 @@ export class IndexKeeper {
     mustHaveRoom(dirname(this.#options.path));
   }
 
+  #open(): SearchIndex {
+    if (this.#index === undefined) {
+      this.#room();
+      this.#index = new SearchIndex(this.#options.path);
+    }
+    return this.#index;
+  }
+
   #fill(): boolean {
     try {
-      if (this.#index === undefined) {
-        this.#room();
-        this.#index = new SearchIndex(this.#options.path);
-      }
-      return this.#filling.step(this.#index, () => {
+      return this.#filling.step(this.#open(), () => {
         this.#room();
       });
     } catch (error) {
