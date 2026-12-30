@@ -69,12 +69,6 @@
   font-size: 1.15em;
   font-weight: 650;
 }
-/* No wider than what is in it needs, and no taller. */
-.settings.details {
-  width: min(560px, 100% - 48px);
-  height: fit-content;
-  max-height: min(720px, 100% - 48px);
-}
 .group {
   min-width: 0;
   margin: 0 0 18px;
@@ -132,18 +126,9 @@
   cursor: default;
 }
 @media (max-width: 760px) {
-  .to-details {
-    width: 44px;
-    padding: 0;
-  }
-  .to-details span {
-    display: none;
-  }
-  .settings,
-  .settings.details {
+  .settings {
     width: 100%;
     height: 100%;
-    max-height: none;
     border: 0;
     border-radius: 0;
     box-shadow: none;

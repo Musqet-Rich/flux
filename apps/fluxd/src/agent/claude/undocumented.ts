@@ -157,6 +157,14 @@ export const undocumented = {
   // The messages a turn answered, by the ids they were given with.
   answeredBy: (result: Message): readonly unknown[] => list(result['user_message_uuids']),
 
+  // A pull request that it opened, or opened again. Said once, right after it was done. It says the
+  // same of one that it only wrote to, changed, merged or closed, which may be anybody's.
+  published: ({ url, action }: Message): { address: string; again?: true } | undefined => {
+    if (typeof url !== 'string') return undefined;
+    if (action === 'created') return { address: url };
+    return action === 'reopened' ? { address: url, again: true } : undefined;
+  },
+
   // The sizes before and after, once a compaction is done.
   compacted: (
     message: Message,

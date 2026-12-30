@@ -36,6 +36,7 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 - **A long message** is cut to fit an entry, and `connection.detail` fetches the whole of it.
 - **The tools of a turn** that ran here can be fetched in the same way: `tools` lists them, and `text` says what went in and came out of one. Of the sessions it begins with only their number is known.
 - **Files that come with a message** are taken in parts and can be fetched again. A message waits until its files are here, and what is behind it waits as well.
+- **What a session has changed** in its files: a file of every kind in the sessions of the repo `lantern` and in any that is opened in a folder, and nothing in those of `fieldnotes`. The others are in no repo. No turn changes any of it.
 - **It refuses,** with the codes of a real box, what it cannot do: a question for the box that is asleep is `away`, one for a box or session nobody knows is `not_found`, moving a session is `unsupported`.
 
 | Option     | Does                                                                     |
@@ -63,4 +64,4 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 for (const { name, run } of sharedChecks) test(name, () => run(bench));
 ```
 
-A `bench` says how to open a line, the box it reaches, an agent, a message that keeps it busy, and the box that can sleep. The checks open sessions and change settings, so give them a folder of their own. For each check, `test/broken-versions.ts` has at least one box that breaks its promise, to show that the check notices.
+A `bench` says how to open a line, the box it reaches, an agent, a message that keeps it busy, a repo with changes in it, and the box that can sleep. The checks open sessions and change settings, so give them a folder of their own. For each check, `test/broken-versions.ts` has at least one box that breaks its promise, to show that the check notices.

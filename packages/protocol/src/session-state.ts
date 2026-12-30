@@ -26,13 +26,30 @@ export interface PullRequest {
   head?: string | null | undefined;
   // Whether the session still waits for it.
   waits: boolean;
+  // From here on as last looked at, and missing until then. The words are somebody else's.
+  title?: string | null | undefined;
+  // What tests it as it stands now has come to. `null`: nothing does. `unknown`: that cannot be read,
+  // as with a sign-in that may see the pull request and not its tests.
+  checks?: 'running' | 'passed' | 'failed' | 'unknown' | null | undefined;
+  review?: 'required' | 'approved' | 'changes' | null | undefined;
+  // Why its owner cannot look at it now, so that the rest may be out of date.
+  trouble?: PullRequestTrouble | null | undefined;
+  // Since when, by the clock of its owner. The rest is as old as that.
+  troubleSince?: number | null | undefined;
 }
+
+// Its box lacks the program that asks (`no_program`) or is not signed in with it, that sign-in cannot
+// see it or it is gone (`refused`), or for some time no answer came.
+export type PullRequestTrouble = 'no_program' | 'signed_out' | 'refused' | 'no_answer';
 
 // A command or subagent that goes on after the turn. `task.stop` names its id.
 export interface BackgroundWork {
   id: string;
   title: string;
   since?: number | null | undefined;
+  // `agent` or `command` in 3.0. Missing if its box cannot tell. What a reader does not know is told as
+  // a command.
+  sort?: string | null | undefined;
 }
 
 // `service` is for either state, `no_account` for Waiting for account, the rest for Needs you.
@@ -110,6 +127,11 @@ const isPullRequest = isShape<PullRequest>({
   state: isOneOf(['open', 'merged', 'closed']),
   head: isMaybe(isName),
   waits: isBoolean,
+  title: isMaybe(isText(300)),
+  checks: isMaybe(isOneOf(['running', 'passed', 'failed', 'unknown'])),
+  review: isMaybe(isOneOf(['required', 'approved', 'changes'])),
+  trouble: isMaybe(isOneOf(['no_program', 'signed_out', 'refused', 'no_answer'])),
+  troubleSince: isMaybe(isTime),
 });
 
 const isAfterTurn = isShape<NonNullable<SessionState['afterTurn']>>({
@@ -126,6 +148,7 @@ const isBackgroundWork = isShape<BackgroundWork>({
   id: ids.isRandom,
   title: isWords,
   since: isMaybe(isTime),
+  sort: isMaybe(isText(64)),
 });
 
 export const sessionState: Guard<SessionState> = isShape<SessionState>({

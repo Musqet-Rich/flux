@@ -1,4 +1,4 @@
-import type { InboxPlace, QueueItem, Report, SessionState, TurnHow } from '@flux/protocol';
+import type { InboxPlace, QueueItem, Report, SessionState, TurnHow, Usage } from '@flux/protocol';
 
 import { network } from './network.ts';
 
@@ -20,6 +20,8 @@ export interface MadeUp {
   state: Pick<SessionState, 'run'> & Partial<SessionState>;
   // How the last turn ended, if not well.
   how?: TurnHow;
+  // What each turn used, if not the usual.
+  usage?: Usage[];
   choices?: string[];
   report?: Pick<Report, 'kind' | 'needs' | 'status'>;
   queued?: { status: QueueItem['status']; text: string };
@@ -65,7 +67,16 @@ const first: readonly MadeUp[] = [
       run: 'finished',
       branch: 'export-rounding',
       pullRequests: [
-        { id: 'example.invalid/team/lantern#41', state: 'open', head: '4f1c2ab', waits: true },
+        {
+          id: 'example.invalid/team/lantern#41',
+          state: 'open',
+          head: '4f1c2ab',
+          waits: true,
+          title: 'Round totals once, at the end',
+          checks: 'passed',
+          review: 'required',
+          trouble: null,
+        },
       ],
     },
     report: { kind: 'done', needs: 'manager', status: 'The export fix is ready to ship.' },
@@ -134,7 +145,10 @@ const waiting: readonly MadeUp[] = [
     box: network.harbour,
     title: 'Draw the new icons',
     quiet: 50 * minute,
-    talk: [['Draw six icons.', 'Three are done.']],
+    talk: [
+      ['How many icons are there?', 'Six, and all are old.'],
+      ['Draw them anew.', 'Three are done.'],
+    ],
     state: { run: 'needs_you', why: 'cut' },
     how: 'cut',
   },
@@ -170,6 +184,8 @@ const waiting: readonly MadeUp[] = [
     box: network.harbour,
     title: 'Read the old letters',
     quiet: 5 * hour,
+    // One that nobody knows the price of.
+    usage: [{ name: 'odd-1', input: 5000, output: 700 }],
     talk: [['Read them all and make a list.', 'I have read 212 letters.']],
     state: { run: 'needs_you', why: 'context_full', context: 198_000, contextCompacted: 167_000 },
   },
@@ -232,7 +248,13 @@ const elsewhere: readonly MadeUp[] = [
     repo: fieldnotes,
     quiet: 35 * minute,
     talk: [['Show me the new site.', 'It runs at port 4000. I leave it on.']],
-    state: { run: 'finished', background: [{ id: 'server', title: 'npm run preview' }] },
+    state: {
+      run: 'finished',
+      background: [
+        { id: 'server', title: 'npm run preview', sort: 'command' },
+        { id: 'pictures', title: 'Look for pictures that are too large', sort: 'agent' },
+      ],
+    },
     isSeen: true,
   },
   {
@@ -263,7 +285,16 @@ const elsewhere: readonly MadeUp[] = [
     state: {
       run: 'finished',
       pullRequests: [
-        { id: 'example.invalid/team/lantern#38', state: 'merged', head: '91d0e7c', waits: false },
+        {
+          id: 'example.invalid/team/lantern#38',
+          state: 'merged',
+          head: '91d0e7c',
+          waits: false,
+          title: 'The login button works again',
+          checks: 'passed',
+          review: 'approved',
+          trouble: null,
+        },
       ],
     },
     place: { place: 'settled' },

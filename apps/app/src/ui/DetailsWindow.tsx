@@ -1,48 +1,31 @@
 import type { ReactElement } from 'react';
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
+import { useDetails } from '../hooks/useDetails.ts';
 import { useWindow } from '../hooks/useWindow.ts';
-import type { FoundSession } from '../list/find-session.ts';
-import type { AppParts } from '../page/app-parts.ts';
-import { SessionModel } from './SessionModel.tsx';
-import { SettingsBar } from './SettingsBar.tsx';
+import type { DetailsProps } from './Details.tsx';
+import { Details } from './Details.tsx';
 
-// What there is to know and to change of the session that is open, over its chat.
-export const DetailsWindow = ({
-  parts,
-  found,
-}: {
-  parts: AppParts;
-  found: FoundSession;
-}): ReactElement => {
-  const { closeDetails } = parts.navigation;
+// The details over the chat, where there is no room beside it.
+export const DetailsWindow = (props: DetailsProps): ReactElement => {
+  const { close, isBig } = useDetails(props.parts);
   const element = useWindow('[data-focus="details"]');
   const title = useRef<HTMLHeadingElement>(null);
-  const titleId = useId();
   useLayoutEffect(() => {
     title.current?.focus();
   }, []);
   return (
     <dialog
       ref={element}
-      className="settings details"
-      aria-labelledby={titleId}
+      className={`settings details${isBig ? ' big' : ''}`}
+      aria-label="Details"
       onCancel={(event) => {
         event.preventDefault();
-        closeDetails();
+        close();
       }}
-      onClose={closeDetails}
+      onClose={close}
     >
-      <SettingsBar
-        {...{ title, titleId }}
-        text="Details"
-        back={undefined}
-        close={closeDetails}
-        closeName="Close details"
-      />
-      <section className="scroll" aria-labelledby={titleId}>
-        <SessionModel {...{ parts, found }} />
-      </section>
+      <Details {...props} {...{ title, close }} />
     </dialog>
   );
 };

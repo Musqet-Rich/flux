@@ -100,7 +100,13 @@ test('a message read in the turn of a compaction makes it a turn', async () => {
 
 test('it tells of another model, and of background work as a full list', () => {
   const claude = pretendClaude();
-  const tasks = [{ task_id: 't1', description: 'build' }, { task_id: 't2' }, 'strange'];
+  const tasks = [
+    { task_id: 't1', task_type: 'local_bash', description: 'build' },
+    { task_id: 't2' },
+    { task_id: 't3', task_type: 'local_agent', description: 'look' },
+    { task_id: 't4', task_type: 'of a later version', description: 'new' },
+    'strange',
+  ];
   claude.say(init, { type: 'system', subtype: 'model_fallback', fallback_model: 'small' });
   claude.say({ type: 'system', subtype: 'background_tasks_changed', tasks });
   expect(claude.events.slice(-2)).toEqual([
@@ -108,10 +114,29 @@ test('it tells of another model, and of background work as a full list', () => {
     {
       kind: 'background',
       work: [
-        { id: 't1', description: 'build' },
+        { id: 't1', description: 'build', sort: 'command' },
         { id: 't2', description: 't2' },
+        { id: 't3', description: 'look', sort: 'agent' },
+        { id: 't4', description: 'new' },
       ],
     },
+  ]);
+});
+
+const published = (action?: string, url: unknown = 'made up'): Record<string, unknown> => {
+  const subtype = 'code_change_published';
+  return { type: 'system', subtype, url, action };
+};
+
+test('only a pull request that it opened, or opened again, counts as published', () => {
+  const claude = pretendClaude();
+  const others = ['commented', 'edited', 'merged', 'closed', 'ready', undefined];
+  claude.say(init, ...others.map((action) => published(action)));
+  claude.say(published('created', 5));
+  claude.say(published('created'), published('reopened'));
+  expect(claude.events.filter(({ kind }) => kind === 'published')).toEqual([
+    { kind: 'published', address: 'made up' },
+    { kind: 'published', address: 'made up', again: true },
   ]);
 });
 

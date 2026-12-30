@@ -1,6 +1,7 @@
 import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } from '@flux/protocol';
 
 import type { LongTexts } from './long-texts.ts';
+import { pretendChanges } from './pretend-changes.ts';
 import type { PretendDetails } from './pretend-details.ts';
 import type { PretendFiles } from './pretend-files.ts';
 import type { PretendLog } from './pretend-log.ts';
@@ -116,6 +117,27 @@ const page = (
   };
 };
 
+// All turns together. A price that was guessed is not known, nor is what a cut turn used.
+const cost = (
+  { log, sessions }: AnswersFrom,
+  { session }: Requests['session.cost']['params'],
+): Answered<'session.cost'> => {
+  if (!sessions.has(session)) return no('not_found', 'there is no such session');
+  const turns = log
+    .ofSession(session)
+    .flatMap((one) => (one.kind === 'turn.ended' ? [one.body.usage ?? undefined] : []));
+  const usage = turns.flatMap((one) => one ?? []);
+  const lines = usage.map((one) => ({
+    name: one.name,
+    price: one.guess === true ? undefined : (one.cost ?? undefined),
+  }));
+  const prices = lines.flatMap(({ price }) => (price === undefined ? [] : [price]));
+  const unpriced = lines.filter(({ price }) => price === undefined).map(({ name }) => name);
+  const dollars = prices.length === 0 ? null : prices.reduce((sum, price) => sum + price, 0);
+  const more = turns.includes(undefined) ? { partial: true } : {};
+  return { parts: [{ dollars, unpriced: [...new Set(unpriced)], ...more }] };
+};
+
 const search = (
   { log }: AnswersFrom,
   { text }: Requests['search']['params'],
@@ -149,6 +171,8 @@ export const pretendAnswers: {
   list: typeof list;
   values: typeof values;
   page: typeof page;
+  cost: typeof cost;
   search: typeof search;
   detail: typeof detail;
-} = { list, values, page, search, detail };
+  changes: typeof pretendChanges;
+} = { list, values, page, cost, search, detail, changes: pretendChanges };

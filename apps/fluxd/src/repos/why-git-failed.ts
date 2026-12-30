@@ -40,7 +40,7 @@ export const whyGitFailed = ({ how, code, said }: Ran, late: string): RepoError 
   if (how === 'missing') {
     return new RepoError('git was not found on this box. Install it there.');
   }
-  if (how === 'late') return new RepoError(late);
+  if (how === 'late') return new RepoError(late, 'too_slow');
   if (how === 'ended') return new RepoError('fluxd was ended meanwhile.');
   const [, meaning] = meanings.find(([sign]) => sign.test(said)) ?? [];
   return new RepoError(

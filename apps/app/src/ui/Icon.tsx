@@ -10,6 +10,8 @@ const drawings = {
   gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
   panel: 'M4 5h16v14H4zM14.5 5v14',
+  big: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
+  small: 'M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6',
   box: 'M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01',
   phone: 'M7 3h10v18H7zM11 18h2',
   cross: 'M6 6l12 12M18 6L6 18',

@@ -17,6 +17,7 @@ type OfKind<K extends KnownEntry['kind']> = Extract<KnownEntry, { kind: K }>;
 type Page = Requests['session.page'];
 type Command = OfKind<'command'>;
 type Result = OfKind<'command.result'>;
+type TurnEnd = OfKind<'turn.ended'>;
 
 export interface Reads {
   // The versions in force, of one session or of all.
@@ -25,6 +26,9 @@ export interface Reads {
   // The versions in force of the messages that wait or are held, in the order they will run
   // (4-session-life, 3.3).
   queue: (session: string) => OfKind<'queue'>[];
+  // The end of every turn of a session, in order. Also one that came too late to count: what it used
+  // was used all the same (5-accounts, 3.5).
+  turns: (session: string) => TurnEnd[];
   // `queued` and `active` of a row of the session list. `active`, by this box's clock, is when the
   // last thing happened that the chat shows, or when the session was opened: what the operator
   // marks does not count, nor what the owner tidies up. Nothing if neither is here.
@@ -102,6 +106,14 @@ const results = ({ sql }: LogFile, id: string): Result[] => {
   return known(all.all(id)).filter(isOf('command.result'));
 };
 
+const turns = ({ sql }: LogFile, session: string): TurnEnd[] => {
+  const all = sql(
+    `SELECT log, seq, text FROM d_facts JOIN entries USING (log, seq)
+     WHERE session = ? AND chat = 1 AND kind = 'turn.ended' ORDER BY term, stamp, log, seq`,
+  );
+  return known(all.all(session)).filter(isOf('turn.ended'));
+};
+
 const openCommands = (file: LogFile): Command[] =>
   file
     .sql('SELECT DISTINCT id FROM d_commands WHERE ended = 0')
@@ -134,6 +146,7 @@ export const reads = (
   page: (asked) =>
     run(() => sessionPage(file, holding(file).last, (session) => queue(file, session), asked)),
   queue: (session) => run(() => queue(file, session)),
+  turns: (session) => run(() => turns(file, session)),
   activity: (session) => run(() => activity(file, toOurs, session)),
   openCommands: () => run(() => openCommands(file)),
   command: (id) => run(() => command(file, id)),

@@ -3,18 +3,18 @@ import type { FrameError, Method, Requests } from '@flux/protocol';
 import type { LogStore } from '../log/log-store.ts';
 import type { Members } from '../members/members.ts';
 import type { Holdings } from '../open-holdings.ts';
-import { boxPresences } from './box-presences.ts';
 import { inParts } from './in-parts.ts';
 import { refusal as no } from './refusal.ts';
+import { sessionCost } from './session-cost.ts';
 import { sessionRows } from './session-rows.ts';
-import { valuesInForce } from './values-in-force.ts';
+import { valuesAnswer } from './values-answer.ts';
 
 // An answer in one or more parts, or why there is none. `later`: it takes a while, and the questions
 // after it do not wait for it.
 export type Answered<M extends Method = Method> =
   | { parts: Requests[M]['result'][] }
   | { error: FrameError }
-  | { later: Promise<{ parts: Requests[M]['result'][] }> };
+  | { later: Promise<{ parts: Requests[M]['result'][] } | { error: FrameError }> };
 
 // One for each method this box can answer. What is asked is well made by then.
 export type Methods = { [M in Method]?: (params: Requests[M]['params']) => Answered<M> };
@@ -26,7 +26,7 @@ export interface ReadsFrom {
   members: Members;
   details: Pick<Holdings['details'], 'piece'>;
   attachments: Pick<Holdings['attachments'], 'piece' | 'put'>;
-  repos: Pick<Holdings['repos'], 'list'>;
+  repos: Pick<Holdings['repos'], 'list' | 'changes' | 'change'>;
   now: () => number;
 }
 
@@ -40,14 +40,6 @@ const list = ({ store, now }: ReadsFrom): Answered<'sessions.list'> => {
     return !isOld || queued > 0;
   });
   return { parts: inParts(rows).map((sessions) => ({ sessions })) };
-};
-
-const values = ({ store, self, members, now }: ReadsFrom): Answered<'values.list'> => {
-  const texts = valuesInForce(store);
-  const boxes = boxPresences(members, self, now());
-  return {
-    parts: inParts(texts).map((entries, at) => ({ entries, boxes: at === 0 ? boxes : [] })),
-  };
 };
 
 const page = (
@@ -102,8 +94,9 @@ const detail = (
 // that is not newer than what it has seen.
 export const reading = (from: ReadsFrom, isIncomplete: (session: string) => boolean): Methods => ({
   'sessions.list': () => list(from),
-  'values.list': () => values(from),
+  'values.list': () => valuesAnswer(from),
   'session.page': (params) => page(from, isIncomplete, params),
+  'session.cost': (params) => sessionCost(from.store, params),
   'session.leave': () => ({ parts: [{}] }),
   'detail.get': (params) => detail(from, params),
 });

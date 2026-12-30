@@ -1,4 +1,4 @@
-import type { Frame, Method, SessionRow, Topic, TopicData } from '@flux/protocol';
+import type { Frame, FrameError, Method, SessionRow, Topic, TopicData } from '@flux/protocol';
 import { channelMessage, rcFormat, requests } from '@flux/protocol';
 
 import type { Answering, MemberLine } from '../connection/member-line.ts';
@@ -54,6 +54,10 @@ const partsOf = (id: string, parts: readonly unknown[]): Answer => ({
     result,
     more: at < parts.length - 1,
   })),
+});
+
+const refused = (id: string, error: FrameError): Answer => ({
+  frames: [{ type: 'res', id, ok: false, error }],
 });
 
 const costOf = (question: Buffer): number => question.length + eachCosts;
@@ -245,7 +249,8 @@ export class AppLine implements Answering {
     if (this.#working > mostWaiting) this.close();
     let answer: Answer;
     try {
-      answer = partsOf(id, (await answered.later).parts);
+      const found = await answered.later;
+      answer = 'error' in found ? refused(id, found.error) : partsOf(id, found.parts);
     } catch {
       answer = this.#failed(id);
     }
@@ -259,8 +264,7 @@ export class AppLine implements Answering {
 
   #failed(id: string): Answer {
     this.#options.warn('a question of an app could not be answered.');
-    const { error } = no('failed', 'something went wrong on this box');
-    return { frames: [{ type: 'res', id, ok: false, error }] };
+    return refused(id, no('failed', 'something went wrong on this box').error);
   }
 
   // The next part goes once this one has left, so that what comes live never waits behind a whole
@@ -309,9 +313,7 @@ export class AppLine implements Answering {
     const { id, method, params } = request;
     try {
       const answered = this.#ask(request);
-      if ('error' in answered) {
-        return { frames: [{ type: 'res', id, ok: false, error: answered.error }] };
-      }
+      if ('error' in answered) return refused(id, answered.error);
       if ('later' in answered) {
         void this.#later(id, answered);
         return undefined;

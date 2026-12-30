@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { sharedChecks } from '../../../packages/pretend-fluxd/src/index.ts';
 import { appLine } from '../test/app-line.ts';
 import { benchAgent, long } from '../test/bench-agent.ts';
+import { changedRepo } from '../test/changed-repo.ts';
 import { runs } from '../test/runs.ts';
 import { wholeBox } from '../test/whole-box.ts';
 
@@ -22,13 +23,14 @@ const notYet = Object.values(leftOut).flat();
 test.each(sharedChecks.filter(({ name }) => !notYet.includes(name)))(
   '$section: $name',
   async ({ run }) => {
-    const { relay, app, box, start } = await wholeBox();
+    const { relay, app, box, start, home } = await wholeBox();
     await start(runs(benchAgent()));
     const bench = {
       open: appLine(relay, app, box),
       box: box.id,
       agent: 'claude',
       long,
+      changed: () => changedRepo(home),
       patience: 60_000,
     };
     await expect(run(bench)).resolves.toBeUndefined();

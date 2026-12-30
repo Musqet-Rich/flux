@@ -3,6 +3,7 @@ import type {
   AgentFeatures,
   AgentMessage,
   AgentOffers,
+  BackgroundWork,
   ModelUsage,
   SignInFound,
   TurnEnd,
@@ -46,10 +47,12 @@ export type Step =
   | {
       readonly do: 'background';
       readonly id: string;
+      readonly sort?: BackgroundWork['sort'];
       readonly until: Promise<unknown>;
       readonly reply: readonly Step[];
     }
   | { readonly do: 'use'; readonly usage: ModelUsage; readonly fast?: boolean }
+  | { readonly do: 'publish'; readonly address: string; readonly again?: boolean }
   | { readonly do: 'compact'; readonly before: number; readonly after: number }
   | { readonly do: 'end-turn'; readonly as: TurnEnd }
   // `unsaved`: before the history had what was read in this turn, though `read` was given for it.

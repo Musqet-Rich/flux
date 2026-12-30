@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 
+import { useDetails } from '../hooks/useDetails.ts';
+import type { InboxView } from '../hooks/useInbox.ts';
 import { useWatched } from '../hooks/useWatched.ts';
-import type { FoundSession } from '../list/find-session.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { DetailsWindow } from './DetailsWindow.tsx';
 import { SettingsWindow } from './SettingsWindow.tsx';
@@ -10,18 +11,18 @@ import { Toast } from './Toast.tsx';
 // What lies over the page. It is not in it, as a swipe there is not for the page.
 export const OverPage = ({
   parts,
-  found,
+  view: { found, release },
 }: {
   parts: AppParts;
-  // The session that is open, if it is in the list.
-  found: FoundSession | undefined;
+  view: Pick<InboxView, 'found' | 'release'>;
 }): ReactElement => {
-  const { settings, isDetails } = useWatched(parts.navigation);
+  const { settings } = useWatched(parts.navigation);
+  const { isShown, isBeside } = useDetails(parts);
   return (
     <>
       <Toast places={parts.places} />
-      {isDetails === true && found !== undefined ? (
-        <DetailsWindow key={found.row.session} {...{ parts, found }} />
+      {isShown && !isBeside && found !== undefined ? (
+        <DetailsWindow key={found.row.session} {...{ parts, found }} released={release} />
       ) : null}
       {settings === undefined ? null : <SettingsWindow {...{ parts }} page={settings.page} />}
     </>
