@@ -31,6 +31,12 @@ const why = {
       'This file is outside the folder of this session and the folder for temporary files. Copy it into one of them first, if the person is to have it.',
       'not_found',
     ),
+  // With no word of a copy, or the agent would take it round this.
+  kept: () =>
+    new RepoError(
+      'This is what git or Flux keeps for itself, and it can hold passwords or keys, so Flux does not send it.',
+      'not_found',
+    ),
   folder: () =>
     new RepoError('This is a folder. Give one file at a time, or pack the folder into one file.'),
   other: () =>
@@ -43,7 +49,7 @@ const why = {
     ),
   hidden: () =>
     new RepoError(
-      'Outside a repo, Flux sends nothing whose name, or whose folder, begins with a dot, and nothing from the private folders of the person. Tell the person where it is.',
+      'Outside a repo, Flux sends nothing whose name, or whose folder, begins with a dot, nothing from node_modules, and nothing from the private folders of the person. Tell the person where it is.',
     ),
   shut: () => new RepoError('Flux may not read this file: it is shut for it.'),
   unread: () => new RepoError('Flux could not read this file from the disk.'),
@@ -87,8 +93,9 @@ const placeOf = async (
   const isOf = (place: string | null | undefined): place is string =>
     typeof place === 'string' && isIn(real, place);
   if (isOf(own) && (where.isOwn || !isOf(data))) return { where, named: relative(own, real) };
+  if (isOf(data)) throw why.kept();
   const temp = others.find((place) => isOf(place));
-  if (isOf(data) || !isOf(temp)) throw why.outside();
+  if (!isOf(temp)) throw why.outside();
   return { where: { ...where, folder: temp, isOwn: false }, named: relative(temp, real) };
 };
 
@@ -134,7 +141,7 @@ const take = async (
   const real = await realpath(path);
   const place = await placeOf(where, temps, real);
   // What git keeps for itself can have a password in it.
-  if (real.split(sep).some((part) => inFolder.isGit(part))) throw why.outside();
+  if (real.split(sep).some((part) => inFolder.isGit(part))) throw why.kept();
   if (saysSecrets(real)) throw why.secrets();
   await mustBeShown(place);
   mustBeFile(await stat(real, { bigint: true }));

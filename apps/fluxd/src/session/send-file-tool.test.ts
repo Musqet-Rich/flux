@@ -109,13 +109,13 @@ test('the agent hears why a file cannot be had, and nothing is sent', async () =
   expect([sent(), box.troubles]).toEqual([[], []]);
 });
 
-test('a name that would spoil the line it stands in is made plain', async () => {
+test('a name or a note that would spoil the line it stands in is made plain', async () => {
   const bytes = Buffer.from('a');
   const { send, sent } = await world({}, () =>
     Promise.resolve({ name: 'a\n\u{202E}b.txt', bytes }),
   );
-  await send({ path: 'a' });
-  expect(sent()).toMatchObject([{ name: 'a\u{FFFD}\u{FFFD}b.txt' }]);
+  await send({ path: 'a', note: '\u{202E}What\tI \u{7}found\u{0}' });
+  expect(sent()).toMatchObject([{ name: 'a\u{FFFD}\u{FFFD}b.txt', note: 'What I  found' }]);
 });
 
 test('if the disk is full the agent hears it, and nothing of the file stays', async () => {

@@ -18,8 +18,8 @@ const names = new Set([
 
 const isKey = /\.(?:pem|key|p12|pfx|ppk|jks|keystore|kdbx)$/u;
 const isOwnKey = /^id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?$/u;
-// The second is how a repo shows which fields there are, with nothing in them.
-const isSettings = /^\.env(?:\..+)?$|\.env$/u;
+// Also `.envrc`, and `.env_local` or `.env-local`. The second is how a repo shows which fields there are, with nothing in them.
+const isSettings = /^\.env(?:rc|[._-].+)?$|\.env$/u;
 const isExample = /\.(?:example|sample|template|dist)$/u;
 
 const isSecret = (name: string): boolean =>

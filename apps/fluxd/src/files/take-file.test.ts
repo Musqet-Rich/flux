@@ -65,9 +65,14 @@ test('nothing leads out of the folder', async () => {
   const { outside, folder, why } = made;
   tryToLeadOut(made);
   const out = [`${outside}/secret`, '../outside/secret', 'to-file', 'to-folder/secret'];
-  const git = ['.git/config', 'deep/.git/config', 'to-git/config', 'to-deep/.git/config'];
-  const said = await Promise.all([...out, ...git, '/dev/zero', 'to-device'].map((one) => why(one)));
+  const said = await Promise.all([...out, '/dev/zero', 'to-device'].map((one) => why(one)));
   expect(said.filter((text) => !text.startsWith('This file is outside'))).toEqual([]);
+  // An agent that is told to make a copy would do so.
+  const git = ['.git/config', 'deep/.git/config', 'to-git/config', 'to-deep/.git/config'];
+  const kept = await Promise.all(git.map((one) => why(one)));
+  expect(new Set(kept).size).toBe(1);
+  expect(kept[0]).toContain('keeps for itself');
+  expect(kept[0]).not.toMatch(/copy/iu);
   const gone = await Promise.all(
     ['nowhere', 'a\0b', 'to-itself', 'x'.repeat(5000)].map((one) => why(one)),
   );
@@ -86,18 +91,22 @@ test('what fluxd keeps is never given, but for the worktree of the session itsel
   const from = (folder: string, path: string, isOwn: boolean): Promise<TakenFile> =>
     takeFile({ folder, data, home, top, isOwn }, [top], path);
   expect(await from(own, 'a.txt', true)).toMatchObject({ name: 'a.txt' });
-  const outside = { code: 'not_found', message: expect.stringContaining('outside') as string };
-  await expect(from(own, '../../log.db', true)).rejects.toMatchObject(outside);
+  const kept = {
+    code: 'not_found',
+    message: expect.stringContaining('keeps for itself') as string,
+  };
+  await expect(from(own, '../../log.db', true)).rejects.toMatchObject(kept);
   // A session around it, and one that somebody opened in it.
-  await expect(from(top, join(data, 'log.db'), false)).rejects.toMatchObject(outside);
-  await expect(from(data, 'log.db', false)).rejects.toMatchObject(outside);
-  await expect(take(join(data, 'log.db'))).rejects.toMatchObject(outside);
+  await expect(from(top, join(data, 'log.db'), false)).rejects.toMatchObject(kept);
+  await expect(from(data, 'log.db', false)).rejects.toMatchObject(kept);
+  await expect(take(join(data, 'log.db'))).rejects.toMatchObject(kept);
 });
 
 test('a file whose name says that it holds secrets stays where it is', async () => {
   const { folder, write, why, git } = await world();
   git(folder, 'init', '--quiet');
-  const secret = `.env .ENV .env.local prod.env key.pem tls.KEY a.p12 a.pfx id_rsa id_ed25519 .netrc
+  const secret =
+    `.env .ENV .env.local .env_local .envrc prod.env key.pem tls.KEY a.p12 a.pfx id_rsa id_ed25519 .netrc
     .npmrc credentials .credentials.json .ssh/config .aws/a.txt sub/.gnupg/a`.split(/\s+/u);
   for (const one of secret) write(one, 'hunter2');
   symlinkSync('.env', join(folder, 'plain.txt'));

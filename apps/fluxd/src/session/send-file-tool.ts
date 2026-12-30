@@ -17,6 +17,12 @@ const isNote = (note: unknown): note is string | null | undefined =>
 // A name can have anything in it but `/`, and stands in a line of the chat.
 const shownName = (name: string): string => name.replaceAll(/\p{C}/gu, '\u{FFFD}');
 
+// What would spoil that line in the words of the agent, or turn the writing of the rest round.
+const shownNote = (note: string): string =>
+  oneLine(note.replaceAll(/[\u202A-\u202E\u2066-\u2069]/gu, ''))
+    .replaceAll(/\p{Cc}/gu, ' ')
+    .trim();
+
 const send = async (
   { log, keep, drop, write }: ToolPlace,
   { name, bytes }: TakenFile,
@@ -37,7 +43,7 @@ const use: FluxTool['use'] = async (place, { path, note }) => {
   if (typeof path !== 'string' || path.trim() === '') return refuse(noPath);
   if (!isNote(note)) return refuse(noNote);
   try {
-    await send(place, await place.take(path), oneLine(note ?? '').trimEnd());
+    await send(place, await place.take(path), shownNote(note ?? ''));
   } catch (error) {
     if (error instanceof RepoError) return refuse(`${error.message} Nothing was sent.`);
     if (error instanceof DiskFullError) return refuse(isFull);
