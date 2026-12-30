@@ -2,21 +2,22 @@ import type { ReactElement } from 'react';
 
 import { useWatched } from '../hooks/useWatched.ts';
 import type { Pairing } from '../pair/pairing.ts';
-import { whyEnded } from '../pair/why-ended.ts';
 import { Digits } from './Digits.tsx';
 import { FirstScreen } from './FirstScreen.tsx';
 import { LosesKey } from './LosesKey.tsx';
-import { NewLink } from './NewLink.tsx';
 import { PairAnew } from './PairAnew.tsx';
+import { PairingEnded } from './PairingEnded.tsx';
 
 interface Props {
   pairing: Pairing;
   // This browser is paired already.
   isMember: boolean;
   back: () => void;
+  // Another link, put in the field for it.
+  take: (text: string) => boolean;
 }
 
-export const PairingScreen = ({ pairing, isMember, back }: Props): ReactElement => {
+export const PairingScreen = ({ pairing, isMember, back, take }: Props): ReactElement => {
   const state = useWatched(pairing);
   // Another tab may have been paired since the page was opened. Then it is asked as well.
   const goBack =
@@ -43,13 +44,7 @@ export const PairingScreen = ({ pairing, isMember, back }: Props): ReactElement 
         </FirstScreen>
       );
     case 'ended':
-      return (
-        <FirstScreen title="Not paired" actions={goBack}>
-          <p>{whyEnded[state.why]}</p>
-          <p>To try again you need a new link:</p>
-          <NewLink />
-        </FirstScreen>
-      );
+      return <PairingEnded why={state.why} {...{ take, goBack }} />;
     case 'cannot':
       return state.error.code === 'loses_key' ? (
         <LosesKey actions={goBack} />

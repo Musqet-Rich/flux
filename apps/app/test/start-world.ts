@@ -1,22 +1,19 @@
 // A page in a release build, a box that is pairing and a relay. Not a test itself.
 import { pairingLink } from '@flux/protocol';
-import { onTestFinished, vi } from 'vitest';
+import { vi } from 'vitest';
 
-import { Connection } from '../src/connection/connection.ts';
-import { appParts } from '../src/page/app-parts.ts';
-import { screenOf } from '../src/page/screen-of.ts';
 import { takeLink } from '../src/pair/take-link.ts';
 import type { StartState } from '../src/start/app-start.ts';
 import { AppStart } from '../src/start/app-start.ts';
+import type { HandOpener } from './hand-opener.ts';
+import { handOpener } from './hand-opener.ts';
 import type { HandPage } from './hand-page.ts';
 import { handPage } from './hand-page.ts';
 import type { PairingWorld } from './pairing-world.ts';
 import { pairingAt, pairingWorld } from './pairing-world.ts';
 import { reached } from './reached.ts';
 
-export interface StartWorld extends PairingWorld {
-  // Each connection the app had, in order.
-  connections: Connection[];
+export interface StartWorld extends PairingWorld, HandOpener {
   // Opens the page at this address, or without one at its start.
   visit: (href?: string) => { page: HandPage; start: AppStart };
   // The text of a new pairing link.
@@ -39,13 +36,10 @@ export const startWorld = async (): Promise<StartWorld> => {
   // happy-dom has none.
   vi.stubGlobal('visualViewport', null);
   const { shelf, trial } = made;
-  const connections: Connection[] = [];
-  onTestFinished(() => {
-    for (const connection of connections) connection.close();
-  });
+  const opener = handOpener();
   return {
     ...made,
-    connections,
+    ...opener,
     newLink: () => pairingLink.write(made.link()),
     visit: (href = 'https://relay.invalid/') => {
       const page = handPage(href);
@@ -55,11 +49,7 @@ export const startWorld = async (): Promise<StartWorld> => {
         shelf,
         trial,
         name: 'Phone 123456',
-        open: (seam) => {
-          const connection = new Connection(seam, { version: '3.0.0' });
-          connections.push(connection);
-          return appParts(connection, screenOf(window), seam);
-        },
+        open: opener.open,
       });
       return { page, start };
     },

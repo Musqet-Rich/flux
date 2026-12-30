@@ -7,7 +7,7 @@ const cannot: Partial<Record<PushMay, string>> = {
   insecure:
     'A browser gives notifications only to a page that came over https, and this one did not.',
   'home-screen':
-    'On an iPhone or iPad, Flux gets notifications only from the home screen. Tap Share, then Add to Home Screen, and open Flux from there. It is a device of its own then, so pair it with a new link. This has not been tried on a real iPhone or iPad yet.',
+    'On an iPhone or iPad, Flux gets notifications only from the home screen. Tap Share, then Add to Home Screen, and open Flux from there. It is a device of its own then: make a new link on your computer, copy it without opening it, put it in the field Pairing link there, and tap Pair. This has not been tried on a real iPhone or iPad yet.',
   impossible: 'This browser cannot get notifications.',
   refused:
     'This browser does not let Flux show notifications. Allow them in the settings of the browser for this site, then come back here.',

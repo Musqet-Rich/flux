@@ -1,5 +1,3 @@
-import type { PairingLink } from '@flux/protocol';
-
 import type { Seam } from '../connection/seam.ts';
 import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
@@ -9,11 +7,12 @@ import { relaySeam } from '../line/relay-seam.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { LinkPage } from '../pair/take-link.ts';
 import { takeLink } from '../pair/take-link.ts';
+import { typedLink } from '../pair/typed-link.ts';
 import type { PairingOptions } from '../pair/pairing.ts';
 import { Pairing } from '../pair/pairing.ts';
 import { openedHome } from './opened-home.ts';
 
-type Link = PairingLink | 'bad_link';
+type Link = NonNullable<ReturnType<typeof takeLink>>;
 
 export type StartState =
   | { is: 'opening' }
@@ -69,6 +68,14 @@ export class AppStart implements Watched<StartState> {
     void this.#begin();
   };
 
+  // A link that was put in the field for it goes the way of one that is opened. False: it is none.
+  readonly take = (text: string): boolean => {
+    const link = typedLink(this.#options.page, text);
+    if (link === undefined) return false;
+    void this.#begin(link);
+    return true;
+  };
+
   // Somebody looks at the page again, or it has a new network.
   returned(hasNewNetwork: boolean): void {
     this.#pairing?.returned(hasNewNetwork);
@@ -109,7 +116,7 @@ export class AppStart implements Watched<StartState> {
       this.#state.set({ is: 'no_key' });
       return;
     }
-    this.#parts ??= this.#options.open(relaySeam(this.#home));
+    this.#parts ??= { ...this.#options.open(relaySeam(this.#home)), takeLink: this.take };
     this.#state.set({ is: 'ready', parts: this.#parts });
   }
 

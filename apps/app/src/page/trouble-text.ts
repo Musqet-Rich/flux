@@ -12,8 +12,8 @@ export const troubleText = (
       return undefined;
     case 'removed': {
       const text =
-        'This device was removed. To use it again, run fluxd pair on your computer and open the link here.';
-      return { text, canTry: false };
+        'This device was removed. To use it again, run fluxd pair on your computer, and open its link here or put it in the field Pairing link below.';
+      return { text, canTry: false, takesLink: true };
     }
     case 'refused': {
       const box = nameOf(trouble.see) ?? trouble.see;
@@ -28,8 +28,8 @@ export const troubleText = (
     }
     case 'no_box': {
       const text =
-        'This app has no box that it can use now. Answer what is asked below. If nothing is asked, run fluxd pair on your box and open the link here.';
-      return { text, canTry: true };
+        'This app has no box that it can use now. Answer what is asked below. If nothing is asked, run fluxd pair on your box, and open its link here or put it in the field Pairing link below.';
+      return { text, canTry: true, takesLink: true };
     }
     case 'other_version': {
       const text =

@@ -27,6 +27,8 @@ export interface AppParts extends Omit<Screen, 'lastMode' | 'push'>, ChatParts, 
   // The one that is not there yet.
   fresh: NewSession;
   changes: SettingChanges;
+  // Takes a pairing link that was typed. None in an app that pretends.
+  takeLink?: (text: string) => boolean;
 }
 
 export const appParts = (

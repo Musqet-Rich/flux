@@ -36,6 +36,31 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+.by-link {
+  display: grid;
+  gap: 6px;
+}
+.page > .by-link {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.by-link div {
+  display: flex;
+  gap: 10px;
+}
+.by-link input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  /* Smaller, and the browser of an iPhone zooms in on it. */
+  font-size: max(16px, 1em);
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
 .first > .btn {
   align-self: flex-start;
 }

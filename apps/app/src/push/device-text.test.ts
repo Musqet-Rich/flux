@@ -6,6 +6,7 @@ test.each([
   ['pretend', 'made up'],
   ['insecure', 'https'],
   ['home-screen', 'Add to Home Screen'],
+  ['home-screen', 'put it in the field Pairing link there, and tap Pair'],
   ['impossible', 'cannot get notifications'],
   ['refused', 'settings of the browser'],
 ] as const)('%s says why, whatever else is so, and has no button', (may, words) => {
