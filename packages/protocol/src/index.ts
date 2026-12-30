@@ -84,6 +84,7 @@ export type {
   BackgroundWork,
   CompactPoint,
   HistoryBegun,
+  CardGiven,
   InstructionsGiven,
   LatestTurn,
   PullRequest,

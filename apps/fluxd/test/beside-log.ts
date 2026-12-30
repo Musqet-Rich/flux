@@ -1,5 +1,6 @@
 import type { Attachments } from '../src/attachments/attachments.ts';
 import { awakeClock, type AwakeClock } from '../src/away/awake-clock.ts';
+import { type Notes, openNotes } from '../src/notes/open-notes.ts';
 import { filesIn } from './files-in.ts';
 import { bareBox } from './bare-box.ts';
 
@@ -8,8 +9,9 @@ import { bareBox } from './bare-box.ts';
 export const besideLog = (
   folder: string,
   now?: () => number,
-): typeof bareBox & { attachments: Attachments; awake: AwakeClock } => ({
+): typeof bareBox & { attachments: Attachments; awake: AwakeClock; notes: Notes } => ({
   ...bareBox,
   attachments: filesIn(folder, now),
   awake: awakeClock(folder, now),
+  notes: openNotes(folder),
 });

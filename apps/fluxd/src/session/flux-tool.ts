@@ -1,3 +1,5 @@
+import type { TeamRole } from '@flux/protocol';
+
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { GivenFile } from '../files/copy-in.ts';
 import type { Draft } from '../log/log-store.ts';
@@ -25,6 +27,12 @@ export interface ToolPlace {
 export interface FluxTool extends Omit<AgentTool, 'about'> {
   // What the agent is told of it. For the path of the folder that all sessions share.
   readonly about: (sharedFolder: string) => string;
+  // The sentence about it on the card of each role that has to know of it. Left out for the others, and for
+  // a tool that needs no word beside `about`.
+  readonly onCard?: Readonly<Partial<Record<Exclude<TeamRole, 'ordinary'>, string>>>;
+  // Whether a manager leads its team with it, as by an order, and not only answers to its own manager.
+  // The first one on its card takes the place of the sentence that it has none.
+  readonly leads?: boolean;
   // What is wrong with the input it says in words that the agent can act on, without repeating the
   // input, as that can have a password in it.
   readonly use: (

@@ -2,6 +2,7 @@ import type { Agent } from '../agent/agent.ts';
 import type { Attachments } from '../attachments/attachments.ts';
 import type { Details } from '../details/details.ts';
 import type { LogStore } from '../log/log-store.ts';
+import type { Notes } from '../notes/open-notes.ts';
 import type { Repos } from '../repos/open-repos.ts';
 import type { Live } from './live.ts';
 
@@ -43,6 +44,7 @@ export interface SessionParts {
   readonly details: Pick<Details, 'started' | 'ended' | 'over'>;
   // The files that came with messages.
   readonly attachments: Pick<Attachments, 'path' | 'content' | 'hasAll' | 'at' | 'take' | 'watch'>;
+  readonly notes: Pick<Notes, 'path'>;
   // Something could not be written, so it was not done either. For the person at this box.
   readonly trouble: (error: unknown) => void;
   // To be asked before anything is given to an agent: nothing goes out before it is known how long the

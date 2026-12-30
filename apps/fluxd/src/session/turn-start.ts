@@ -7,6 +7,7 @@ import { lacksFeature } from './lacks-feature.ts';
 import { type Judged, type Looked, type MayGo, type MustWait, SignInGate } from './sign-in-gate.ts';
 import { Steering, type SteeringParts } from './steering.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
+import { whyItWaits } from './why-it-waits.ts';
 import { wordsForAgent } from './words-for-agent.ts';
 
 export interface TurnStartParts extends SteeringParts {
@@ -156,7 +157,7 @@ export class TurnStart {
     const { log, current, end } = this.#parts;
     if (isManaged) end();
     const change = { ...state, ...(isManaged && { background: null }) };
-    const drafts = [...entries, ...turnEntries.waits(log, change, trouble)];
+    const drafts = [...entries, ...whyItWaits(log, change, trouble)];
     if (drafts.length > 0) current.write(drafts);
     // Only now, or nobody would hear of it for a while if it could not be written.
     current.gate.shut();
@@ -200,10 +201,10 @@ export class TurnStart {
         await this.#takenBack();
         return;
       }
-      const { id } = given.item;
+      const { id, from } = given.item;
       const { text, pictures } = this.#steering.waiting.given(given.message);
       const { hasReadNothing } = process;
-      const words = wordsForAgent(this.#parts.parts, log, { id, text, hasReadNothing });
+      const words = wordsForAgent(this.#parts.parts, log, { id, from, text, hasReadNothing });
       // Before they are sent: what was not read after all is known by its message.
       if (words.entries.length > 0) current.write(words.entries);
       const answer = session.send({ id, text: words.text, pictures });
