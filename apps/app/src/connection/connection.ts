@@ -41,6 +41,10 @@ type Read =
   | 'box.repos'
   | 'diff.list'
   | 'diff.file'
+  | 'files.list'
+  | 'files.read'
+  | 'files.sent'
+  | 'detail.get'
   | keyof TerminalRequests;
 type Once = 'pairing.open' | 'pairing.answer' | 'pairing.cancel';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;

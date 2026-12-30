@@ -6,6 +6,7 @@ import { scriptedAgent } from '../src/agent/scripted-agent.ts';
 import { wordByWord } from './word-by-word.ts';
 
 export const long = 'Take a long while';
+export const give = 'Give me the long one';
 
 // In ms. About as fast as a real agent writes. Flat out, a slow machine could not send it all, and a
 // line on which too much waits is closed.
@@ -35,13 +36,23 @@ const answer = (messages: readonly { text: string }[]): string =>
     ? 'There are two ways. Which one shall I take?'
     : `Here is an answer to ${String(messages.length)}.`;
 
+const giving: Step = {
+  do: 'call',
+  tool: 'flux_send_file',
+  input: { path: 'src/long.txt', note: 'A long one' },
+};
+
 // What the shared checks want of an agent: on `long` it writes and uses tools by turns until it is
-// stopped, one with "question" it answers with a question, and any other message it answers.
+// stopped, on `give` it gives the person a file of `changedRepo`, one with "question" it answers with
+// a question, and any other message it answers.
 export const benchAgent = (): Agent =>
   wordByWord(
     scriptedAgent((messages) =>
       messages.some(({ text }) => text === long)
         ? Array.from({ length: 5000 }, () => round).flat()
-        : [{ do: 'say', text: answer(messages) }],
+        : [
+            ...(messages.some(({ text }) => text === give) ? [giving] : []),
+            { do: 'say', text: answer(messages) },
+          ],
     ),
   );

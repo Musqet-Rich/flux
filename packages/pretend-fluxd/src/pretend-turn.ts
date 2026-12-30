@@ -11,6 +11,7 @@ export interface TurnEvents {
   tool: (data: Tool) => void;
   // A finished piece of text.
   said: (text: string) => void;
+  gave: (file: Extract<Step, { do: 'give' }>) => void;
   over: () => void;
 }
 
@@ -112,7 +113,11 @@ export class PretendTurn {
       return;
     }
     if (step.do === 'tool') this.#useTool(step);
-    else this.#say(step.text);
+    else if (step.do === 'say') this.#say(step.text);
+    else {
+      this.#stepOver();
+      this.#parts.events.gave(step);
+    }
     this.resume();
   };
 

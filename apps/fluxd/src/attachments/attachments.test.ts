@@ -1,6 +1,6 @@
 // @full-writes
 import { attachmentLimits } from '@flux/protocol';
-import { chmodSync, readFileSync } from 'node:fs';
+import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -13,6 +13,7 @@ import { DiskFullError } from '../log/disk-full-error.ts';
 
 const { part, file: largest } = attachmentLimits;
 const day = 24 * 60 * 60 * 1000;
+const [ONE, TWO] = ['boxA-boxA_boxA-boxA_01-one', 'boxA-boxA_boxA-boxA_01-two'];
 const refused = (code: string): object => ({ error: { code, text: expect.any(String) as string } });
 
 test('a file comes in parts, and is there once the last of it is', async () => {
@@ -227,8 +228,8 @@ test('a file is deleted a day after it came, unless a session or a message has i
   const [given, queued, half, unused] = [aFile('a'), aFile('b'), aFile('cd'), aFile('e')];
   for (const file of [given, queued, unused]) putFile(files, file);
   files.put('app', partOf(half, 0, 1));
-  files.take('one', [given.named]);
-  files.take('two', [given.named]);
+  files.take(ONE, [given.named]);
+  files.take(TWO, [given.named]);
   const sweep = (...here: string[]): void => {
     files.sweep({ isHere: (one) => here.includes(one), waiting: () => new Set([queued.named.id]) });
   };
@@ -236,13 +237,56 @@ test('a file is deleted a day after it came, unless a session or a message has i
   sweep();
   expect(files.path(unused.named)).toBeDefined();
   time += 1;
-  sweep('two');
+  sweep(TWO);
   expect(files.path(unused.named)).toBeUndefined();
   expect(files.put('app', partOf(half, 0, 0))).toEqual({ has: 0 });
   expect(files.path(queued.named)).toBeDefined();
   expect(files.path(given.named)).toBeDefined();
   // It knows whose it is after a restart as well.
   const again = filesIn(folder, () => time);
-  again.sweep({ isHere: (one) => one === 'two', waiting: () => new Set() });
+  // By the clock of the disk from here on.
+  time = Number.MAX_SAFE_INTEGER;
+  again.sweep({ isHere: (one) => one === TWO, waiting: () => new Set() });
+  expect(again.path(given.named)).toBeDefined();
+  again.sweep({ isHere: () => false, waiting: () => new Set() });
   expect(again.path(given.named)).toBeUndefined();
+});
+
+test("a file that an agent gives the person is the session's, and all of it or nothing is kept", async () => {
+  const folder = await tempFolder();
+  const files = filesIn(folder);
+  const bytes = Buffer.alloc(5 * 1_048_576 + 3, 'abc');
+  const [sent, dropped, failed] = [aFile(bytes), aFile(''), aFile(bytes)];
+  await files.keep(ONE, sent.named.id, bytes);
+  await files.keep(ONE, dropped.named.id, dropped.bytes);
+  expect(readFileSync(pathOf(files, sent)).equals(bytes)).toBe(true);
+  expect(files.path(dropped.named)).toBeDefined();
+  files.drop(dropped.named.id);
+  expect(files.path(dropped.named)).toBeUndefined();
+  const more = fullAfter(3 * 1_048_576, 'ENOSPC');
+  await expect(files.keep(ONE, failed.named.id, bytes)).rejects.toThrow(DiskFullError);
+  more();
+  expect(files.path(failed.named)).toBeUndefined();
+  // Nor after a restart.
+  const again = filesIn(folder, () => Number.MAX_SAFE_INTEGER);
+  again.sweep({ isHere: (one) => one === ONE, waiting: () => new Set() });
+  expect(readFileSync(pathOf(again, sent)).equals(bytes)).toBe(true);
+  expect(again.put('app', partOf(failed, 0, 0))).toEqual({ has: 0 });
+});
+
+test('an app is given the file that came, and nothing that was put in its place', async () => {
+  const folder = await tempFolder();
+  const files = filesIn(folder);
+  const file = aFile('0123456789');
+  putFile(files, file);
+  const path = pathOf(files, file);
+  expect(files.piece(file.named.id, 8)).toMatchObject({ size: 10, data: 'ODk' });
+  const secret = join(folder, 'secret');
+  writeFileSync(secret, 'hunter2 ab');
+  rmSync(path);
+  symlinkSync(secret, path);
+  expect(files.piece(file.named.id, 0)).toBeUndefined();
+  rmSync(path);
+  writeFileSync(path, 'a longer one');
+  expect(files.piece(file.named.id, 0)).toBeUndefined();
 });

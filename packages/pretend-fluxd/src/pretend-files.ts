@@ -2,6 +2,7 @@ import type { Attachment, FrameError, Requests } from '@flux/protocol';
 import { attachmentLimits } from '@flux/protocol';
 
 import { bytesOf } from './bytes-of.ts';
+import { madeUpSent } from './made-up-sent.ts';
 import { pieceOf } from './piece-of.ts';
 
 type Part = Requests['attachment.put']['params'];
@@ -16,7 +17,12 @@ const no = (code: string, text: string): { error: FrameError } => ({ error: { co
 // The files that came with messages, by the rules of a real box (2-messages-versions, 2.4). It keeps
 // all of them, as long as the page is open.
 export class PretendFiles {
-  readonly #all = new Map<string, Kept>();
+  // Those that agents gave the person before are here too.
+  readonly #all = new Map<string, Kept>(
+    madeUpSent.flatMap(({ file: { id }, content: bytes }) =>
+      bytes === undefined ? [] : [[id, { size: bytes.length, bytes }]],
+    ),
+  );
   readonly #isWhole: () => void;
 
   // `isWhole` is called whenever one is.
@@ -41,6 +47,11 @@ export class PretendFiles {
     this.#all.set(id, { size, bytes: now });
     if (now.length === size) this.#isWhole();
     return { parts: [{ has: now.length }] };
+  }
+
+  // One that an agent gives the person.
+  keep(id: string, bytes: Uint8Array): void {
+    this.#all.set(id, { size: bytes.length, bytes });
   }
 
   piece(id: string, from: number): ReturnType<typeof pieceOf> | undefined {

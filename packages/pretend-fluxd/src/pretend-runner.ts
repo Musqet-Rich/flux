@@ -167,6 +167,12 @@ export class PretendRunner {
         said: (text) => {
           write([{ ...this.#owned(session), kind: 'msg.agent', body: { turn: id, text } }]);
         },
+        gave: ({ name, note, text }) => {
+          const bytes = new TextEncoder().encode(text);
+          const file = { id: crypto.randomUUID(), turn: id, name, size: bytes.length, note };
+          this.files.keep(file.id, bytes);
+          write([{ ...this.#owned(session), kind: 'msg.file', body: file }]);
+        },
         over: () => {
           write(this.#ended(session, turn, reply));
           this.next(session);

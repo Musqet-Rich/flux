@@ -157,6 +157,8 @@
 }
 .reading .btn {
   flex: none;
+  color: var(--fg);
+  font-size: var(--fs);
 }
 .news {
   margin-top: 9px;
@@ -239,6 +241,32 @@
 }
 .diff del {
   background: color-mix(in srgb, var(--danger) 15%, transparent);
+}
+.about section > h3 {
+  min-height: 0;
+  margin: 0 0 6px;
+  font-size: 1em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.about section section {
+  padding: 0;
+}
+.li.is-still:hover {
+  background: none;
+}
+.stack > .lines {
+  padding: 9px 11px;
+  font: 0.88em / 1.55 var(--code);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.lines pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
   .settings.details,

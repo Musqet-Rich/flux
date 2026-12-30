@@ -56,6 +56,8 @@ const rules: Record<EntryKind, Rule> = {
   queue: { ...owner, value: field('id') },
   'msg.user': owner,
   'msg.agent': owner,
+  // So that all of a session are found without its whole chat.
+  'msg.file': { ...owner, value: field('id') },
   'turn.ended': owner,
   choices: { ...owner, value: field('turn') },
   note: owner,

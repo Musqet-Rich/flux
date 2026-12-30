@@ -76,6 +76,17 @@ export interface Usage {
   guess?: boolean | null | undefined;
 }
 
+// A file that the agent gave the person, as it was then. The file itself is kept as one that comes with
+// a message is, and is had by `detail.get` with the sort `attachment`.
+export interface SentFile {
+  id: string;
+  turn: string;
+  name: string;
+  size: number;
+  // What the agent says of it, in one line.
+  note?: string | null | undefined;
+}
+
 export interface TurnEnded {
   turn: string;
   how: TurnHow;
@@ -124,6 +135,7 @@ export interface SessionBodies {
   queue: QueueItem;
   'msg.user': UserMessage;
   'msg.agent': AgentMessage;
+  'msg.file': SentFile;
   'turn.ended': TurnEnded;
   note: { text: string };
   visual: Visual;
@@ -197,6 +209,13 @@ export const sessionBodies: Bodies = {
     turn: ids.isRandom,
     text: isWords,
     whole: isMaybe(ids.isRandom),
+  }),
+  'msg.file': isShape<SentFile>({
+    id: ids.isRandom,
+    turn: ids.isRandom,
+    name: isName,
+    size: isCount,
+    note: isMaybe(isName),
   }),
   'turn.ended': isShape<TurnEnded>({
     turn: ids.isRandom,

@@ -94,6 +94,7 @@ The session list, the values in force and the search index are worked out from t
 | `queue`                               | one per message                      | owner, L                                 | 4          |
 | `msg.user`, `msg.agent`, `turn.ended` | no                                   | owner, L                                 | 4          |
 | `choices`                             | one per session and turn             | owner, L                                 | 4          |
+| `msg.file`                            | one per session and file             | owner, L                                 | 4          |
 | `note`                                | no                                   | owner, L; or a box that lost the session | 4          |
 | `visual`                              | no                                   | owner, L                                 | 3, 3.7     |
 | `session.mark`                        | one per session and mark             | any                                      | 4          |

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { sharedChecks } from '../../../packages/pretend-fluxd/src/index.ts';
 import { appLine } from '../test/app-line.ts';
-import { benchAgent, long } from '../test/bench-agent.ts';
+import { benchAgent, give, long } from '../test/bench-agent.ts';
 import { changedRepo } from '../test/changed-repo.ts';
 import { runs } from '../test/runs.ts';
 import { wholeBox } from '../test/whole-box.ts';
@@ -30,6 +30,7 @@ test.each(sharedChecks.filter(({ name }) => !notYet.includes(name)))(
       box: box.id,
       agent: 'claude',
       long,
+      give,
       changed: () => changedRepo(home),
       patience: 60_000,
     };

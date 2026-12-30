@@ -2,6 +2,7 @@ import { RepoError } from '../src/repos/repo-error.ts';
 import type { Leaving, Taken, WorktreeToLeave } from '../src/repos/leave-worktree.ts';
 import type { Repos, WorktreeMade, WorktreeWanted } from '../src/repos/open-repos.ts';
 import type { SessionParts } from '../src/session/session-parts.ts';
+import { noRepos } from './no-repos.ts';
 
 export interface HandRepos {
   readonly repos: SessionParts['repos'];
@@ -79,6 +80,7 @@ export const handRepos = (): HandRepos => {
       isGone: (folder) => gone.has(folder),
       finish: () => Promise.resolve(),
       leaving,
+      files: noRepos.files,
       check: ({ repo, branch }) => {
         checked.push({ repo, branch });
         return answer();
