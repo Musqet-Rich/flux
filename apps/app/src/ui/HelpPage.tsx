@@ -13,6 +13,8 @@ const keys: readonly [string, string][] = [
   ['Enter', 'Send. On a touch screen: new line'],
   ['Ctrl or Cmd, and Enter', 'Send the other way: steer or queue'],
   ['Shift and Enter', 'New line'],
+  ['Ctrl or Cmd, and K', 'Search'],
+  ['Alt, and arrow up or down', 'In the list: move the session that has the focus'],
   ['Esc', 'Close'],
 ];
 

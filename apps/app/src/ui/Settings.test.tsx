@@ -45,6 +45,19 @@ test('on a phone there is the menu and then the page, and the focus goes along',
   expect(document.activeElement?.tagName).toBe('BUTTON');
 });
 
+test('the help names each key that the app has a use for', () => {
+  const one = openPage([], { settings: { page: 'help' } });
+  const keys = [...one.page.querySelectorAll('dl.keys dt')].map(({ textContent }) => textContent);
+  expect(keys).toEqual([
+    'Enter',
+    'Ctrl or Cmd, and Enter',
+    'Shift and Enter',
+    'Ctrl or Cmd, and K',
+    'Alt, and arrow up or down',
+    'Esc',
+  ]);
+});
+
 test('Escape closes them, and after a reload the focus goes to the way in', () => {
   const one = openPage([], { settings: { page: 'appearance' } });
   const escape = new Event('cancel', { cancelable: true });

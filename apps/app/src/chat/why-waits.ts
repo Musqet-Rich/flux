@@ -88,7 +88,7 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
   [
     'unusable_agent',
     (name, _, agent) => ({
-      text: `${agent} on ${name} cannot be used. Why is above. Mend it there, and your message is read.`,
+      text: `${agent} on ${name} cannot be used. Why is above. Mend it there, or update it if it is too old. Then tap "Look again", and your message is read.`,
       goOn: lookAgain,
     }),
   ],

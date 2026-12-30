@@ -1,4 +1,6 @@
 import type { Question, Who } from '../connection/seam.ts';
+import type { Value } from '../connection/value-list.ts';
+import { valuesNow } from './values-now.ts';
 
 export interface Removal {
   member: string;
@@ -21,10 +23,11 @@ const mostNamed = 3;
 
 const kinds = { full: 'computer', limited: 'limited computer', app: 'phone or browser' } as const;
 const kindOf = ({ type }: Who): string => (type === undefined ? 'member' : kinds[type]);
-// Whoever gave itself no name that can be shown is called by its id.
-const nameOf = ({ id, name }: Who): string => name ?? id;
 
-const namedText = ({ member, by: all }: Extract<Question, { is: 'named' }>): QuestionText => {
+const namedText = (
+  { member, by: all }: Extract<Question, { is: 'named' }>,
+  nameOf: (who: Who) => string,
+): QuestionText => {
   const name = nameOf(member);
   const by = all.slice(0, mostNamed);
   const yes = { member: member.id, name, label: `Yes, I removed ${name}` };
@@ -56,8 +59,20 @@ const namedText = ({ member, by: all }: Extract<Question, { is: 'named' }>): Que
   };
 };
 
-export const questionText = (question: Question): QuestionText => {
-  if (question.is === 'named') return namedText(question);
+// By its record, and beside it as on the page of the devices. That one is a setting, which also a box
+// that was removed since may have written: alone it could swap two names, and have the honest box
+// removed (3-security, 2.4).
+const nameIn = (values: readonly Value[], { id, name }: Who): string => {
+  const start = id.slice(0, 6);
+  const given = valuesNow.boxName(values, id);
+  if (given === undefined || given === name) return name ?? `No name (${start})`;
+  if (name === undefined) return `No name (${start}, in Flux: ${given})`;
+  return given === `${name} (${start})` ? given : `${name} (in Flux: ${given})`;
+};
+
+export const questionText = (question: Question, values: readonly Value[]): QuestionText => {
+  const nameOf = (who: Who): string => nameIn(values, who);
+  if (question.is === 'named') return namedText(question, nameOf);
   const { member, through, isLeft } = question;
   const name = nameOf(member);
   const place = through === undefined ? '' : `, added through ${nameOf(through)}`;
