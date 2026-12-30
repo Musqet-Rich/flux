@@ -8,6 +8,7 @@ import type { Draft, PretendLog } from './pretend-log.ts';
 import type { PretendPresence } from './pretend-presence.ts';
 import type { PretendRunner } from './pretend-runner.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
+import { PretendTerminal } from './pretend-terminal.ts';
 import { whyNotTaken } from './why-not-taken.ts';
 
 export interface CommandParts {
@@ -37,10 +38,13 @@ type Order = Requests['command.send']['params'];
 // Takes commands, and does those for a box that is awake (2-messages-versions, 2.5 and 3.2).
 export class PretendCommands {
   readonly long = new LongTexts();
+  // Of those that the operator types.
+  readonly terminal: PretendTerminal;
   readonly #parts: CommandParts;
 
   constructor(parts: CommandParts) {
     this.#parts = parts;
+    this.terminal = new PretendTerminal(parts);
   }
 
   // Whether it names a repo or a branch by what could hold a password.

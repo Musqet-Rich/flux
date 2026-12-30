@@ -641,6 +641,42 @@
         "size": 6,
         "version": "1a-2b-3c"
       }
+    },
+    {
+      "name": "where a command of a session would run",
+      "method": "terminal.where",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "folder": "~/work/shop" }
+    },
+    {
+      "name": "a command in the folder of a session",
+      "method": "terminal.run",
+      "params": { "id": "r1", "session": "boxA-boxA_boxA-boxA_01-s1", "command": "git status" },
+      "result": {}
+    },
+    {
+      "name": "a command on the box itself",
+      "method": "terminal.run",
+      "params": { "id": "r2", "command": "ls" },
+      "result": {}
+    },
+    {
+      "name": "what a command that still runs has said since",
+      "method": "terminal.read",
+      "params": { "id": "r1", "from": 0 },
+      "result": { "text": "On branch main\n" }
+    },
+    {
+      "name": "the end of a command that said too much",
+      "method": "terminal.read",
+      "params": { "id": "r1", "from": 15 },
+      "result": { "text": "", "end": { "code": null, "signal": "SIGTERM", "why": "full" } }
+    },
+    {
+      "name": "a command is stopped",
+      "method": "terminal.stop",
+      "params": { "id": "r1" },
+      "result": {}
     }
   ]
 }

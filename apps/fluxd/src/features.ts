@@ -1,4 +1,10 @@
-import { attachmentLimits } from '@flux/protocol';
+import { attachmentLimits, terminalAsks } from '@flux/protocol';
 
 // What this fluxd can do beyond 3.0 (2-messages-versions, 2.6).
-export const features: readonly string[] = [attachmentLimits.name, 'worktree', 'changes', 'files'];
+export const features: readonly string[] = [
+  attachmentLimits.name,
+  terminalAsks.name,
+  'worktree',
+  'changes',
+  'files',
+];

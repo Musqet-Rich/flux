@@ -45,11 +45,17 @@ export class PretendQuestions {
     this.#parts = parts;
   }
 
-  ask(app: Asking, { id, method, params, to }: Request): void {
-    const answered =
-      this.#away(to, method, params) ??
-      this.#read(method, params, to) ??
-      this.#write(app, method, params);
+  ask(app: Asking, request: Request): void {
+    const { method, params, to } = request;
+    const away = this.#away(to, method, params);
+    const answer = (answered: Answered): void => {
+      this.#answer(app, request, answered);
+    };
+    if (!away && this.#parts.commands.terminal.ask(method, params, answer)) return;
+    answer(away ?? this.#read(method, params, to) ?? this.#write(app, method, params));
+  }
+
+  #answer(app: Asking, { id, method, params }: Request, answered: Answered): void {
     if ('error' in answered) {
       app.line.tell({ type: 'res', id, ok: false, error: answered.error });
       return;

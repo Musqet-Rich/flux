@@ -1,7 +1,7 @@
 import type { CommandArgs, RefusedCode, SessionState } from '@flux/protocol';
 import { repoName } from '@flux/protocol';
-import { statSync } from 'node:fs';
 
+import { isFolder } from '../is-folder.ts';
 import type { Draft } from '../log/log-store.ts';
 import { sessionLog } from '../session/session-log.ts';
 import { sessionNames } from '../session/session-names.ts';
@@ -10,15 +10,6 @@ import { messageEntries } from './message-entries.ts';
 import type { Outcome } from './outcome.ts';
 
 type Asked = CommandArgs['session.open'];
-
-// One that cannot be looked at is no place for an agent either.
-const isFolder = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
 
 // Where the session starts: in a folder that is there, or in a worktree that is still to be made.
 interface Start {

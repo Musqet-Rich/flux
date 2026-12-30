@@ -42,6 +42,7 @@ test('exports exactly the public names', () => {
     'settings',
     'signIn',
     'stamps',
+    'terminalAsks',
     'toolDetails',
     'topics',
   ]);
@@ -101,13 +102,15 @@ const named = (reader: string): string[] => [
 
 test('there are such examples of every kind, topic and method, and every command that takes something', () => {
   const none = ['box.update', 'session.clear', 'session.continue'];
+  const ofTerminal = ['terminal.run', 'terminal.stop'];
+  const ofPairing = ['pairing.answer', 'pairing.cancel'];
   const anyRecord = [
     'command.send',
     'session.leave',
-    'pairing.answer',
-    'pairing.cancel',
     'push.target',
     'give',
+    ...ofPairing,
+    ...ofTerminal,
   ];
   expect(named('entry').toSorted()).toEqual(entryKinds.all.toSorted());
   expect(named('topic').toSorted()).toEqual(topics.all.toSorted());

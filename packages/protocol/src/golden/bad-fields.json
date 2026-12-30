@@ -1010,6 +1010,48 @@
       }
     },
     {
+      "reader": "params",
+      "of": "terminal.where",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "bad": { "session": ["boxA", null] }
+    },
+    {
+      "reader": "params",
+      "of": "terminal.run",
+      "good": { "id": "r1", "session": "boxA-boxA_boxA-boxA_01-s1", "command": "ls" },
+      "bad": { "id": ["", "a b", null], "session": ["boxA", null], "command": ["", 5, null] }
+    },
+    {
+      "reader": "params",
+      "of": "terminal.read",
+      "good": { "id": "r1", "from": 0 },
+      "bad": { "id": ["", null], "from": [-1, 0.5, "0", null] }
+    },
+    {
+      "reader": "params",
+      "of": "terminal.stop",
+      "good": { "id": "r1" },
+      "bad": { "id": ["", null] }
+    },
+    {
+      "reader": "result",
+      "of": "terminal.where",
+      "good": { "folder": "~/work" },
+      "bad": { "folder": ["", 5, null] }
+    },
+    {
+      "reader": "result",
+      "of": "terminal.read",
+      "good": { "text": "a", "end": { "code": 0, "signal": null, "why": "late" } },
+      "bad": {
+        "text": [5, null],
+        "end": ["x", null],
+        "end.code": [-1, "0"],
+        "end.signal": ["", 9],
+        "end.why": ["", null]
+      }
+    },
+    {
       "reader": "result",
       "of": "values.list",
       "good": {

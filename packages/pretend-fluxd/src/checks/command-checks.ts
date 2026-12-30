@@ -4,6 +4,7 @@ import { commands } from '@flux/protocol';
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
+import { terminalChecks } from './terminal-checks.ts';
 
 const isRefused = ({ state, code }: CommandResult): boolean =>
   state === 'refused' && code === 'not_possible';
@@ -158,4 +159,5 @@ export const commandChecks: readonly SharedCheck[] = [
       must(!JSON.stringify(app.frames).includes(word), 'the address comes back nowhere');
     },
   ),
+  ...terminalChecks,
 ];

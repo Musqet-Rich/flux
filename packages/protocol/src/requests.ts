@@ -1,3 +1,5 @@
+import type { BoxRequests } from './box-asks.ts';
+import { boxAsks } from './box-asks.ts';
 import type { BoxPresence } from './box-presence.ts';
 import { boxPresence } from './box-presence.ts';
 import type { CostRequests } from './cost-asks.ts';
@@ -11,16 +13,12 @@ import { folderFiles } from './folder-files.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
-import type { PairingRequests } from './pairing-asks.ts';
-import { pairingAsks } from './pairing-asks.ts';
-import type { PushRequests } from './push-asks.ts';
-import { pushAsks } from './push-asks.ts';
 import type { SessionRow } from './session-row.ts';
 import { sessionRow } from './session-row.ts';
 
 // What a `req` frame can ask, and what comes back (2-messages-versions, 2.4). Entries and member
-// records travel as the exact text they came in. The other views of one box, `box.*` and
-// `terminal.*`, join with the slices that build them; the design does not say more than their names.
+// records travel as the exact text they came in. The other views of one box, `box.*`, join with the
+// slices that build them; the design does not say more than their names.
 
 // Logs, and the highest number of each that is held.
 type Held = Record<string, number>;
@@ -42,7 +40,7 @@ export interface BoxRepo {
   branch?: string | null | undefined;
 }
 
-export interface Requests extends PairingRequests, CostRequests, PushRequests {
+export interface Requests extends BoxRequests, CostRequests {
   // Both sides say what they hold.
   'log.have': { params: { logs: Held }; result: { logs: Held } };
   // Oldest first, from the one after `after`. Holes are in it like entries.
@@ -284,9 +282,8 @@ const params: Half<'params'> = {
     until: isTime,
   }),
   'value.set': isChange,
-  ...pairingAsks.params,
+  ...boxAsks.params,
   ...costAsks.params,
-  ...pushAsks.params,
   give: isShape<Requests['give']['params']>({
     entries: isOptional(isTexts),
     own: isOptional(isTexts),
@@ -351,9 +348,8 @@ const results: Half<'result'> = {
   'attachment.put': isShape<{ has: number }>({ has: isCount }),
   'command.send': isRecord,
   'value.set': isShape<{ stamp: number }>({ stamp: isCount }),
-  ...pairingAsks.results,
+  ...boxAsks.results,
   ...costAsks.results,
-  ...pushAsks.results,
   give: isRecord,
 };
 

@@ -1,5 +1,5 @@
-import type { AnswerAndPushOptions } from './answer-and-push.ts';
-import { answerAndPush } from './answer-and-push.ts';
+import type { AnswerWithShellOptions } from './answer-with-shell.ts';
+import { answerWithShell } from './answer-with-shell.ts';
 import type { BoxRoom } from './connection/box-room.ts';
 import { boxRoom } from './connection/box-room.ts';
 import { mendFromOthers } from './mend-from-others.ts';
@@ -29,7 +29,7 @@ export interface BoxOptions {
   runs?: (folder: string) => Promise<Runs>;
   now?: () => number;
   // How notifications leave, for a test only.
-  pushParts?: AnswerAndPushOptions['pushParts'];
+  pushParts?: AnswerWithShellOptions['pushParts'];
 }
 
 export interface RunningBox {
@@ -87,19 +87,23 @@ const startAll = async (
   started(close);
   const parts = { self, store, ...held, members, features, now, warn };
   started(mendFromOthers(parts));
-  const { serve, live, ...pushing } = answerAndPush({
+  const { serve, live, ...answering } = answerWithShell({
     ...parts,
     folder,
     version,
+    env,
+    home,
     pushParts,
     pairs: (line) => room.pairs(line),
   });
-  started(pushing.close);
+  started(answering.close);
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
   const { desk, pass: tell, open } = room;
   const here = await runs(folder);
   const agents = info.tellOf(here.agents);
   started(runBox({ ...parts, ...here, agents, live, fault }));
+  // Before the agents, which may take a while to end.
+  started(answering.endCommands);
   started(open());
   started(await serveTerminal({ folder, box, store, env, desk, relays: at, tell, fault, now }));
 };
