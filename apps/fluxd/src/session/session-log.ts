@@ -11,7 +11,14 @@ import type { Draft } from '../log/log-store.ts';
 import { chatBack } from './chat-back.ts';
 import type { SessionParts } from './session-parts.ts';
 
-type OwnersKind = 'queue' | 'msg.user' | 'msg.agent' | 'turn.ended' | 'note' | 'session.state';
+type OwnersKind =
+  | 'queue'
+  | 'msg.user'
+  | 'msg.agent'
+  | 'msg.file'
+  | 'turn.ended'
+  | 'note'
+  | 'session.state';
 
 // One session as the log has it now.
 export interface SessionLog {

@@ -3,8 +3,8 @@ import { memo } from 'react';
 
 import type { ChatItem } from '../chat/chat-items.ts';
 import { commandFacts } from '../chat/command-facts.ts';
-import type { ReadFile } from '../files/file-parts.ts';
 import type { ReadWhole } from '../hooks/useWholeText.ts';
+import type { ChatFileParts } from './ChatMessage.tsx';
 import { ChatMessage } from './ChatMessage.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 
@@ -12,7 +12,7 @@ interface OneProps {
   item: ChatItem;
   session: string;
   read: ReadWhole;
-  readFile: ReadFile;
+  parts: ChatFileParts;
   // It was to be withdrawn, and could not be any more.
   isLate: boolean;
 }

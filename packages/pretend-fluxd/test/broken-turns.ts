@@ -237,6 +237,15 @@ const changes: Broken[] = [
         ? { ...message, error: { code: 'failed', text: '' } }
         : message,
   },
+  {
+    // The oldest first.
+    check: 'what the agent gives the person comes at once, is listed, and can be fetched',
+    toApp: results((result) =>
+      Array.isArray(result['files'])
+        ? { ...result, files: result['files'].toReversed() as unknown[] }
+        : result,
+    ),
+  },
 ];
 
 export const brokenTurns: readonly Broken[] = [

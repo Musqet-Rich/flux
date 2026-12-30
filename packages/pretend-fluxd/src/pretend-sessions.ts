@@ -1,4 +1,11 @@
-import type { KnownEntry, QueueItem, RowStamps, SessionRow, SessionState } from '@flux/protocol';
+import type {
+  KnownEntry,
+  QueueItem,
+  RowStamps,
+  SentRow,
+  SessionRow,
+  SessionState,
+} from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import { freshState } from './fresh-state.ts';
@@ -41,6 +48,20 @@ export class PretendSessions {
 
   queue(session: string): QueueItem[] {
     return this.queueEntries(session).map(({ body }) => body);
+  }
+
+  // What its agent gave the person, the newest first.
+  sent(session: string): SentRow[] {
+    return this.#log
+      .inForce('msg.file', session)
+      .toSorted((a, b) => b.stamp - a.stamp)
+      .map(({ time, body: { id, name, size, note } }) => ({
+        id,
+        name,
+        size,
+        note: note ?? undefined,
+        time,
+      }));
   }
 
   // The one in force of each. Steers first, then by the first entry of each (4-session-life, 3.3):

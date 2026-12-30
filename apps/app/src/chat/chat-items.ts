@@ -1,4 +1,4 @@
-import type { Attachment, Entry, KnownEntry, TurnEnded } from '@flux/protocol';
+import type { Attachment, Entry, KnownEntry, SentFile, TurnEnded } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
 import { countOf } from './count-of.ts';
@@ -26,6 +26,8 @@ export type ChatItem = { key: string } & (
       stands: 'given' | 'read' | undefined;
     }
   | { kind: 'answer'; words: Words }
+  // A file that the agent gave the person.
+  | { kind: 'sent'; file: SentFile }
   // A line of Flux's own. `bad`: something went wrong.
   | { kind: 'line'; text: string; isBad: boolean }
 );
@@ -90,6 +92,7 @@ const known = (entry: KnownEntry, key: string, fate: Fate): ChatItem | undefined
     return { key, kind: 'said', id, from: sender(from), words, files, isUnsure, stands };
   }
   if (kind === 'msg.agent') return { key, kind: 'answer', words: wordsOf(entry.body) };
+  if (kind === 'msg.file') return { key, kind: 'sent', file: entry.body };
   if (kind === 'turn.ended') {
     const text = turnText(entry.body);
     return text === undefined ? undefined : line(text, entry.body.how === 'failed');

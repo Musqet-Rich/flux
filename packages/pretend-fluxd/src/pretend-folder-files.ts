@@ -6,7 +6,7 @@ import { madeUpFiles } from './made-up-files.ts';
 import { pieceOf } from './piece-of.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
-type Answered<M extends 'files.list' | 'files.read'> =
+type Answered<M extends 'files.list' | 'files.read' | 'files.sent'> =
   | { parts: Requests[M]['result'][] }
   | { error: FrameError };
 
@@ -68,5 +68,19 @@ const read = (
   return { parts: [{ ...pieceOf(file.content, from), version: 'made-up' }] };
 };
 
-// What is in the folders of the sessions here. Nothing an agent does here changes it.
-export const pretendFolderFiles: { list: typeof list; read: typeof read } = { list, read };
+// As the log says it, the newest first.
+const sent = (
+  sessions: PretendSessions,
+  { session }: Requests['files.sent']['params'],
+): Answered<'files.sent'> =>
+  sessions.has(session)
+    ? { parts: [{ files: sessions.sent(session) }] }
+    : no('not_found', 'there is no such session');
+
+// What is in the folders of the sessions here, which nothing an agent does here changes, and what the
+// agents gave the person.
+export const pretendFolderFiles: { list: typeof list; read: typeof read; sent: typeof sent } = {
+  list,
+  read,
+  sent,
+};

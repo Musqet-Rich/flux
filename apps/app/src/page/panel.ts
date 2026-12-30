@@ -9,6 +9,11 @@ export interface FileInPanel {
   path: string;
   // Its old name, if it has another.
   was?: string | undefined;
+  // Of one that the agent gave the person: its id, and what the agent says of it. `path` is its name.
+  id?: string | undefined;
+  note?: string | undefined;
+  // In bytes, if it is known.
+  size?: number | undefined;
 }
 
 export interface PanelState {

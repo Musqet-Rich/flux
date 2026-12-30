@@ -8,7 +8,7 @@ import type { ChangedFile, ChangedPiece } from './changed-files.ts';
 import { changedFiles } from './changed-files.ts';
 import type { Place, Repo } from './fields.ts';
 import { fields } from './fields.ts';
-import type { FolderFile } from './folder-files.ts';
+import type { FolderFile, SentRow } from './folder-files.ts';
 import { folderFiles } from './folder-files.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
@@ -139,6 +139,10 @@ export interface Requests extends BoxRequests, CostRequests {
     params: { session: string; path: string; from: number };
     result: { data: string; size: number; version: string };
   };
+  // The files that the agent of a session has given the person, the newest first. Each is had by
+  // `detail.get` with the sort `attachment` and its id. New ones come by the topic `entries`. It is a
+  // part of the feature `files`.
+  'files.sent': { params: { session: string }; result: { files: SentRow[] } };
   // Whether the worktree of a session may be removed now, before a person says yes to it
   // (4-session-life, 2.3). `why`: a sentence that says what stands in the way, or `null` if nothing
   // does. `ignored`: the first of the files that git ignores and that go too, a folder with a slash at
@@ -277,6 +281,7 @@ const params: Half<'params'> = {
     path: changedFiles.isPath,
     from: isCount,
   }),
+  'files.sent': isShape<{ session: string }>({ session: ids.isSession }),
   'worktree.look': isShape<{ session: string }>({ session: ids.isSession }),
   'detail.get': isShape<Requests['detail.get']['params']>({
     sort: isOneOf(['tools', 'text', 'attachment', 'pack']),
@@ -355,6 +360,7 @@ const results: Half<'result'> = {
     size: isCount,
     version: isName,
   }),
+  'files.sent': isShape<{ files: SentRow[] }>({ files: isList(folderFiles.isSent) }),
   'worktree.look': isShape<Requests['worktree.look']['result']>({
     why: isMaybe(isString),
     ignored: isTexts,
@@ -391,6 +397,7 @@ const rowsOf = new Map<Method, { field: string; isRow: (row: unknown) => boolean
   ['box.repos', { field: 'repos', isRow: isBoxRepo }],
   ['diff.list', { field: 'files', isRow: changedFiles.isFile }],
   ['files.list', { field: 'files', isRow: folderFiles.isFile }],
+  ['files.sent', { field: 'files', isRow: folderFiles.isSent }],
 ]);
 
 const withoutBadRows = (method: Method, value: unknown): { value: unknown; leftOut: unknown[] } => {

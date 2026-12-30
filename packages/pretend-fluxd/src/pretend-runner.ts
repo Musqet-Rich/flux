@@ -5,7 +5,7 @@ import { PretendCompacting, type RunningParts } from './pretend-compacting.ts';
 import { PretendDetails } from './pretend-details.ts';
 import { PretendFiles } from './pretend-files.ts';
 import type { Draft } from './pretend-log.ts';
-import type { Reply } from './pretend-reply.ts';
+import type { Reply, Step } from './pretend-reply.ts';
 import { pretendReply } from './pretend-reply.ts';
 import { PretendTurn } from './pretend-turn.ts';
 import { PretendWorktrees } from './pretend-worktrees.ts';
@@ -170,6 +170,9 @@ export class PretendRunner {
         said: (text) => {
           write([{ ...this.#owned(session), kind: 'msg.agent', body: { turn: id, text } }]);
         },
+        gave: (given) => {
+          write([this.#gave(session, id, given)]);
+        },
         over: () => {
           write(this.#ended(session, turn, reply));
           this.next(session);
@@ -179,6 +182,14 @@ export class PretendRunner {
     turn.read.push(first.id);
     for (const item of steers) turn.steer(item);
     this.#turns.set(session, turn);
+  }
+
+  // Keeps a file that the agent gives the person.
+  #gave(session: string, turn: string, { name, note, text }: Extract<Step, { do: 'give' }>): Draft {
+    const bytes = new TextEncoder().encode(text);
+    const file = { id: crypto.randomUUID(), turn, name, size: bytes.length, note };
+    this.files.keep(file.id, bytes);
+    return { ...this.#owned(session), kind: 'msg.file', body: file };
   }
 
   // Holds the queue at once and ends the turn, if one runs, as soon as the agent has let go of it.

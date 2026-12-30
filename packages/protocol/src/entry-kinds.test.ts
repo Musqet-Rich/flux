@@ -35,6 +35,7 @@ const naming = [
   ['setting', 'name'],
   ['queue', 'id'],
   ['choices', 'turn'],
+  ['msg.file', 'id'],
   ['account.state', 'account'],
 ];
 const named = (kind: string, name: string, value: string): KnownEntry =>
@@ -73,6 +74,7 @@ test('the kinds that count from a limited member are those of 3-security, 3.5, a
     'choices',
     'command.result',
     'msg.agent',
+    'msg.file',
     'msg.user',
     'note',
     'queue',

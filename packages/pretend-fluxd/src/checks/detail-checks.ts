@@ -6,6 +6,7 @@ import { changeChecks } from './change-checks.ts';
 import type { CheckApp } from './check-app.ts';
 import { folderChecks } from './folder-checks.ts';
 import { must } from './must.ts';
+import { sentChecks } from './sent-checks.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
 
@@ -92,4 +93,5 @@ export const detailChecks: readonly SharedCheck[] = [
 
   ...changeChecks,
   ...folderChecks,
+  ...sentChecks,
 ];

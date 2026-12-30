@@ -28,6 +28,15 @@ export const toolCalls = (
       log,
       isSubagent,
       check: (wanted) => parts.repos.check(wanted),
+      take: (path) => parts.repos.files.take(log.state()?.folder ?? parts.reposFolder, path),
+      keep: async (bytes) => {
+        const id = parts.newId();
+        await parts.attachments.keep(log.session, id, bytes);
+        return id;
+      },
+      drop: (id) => {
+        parts.attachments.drop(id);
+      },
       write: (drafts) => {
         // The tool may have waited for something.
         isLate = isOver();

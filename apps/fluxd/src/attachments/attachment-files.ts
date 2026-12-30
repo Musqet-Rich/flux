@@ -1,7 +1,10 @@
+import { attachmentLimits } from '@flux/protocol';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
   closeSync,
+  constants,
+  fstatSync,
   fsyncSync,
   ftruncateSync,
   mkdirSync,
@@ -71,11 +74,37 @@ const writeAt = (path: string, from: number, data: Buffer): void => {
   }
 };
 
+const readAt = (open: number, from: number, most: number): Buffer => {
+  const bytes = Buffer.alloc(most);
+  return bytes.subarray(0, readSync(open, bytes, 0, most, from));
+};
+
 const read = (path: string, from: number, most: number): Buffer => {
   const open = openSync(path, 'r');
   try {
-    const bytes = Buffer.alloc(most);
-    return bytes.subarray(0, readSync(open, bytes, 0, most, from));
+    return readAt(open, from, most);
+  } finally {
+    closeSync(open);
+  }
+};
+
+// Neither through a link, nor from a pipe that never ends.
+const asFile = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
+// For an app. Agents run as the same user, and one could put a link to a key in the place of a file.
+// So it is looked at each time, and nothing is given unless it is the file that came.
+const readStored = (path: string, size: number, from: number): Buffer | undefined => {
+  let open: number;
+  try {
+    open = openSync(path, asFile);
+  } catch (error) {
+    if (errorCode(error) === 'ELOOP') return undefined;
+    throw error;
+  }
+  try {
+    const stats = fstatSync(open);
+    const isIt = stats.isFile() && stats.size === size && size <= attachmentLimits.file;
+    return isIt ? readAt(open, from, attachmentLimits.part) : undefined;
   } finally {
     closeSync(open);
   }
@@ -125,7 +154,8 @@ export interface AttachmentFiles {
   readonly write: (about: About) => void;
   // Gives the path of the file if this was the last of it.
   readonly add: (about: About, from: number, data: Buffer) => string | undefined;
-  readonly read: typeof read;
+  // A part of a whole one of this size. Nothing if something else is in its place.
+  readonly read: typeof readStored;
   readonly remove: (id: string) => void;
 }
 
@@ -158,7 +188,7 @@ export const attachmentFiles = (folder: string): AttachmentFiles => {
       writeAt(join(place, 'part'), from, data);
       return from + data.length === about.size ? finish(place) : undefined;
     },
-    read,
+    read: readStored,
     remove: (id) => {
       remove(placeOf(id));
     },

@@ -2,6 +2,7 @@ import type { SessionState } from '@flux/protocol';
 import { setImmediate as round } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 
+import type { AnswersWorld } from '../../test/answers-world.ts';
 import { answersWorld } from '../../test/answers-world.ts';
 import { noRepos } from '../../test/no-repos.ts';
 import type { Files } from '../files/open-files.ts';
@@ -11,17 +12,21 @@ import { RepoError } from '../repos/repo-error.ts';
 const world = async (
   files: Partial<Files>,
   folder: string | null = '/work/one',
-): Promise<{
-  session: string;
-  warnings: string[];
-  asked: (method: string, params: object) => Promise<object[]>;
-}> => {
+): Promise<
+  Pick<AnswersWorld, 'append' | 'setTime'> & {
+    session: string;
+    warnings: string[];
+    asked: (method: string, params: object) => Promise<object[]>;
+  }
+> => {
   const given = { files: { ...noRepos.files, ...files } };
-  const { greeted, append, session, warnings } = await answersWorld(given);
+  const { greeted, append, setTime, session, warnings } = await answersWorld(given);
   const body: SessionState = { run: 'finished', doing: 'none', folder };
   append({ kind: 'session.state', session, term: 1, body });
   const app = greeted();
   return {
+    append,
+    setTime,
     session,
     warnings,
     asked: async (method, params) => {
@@ -95,4 +100,20 @@ test('a session without a folder yet, or that is not there, has no files', async
   expect(await asked('files.read', { session: other, ...file })).toMatchObject(
     refused('not_found'),
   );
+});
+
+test('an app gets what the agent gave the person, the newest first', async () => {
+  const { append, session, asked, setTime } = await world({});
+  expect(await asked('files.sent', { session })).toMatchObject([{ result: { files: [] } }]);
+  const at = { kind: 'msg.file', session, term: 1 } as const;
+  append({ ...at, body: { id: 'f1', turn: 't1', name: 'a.md', size: 3, note: 'First' } });
+  setTime(2_000_000);
+  append({ ...at, body: { id: 'f2', turn: 't1', name: 'b.png', size: 0, note: null } });
+  const files = [
+    { id: 'f2', name: 'b.png', size: 0, time: 2_000_000 },
+    { id: 'f1', name: 'a.md', size: 3, note: 'First', time: 1_000_000 },
+  ];
+  expect((await asked('files.sent', { session }))[0]).toHaveProperty('result', { files });
+  const other = `${session}-other`;
+  expect(await asked('files.sent', { session: other })).toMatchObject(refused('not_found'));
 });

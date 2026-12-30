@@ -3,13 +3,13 @@ import type { FileInPanel } from '../page/panel.ts';
 import { useWatched } from './useWatched.ts';
 
 type Where = Pick<FileInPanel, 'session' | 'tab'>;
-type Named = Pick<FileInPanel, 'path' | 'was'>;
+export type NamedFile = Omit<FileInPanel, 'session' | 'tab'>;
 
 export interface OpenInPanel {
   // The one that is open, and the one that was opened last in this session.
-  now: Named | undefined;
-  last: Named | undefined;
-  open: (file: Named) => void;
+  now: NamedFile | undefined;
+  last: NamedFile | undefined;
+  open: (file: NamedFile) => void;
   close: () => void;
   // There is room for the rest beside it, so it need not take its place.
   isWide: boolean;
@@ -29,8 +29,8 @@ export const useOpenFile = (
   return {
     now: isOpen ? last : undefined,
     last,
-    open: ({ path, was }) => {
-      panel.change({ file: { session, tab, path, was }, isFileShut: false });
+    open: ({ path, was, id, note, size }) => {
+      panel.change({ file: { session, tab, path, was, id, note, size }, isFileShut: false });
       if (!isBeside) navigation.openFile();
     },
     close: () => {

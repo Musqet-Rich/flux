@@ -40,7 +40,7 @@ test('a message that cannot be drawn leaves the others', () => {
       late={nobody}
       session="s"
       read={vi.fn<() => Promise<never>>()}
-      readFile={vi.fn<() => Promise<never>>()}
+      parts={drawPage([]).parts}
     />,
   );
   expect(page.textContent).toMatch(/one.*This message cannot be shown\..*three/u);

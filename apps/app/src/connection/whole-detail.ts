@@ -1,22 +1,12 @@
 import type { Requests } from '@flux/protocol';
 
 import { AskError } from './ask-error.ts';
+import { bytesOf } from './bytes-of.ts';
 
 type Params = Requests['detail.get']['params'];
 type Piece = Requests['detail.get']['result'];
 
 const senseless = (text: string): AskError => AskError.own('bad_answer', text);
-
-const bytesOf = (text: string): Uint8Array<ArrayBuffer> => {
-  try {
-    return Uint8Array.from(
-      atob(text.replaceAll('-', '+').replaceAll('_', '/')),
-      (one) => one.codePointAt(0) ?? 0,
-    );
-  } catch {
-    throw senseless('a part of a detail cannot be decoded');
-  }
-};
 
 // How often one that changes on the way is started again.
 const restarts = 3;

@@ -381,6 +381,18 @@
     },
     {
       "reader": "entry",
+      "of": "msg.file",
+      "good": { "id": "f1", "turn": "t1", "name": "a", "size": 3, "note": "b" },
+      "bad": {
+        "id": ["a b", null],
+        "turn": ["a b", null],
+        "name": ["", null],
+        "size": [-1, null],
+        "note": [""]
+      }
+    },
+    {
+      "reader": "entry",
       "of": "turn.ended",
       "good": {
         "turn": "t1",
@@ -1360,6 +1372,27 @@
         "data": ["a+b/=", null],
         "size": [-1, null],
         "version": ["", null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "files.sent",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "files.sent",
+      "good": { "files": [{ "id": "f1", "name": "a", "size": 3, "note": "b", "time": 1 }] },
+      "bad": {
+        "files": ["x", ["x"], null],
+        "files.0.id": ["a b", null],
+        "files.0.name": ["", null],
+        "files.0.size": [-1, null],
+        "files.0.note": ["", null],
+        "files.0.time": [-1, null]
       }
     },
     {

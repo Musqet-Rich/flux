@@ -7,6 +7,7 @@ import { useReading } from '../hooks/useReading.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { ChangedLines } from './ChangedLines.tsx';
 import { Icon } from './Icon.tsx';
+import { NewerFile } from './NewerFile.tsx';
 import { ReadingState } from './ReadingState.tsx';
 
 interface Props {
@@ -30,15 +31,6 @@ const Lines = ({ said }: { said: Requests['diff.file']['result'] }): ReactElemen
       <p className="small muted">There is more in this file than is shown here.</p>
     ) : null}
   </>
-);
-
-const News = ({ show }: { show: () => void }): ReactElement => (
-  <span className="reading news">
-    <span className="grow small">This file has changed since you opened it.</span>
-    <button type="button" className="btn" onClick={show}>
-      Show the newest
-    </button>
-  </span>
 );
 
 // What a session has changed in one file. While it is read it stays as it is: if it has changed
@@ -78,7 +70,7 @@ export const FileChange = ({ parts, session, file, when, back }: Props): ReactEl
         </ReadingState>
         <output>
           {newer === undefined ? null : (
-            <News
+            <NewerFile
               show={() => {
                 // The button goes, and has the focus.
                 title.current?.focus();
