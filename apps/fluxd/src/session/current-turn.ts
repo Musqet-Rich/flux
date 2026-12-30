@@ -1,4 +1,4 @@
-import type { LatestTurn, QueueItem } from '@flux/protocol';
+import type { LatestTurn, QueueItem, SessionState } from '@flux/protocol';
 
 import type {
   AgentEvent,
@@ -58,7 +58,8 @@ export class CurrentTurn {
   readonly #given = new Map<string, GivenMessage>();
   #payer: MayGo['payer'] = {};
   // Being stopped, by this command if it was one.
-  #stopping: { readonly command?: string } | undefined;
+  // `before`: what the session comes to again, if nobody asked for the Stop.
+  #stopping: { readonly command?: string; readonly before?: Partial<SessionState> } | undefined;
   // Stopped, and no message since. What the agent opens by itself is stopped as well.
   #isHeld = false;
   // The last turn was cut before its message was read, and that message is tried once more.
@@ -166,11 +167,13 @@ export class CurrentTurn {
   opened(by: Turn['openedBy']): boolean {
     if (this.#turn) return false;
     const turn = this.#open(by);
+    const { run, why = null } = this.#log.state() ?? {};
     this.write([turnEntries.working(this.#log, turn)]);
     if (by === 'agent') this.#leftRunning.opened(turn);
     // Nothing is done any more in the folder that the agent is to leave.
     if (!this.#isHeld && !this.#log.needsWorktree()) return false;
-    this.#stopping = {};
+    // A question to the person, say, is still one.
+    this.#stopping = this.#isHeld || run === undefined ? {} : { before: { run, why } };
     return true;
   }
 
@@ -205,7 +208,7 @@ export class CurrentTurn {
     const turn = this.#turn;
     if (!turn) return;
     const read = event.answered.filter((id) => this.#given.has(id));
-    const { state, entries } = this.gate.ended(event, this.#payer);
+    const { state = this.#stopping?.before, entries } = this.gate.ended(event, this.#payer);
     const isPaidTry =
       event.how === 'out' && event.why === 'service' && this.gate.mayCost(this.#payer);
     const tries = isPaidTry ? this.#paidTries + 1 : 0;

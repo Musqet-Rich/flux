@@ -122,6 +122,8 @@ test('what ends in the background after a question does not set the agent going 
   await box.turns(session, 2);
   await rounds(50);
   expect(box.bodies('turn.ended', session)[1]).toMatchObject({ how: 'stopped' });
+  // The person still has to answer.
+  expect(box.state(session)).toMatchObject({ ...waiting, run: 'needs_you', why: 'question' });
   expect(asked).toEqual([]);
   expect(starts).toHaveLength(1);
   box.send(session, 'blue', 'steer');

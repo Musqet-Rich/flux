@@ -238,6 +238,21 @@ test('a turn that is stopped while it looks gets no worktree', async () => {
   expect(asked).toEqual([]);
 });
 
+test('a turn that comes after the Stop gets none either', async () => {
+  const { box, session, use, answerCheck } = await asking();
+  const found = Promise.withResolvers<void>();
+  answerCheck(() => found.promise);
+  const using = use({ repo: REPO });
+  const turn = await box.running(session);
+  box.command('session.stop', { turn }, { to: session });
+  await box.turns(session, 1);
+  box.send(session, 'go');
+  await box.until(() => box.bodies('msg.agent', session).length > 1);
+  found.resolve();
+  expect(await using).toMatchObject(refused('your turn is being ended'));
+  expect(box.state(session)?.afterTurn).toBeNull();
+});
+
 test('of two that it asks for at once it gets the first that is there', async () => {
   const { box, session, use, answerCheck } = await asking();
   const found = Promise.withResolvers<void>();

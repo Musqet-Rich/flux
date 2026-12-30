@@ -16,7 +16,11 @@ export const toolCalls = (
 ): AgentTools => ({
   list: fluxTools.list,
   call: async (name, input, isSubagent = false) => {
-    const isOver = (): boolean => !mayAsk() || log.isDeleted() || !log.isCurrent();
+    const turnNow = (): string | undefined => log.state()?.turn?.id;
+    const turn = turnNow();
+    // Also if another turn runs by now, as what was asked in one that was stopped is not wanted there.
+    const isOver = (): boolean =>
+      !mayAsk() || turnNow() !== turn || log.isDeleted() || !log.isCurrent();
     if (isOver()) return notNow;
     let isLate = false;
     const place: ToolPlace = {
