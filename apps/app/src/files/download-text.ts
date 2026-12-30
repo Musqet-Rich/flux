@@ -15,7 +15,7 @@ const failures: ReadonlyMap<string, string> = new Map([
 
 const failure = ({ size, code = '' }: Download): string =>
   code === 'no_place'
-    ? `This browser has no room for a file of ${sizeText(size)}, so nothing was downloaded. A private window has less room than others.`
+    ? `This browser gave no room for a file of ${sizeText(size)}, so nothing was downloaded. Trying again may help. A private window has less room than others.`
     : (failures.get(code) ?? `Not downloaded: ${reasonOf(code)}.`);
 
 // What the button does.
