@@ -5,6 +5,7 @@ import { byText } from '../../test/by-text.ts';
 import { type GivingWorld, givingWorld, minute, second } from '../../test/giving-world.ts';
 import { oneOfEach } from '../../test/one-of-each.ts';
 import { signIns } from '../../test/sign-ins.ts';
+import { openPullRequest } from '../../test/watch-world.ts';
 
 // A wake that is due while something else is done with the session: nothing is lost, and nothing is given
 // twice (6-director, 3.3).
@@ -80,15 +81,71 @@ test('a manager that is settled, or whose agent this box does not have, is not w
   expect(box().troubles).toEqual([]);
 });
 
+const atRest = async ({ box, lead }: GivingWorld): Promise<void> =>
+  box().until(() => box().queue(lead).length === 0 && box().state(lead)?.doing === 'none');
+
+// What the watch over its pull requests writes, and then it has the session looked at.
+const tellNews = ({ box, lead }: GivingWorld): void => {
+  const message = { text: 'its checks passed' };
+  const how = { from: 'flux', what: 'pull_request', mode: 'queue', status: 'waiting' } as const;
+  const body = { id: 'news', ...how, message };
+  box().store.append([{ kind: 'queue', session: lead, term: 1, body }]);
+  box().sessions.poke(lead);
+};
+
+const told = (read: readonly string[]): boolean[][] =>
+  read.map((text) => [text.includes('checks passed'), text.includes('says one')]);
+
+test('news of its pull request comes before a wake that is due, and each comes once', async () => {
+  const world = await givingWorld();
+  const { box, lead, read, report, pass, wakes, woken } = world;
+  report('one');
+  tellNews(world);
+  pass(5 * second);
+  await box().turns(lead, 1);
+  pass(2 * minute);
+  await woken(1);
+  pass(10 * minute);
+  expect(wakes()).toMatchObject([{ status: 'given', reports: [{ id: 'one' }] }]);
+  expect(told(read)).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+});
+
+test('the same if fluxd starts again before either was told', async () => {
+  const world = await givingWorld();
+  const { box, read, report, pass, woken, again } = world;
+  report('one');
+  await box().sessions.close();
+  tellNews(world);
+  await again();
+  await atRest(world);
+  pass(2 * minute);
+  await woken(1);
+  pass(10 * minute);
+  expect(told(read)).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+});
+
+test('a manager that waits for a pull request is woken, and still waits for it after that', async () => {
+  const { box, lead, state, report, pass, woken } = await givingWorld();
+  const one = openPullRequest('github.com/team/web#1', { waits: true, wait: { since: 1000 } });
+  state(lead, { pullRequests: [one] });
+  report('one');
+  pass(5 * second);
+  await woken(1);
+  expect(box().state(lead)?.pullRequests).toEqual([one]);
+});
+
 // What waits, but for a wake, as none ever does.
 const others = ({ lead }: GivingWorld, isWithOrders: boolean): Draft[] =>
   oneOfEach.drafts(lead, 'waiting').filter(({ body }) => {
     const text = JSON.stringify(body);
     return !text.includes('a-wake') && (isWithOrders || !text.includes('"from":"session:'));
   });
-
-const atRest = async ({ box, lead }: GivingWorld): Promise<void> =>
-  box().until(() => box().queue(lead).length === 0 && box().state(lead)?.doing === 'none');
 
 test.each([
   // An order from above takes the reports along, so nothing is left for a wake.

@@ -23,6 +23,7 @@ const placeIn = (
   store: parts.log,
   details: parts.details,
   check: (wanted) => parts.repos.check(wanted),
+  pullRequests: parts.pullRequests,
   newId: () => parts.newId(),
   give: (path) =>
     parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path, () => !isOver()),

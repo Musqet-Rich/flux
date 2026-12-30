@@ -14,6 +14,8 @@ export interface RunningSessions {
   // minute or so and after a wake: some sessions wait only for a time. Does what is due and returns;
   // what takes time goes on by itself.
   look: () => void;
+  // Something new waits for this session, which may have had nothing to do since the start.
+  poke: (session: string) => void;
   // Tries again what waited only for a time. To be called every few seconds, so that the tries of
   // several sessions do not all go at once.
   retry: () => void;
@@ -71,6 +73,17 @@ const beginning = (
   };
 };
 
+// What it stops at was not done at all, and the next look tries it again.
+const trying =
+  ({ trouble }: Pick<CommandParts, 'trouble'>) =>
+  (step: () => void): void => {
+    try {
+      step();
+    } catch (error) {
+      trouble(error);
+    }
+  };
+
 // Runs the sessions of this box, and does the commands that are for them. `awake`: says whether the
 // person is asked before they go on, after a start or a wake.
 export const runSessions = (
@@ -83,14 +96,7 @@ export const runSessions = (
   const erasing = new EraseSessions(parts, runners);
   let isClosed = false;
   const start = beginning(parts, runners, awake);
-  // What it stops at was not done at all, and the next look tries it again.
-  const tryIt = (step: () => void): void => {
-    try {
-      step();
-    } catch (error) {
-      parts.trouble(error);
-    }
-  };
+  const tryIt = trying(parts);
   tryIt(start.begin);
 
   const look = (): void => {
@@ -109,6 +115,9 @@ export const runSessions = (
 
   return {
     look,
+    poke: (session) => {
+      if (!isClosed) runners.poke(session);
+    },
     retry: () => {
       if (!isClosed) runners.retry();
     },

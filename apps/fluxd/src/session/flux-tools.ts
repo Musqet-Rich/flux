@@ -2,23 +2,12 @@ import type { TeamRole } from '@flux/protocol';
 
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { FluxTool, ToolPlace } from './flux-tool.ts';
-import { openTool } from './open-tool.ts';
-import { readTool } from './read-tool.ts';
-import { reportTool } from './report-tool.ts';
-import { sendTool } from './send-tool.ts';
+import { prTool } from './pr-tool.ts';
 import { sendFileTool } from './send-file-tool.ts';
-import { updateTool } from './update-tool.ts';
+import { teamTools } from './team-tools.ts';
 import { worktreeTool } from './worktree-tool.ts';
 
-const tools: readonly FluxTool[] = [
-  worktreeTool,
-  sendFileTool,
-  openTool,
-  sendTool,
-  readTool,
-  updateTool,
-  reportTool,
-];
+const tools: readonly FluxTool[] = [worktreeTool, sendFileTool, prTool, ...teamTools];
 
 const isInput = (input: unknown): input is Readonly<Record<string, unknown>> =>
   typeof input === 'object' && input !== null && !Array.isArray(input);

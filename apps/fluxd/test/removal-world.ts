@@ -65,6 +65,7 @@ const partsWith = (
     watch: () => () => {},
   },
   notes: { path: () => '' },
+  pullRequests: { last: () => {}, look: () => Promise.resolve('no_program') },
   waking: () => {},
   trouble: (error) => {
     calls.push(String(error));
