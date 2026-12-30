@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { hosting, rounds, sent } from '../../test/hosting.ts';
+import { type Hosting, hosting, rounds, sent } from '../../test/hosting.ts';
 
 // A relay that takes nothing, and one that sends without end.
 
@@ -20,10 +20,29 @@ const seconds = (count: number): void => {
 
 const mebibyte = new Uint8Array(1_048_576 - 100);
 
+// Until the system takes nothing more for a relay that does not read. It may still take a message a
+// moment later, and that is a sign of life. The clock stands still meanwhile.
+const full = async (
+  { caller, events }: Pick<Hosting, 'caller' | 'events'>,
+  left: () => number,
+): Promise<void> => {
+  const before = left();
+  for (const _ of Array.from({ length: 50 })) {
+    caller.say({ type: 'guest_joined', guest: 3 });
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await events.next();
+  }
+  if (left() > before) await full({ caller, events }, left);
+};
+
 test('while something waits for the relay, only taking it is a sign of life', async () => {
   const { caller, room, over, isOver, events } = await hosting();
-  const send = (count: number): Promise<void[]> =>
-    Promise.all(Array.from({ length: count }, () => sent(room, 1, mebibyte)));
+  let left = 0;
+  const one = async (): Promise<void> => {
+    await sent(room, 1, mebibyte);
+    left += 1;
+  };
+  const send = (count: number): Promise<void[]> => Promise.all(Array.from({ length: count }, one));
   caller.socket.pause();
   const taken = send(40);
   seconds(74);
@@ -38,6 +57,7 @@ test('while something waits for the relay, only taking it is a sign of life', as
   const unsent = send(40);
   // What was taken before counts no more.
   expect(isOver()).toBe(false);
+  await full({ caller, events }, () => left);
   seconds(50);
   caller.say({ type: 'guest_joined', guest: 2 });
   await events.next();

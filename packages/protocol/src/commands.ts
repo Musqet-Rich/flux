@@ -34,6 +34,9 @@ export interface CommandArgs {
   // "Go on?" and "Try again".
   'session.continue': Record<string, unknown>;
   'session.clear': Record<string, unknown>;
+  // "Compact now", after the turn that runs. `keep` says what the summary must hold on to. Not
+  // `wanted`: it is taken back, as long as it waits.
+  'session.compact': { wanted: boolean; keep?: string | null | undefined };
   // `now` stops the turn first.
   'session.move': { box: string; now: boolean };
   // To the box that is to take over. `term` is the one the app saw.
@@ -71,7 +74,7 @@ export type RefusedCode = 'unsupported' | 'expired' | 'cancelled' | 'not_allowed
 const minute = 60_000;
 const day = 24 * 60 * minute;
 
-const { isShape, isOneOf, isMaybe, isEither, isBoolean, isRecord, isWhole } = guards;
+const { isShape, isOneOf, isMaybe, isEither, isBoolean, isRecord, isText, isWhole } = guards;
 const { isName, isFolder, isWords, isRepo } = fields;
 
 const isMessageId = isShape<{ message: string }>({ message: ids.isRandom });
@@ -95,6 +98,10 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
   'session.stop': isShape<{ turn: string }>({ turn: ids.isRandom }),
   'session.continue': isRecord,
   'session.clear': isRecord,
+  'session.compact': isShape<CommandArgs['session.compact']>({
+    wanted: isBoolean,
+    keep: isMaybe(isText(2000)),
+  }),
   'session.move': isShape<CommandArgs['session.move']>({ box: ids.isMember, now: isBoolean }),
   'session.take': isShape<CommandArgs['session.take']>({
     session: ids.isSession,

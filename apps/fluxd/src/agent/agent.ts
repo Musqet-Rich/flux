@@ -256,13 +256,17 @@ export type PermissionAnswer =
 
 export type CompactResult =
   | { readonly ok: true; readonly before: number; readonly after: number }
-  | { readonly ok: false; readonly reason: string };
+  // `isBusy`: a turn is open, so nothing was begun.
+  | { readonly ok: false; readonly reason: string; readonly isBusy?: true };
 
 export interface ContextSize {
   readonly size: number;
   readonly window: number;
   // Left out when the agent will not compact by itself.
   readonly compactsAt?: number;
+  // The largest size at which it can be told to, as the window of its model leaves no room for more.
+  // Left out as long as that is not known.
+  readonly compactsAtMost?: number;
 }
 
 // A count the agent does not give is left out, never 0.

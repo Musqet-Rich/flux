@@ -85,6 +85,26 @@ const steers: Broken[] = [
   },
 ];
 
+const compacting: Broken[] = [
+  {
+    check: '"Compact now" waits for the turn, and can be taken back until then',
+    toBox: command('session.compact', (order) =>
+      order.args?.['wanted'] === false ? { ...order, name: 'session.model', args: {} } : order,
+    ),
+  },
+  {
+    check: '"Compact now" waits for the turn, and can be taken back until then',
+    toBox: command('session.compact', (order) => ({
+      ...order,
+      args: { wanted: order.args?.['wanted'] },
+    })),
+  },
+  {
+    check: '"Compact now" is over with a word of what came of it',
+    toBox: command('session.compact', (order) => ({ ...order, name: 'session.model', args: {} })),
+  },
+];
+
 const sleep: Broken[] = [
   {
     check: 'a question for a box that sleeps is refused as away, and for no box as not found',
@@ -232,6 +252,7 @@ export const brokenTurns: readonly Broken[] = [
   ...turns,
   ...queue,
   ...steers,
+  ...compacting,
   ...sleep,
   ...live,
   ...details,

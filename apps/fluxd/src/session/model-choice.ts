@@ -82,6 +82,12 @@ export class ModelChoice {
     this.#run?.full.clear();
   }
 
+  // Whether what the session holds is too much for the one that was chosen.
+  get isTooLarge(): boolean {
+    const run = this.#run;
+    return run?.full.has(this.#chosen().model ?? this.#parts.ownModel) === true;
+  }
+
   // Changes what is due, the effort only if `isBetween` turns, or before the message of one is
   // given. Nothing if nothing is. What it gives back never rejects.
   apply(session: AgentSession | undefined, isBetween: boolean): Promise<void> | undefined {

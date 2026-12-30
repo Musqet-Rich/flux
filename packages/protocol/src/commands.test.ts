@@ -29,6 +29,7 @@ const lifetimes = [
   ['session.stop', stop, stop],
   ['session.continue', box, box],
   ['session.clear', box, box],
+  ['session.compact', box, box],
   ['session.move', box, box],
   ['session.take', box, box],
   ['session.model', week, day],

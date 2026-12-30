@@ -137,6 +137,8 @@ export class PretendCommands {
       return this.#stop(id, to, args);
     if (name === 'session.continue' && commands.understands(name, args))
       return this.#continue(id, to);
+    if (name === 'session.compact' && commands.understands(name, args))
+      return this.#compact(to, args);
     if (name === 'task.stop' && commands.understands(name, args)) return this.#stopTask(to, args);
     if (name === 'session.model' && commands.understands(name, args)) {
       return { state: 'done', drafts: [this.#parts.runner.state(to, args)] };
@@ -202,10 +204,28 @@ export class PretendCommands {
   #stop(id: string, session: string, { turn }: CommandArgs['session.stop']): Outcome {
     const { runner, sessions } = this.#parts;
     const running = runner.turn(session);
-    if (running?.id !== turn || !running.takesSteers()) return refused('not_possible');
     const { box } = sessions.owner(session);
     const done: Draft = { kind: 'command.result', box, body: { id, state: 'done', code: null } };
+    // Between two turns it is named by the last one.
+    if (runner.compacting.isUnderWay(session) && sessions.state(session)?.turn?.id === turn) {
+      const after = (): void => {
+        runner.compacting.stop(session, [done]);
+      };
+      return { state: 'started', drafts: runner.stop(session), after };
+    }
+    if (running?.id !== turn || !running.takesSteers()) return refused('not_possible');
     return { state: 'started', drafts: runner.stop(session, [done]) };
+  }
+
+  // "Compact now", and taking that back.
+  #compact(session: string, args: CommandArgs['session.compact']): Outcome {
+    const { runner } = this.#parts;
+    const drafts = runner.compacting.ask(session, args);
+    if (drafts === undefined) return refused('not_possible');
+    const after = (): void => {
+      runner.next(session);
+    };
+    return { state: 'done', drafts, after };
   }
 
   // "Go on?" and "Try again".

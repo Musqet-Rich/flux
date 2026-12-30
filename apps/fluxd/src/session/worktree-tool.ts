@@ -5,6 +5,7 @@ import { isAbsolute } from 'node:path';
 import type { ToolAnswer } from '../agent/agent.ts';
 import { NoBranchError } from '../repos/no-branch-error.ts';
 import { whyNoWorktree } from '../repos/why-no-worktree.ts';
+import { afterTurn } from './after-turn.ts';
 import type { FluxTool, ToolPlace } from './flux-tool.ts';
 import { leftovers } from './leftovers.ts';
 
@@ -78,9 +79,8 @@ const use: FluxTool['use'] = async (place, { repo: given, branch }) => {
   // Another call may have come first by then.
   const whyLater = (await whyNotThere(place, repo, branch ?? undefined)) ?? whyNot(place);
   if (whyLater !== undefined) return refuse(whyLater);
-  const { afterTurn } = log.state() ?? {};
   const worktree = { repo, branch: branch ?? null };
-  write([log.change({ afterTurn: { move: afterTurn?.move ?? null, worktree } })]);
+  write([log.change({ afterTurn: afterTurn(log.state(), { worktree }) })]);
   return {
     text: 'Flux makes the worktree once your turn is over. End your turn now, and leave nothing running. You will continue there with all that you know, and a message tells you the folder and the branch.',
     failed: false,

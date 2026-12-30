@@ -25,9 +25,11 @@ const startWith = async (
   more: Partial<AgentStart>,
   inside: string,
   onMessage: Messages['hear'] = () => {},
+  window?: number,
 ): Promise<StartedClaude> =>
   startClaude({
     program,
+    window,
     privateFolder: inside,
     onMessage,
     log: (text) => {
@@ -46,10 +48,10 @@ const startWith = async (
     },
   });
 
-const start = async (more: Partial<AgentStart> = {}): Promise<Started> => {
+const start = async (more: Partial<AgentStart> = {}, window?: number): Promise<Started> => {
   const heard = messages();
   logged.length = 0;
-  const claude = await startWith(more, await tempFolder(), heard.hear);
+  const claude = await startWith(more, await tempFolder(), heard.hear, window);
   onTestFinished(() => claude.process.end());
   const said = await heard.next('started');
   const args = said['args'] as string[];
@@ -85,8 +87,8 @@ test('the settings file is gone once they were read, or once the process is', as
   await expect.poll(() => existsSync(dirname(second.settingsPath))).toBe(false);
 });
 
-test('histories are kept, and it compacts at the size asked for', async () => {
-  expect((await start({ compactAt: 200_000 })).settings).toMatchObject({
+test('histories are kept, and it goes by the window that Flux gives it', async () => {
+  expect((await start({}, 233_000)).settings).toMatchObject({
     cleanupPeriodDays: 36_500,
     autoCompactEnabled: true,
     autoCompactWindow: 233_000,

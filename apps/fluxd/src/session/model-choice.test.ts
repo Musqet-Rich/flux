@@ -118,7 +118,7 @@ test('a model that the session does not fit into waits until it does', async () 
   box.send(session, 'more');
   await box.turns(session, 2);
   expect(asked).toEqual(['send', 'model small']);
-  expect(notes(box, session)).toHaveLength(1);
+  expect(notes(box, session).slice(1)).toEqual([expect.stringContaining('compacted its context')]);
 });
 
 test('a session that is taken up with a smaller model has its old one to stay on', async () => {
