@@ -1,3 +1,5 @@
+import { ids } from '@flux/protocol';
+
 import { sessionRows } from '../answers/session-rows.ts';
 import { settledByHand } from '../answers/settled-by-hand.ts';
 import type { SessionParts } from '../session/session-parts.ts';
@@ -30,14 +32,23 @@ const settledAt = ({ log, box }: SessionParts, session: string): number | undefi
   return isMerged && isHere ? settledByHand(row) : undefined;
 };
 
+// Since when the setting says yes, or nothing if it says no. Turned on, it goes only for what is
+// settled from then on: until then the operator was told that these folders stay.
+const onSince = ({ log }: SessionParts): number | undefined => {
+  const sort = 'remove-merged-worktrees';
+  if (settingOf(log, { sort }) !== true) return undefined;
+  const said = log.values('setting').find(({ body }) => body.name === sort);
+  return said === undefined ? -Infinity : log.toOurs(ids.boxOf(said.log), said.time);
+};
+
 const allDue = (parts: SessionParts): Due[] => {
-  const { log } = parts;
   const all = withWorktree(parts);
   if (all.length === 0) return [];
-  if (settingOf(log, { sort: 'remove-merged-worktrees' }) !== true) return [];
+  const since = onSince(parts);
+  if (since === undefined) return [];
   return all.flatMap((session): Due[] => {
     const at = settledAt(parts, session);
-    return at === undefined ? [] : [{ session, at }];
+    return at === undefined || at < since ? [] : [{ session, at }];
   });
 };
 
