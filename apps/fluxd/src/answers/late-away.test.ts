@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import type { AnswersWorld } from '../../test/answers-world.ts';

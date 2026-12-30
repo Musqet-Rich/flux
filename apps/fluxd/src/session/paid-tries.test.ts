@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { handAgent } from '../../test/hand-agent.ts';

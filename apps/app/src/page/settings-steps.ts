@@ -1,13 +1,15 @@
 import type { Navigation, Page } from './navigation.ts';
 import type { Place } from './place-address.ts';
 
-interface Parts {
+export interface StepParts {
   now: () => Place;
   history: Page['history'];
   // Goes to a place, as a step of its own or in place of the one that is there. `state` is kept with
   // it by the browser, also over a reload.
   push: (state: string, to: Partial<Place>) => void;
   replace: (state: unknown, to: Partial<Place>) => void;
+  // So many steps back, once from each place.
+  goBack: (by: number) => void;
 }
 
 // What a step of the settings says of the ones before it.
@@ -23,16 +25,9 @@ export const settingsSteps = ({
   history,
   push,
   replace,
-}: Parts): Pick<Navigation, 'openSettings' | 'backToMenu' | 'closeSettings'> => {
+  goBack,
+}: StepParts): Pick<Navigation, 'openSettings' | 'backToMenu' | 'closeSettings'> => {
   const state = (): unknown => history.state;
-  // The browser takes a moment to go back. Another Escape or click before it has would go one
-  // further, out of what is behind the settings.
-  let left: Place | undefined;
-  const goBack = (by: number): void => {
-    if (left === now()) return;
-    left = now();
-    history.go(-by);
-  };
   return {
     openSettings: (page) => {
       const { settings } = now();

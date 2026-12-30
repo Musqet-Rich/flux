@@ -1,3 +1,4 @@
+// @full-writes
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { Boxes } from './test/boxes.ts';

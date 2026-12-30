@@ -1,4 +1,4 @@
-import type { SessionRow } from '@flux/protocol';
+import type { CommandArgs, SessionRow } from '@flux/protocol';
 
 import type { ListedCommand } from '../connection/commander.ts';
 import { commandFacts } from './command-facts.ts';
@@ -15,6 +15,14 @@ export interface Lost {
   text: string | undefined;
   note: string;
 }
+
+// A message may be nothing but its files.
+const textOf = ({ text, attachments }: CommandArgs['session.send']['message']): string => {
+  const names = (attachments ?? []).map(({ name }) => name);
+  return [text, ...(names.length > 0 ? [`With ${names.join(', ')}`] : [])]
+    .filter((one) => one !== '')
+    .join('\n');
+};
 
 // All that did not work, but for the session whose chat is on screen and says so itself, and for
 // messages that are in their chat all the same.
@@ -34,7 +42,7 @@ export const lostElsewhere = (
         id,
         session: to,
         title: sessions.find(({ session }) => session === to)?.title,
-        text: send?.message.text,
+        text: send && textOf(send.message),
         note: send === undefined ? failureText(one) : sendNote(state, true),
       };
     });

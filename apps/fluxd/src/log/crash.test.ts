@@ -1,3 +1,4 @@
+// @full-writes
 import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';

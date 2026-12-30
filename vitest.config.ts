@@ -15,7 +15,11 @@ export default defineConfig({
     projects: [
       { extends: true, test: { name: '@flux/protocol', root: 'packages/protocol' } },
       { extends: true, test: { name: '@flux/pretend-fluxd', root: 'packages/pretend-fluxd' } },
-      { extends: true, test: { name: '@flux/fluxd', root: 'apps/fluxd' } },
+      {
+        extends: true,
+        // The tests' own way to write without waiting for the drive (engineering.md § Testing).
+        test: { name: '@flux/fluxd', root: 'apps/fluxd', setupFiles: ['test/set-up.ts'] },
+      },
       { extends: true, test: { name: '@flux/relay', root: 'apps/relay' } },
       { extends: true, test: { name: 'scripts', root: 'scripts', include: ['*.test.ts'] } },
       {

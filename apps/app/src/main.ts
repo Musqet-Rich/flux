@@ -9,6 +9,7 @@ import './styles/first.css';
 import './styles/list.css';
 import './styles/page.css';
 import './styles/chat.css';
+import './styles/files.css';
 import './styles/markdown.css';
 import './styles/new.css';
 import './styles/settings.css';

@@ -1,3 +1,4 @@
+// @full-writes
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

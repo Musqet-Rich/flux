@@ -119,6 +119,18 @@ export class Connection implements Watched<LineState> {
   ): Promise<Uint8Array<ArrayBuffer>> =>
     wholeDetail((params) => this.#asker.read('detail.get', params, to), { sort, id });
 
+  // One part of a file that comes with a message, to the box connected to. Insists until it has
+  // answered.
+  readonly putPart = (
+    params: Requests['attachment.put']['params'],
+  ): Promise<Requests['attachment.put']['result']> => {
+    const { promise, resolve, reject } =
+      Promise.withResolvers<Requests['attachment.put']['result']>();
+    const method = 'attachment.put';
+    this.#asker.ask({ method, params, insist: true, answered: resolve, failed: reject });
+    return promise;
+  };
+
   // Changes a value, and insists until a box has answered. Fails with `newer` and the entry in
   // force if it has changed since.
   readonly set = (

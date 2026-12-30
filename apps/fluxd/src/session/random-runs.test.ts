@@ -1,3 +1,4 @@
+// @full-writes
 import { describe, expect, test } from 'vitest';
 
 import { randomRun } from '../../test/random-run.ts';

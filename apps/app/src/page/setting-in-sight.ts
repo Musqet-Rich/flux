@@ -19,8 +19,9 @@ export const settingInSight = <K extends SharedSort>(
   { state, values }: ValuesView,
   standing: ReadonlyMap<string, SettingChange>,
   sort: K,
+  of?: string,
 ): SettingInSight<K> => {
-  const name = settings.writeName({ sort });
+  const name = valuesNow.nameOf(sort, of);
   const entry = values.find((one) => one.kind === 'setting' && one.body.name === name);
   const last = standing.get(name);
   // Someone has changed it since.
@@ -29,7 +30,7 @@ export const settingInSight = <K extends SharedSort>(
   return {
     value:
       change === undefined || change.is === 'failed'
-        ? valuesNow.setting(values, sort)
+        ? valuesNow.setting(values, sort, of)
         : settings.resolve(sort, change.value, 'full'),
     // One that comes by before the first answer says nothing of the others.
     isKnown: state !== 'loading' && (state !== 'failed' || values.length > 0),

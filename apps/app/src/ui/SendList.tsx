@@ -2,9 +2,10 @@ import type { ReactElement } from 'react';
 
 import type { ChatActions } from '../chat/chat-actions.ts';
 import type { Outbox, Send } from '../chat/outbox.ts';
+import type { WaitingFilesProps } from './WaitingFiles.tsx';
 import { WaitingMessage } from './WaitingMessage.tsx';
 
-interface Props {
+interface Props extends Omit<WaitingFilesProps, 'files'> {
   session: string;
   out: Pick<Outbox, 'sends' | 'failures'>;
   actions: Pick<ChatActions, 'withdraw' | 'dismiss' | 'writeAgain'>;
@@ -17,7 +18,7 @@ const SendButtons = ({
   send,
   actions,
   toBox,
-}: Omit<Props, 'out'> & { send: Send }): ReactElement => (
+}: Pick<Props, 'session' | 'actions' | 'toBox'> & { send: Send }): ReactElement => (
   <>
     {send.state === 'lost' ? (
       <>
@@ -35,7 +36,8 @@ const SendButtons = ({
           type="button"
           className="btn"
           onClick={() => {
-            actions.dismiss(send.id);
+            // If it may have come, its box may still wait for them.
+            actions.dismiss(send.id, send.mayHaveCome ? [] : send.files.map(({ id }) => id));
           }}
         >
           Dismiss
@@ -47,7 +49,11 @@ const SendButtons = ({
         type="button"
         className="btn late"
         onClick={() => {
-          actions.withdraw(session, send.id);
+          actions.withdraw(
+            session,
+            send.id,
+            send.files.map(({ id }) => id),
+          );
         }}
       >
         Withdraw
@@ -58,10 +64,16 @@ const SendButtons = ({
 
 // What was asked in this session and is not done. It is kept by the connection, so it is still here
 // after another session was looked at.
-export const SendList = ({ session, out, actions, toBox }: Props): ReactElement => (
+export const SendList = ({ session, out, actions, toBox, parts, box }: Props): ReactElement => (
   <>
     {out.sends.map((send) => (
-      <WaitingMessage key={send.id} text={send.text} note={send.note} isBad={send.state === 'lost'}>
+      <WaitingMessage
+        key={send.id}
+        text={send.text}
+        files={{ files: send.files, parts, box }}
+        note={send.note}
+        isBad={send.state === 'lost'}
+      >
         <SendButtons {...{ session, send, actions, toBox }} />
       </WaitingMessage>
     ))}

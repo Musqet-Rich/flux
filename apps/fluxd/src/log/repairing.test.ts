@@ -1,3 +1,4 @@
+// @full-writes
 import { entry } from '@flux/protocol';
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 

@@ -1,3 +1,4 @@
+// @full-writes
 import fs, { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';

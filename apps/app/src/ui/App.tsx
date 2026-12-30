@@ -48,7 +48,7 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
           </main>
         </div>
       </div>
-      <OverPage {...{ parts }} />
+      <OverPage {...{ parts, found }} />
     </>
   );
 };

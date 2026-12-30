@@ -1,13 +1,22 @@
 import type { ReactElement } from 'react';
 
 import type { ChatItem } from '../chat/chat-items.ts';
+import type { ReadFile } from '../files/file-parts.ts';
 import type { ReadWhole } from '../hooks/useWholeText.ts';
+import { FileView } from './FileView.tsx';
 import { LongText } from './LongText.tsx';
 
 const senders = { operator: 'You', flux: 'Flux', session: 'Another session' } as const;
 
+interface Props {
+  item: ChatItem;
+  session: string;
+  read: ReadWhole;
+  readFile: ReadFile;
+}
+
 // One thing in a chat.
-export const ChatMessage = ({ item, read }: { item: ChatItem; read: ReadWhole }): ReactElement => {
+export const ChatMessage = ({ item, session, read, readFile }: Props): ReactElement => {
   if (item.kind === 'line') {
     return (
       <p className={`fact small ${item.isBad ? 'bad' : 'muted'}`} dir="auto">
@@ -27,11 +36,9 @@ export const ChatMessage = ({ item, read }: { item: ChatItem; read: ReadWhole })
   return (
     <div className="me">
       <span className={from === 'operator' ? 'unseen' : 'small muted'}>{senders[from]}:</span>
-      <LongText words={words} read={read} />
-      {files.map(({ id, name }) => (
-        <p key={id} className="small muted">
-          Attached: {name}
-        </p>
+      {words.text === '' ? null : <LongText words={words} read={read} />}
+      {files.map((file) => (
+        <FileView key={file.id} {...{ file, session, readFile }} />
       ))}
       {isUnsure ? <p className="small muted">This may not have been acted on.</p> : null}
     </div>

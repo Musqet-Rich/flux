@@ -6,6 +6,7 @@ import type { Agent } from '../../../fluxd/src/agent/agent.ts';
 import type { Connection } from '../../src/connection/connection.ts';
 import { watched } from '../../src/connection/watched.ts';
 import type { NewSession } from '../../src/new/new-session.ts';
+import { fileParts } from '../../src/files/file-parts.ts';
 import { newSession } from '../../src/new/new-session.ts';
 import { pairingAt } from '../pairing-world.ts';
 import { reached } from '../reached.ts';
@@ -27,10 +28,12 @@ export const letIn = async (agent?: Agent): Promise<LetIn> => {
   await reached(connection.boxes, ({ boxes }) => boxes.some(({ awake }) => awake));
   const opened = vi.fn<(session: string) => void>();
   const place = watched({ session: undefined, isChat: true });
+  const { attached } = fileParts(connection);
   const fresh = newSession({
     connection,
     navigation: { now: place.now, open: opened },
     isPhone: watched(false),
+    attached,
   });
   return { ...fluxd, connection, opened, fresh };
 };

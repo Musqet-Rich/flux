@@ -18,7 +18,7 @@ export type ChatItem = { key: string } & (
       id: string;
       from: 'operator' | 'flux' | 'session';
       words: Words;
-      files: readonly Pick<Attachment, 'id' | 'name'>[];
+      files: readonly Attachment[];
       // The agent went, and may not have read it.
       isUnsure: boolean;
     }

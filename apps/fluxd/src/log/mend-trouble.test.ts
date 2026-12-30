@@ -1,3 +1,4 @@
+// @full-writes
 import {
   closeSync,
   existsSync,

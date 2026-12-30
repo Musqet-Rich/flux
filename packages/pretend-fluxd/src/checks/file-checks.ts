@@ -87,4 +87,43 @@ export const fileChecks: readonly SharedCheck[] = [
       must(given[1]?.attachments?.[0]?.id === one.id, 'the message says which file it has');
     },
   ),
+
+  sharedCheck(
+    {
+      section: '4-session-life, 3.2',
+      name: 'a message with more files than it can have is refused, also as an edit',
+      needs: 'turns',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const session = await app.begin(bench.long);
+      await app.running(session);
+      const waiting = await app.say(session, 'It waits');
+      const code = async (message: string, edited: object): Promise<string> => {
+        const id = await app.command(session, 'queue.edit', { message, edited });
+        const { state, code: why } = await app.result(id);
+        return `${state} ${why ?? ''}`;
+      };
+      const one = file('abc');
+      const large = { ...one, size: attachmentLimits.file + 1 };
+      const many = Array.from({ length: attachmentLimits.files + 1 }, () => file('abc'));
+      const full = (): Attachment => Object.assign(file('abc'), { size: attachmentLimits.file });
+      const tooMuch = [[large], many, [full(), full(), full()], [one, one]];
+      const answers = await Promise.all(
+        tooMuch.map(async (attachments) => {
+          const message = { text: 'Too much', attachments };
+          const id = await app.command(session, 'session.send', { message, mode: 'queue' });
+          return [await code(waiting, message), (await app.result(id)).code];
+        }),
+      );
+      for (const [edit, sent] of answers) {
+        must(edit === 'refused not_possible', `an edit is refused, and not ${edit ?? ''}`);
+        must(sent === 'not_possible', 'a new message is refused as well');
+      }
+      const cut = { text: 'The start', whole: 'made-up-id' };
+      must((await code(waiting, cut)) === 'refused unsupported', 'only the start is not taken');
+      // Within the limits it is taken, though its file has not come.
+      must((await code(waiting, { text: 'Fine', attachments: [one] })) === 'done ', 'one is taken');
+    },
+  ),
 ];

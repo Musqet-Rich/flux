@@ -179,6 +179,13 @@ const files: Broken[] = [
       args: { mode: 'queue', message: { text: 'With a file' } },
     })),
   },
+  {
+    check: 'a message with more files than it can have is refused, also as an edit',
+    toBox: command('queue.edit', (order) => ({
+      ...order,
+      args: { message: order.args?.['message'], edited: { text: 'Without its files' } },
+    })),
+  },
 ];
 
 export const brokenTurns: readonly Broken[] = [

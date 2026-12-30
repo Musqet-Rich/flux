@@ -13,11 +13,12 @@ interface Props {
   field: RefObject<HTMLTextAreaElement | null>;
   change: (text: string) => void;
   submit: () => void;
+  pasted: (files: readonly File[]) => void;
 }
 
 // The field of a message box. Behind it is its text once more, which gives it its height.
 export const MessageField = (props: Props): ReactElement => {
-  const { hint, about, text, isStill, isTouch, field, change, submit } = props;
+  const { hint, about, text, isStill, isTouch, field, change, submit, pasted } = props;
   return (
     <div className="field" data-text={`${text} `}>
       <textarea
@@ -31,6 +32,13 @@ export const MessageField = (props: Props): ReactElement => {
         value={text}
         onChange={({ target }) => {
           change(target.value);
+        }}
+        onPaste={(event) => {
+          const { files, types } = event.clipboardData;
+          // A table or a text is often copied with a picture of itself. The words are meant then.
+          if (files.length === 0 || types.includes('text/plain')) return;
+          event.preventDefault();
+          pasted([...files]);
         }}
         onKeyDown={(event) => {
           const { key, shiftKey, nativeEvent } = event;

@@ -1,3 +1,4 @@
+// @full-writes
 import { join } from 'node:path';
 import { beforeEach, expect, onTestFinished, test } from 'vitest';
 

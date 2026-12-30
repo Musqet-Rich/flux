@@ -5,20 +5,21 @@ import { useNew } from '../hooks/useNew.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { MessageBox } from './MessageBox.tsx';
+import { NewModel } from './NewModel.tsx';
 import { NewPlace } from './NewPlace.tsx';
 import { ScreenBar } from './ScreenBar.tsx';
 import { StartState } from './StartState.tsx';
 import { WhoPays } from './WhoPays.tsx';
 
 interface Props {
-  parts: Pick<AppParts, 'connection' | 'fresh' | 'isTouch' | 'navigation'>;
+  parts: Pick<AppParts, 'attached' | 'connection' | 'fresh' | 'isTouch' | 'navigation'>;
   now: number;
 }
 
 // Where a session begins: what to do, on which box, and in which folder.
 export const NewScreen = ({ parts, now }: Props): ReactElement => {
   const { fresh, navigation } = parts;
-  const { starting, isStill, isUp, pays, start, ...place } = useNew(parts, now);
+  const { starting, isStill, isUp, pays, model, start, ...place } = useNew(parts, now);
   const isTouch = useWatched(parts.isTouch);
   const { isChat } = useWatched(navigation);
   const about = useId();
@@ -39,6 +40,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
             {...{ field, isStill, isTouch, about }}
             hint="What do you want done?"
             draft={fresh.draft}
+            attach={{ parts, place: '', box: place.meant?.box }}
             action="Start"
             send={() => {
               start();
@@ -47,6 +49,9 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
             }}
           />
           <NewPlace {...{ fresh, isStill, ...place }} />
+          {place.meant === undefined ? null : (
+            <NewModel {...{ model, isStill }} box={place.meant.name} />
+          )}
           <WhoPays id={about} lines={pays} />
           <StartState {...{ starting, isUp }} all={place.all} withdraw={fresh.withdraw} />
         </section>
