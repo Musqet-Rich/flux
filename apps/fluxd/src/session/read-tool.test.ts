@@ -148,3 +148,22 @@ test('only the agent of a manager is told of it', async () => {
   expect(lead.tools()).toContain('flux_read');
   expect(builder.tools()).not.toContain('flux_read');
 });
+
+test('what it has read in this turn is not new to it, nor counted of a settled one', async () => {
+  const { add, read, report, settle, manager } = await readWorld();
+  const [web, api] = [add('web', manager), add('api', manager)];
+  report(web, 'r1');
+  report(web, 'r2');
+  report(api, 'r3');
+  settle(web);
+  expect((await read()).text).toContain(`new to you: "web", id ${web} (2).`);
+  await read({ session: web });
+  const again = await read();
+  expect(again.text).toContain('Settled, and not listed: 1.\n');
+  expect(again.text).toContain('Report r3, just now: done');
+  expect(again.text).toContain('Reports that are new to you: 0, of which 0 are shown.');
+  report(web, 'r4');
+  const last = await read({ session: web });
+  expect(last.text).toContain('Report r4, just now, new to you');
+  expect(last.text).not.toMatch(/Report r[12],/u);
+});
