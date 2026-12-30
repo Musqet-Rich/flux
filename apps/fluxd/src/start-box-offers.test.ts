@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { hereWith } from '../test/here-with.ts';

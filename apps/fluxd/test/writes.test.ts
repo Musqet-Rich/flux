@@ -31,8 +31,22 @@ test('with full writes it does, as fluxd itself', async () => {
   expect(said(membersFile(join(folder, 'members.db')).db)).toEqual([3, 1, 0]);
 });
 
-test('a test file asks for them with one line, and a slip in it does not pass', () => {
+test('a test file asks for them with its first line', () => {
   expect(writes.isFull("// @full-writes\nimport 'it';\n")).toBe(true);
   expect(writes.isFull("import 'it';\n// Writes a file.\n")).toBe(false);
-  expect(() => writes.isFull('// @full writes\n')).toThrow('is not "// @full-writes"');
+  expect(writes.isFull('// @vitest-environment node\n// @ts-expect-error: odd\n')).toBe(false);
+});
+
+test.each([
+  '// @full writes',
+  '//@full-writes',
+  '// full-writes',
+  '// @full-write',
+  '// @Full-Writes',
+  '// @full-wirtes',
+  '/* @full-writes */',
+  '// @full-writes ',
+  "import 'it';\n// @full-writes",
+])('%j stops the file', (text) => {
+  expect(() => writes.isFull(`${text}\n`)).toThrow('is not "// @full-writes" in the first line');
 });

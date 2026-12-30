@@ -21,12 +21,18 @@ const full = (): void => {
   Object.defineProperty(DatabaseSync.prototype, 'exec', exec);
 };
 
-// Whether the text of a test file asks for them. One about a crash, a kill, a restart, a full disk,
-// damage and its repair, or the settings themselves has this line.
+const mark = '// @full-writes';
+// What looks like it and is not: whoever wrote it would believe that the file has full writes.
+const slip = /^\s*\/[/*]+\s*(?:@(?!vitest-|ts-).*|full\W?writes?\W*)$/iu;
+
+// Whether the text of a test file asks for them, in its first line. One about a crash, a kill, a
+// restart, a full disk, damage and its repair, or the settings themselves does.
 const isFull = (file: string): boolean => {
-  const asked = /^\/\/ @.*writes.*$/mu.exec(file)?.[0];
-  if (asked === undefined || asked === '// @full-writes') return asked !== undefined;
-  throw new TypeError(`"${asked}" is not "// @full-writes"`);
+  const [first, ...others] = file.split(/\r?\n/u);
+  if (first === mark) return true;
+  const wrong = [first ?? '', ...others].find((line) => slip.test(line));
+  if (wrong === undefined) return false;
+  throw new TypeError(`"${wrong}" is not "${mark}" in the first line`);
 };
 
 export const writes = { quick, full, isFull };
