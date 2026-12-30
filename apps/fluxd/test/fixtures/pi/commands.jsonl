@@ -1,0 +1,30 @@
+{"dir":"in","line":{"id":"flux-1","type":"get_state"}}
+{"dir":"out","line":{"id":"flux-1","type":"response","command":"get_state","success":true,"data":{"model":{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:9/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":false,"contextWindow":32768,"maxTokens":4096},"thinkingLevel":"off","isStreaming":false,"isCompacting":false,"steeringMode":"one-at-a-time","followUpMode":"one-at-a-time","sessionFile":"/made-up/histories/00000000-0000-4000-8000-000000000001/history/2026-12-30T08-29-18-064Z_00000000-0000-4000-8000-000000000001.jsonl","sessionId":"00000000-0000-4000-8000-000000000001","autoCompactionEnabled":true,"messageCount":0,"pendingMessageCount":0}}}
+{"dir":"in","line":{"id":"flux-2","type":"get_available_models"}}
+{"dir":"out","line":{"id":"flux-2","type":"response","command":"get_available_models","success":true,"data":{"models":[{"id":"qwen3.5:4b","name":"qwen3.5:4b","provider":"ollama","baseUrl":"http://127.0.0.1:9/v1","input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"api":"openai-completions","reasoning":false,"contextWindow":32768,"maxTokens":4096}]}}}
+{"dir":"in","line":{"id":"flux-3","type":"prompt","message":"/fruit plum","streamingBehavior":"steer"}}
+{"dir":"out","line":{"id":"flux-3","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}}
+{"dir":"out","line":{"type":"agent_start"}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"Say the word plum twice.\n"}],"timestamp":1798619358314}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"Say the word plum twice.\n"}],"timestamp":1798619358314}}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","timestamp":1798619358334,"errorMessage":"Connection error.: bad port","durationMs":7,"thinkingLevel":"off"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","timestamp":1798619358334,"errorMessage":"Connection error.: bad port","durationMs":7,"thinkingLevel":"off"}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","timestamp":1798619358334,"errorMessage":"Connection error.: bad port","durationMs":7,"thinkingLevel":"off"},"toolResults":[]}}
+{"dir":"out","line":{"type":"agent_end","messages":[],"willRetry":false}}
+{"dir":"out","line":{"type":"agent_settled","aborted":false}}
+{"dir":"in","line":{"id":"flux-4","type":"prompt","message":"/ask","streamingBehavior":"steer"}}
+{"dir":"out","line":{"type":"extension_ui_request","id":"36c0b775-7af0-4823-8290-aa2df11970f9","method":"confirm","title":"Really?","message":"Nobody is there."}}
+{"dir":"in","line":{"type":"extension_ui_response","id":"36c0b775-7af0-4823-8290-aa2df11970f9","cancelled":true}}
+{"dir":"out","line":{"id":"flux-4","type":"response","command":"prompt","success":true,"data":{"disposition":"handled"}}}
+{"dir":"in","line":{"id":"flux-5","type":"prompt","message":"/no-command of anybody","streamingBehavior":"steer"}}
+{"dir":"out","line":{"id":"flux-5","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}}
+{"dir":"out","line":{"type":"agent_start"}}
+{"dir":"out","line":{"type":"turn_start"}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"/no-command of anybody"}],"timestamp":1798619358366}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"/no-command of anybody"}],"timestamp":1798619358366}}}
+{"dir":"out","line":{"type":"message_start","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","timestamp":1798619358367,"errorMessage":"Connection error.: bad port","durationMs":1,"thinkingLevel":"off"}}}
+{"dir":"out","line":{"type":"message_end","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","timestamp":1798619358367,"errorMessage":"Connection error.: bad port","durationMs":1,"thinkingLevel":"off"}}}
+{"dir":"out","line":{"type":"turn_end","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"ollama","model":"qwen3.5:4b","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","timestamp":1798619358367,"errorMessage":"Connection error.: bad port","durationMs":1,"thinkingLevel":"off"},"toolResults":[]}}
+{"dir":"out","line":{"type":"agent_end","messages":[],"willRetry":false}}
+{"dir":"out","line":{"type":"agent_settled","aborted":false}}

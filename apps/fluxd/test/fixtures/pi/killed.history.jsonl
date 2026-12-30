@@ -1,0 +1,2 @@
+{"type":"session","version":3,"id":"00000000-0000-4000-8000-000000000001","timestamp":"2026-12-30T08:49:12.876Z","cwd":"/made-up/work"}
+{"type":"message","id":"1c160beb","parentId":"95b0d9c8","timestamp":"2026-12-30T08:49:13.067Z","message":{"role":"user","content":[{"type":"text","text":"Run exactly this with the bash tool, once: sleep 20; echo ready. Then answer with only the word done."}],"timestamp":1798620553065}}

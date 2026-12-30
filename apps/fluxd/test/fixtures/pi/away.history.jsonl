@@ -1,0 +1,2 @@
+{"type":"session","version":3,"id":"00000000-0000-4000-8000-000000000001","timestamp":"2026-12-30T08:29:15.870Z","cwd":"/made-up/work"}
+{"type":"message","id":"09e97562","parentId":"725f505f","timestamp":"2026-12-30T08:29:16.135Z","message":{"role":"user","content":[{"type":"text","text":"Hello"}],"timestamp":1798619356133}}

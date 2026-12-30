@@ -94,6 +94,9 @@ export interface SignInFound {
     // In milliseconds since 1970.
     readonly signedInUntil?: number;
   };
+  // The agent looks after its sign-ins by itself, and Flux knows nothing of them: there is no account to
+  // pick, and nothing to ask the person.
+  readonly isItsOwn?: true;
   // All that would take the place of that account, or lead its sign-in elsewhere. One question
   // to the person, however many there are.
   readonly others: readonly (PayingSignIn | RoutingSignIn)[];

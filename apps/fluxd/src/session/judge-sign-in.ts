@@ -112,6 +112,7 @@ export const judgeSignIn = (
 ): SignInVerdict => {
   if (found === 'unusable') return wait('needs_you', 'unusable_agent');
   if (found === undefined) return wait('needs_you', 'no_answer');
+  if (found.isItsOwn === true) return { go: true, agreed: { beside: [] }, payer: {}, entries: [] };
   const agreement = signInAnswers(log, box, found.others);
   if (agreement.ask.length > 0) return ask(agreement);
   const { agreed, payer } = agreement;
