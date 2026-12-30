@@ -14,15 +14,16 @@ import { useWatched } from './useWatched.ts';
 // A pretend box has no such thing.
 const none: Watched<Trouble> = watched<Trouble>({ state: 'none' });
 
-// What to say of the line, and in place of a session that is not in the list.
+// What to say of the line, and in place of the open session if that is not in the list.
 export const useLineText = (
   parts: Pick<AppParts, 'connection' | 'trouble'>,
   view: SessionsView,
   values: readonly Value[],
+  isDeleted = false,
 ): { text: LineText; missing: string | undefined } => {
   const line = useWatched(parts.connection);
   const trouble = troubleText(useWatched(parts.trouble ?? none), (box) =>
     valuesNow.boxName(values, box),
   );
-  return { text: lineText(line, view, trouble), missing: missingText(line, view) };
+  return { text: lineText(line, view, trouble), missing: missingText(line, view, isDeleted) };
 };

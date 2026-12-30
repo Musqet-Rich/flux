@@ -9,7 +9,11 @@ test('a title counts those that belong there, not the open one that is held ther
   const rows = [madeRow('open', { state: madeState({ run: 'working' }) }), madeRow('done')];
   const hold = { session: idOf('open'), standing: 'needs_you', since: noon } as const;
   const groups = inbox(rows, { now: noon, settleAfter: 3, leads: new Set(), hold });
-  const actions = { open: vi.fn<() => void>(), menu: vi.fn<() => void>() };
+  const actions = {
+    open: vi.fn<() => void>(),
+    menu: vi.fn<() => void>(),
+    move: vi.fn<() => void>(),
+  };
   const page = renderToStaticMarkup(
     <SessionGroups
       inbox={groups}
@@ -17,6 +21,8 @@ test('a title counts those that belong there, not the open one that is held ther
       current={idOf('open')}
       director={undefined}
       actions={actions}
+      deleted={[]}
+      restore={vi.fn<() => void>()}
     />,
   );
   expect(page).toMatch(/Needs you <span>1<.*>open<.*Working <span>1</su);

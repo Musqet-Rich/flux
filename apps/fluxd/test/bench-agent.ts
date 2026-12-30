@@ -30,13 +30,18 @@ const round: readonly Step[] = [
   },
 ];
 
+const answer = (messages: readonly { text: string }[]): string =>
+  messages.some(({ text }) => text.includes('question'))
+    ? 'There are two ways. Which one shall I take?'
+    : `Here is an answer to ${String(messages.length)}.`;
+
 // What the shared checks want of an agent: on `long` it writes and uses tools by turns until it is
-// stopped, and any other message it answers.
+// stopped, one with "question" it answers with a question, and any other message it answers.
 export const benchAgent = (): Agent =>
   wordByWord(
     scriptedAgent((messages) =>
       messages.some(({ text }) => text === long)
         ? Array.from({ length: 5000 }, () => round).flat()
-        : [{ do: 'say', text: `Here is an answer to ${String(messages.length)}.` }],
+        : [{ do: 'say', text: answer(messages) }],
     ),
   );

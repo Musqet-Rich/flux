@@ -60,6 +60,13 @@ export class PretendSessions {
     );
   }
 
+  // The pretend agent asks at the end of what it says.
+  #question(session: string): string | undefined {
+    const said = this.#log.ofSession(session).findLast(({ kind }) => kind === 'msg.agent');
+    if (said?.kind !== 'msg.agent') return undefined;
+    return said.body.text.split(/(?<=[.?]) /u).findLast((one) => one.endsWith('?'));
+  }
+
   rows(): SessionRow[] {
     return this.#log
       .all()
@@ -95,6 +102,8 @@ export class PretendSessions {
       else if (body.name === 'order') row.order = body.value;
       else row.seen = body.value;
     }
+    const asks = row.state?.why === 'question' ? this.#question(session) : undefined;
+    if (asks !== undefined) row.asks = asks;
     if (Object.keys(stamps).length > 0) row.stamps = stamps;
     return [row];
   }

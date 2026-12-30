@@ -1,16 +1,18 @@
 import type { ReactElement } from 'react';
-import { useState } from 'react';
 
 import type { SessionsView } from '../connection/session-list.ts';
+import { useRowMoves } from '../hooks/useRowMoves.ts';
+import { useSessionMenu } from '../hooks/useSessionMenu.ts';
+import type { DeletedSession } from '../list/deleted-sessions.ts';
 import type { Inbox } from '../list/inbox.ts';
 import type { InboxPlaces } from '../list/inbox-places.ts';
+import { RowMenu } from './RowMenu.tsx';
 import { SessionGroups } from './SessionGroups.tsx';
 import type { ListActions } from './SessionItem.tsx';
-import type { OpenMenu } from './SessionMenu.tsx';
-import { SessionMenu } from './SessionMenu.tsx';
 
 interface Props {
   inbox: Inbox;
+  deleted: readonly DeletedSession[];
   state: SessionsView['state'];
   // Said above the rows, or in their place.
   text: string | undefined;
@@ -25,33 +27,30 @@ interface Props {
 
 // All sessions, in groups.
 export const SessionList = (props: Props): ReactElement => {
-  const { inbox, state, text, now, current, director, open, places, released } = props;
-  const [menu, setMenu] = useState<OpenMenu>();
-  const actions: ListActions = {
-    open,
-    menu: (item, button) => {
-      setMenu({ item, button });
+  const { inbox, deleted, state, text, now, current, director, open, places, released } = props;
+  const moves = useRowMoves(inbox, places);
+  const menu = useSessionMenu({
+    places,
+    moves: moves.choices,
+    released: (session) => {
+      if (session === current) released();
     },
-  };
-  const shared = { now, current, director, actions };
-  const isEmpty = Object.values(inbox).every(({ length }) => length === 0);
+  });
+  const actions: ListActions = { open, menu: menu.open, move: moves.moveBy };
+  const shared = { now, current, director, actions, mark: moves.mark };
+  const isEmpty = [deleted, ...Object.values(inbox)].every(({ length }) => length === 0);
   return (
-    <div className="scroll" aria-busy={state === 'loading' || state === 'catching_up'}>
+    <div
+      ref={moves.list}
+      className="scroll"
+      aria-busy={state === 'loading' || state === 'catching_up'}
+    >
       <output className={text === undefined ? undefined : 'empty'}>{text}</output>
-      {isEmpty ? null : <SessionGroups inbox={inbox} {...shared} />}
-      {menu === undefined ? null : (
-        <SessionMenu
-          key={menu.item.row.session}
-          menu={menu}
-          places={places}
-          chosen={() => {
-            if (menu.item.row.session === current) released();
-          }}
-          closed={() => {
-            setMenu(undefined);
-          }}
-        />
+      <output className="unseen">{moves.said}</output>
+      {isEmpty ? null : (
+        <SessionGroups {...{ inbox, deleted }} restore={places.restore} {...shared} />
       )}
+      <RowMenu state={menu} remove={places.remove} />
     </div>
   );
 };
