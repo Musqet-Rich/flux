@@ -3,8 +3,8 @@ import type { PathBytes } from '../changes/path-text.ts';
 import { pathText } from '../changes/path-text.ts';
 import { lookOnly } from '../repos/look-only.ts';
 import type { Git } from '../repos/open-git.ts';
-import { RepoError } from '../repos/repo-error.ts';
 import type { Ran } from '../repos/run-program.ts';
+import { cannotTell } from './cannot-tell.ts';
 import { ownRepo } from './own-repo.ts';
 
 export interface NamesIn {
@@ -16,6 +16,9 @@ export interface NamesIn {
 }
 
 const noRepo = /not a git repository|must be run in a work tree/iu;
+// It only warns of a list of names that it cannot read, and goes on as if there was none. One that is
+// a link it never follows, so that is no fault of the disk.
+const noRules = /unable to access '.*': (?!too many levels of symbolic links)/iu;
 
 // A program can only be started in a folder whose name is UTF-8. From there on the names are longer.
 const startOf = ({ folder, parts }: NamesIn): { cwd: string; depth: number; before: PathBytes } => {
@@ -29,12 +32,6 @@ const startOf = ({ folder, parts }: NamesIn): { cwd: string; depth: number; befo
     before: `./${below.join('')}`,
   };
 };
-
-// Nobody can say then what is left out, and a repo is where the sign-ins of a project are.
-const cannotTell = (): RepoError =>
-  new RepoError(
-    'git cannot read the repo of this folder, so Flux cannot tell what it leaves out, and shows nothing of it.',
-  );
 
 // How many folders the repo that git finds is above. Nothing if it finds none, or not its files.
 const upTo = ({ how, output }: Ran): number | undefined =>
@@ -64,7 +61,7 @@ export const ignoredNames = async (
   ]);
   const isNoRepo = ran.how === 'missing' || (ran.how === 'failed' && noRepo.test(ran.said));
   if (isNoRepo && own === undefined) return new Set();
-  if (isNoRepo) throw cannotTell();
+  if (isNoRepo || noRules.test(ran.said)) throw cannotTell();
   // Its code is 1 if it ignores none.
   if (!(ran.how === 'failed' && ran.code === 1)) mustBeDone(ran);
   const up = upTo(top);

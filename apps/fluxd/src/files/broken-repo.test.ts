@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -66,4 +66,24 @@ test('a worktree whose repo is gone shows nothing', async () => {
   writeFileSync(join(folder, '.git'), 'gitdir: /nowhere/at/all\n');
   await expect(files.list(folder)).rejects.toMatchObject(cannotTell);
   await expect(files.list(folder, 'sub')).rejects.toMatchObject(cannotTell);
+});
+
+test('the worktree of a session that has lost its .git shows nothing', async () => {
+  const { data, git, files } = await folderWorld();
+  const own = join(data, 'worktrees', 'one');
+  mkdirSync(own, { recursive: true });
+  git(own, 'init', '--quiet');
+  writeFileSync(join(own, '.gitignore'), '.env\n');
+  writeFileSync(join(own, '.env'), 'hunter2');
+  expect((await files.list(own)).files.map(({ name }) => name)).toEqual(['.gitignore']);
+  rmSync(join(own, '.git'), { recursive: true });
+  await expect(files.list(own)).rejects.toMatchObject(cannotTell);
+  await expect(files.read(own, { path: '.env', from: 0 })).rejects.toMatchObject(cannotTell);
+});
+
+test('nor does a repo whose list of what it leaves out cannot be read', async () => {
+  const { folder, files } = await withSecret('.');
+  chmodSync(join(folder, '.gitignore'), 0);
+  await expect(files.list(folder)).rejects.toMatchObject(cannotTell);
+  await expect(files.read(folder, { path: '.env', from: 0 })).rejects.toMatchObject(cannotTell);
 });

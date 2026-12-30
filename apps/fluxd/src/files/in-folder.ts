@@ -6,6 +6,7 @@ import { pathText } from '../changes/path-text.ts';
 import { errorCode } from '../error-code.ts';
 import { mustBeThere } from '../repos/must-be-there.ts';
 import { RepoError } from '../repos/repo-error.ts';
+import { cannotTell } from './cannot-tell.ts';
 import { shownNames } from './shown-names.ts';
 
 export interface SessionFolder {
@@ -112,6 +113,8 @@ const locate = async (where: SessionFolder, named?: string): Promise<Found> => {
   if (stats?.isDirectory() !== true || (named !== undefined && !pathText.isInside(named))) {
     throw gone();
   }
+  // Each is a worktree, so it has lost its repo.
+  if (isOwn && !isRepo) throw cannotTell();
   const kept = await stat(where.data, { bigint: true }).catch(() => null);
   const from = { parts: [], path, stats, repos: [], data: kept, inRepo, home: real };
   return walk(from, named?.split('/') ?? []);
