@@ -149,11 +149,15 @@ export class TurnStart {
   }
 
   // Nothing was sent, and the message still waits.
-  #wait({ state, entries, isManaged }: MustWait, { trouble }: Looked): void {
+  #wait({ state, entries, isManaged }: MustWait, { trouble, isUnusable }: Looked): void {
     const { log, current, end } = this.#parts;
     if (isManaged) end();
     const change = { ...state, ...(isManaged && { background: null }) };
-    const drafts = [...entries, ...whyItWaits(log, change, trouble)];
+    // What is wrong with its agent the box says with that, and only for as long as it is so.
+    const drafts = [
+      ...entries,
+      ...whyItWaits(log, change, isUnusable === true ? undefined : trouble),
+    ];
     if (drafts.length > 0) current.write(drafts);
     // Only now, or nobody would hear of it for a while if it could not be written.
     current.gate.shut();

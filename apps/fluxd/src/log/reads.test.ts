@@ -95,6 +95,7 @@ test('the turns of a session are all there, also one that came too late to count
   logs.give(store, end(b, 'three', { term: 2, stamp: 11 }), end(a, 'two', { stamp: 3 }));
   logs.give(store, end(a, 'elsewhere', { session: logs.session('a', 's2') }));
   expect(store.turns(session).map(({ body }) => body.turn)).toEqual(['one', 'two', 'three']);
+  expect(store.turns(session, 2).map(({ body }) => body.turn)).toEqual(['two', 'three']);
 });
 
 test('active is when the chat last showed something, by the clock of this box', () => {
@@ -333,4 +334,14 @@ test('one message is found as it is now, also once it is out of the queue', () =
     undefined,
   ]);
   expect(statusOf('one', logs.session('b'))).toBeUndefined();
+});
+
+test('the last words are those of the session, or of one turn of it', () => {
+  const a = logs.writer('a');
+  const says = (turn: string, text: string): string =>
+    a.text('msg.agent', { turn, text }, { session, term: 1 });
+  logs.give(store, says('one', 'Red?'), says('one', 'Blue?'), says('two', 'Nothing so far.'));
+  expect(store.lastWords(session)).toBe('Nothing so far.');
+  expect(store.lastWords(session, 'one')).toBe('Blue?');
+  expect(store.lastWords(session, 'three')).toBeUndefined();
 });

@@ -83,8 +83,8 @@ export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
       nameOf={daysText}
     >
       Applies at once. A session that needs you, that has something new for you or that still has
-      work to do never settles by itself. Nor do the Director and the sessions it leads. With Never,
-      sessions stay in the list until you settle them.
+      work to do never settles by itself. Nor does the Director, or a session that reports to
+      another. With Never, sessions stay in the list until you settle them.
     </ChooseSetting>
     <MergedWorktrees {...{ parts }} />
     <KeepDetails {...{ parts }} />

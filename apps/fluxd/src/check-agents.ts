@@ -11,6 +11,9 @@ export interface CheckAgentsOptions {
 
 // An agent may update itself while fluxd runs.
 const pause = 6 * 60 * 60_000;
+// One that cannot be used is told as such to whoever opens a session, so that has to go soon after it was
+// put right, also if no session asks for it.
+const soon = 5 * 60_000;
 
 const sentenceOf = (name: string, check: AgentCheck): string | undefined => {
   if (!check.usable) {
@@ -26,29 +29,37 @@ const sentenceOf = (name: string, check: AgentCheck): string | undefined => {
 // it, once. Nothing waits for that. Gives what ends it, and resolves when no try runs any more.
 export const checkAgents = ({ agents, env, warn }: CheckAgentsOptions): (() => Promise<void>) => {
   const said = new Map<string, string | undefined>();
+  const bad = new Set<string>();
   let isOver = false;
   const checkOne = async (name: string, here: AgentHere): Promise<void> => {
     const check = await here.agent.check(env);
     // One that was given up says nothing of the agent.
     if (isOver) return;
+    if (check.usable) bad.delete(name);
+    else bad.add(name);
     const sentence = sentenceOf(name, check);
     if (sentence !== undefined && sentence !== said.get(name)) warn(sentence);
     said.set(name, sentence);
   };
   let checking: Promise<unknown> | undefined;
-  const checkAll = async (): Promise<void> => {
+  const checkThose = async (isDue: (name: string) => boolean): Promise<void> => {
     // One that takes this long is not started twice.
     if (checking) return;
-    const all = [...agents].flatMap(([name, here]) => (here ? [checkOne(name, here)] : []));
+    const all = [...agents].flatMap(([name, here]) =>
+      here && isDue(name) ? [checkOne(name, here)] : [],
+    );
     checking = Promise.allSettled(all);
     await checking;
     checking = undefined;
   };
-  void checkAll();
-  const clock = setInterval(() => void checkAll(), pause);
+  void checkThose(() => true);
+  const clocks = [
+    setInterval(() => void checkThose(() => true), pause),
+    setInterval(() => void checkThose((name) => bad.has(name)), soon),
+  ];
   return async () => {
     isOver = true;
-    clearInterval(clock);
+    for (const clock of clocks) clearInterval(clock);
     await checking;
   };
 };

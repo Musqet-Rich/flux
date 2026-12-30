@@ -1,6 +1,7 @@
 import type { SessionRow } from '@flux/protocol';
 
 import type { Value } from '../connection/value-list.ts';
+import { boxInfo } from '../model/box-info.ts';
 import { modelText } from '../model/model-text.ts';
 import type { BoxAccount, BoxAccounts } from '../new/box-accounts.ts';
 import { boxAccounts } from '../new/box-accounts.ts';
@@ -86,13 +87,6 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
     }),
   ],
   [
-    'unusable_agent',
-    (name, _, agent) => ({
-      text: `${agent} on ${name} cannot be used. Why is above. Mend it there, or update it if it is too old. Then tap "Look again", and your message is read.`,
-      goOn: lookAgain,
-    }),
-  ],
-  [
     'service',
     (_, hasQueue) =>
       // It would not look sooner if it was asked to. Its own "carry on" waits in the queue. Without
@@ -129,6 +123,21 @@ const otherAccount = ({ picked, using, all }: BoxAccounts, name: string): WhyWai
   };
 };
 
+// As its box has it now, so it goes once that was mended. An older box has said it above.
+const unusable = (
+  values: readonly Value[],
+  row: Pick<SessionRow, 'owner' | 'agent'>,
+  box: string,
+): WhyWaits => {
+  const { agent, owner } = row;
+  const here = boxInfo(values, owner)?.agents?.find(({ id }) => id === agent);
+  const text = modelText.troubleText(here?.trouble ?? undefined, { agent, box });
+  return {
+    text: `${text} Then tap "Look again", and your message is read.`,
+    goOn: lookAgain,
+  };
+};
+
 const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 
@@ -155,6 +164,7 @@ export const whyWaits = (
     return noAccount(boxAccounts(values, owner), name, now, hasQueue);
   }
   if (why === 'away') return wasAway(name, state.awaySince ?? null, hasQueue);
+  if (why === 'unusable_agent') return unusable(values, { owner, agent }, name);
   if (why === 'other_account') return otherAccount(boxAccounts(values, owner), name);
   const known = reasons.get(why)?.(name, hasQueue, modelText.agentName(agent));
   if (known !== undefined) return known;

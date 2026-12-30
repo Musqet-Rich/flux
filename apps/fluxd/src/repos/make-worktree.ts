@@ -66,7 +66,7 @@ const add = async (git: Git, ask: WorktreeAsk, { branch, commit }: StartPoint): 
 const textOf = ({ repo, branch: wanted }: WorktreeAsk, own: string, from: string): string => {
   const begins =
     repo.remote === undefined
-      ? `It starts from "${from}" as it is on this box, because the repo has no remote.`
+      ? `It starts from "${from}" as it is on this box, because the repo has no remote that another computer could reach.`
       : `It starts from "${from}" of ${repo.remote.name}, as the remote has it now.`;
   const other =
     wanted === undefined || own === wanted

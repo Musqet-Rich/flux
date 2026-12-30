@@ -4,7 +4,7 @@ import { modelText } from './model-text.ts';
 
 export interface TestedText {
   // Missing if its box does not say.
-  mark: 'Tested' | 'Untested' | undefined;
+  mark: 'Tested' | 'Untested' | 'Cannot be used' | undefined;
   about: string;
 }
 
@@ -15,8 +15,12 @@ const nameOf = ({ id, version }: OfferedAgent): string =>
 const range = (oldest: string, newest: string): string =>
   oldest === newest ? oldest : `${oldest} to ${newest}`;
 
-// How an agent stands to what the Flux on its box was tested with. It is never kept from working.
-const standing = ({ tested }: OfferedAgent): TestedText => {
+// How an agent stands to what the Flux on its box was tested with. One that was
+// not tested is never kept from working.
+const standing = ({ tested, trouble }: OfferedAgent): TestedText => {
+  if (typeof trouble === 'string') {
+    return { mark: 'Cannot be used', about: modelText.troubleText(trouble) };
+  }
   if (!tested)
     return { mark: undefined, about: 'Its box does not say if it was tested with Flux.' };
   const { oldest, newest, is } = tested;

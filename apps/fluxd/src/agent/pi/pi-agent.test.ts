@@ -82,6 +82,18 @@ test.each([
       ) as string,
     },
   ],
+  [
+    // The reason goes to every box and app.
+    'one whose words name a folder and an address',
+    {
+      lacks: 'clear_queue',
+      says: 'No /home/ann/x.json or https://ann.example/y here\nat ann (z.js)',
+    },
+    {
+      usable: false,
+      reason: 'Pi 1.12.0 does not do all that Flux needs: the agent refused: No … or … here.',
+    },
+  ],
 ])('a check of %s', async (_, pi, found) => {
   const { agent } = await world(pi);
   expect(await agent.check({ PATH })).toMatchObject(found);

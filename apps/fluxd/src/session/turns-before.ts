@@ -1,4 +1,4 @@
-import type { TurnEnded } from '@flux/protocol';
+import type { Report, TurnEnded } from '@flux/protocol';
 
 import { record } from '../agent/record.ts';
 import type { LogStore } from '../log/log-store.ts';
@@ -100,4 +100,16 @@ const wasOut = (log: LogStore, session: string): boolean => {
   return last?.how === 'out' && last.reason === 'service';
 };
 
-export const turnsBefore = { failed, untold, wasOut };
+// Of these turns and reports, the last ones of a session, the report on the last turn that was of its
+// work. Both the newest first.
+const reported = (turns: readonly TurnEnded[], reports: readonly Report[]): Report | undefined => {
+  const of = (turn: TurnEnded): Report | undefined =>
+    reports.find((report) => report.turn === turn.turn);
+  const work = turns.find((turn) => {
+    const report = of(turn);
+    return isOfItsWork({ turn, code: report && (report.code ?? null) });
+  });
+  return work && of(work);
+};
+
+export const turnsBefore = { failed, untold, wasOut, reported };

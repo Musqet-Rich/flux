@@ -57,14 +57,10 @@ test('a worktree that was removed is named as gone, and not while the next one i
   expect(about({ folder: '/work/web-1' })).not.toContain(gone);
 });
 
-test('what nobody knows has no line, and without a repo the folder has one', () => {
+test('what nobody knows has no line, and without a repo the folder stands in its place', () => {
   expect(lines(found({ box: undefined }))).toEqual(['Repo: None']);
   const row = madeRow('one', { state: madeState({ folder: '/work' }) });
-  expect(lines(found({ row }), false)).toEqual([
-    'Box: Harbour, asleep',
-    'Repo: None',
-    'Folder: /work',
-  ]);
+  expect(lines(found({ row }), false)).toEqual(['Box: Harbour, asleep', 'Folder: /work']);
 });
 
 test('a session that has not begun has the repo it was opened for', () => {

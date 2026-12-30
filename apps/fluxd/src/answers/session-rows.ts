@@ -1,11 +1,15 @@
-import type { KnownEntry, Report, RowStamps, SessionRow, SessionState } from '@flux/protocol';
+import type { KnownEntry, RowStamps, SessionRow, SessionState } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
 import { oneRow } from './one-row.ts';
 import { questionIn } from './question-in.ts';
+import { reportNow } from './report-now.ts';
 
-type Log = Pick<LogStore, 'values' | 'activity' | 'lastWords' | 'lastReport' | 'toOurs'>;
+type Log = Pick<
+  LogStore,
+  'values' | 'activity' | 'lastWords' | 'lastReport' | 'lastReports' | 'turns' | 'toOurs'
+>;
 type Of<K extends KnownEntry['kind']> = Extract<KnownEntry, { kind: K }>;
 
 // What the operator did with a session. Each takes the place of what stood in the row.
@@ -25,13 +29,10 @@ const marked = (row: SessionRow, marks: readonly Of<'session.mark'>[]): SessionR
 const bySession = <T extends KnownEntry>(entries: readonly T[]): Map<string | undefined, T[]> =>
   Map.groupBy(entries, ({ session }) => session);
 
-// The report on the last turn. One on an earlier turn says nothing of now.
-const reportNow = (log: Log, session: string, state: SessionState | null): Report | undefined => {
-  if (state?.run !== 'needs_you') return undefined;
-  const last = log.lastReport(session);
-  const isOld = typeof last?.turn === 'string' && last.turn !== state.turn?.id;
-  return isOld ? undefined : last;
-};
+// The program of an agent answers an order like `/cost` in words of its own. They are no question of the
+// agent, so it goes by the last turn that a model answered in, if that is known.
+const questionOf = (log: Log, session: string, { answered }: SessionState): string | undefined =>
+  questionIn(log.lastWords(session, answered?.turn) ?? '');
 
 // The lines of the session list as they are now (1-log, 3.3), worked out from what is in force: of
 // one session, or of all. None for a session that is not here.
@@ -46,7 +47,7 @@ export const sessionRows = (log: Log, only?: string): SessionRow[] => {
     const [deletion] = deletions.get(session) ?? [];
     const { queued, active = time } = log.activity(session);
     const state = states.get(session)?.[0]?.body ?? null;
-    const asks = state?.why === 'question' ? questionIn(log.lastWords(session) ?? '') : undefined;
+    const asks = state?.why === 'question' ? questionOf(log, session, state) : undefined;
     const report = typeof body.reportsTo === 'string' ? reportNow(log, session, state) : undefined;
     const row: SessionRow = {
       session,

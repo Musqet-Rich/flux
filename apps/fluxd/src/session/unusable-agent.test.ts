@@ -22,11 +22,12 @@ beforeEach(async () => {
   box = await runningBox({ ...agent.watched, signIn });
 });
 
-test('one that does not do what Flux needs is not started, and its session says why', async () => {
+test('one that does not do what Flux needs is not started, and its session waits', async () => {
   const { session } = box.open('hello');
   await waits(box, session, 'unusable_agent');
   expect(box.state(session)?.run).toBe('needs_you');
-  expect(box.bodies('note', session)).toEqual([{ text: reason }]);
+  // The box says what is wrong with it, for as long as that is so.
+  expect(box.bodies('note', session)).toEqual([]);
   expect(agent.starts).toEqual([]);
   isGood = true;
   box.command('session.continue', {}, { to: session });
