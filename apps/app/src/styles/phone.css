@@ -9,9 +9,11 @@
     width: 200vw;
     overflow: visible;
     transition: transform 0.22s;
+    animation: slides-to-list 0.22s;
   }
   .screens.chat {
     transform: translateX(-100vw);
+    animation-name: slides-to-chat;
   }
   .left,
   .mid {
@@ -75,5 +77,19 @@
   .team,
   .act > button {
     min-height: 46px;
+  }
+}
+/* As long as the screens slide they take no tap, which would hit what slides past. Two of the same, as
+   only another name starts it again. */
+@keyframes slides-to-list {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+@keyframes slides-to-chat {
+  from,
+  to {
+    pointer-events: none;
   }
 }

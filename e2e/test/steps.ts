@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import type { TestContext } from 'node:test';
+
+import type { Page } from './page.ts';
+import { program } from './program.ts';
+
+// What more than one path does with the app and with the commands of fluxd.
+
+type Env = Record<string, string>;
+
+const question = 'Are they the same? (yes/no) ';
+
+// Types `fluxd pair` and gives the link, and what says yes if the box shows these digits.
+const pair = async (
+  t: TestContext,
+  env: Env,
+): Promise<{ link: string; confirm: (digits: string) => Promise<string> }> => {
+  const terminal = program.typed(t, env, 'pair');
+  const [link = ''] = /https?:\S+#\S+/u.exec(await terminal.until('Ctrl-C ends it.')) ?? [];
+  const confirm = async (digits: string): Promise<string> => {
+    const screen = await terminal.until(question);
+    assert.ok(/^\d{6}$/u.test(digits) && screen.includes(`  ${digits}`), 'other digits');
+    terminal.type('yes');
+    const [, id = ''] = /Its id is ([\w-]+)/u.exec(await terminal.until('Its id is')) ?? [];
+    await terminal.ended;
+    return id;
+  };
+  return { link, confirm };
+};
+
+// Lets the page in by its link, and gives the id it has as a member. One that was removed takes
+// the link in its field, as an app on a home screen has to.
+const letIn = async (t: TestContext, env: Env, page: Page, isAnew = false): Promise<string> => {
+  const { link, confirm } = await pair(t, env);
+  if (isAnew) {
+    await page.write('Pairing link', link);
+    await page.press('Pair');
+    await page.press('Pair it anew');
+  } else await page.open(link);
+  await page.shows('Compare these six digits');
+  const [digits = ''] = await page.texts('.digits [aria-hidden]', 1);
+  const member = await confirm(digits);
+  await page.shows(isAnew ? 'Finished' : 'No sessions yet.');
+  return member;
+};
+
+// Writes a message in the open session and sends it.
+const send = async (page: Page, text: string): Promise<void> => {
+  await page.write('Message', text);
+  await page.press('Send');
+};
+
+// The messages, answers and lines of the chat, each with who said it, once it has this many. How far
+// the agent is with a message is left out, as it changes meanwhile.
+const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
+  const all = '.me:not(.words), .ag, .fact';
+  await page.texts(all, atLeast);
+  // In place of a picture that is on its way. Before the messages are there, nothing says it yet.
+  await page.hides('Loading');
+  const shown = await page.texts(all, atLeast);
+  return shown.map((text) =>
+    text
+      .trim()
+      .replace(/^(You|Agent|Flux):\s*/u, '$1: ')
+      .replace(/\s*(Given to|Read by) the agent$/u, ''),
+  );
+};
+
+// Starts a session in a repo by its address, which the box clones the first time, and is taken to it.
+const startInRepo = async (page: Page, repo: string, text: string): Promise<void> => {
+  await page.press('New');
+  await page.write('Message', text);
+  await page.choose('Repo', 'Another one, by its address');
+  await page.write('Address of the repo', repo);
+  await page.press('Start');
+  // Before the first turn begins it is called finished for a moment too.
+  await page.texts('.ag', 1);
+  // Of this chat alone: the list says it of others too.
+  await page.shows('Finished. Nothing more to do here?');
+};
+
+// Asks this session to be put away for good, and says yes.
+const remove = async (page: Page, title: string): Promise<void> => {
+  await page.press(`More for ${title}`);
+  await page.press('Delete…');
+  await page.decide('Delete');
+  // Said once the box has done it. The question names "Recently deleted" too.
+  await page.shows('Deleted');
+};
+
+export const steps = { letIn, send, chatOf, startInRepo, remove };

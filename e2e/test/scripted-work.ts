@@ -1,0 +1,47 @@
+// What the scripted agent makes of a message, by its first word.
+export interface Work {
+  // It begins with this, and says the rest only once it is stopped, or once another message comes.
+  begins?: 'until it is stopped' | 'until the next message';
+  says: string;
+  // A file that it writes before it answers, in its folder.
+  writes?: { name: string; text: string };
+  // Whether it gives that file to the person, by the tool of Flux, before it answers.
+  isGiven?: boolean;
+  // What it says before that, each a message of its own.
+  before?: readonly string[];
+}
+
+const report = `# Report
+
+It has **two** parts:
+
+- the first one
+- the second one
+
+| Part | State |
+|---|---|
+| one | done |
+
+\`\`\`sh
+echo made up
+\`\`\``;
+
+const works: Record<string, (text: string) => Work> = {
+  wait: (text) => ({ begins: 'until it is stopped', says: `begun: ${text}` }),
+  work: (text) => ({ begins: 'until the next message', says: `begun: ${text}` }),
+  show: () => ({ says: report }),
+  ask: () => ({ says: 'It can be red or blue. Which one do you want?' }),
+  count: () => ({
+    says: 'That was all.',
+    before: Array.from({ length: 80 }, (_, at) => `number ${at + 1}`),
+  }),
+  table: () => ({
+    says: 'I sent you the table.',
+    writes: { name: 'planets.csv', text: 'planet,moons\nMars,2\nJupiter,97\n' },
+    isGiven: true,
+  }),
+  write: () => ({ says: 'It is in made.txt.', writes: { name: 'made.txt', text: 'one\ntwo\n' } }),
+};
+
+export const workOf = (text: string): Work =>
+  works[/^\w+/u.exec(text)?.[0] ?? '']?.(text) ?? { says: `re: ${text}` };
