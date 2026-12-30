@@ -1,5 +1,5 @@
 import type { SessionRow, TeamRole } from '@flux/protocol';
-import { teamRole } from '@flux/protocol';
+import { stamps, teamRole } from '@flux/protocol';
 
 import { sessionRows } from '../answers/session-rows.ts';
 import { settledByHand } from '../answers/settled-by-hand.ts';
@@ -48,13 +48,31 @@ const managerOf = (log: LogStore, row: SessionRow): SessionRow | undefined => {
   return lead && isOpen(lead) && roleOf(log, lead) === 'lead' ? lead : undefined;
 };
 
-// Those that count for the limit: the open Leads, or the open Builders of a Lead. Settled ones do not.
-const openUnder = (log: LogStore, reportsTo: string): SessionRow[] =>
+// The Leads, or the Builders of a Lead, settled or not, in the order in which they were opened.
+const under = (log: LogStore, reportsTo: string): SessionRow[] =>
   log
     .values('session.created')
     .filter(({ body }) => body.reportsTo === reportsTo)
+    .toSorted(stamps.inSession)
     .flatMap(({ session = '' }) => rowOf(log, session) ?? [])
-    .filter((row) => isOpen(row));
+    .filter((row) => isThere(row));
+
+// Those that count for the limit. Settled ones do not.
+const openUnder = (log: LogStore, reportsTo: string): SessionRow[] =>
+  under(log, reportsTo).filter((row) => isOpen(row));
+
+// What those name that report to this manager.
+const nameFor = (log: LogStore, manager: SessionRow): string =>
+  roleOf(log, manager) === 'director' ? 'director' : manager.session;
+
+// The open Builders whose Lead is settled or not there any more, so that no Lead tells of them.
+const withoutLead = (log: LogStore): SessionRow[] =>
+  log
+    .values('session.created')
+    .filter(({ body }) => typeof body.reportsTo === 'string' && body.reportsTo !== 'director')
+    .toSorted(stamps.inSession)
+    .flatMap(({ session = '' }) => rowOf(log, session) ?? [])
+    .filter((row) => isOpen(row) && roleOf(log, row) === 'builder' && !managerOf(log, row));
 
 // Whether a session is in the team of this manager: for the Director also the Builders of its Leads.
 const leads = (log: LogStore, manager: SessionRow, row: SessionRow): boolean => {
@@ -72,6 +90,9 @@ export const team = {
   roleNow,
   director,
   managerOf,
+  under,
   openUnder,
+  withoutLead,
+  nameFor,
   leads,
 };

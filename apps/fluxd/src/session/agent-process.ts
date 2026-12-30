@@ -49,6 +49,8 @@ export interface ProcessHooks {
   readonly hear: (event: AgentEvent) => void;
   // Whether a turn runs that is to go on, so that the agent may use the tools of Flux.
   readonly mayAsk: () => boolean;
+  // The reports that its agent has read in the turn that runs, to be added to.
+  readonly reportsRead: () => Set<string>;
   // See `AgentStart`.
   readonly afterCompact: (most: number) => string | undefined;
   // It is about to be ended. Nothing if that need not wait. Never rejects.
@@ -198,13 +200,18 @@ export class AgentProcess {
   }
 
   #toolsNow(): string {
-    const { list } = toolCalls(this.#parts, this.#log, () => false);
+    const { list } = toolCalls(
+      this.#parts,
+      this.#log,
+      () => false,
+      () => new Set(),
+    );
     return list.map(({ name }) => name).join(' ');
   }
 
   // One that is let go of may still run for a while. It is not heard, and can do nothing here.
   #hooksOf(run: Run): Pick<AgentStart, 'onEvent' | 'tools' | 'afterCompact'> {
-    const { hear, mayAsk, afterCompact } = this.#hooks;
+    const { hear, mayAsk, reportsRead, afterCompact } = this.#hooks;
     return {
       onEvent: (event) => {
         if (this.#run !== run) return;
@@ -216,7 +223,7 @@ export class AgentProcess {
         }
         hear(event);
       },
-      tools: toolCalls(this.#parts, this.#log, () => this.#run === run && mayAsk()),
+      tools: toolCalls(this.#parts, this.#log, () => this.#run === run && mayAsk(), reportsRead),
       afterCompact: (most) => (this.#run === run ? afterCompact(most) : undefined),
     };
   }
