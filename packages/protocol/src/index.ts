@@ -1,4 +1,5 @@
 export { attachmentLimits } from './attachment-limits.ts';
+export { branchName } from './branch-name.ts';
 export { carryOver } from './carry-over.ts';
 export type { ChannelMessage } from './channel-message.ts';
 export { channelMessage } from './channel-message.ts';

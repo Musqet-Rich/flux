@@ -26,15 +26,18 @@ const names: ReadonlySet<string> = new Set([
 const stepOf = (step: Step | undefined): Outcome => step ?? { refused: 'not_possible' };
 
 // "Go on?", "Try again" and "Look again": what is held may go, and who pays is looked at anew.
-// With nothing in the queue that could go the agent is told to carry on.
+// With nothing in the queue that could go the agent is told to carry on, unless it has not begun: then
+// there is nothing to carry on with, and its first message is all that it is to get.
 const goOn = (log: SessionLog, { attachments, newId }: SessionParts): Outcome => {
   const { session } = log;
   const queue = log.queue();
   const freed = turnEntries.letGo(log);
-  const isIdle = log.state()?.doing === 'none';
+  const { doing, turn = null } = log.state() ?? {};
+  const isIdle = doing === 'none';
   if (
     queue.some(({ message }) => attachments.hasAll(message?.attachments)) ||
-    (queue.length > 0 && !isIdle)
+    (queue.length > 0 && !isIdle) ||
+    (isIdle && turn === null)
   ) {
     return { entries: freed, session, isFreed: true };
   }

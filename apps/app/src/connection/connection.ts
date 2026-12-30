@@ -35,7 +35,7 @@ export interface ConnectionOptions {
   version: string;
 }
 
-type Read = 'search' | 'session.cost';
+type Read = 'search' | 'session.cost' | 'box.repos';
 type Once = 'pairing.open' | 'pairing.answer' | 'pairing.cancel';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 
@@ -151,7 +151,7 @@ export class Connection implements Watched<LineState> {
   };
 
   // Gives an order, and insists until there is a result or its time is over.
-  readonly command: Commander['send'] = (name, to, args) => this.#commander.send(name, to, args);
+  readonly command: Commander['send'] = (...order) => this.#commander.send(...order);
 
   // One session, kept up to date until it is closed.
   readonly follow = (id: string): SessionFeed => {

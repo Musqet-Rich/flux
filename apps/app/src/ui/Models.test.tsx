@@ -95,6 +95,9 @@ test('what one box has is not offered on another, nor sent to it', () => {
     one.parts.fresh.box.set(second);
   });
   expect(names(one.page, 'Model')).toEqual(['Default: Small', 'Small']);
+  expect(one.page.textContent).toContain(
+    'Attic does not have the model middle, so it starts with the default.',
+  );
   one.click('Start');
   expect(one.opens()[0]?.to).toBe(second);
   expect(one.opens()[0]?.args).not.toHaveProperty('model');

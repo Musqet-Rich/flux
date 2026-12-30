@@ -1,6 +1,6 @@
 import type { OfferedAgent, OfferedModel } from '@flux/protocol';
 
-import type { Meant } from './offered-models.ts';
+import type { Meant, ModelChoice } from './offered-models.ts';
 
 const agents: ReadonlyMap<string, string> = new Map([['claude', 'Claude Code']]);
 
@@ -40,6 +40,25 @@ const lackText = ({ model, lacks }: Meant, box: string): string | undefined => {
   return parts.length === 0 ? undefined : parts.join(' ');
 };
 
+// What was chosen for a new session, on another box or with another model, and is not here.
+const lostText = (
+  { model, effort }: Partial<ModelChoice>,
+  meant: OfferedModel | undefined,
+  box: string,
+): string | undefined => {
+  const parts = [
+    ...(typeof model === 'string'
+      ? [`${box} does not have the model ${model}, so it starts with the default.`]
+      : []),
+    ...(typeof effort === 'string'
+      ? [
+          `${meant?.name ?? box} does not have the effort ${effortName(effort)}, so it starts with the default.`,
+        ]
+      : []),
+  ];
+  return parts.length === 0 ? undefined : parts.join(' ');
+};
+
 const unknownText = (box: string): string =>
   `${box} has not said which models it has, so there is none to choose.`;
 
@@ -53,6 +72,7 @@ export const modelText = {
   defaultModel,
   defaultEffort,
   lackText,
+  lostText,
   unknownText,
   noEfforts,
 };

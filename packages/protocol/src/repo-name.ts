@@ -25,6 +25,9 @@ const withScheme =
 // As git and scp write it. One letter in front of the colon is a disk of Windows.
 const withoutScheme = /^(?:[^/:@]*@)?(?<host>\[[^\]/@]+\]|[^/:@[\]]{2,}):(?!:|\/\/)(?<path>.*)$/u;
 
+// An address that was encoded once more hides its user in the path.
+const hidesUser = /%(?:40|3a)/iu;
+
 const clean = (path: string): string =>
   path
     .replace(/[?#].*$/u, '')
@@ -34,7 +37,7 @@ const clean = (path: string): string =>
     .replace(/(?:\/?\.git)$/iu, '');
 
 const isName = (value: unknown): value is string =>
-  isShaped(value) && value.length <= longest && !/\.git$/iu.test(value);
+  isShaped(value) && value.length <= longest && !/\.git$/iu.test(value) && !hidesUser.test(value);
 
 // The name for a host and a path. Nothing if they make none.
 const write = ({ host, path }: Pick<RepoAddress, 'host' | 'path'>): string | undefined => {

@@ -127,6 +127,24 @@ const orders: Broken[] = [
   },
 ];
 
+const repos: Broken[] = [
+  {
+    check: 'a box says which repos it has, each by a name that holds no address',
+    toApp: results((result) =>
+      result['repos'] === undefined
+        ? result
+        : { repos: [{ repo: { remote: 'https://example.invalid/a' }, folder: '/a' }] },
+    ),
+  },
+  {
+    check: 'a repo that is named by its address is refused, and nothing of it is written',
+    toApp: () => (message) =>
+      message.error
+        ? { ...message, error: { ...message.error, text: 'a-made-up-token' } }
+        : message,
+  },
+];
+
 const pages: Broken[] = [
   {
     check: 'the pages of a session, newest first, leave nothing out',
@@ -161,6 +179,7 @@ export const brokenVersions: readonly Broken[] = [
   ...lists,
   ...values,
   ...orders,
+  ...repos,
   ...pages,
   ...brokenTurns,
 ];

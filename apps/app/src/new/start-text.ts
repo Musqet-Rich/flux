@@ -6,11 +6,12 @@ export interface StartText {
   isBad: boolean;
 }
 
-const refusal = ({ folder, code }: Starting & { is: 'refused' }, name: string): string => {
+const refusal = ({ where, isRepo, code }: Starting & { is: 'refused' }, name: string): string => {
   if (code === 'not_possible') {
-    return folder === ''
+    if (isRepo) return `The repo ${where} is not there on ${name}.`;
+    return where === ''
       ? `The folder for your repos is not there on ${name}.`
-      : `There is no folder ${folder} on ${name}.`;
+      : `There is no folder ${where} on ${name}.`;
   }
   if (code === 'unsupported') return `Flux on ${name} cannot start this session. Update it there.`;
   if (code === 'failed') return `The disk of ${name} is full.`;
