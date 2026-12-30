@@ -132,7 +132,7 @@ test('it is not removed until a box knows of it, and that is said', () => {
   one.click('Remove Harbour');
   one.click('Go on');
   settledClick(one, 'Yes, remove');
-  expect(text(one)).toContain('Not removed yet: Harbour.');
+  expect(text(one)).toContain('Removal not confirmed yet: Harbour.');
   one.box(() => {
     network.removed.set([{ member: { id: harbour, name: 'Harbour' }, isKnown: true }]);
   });

@@ -266,6 +266,10 @@
   height: 20px;
   accent-color: var(--accent);
 }
+/* This page scrolls as a whole. */
+.members .asks {
+  max-height: none;
+}
 .members .note {
   padding: 10px 12px;
   background: var(--panel2);

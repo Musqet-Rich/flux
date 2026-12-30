@@ -28,8 +28,9 @@ export const RemovedNotes = ({ view: { removed, values }, wasLost }: Props): Rea
     <output>
       {open === '' ? null : (
         <p className="note bad">
-          Not removed yet: {open}. This app has stopped using it, but no other box knows of it. It
-          is done as soon as this app reaches one, so open Flux here until this says so.
+          Removal not confirmed yet: {open}. This app has stopped using what you removed, but it is
+          not known whether another box has heard of it. Open Flux here with a connection until this
+          says Removed.
         </p>
       )}
       {done === '' ? null : (
