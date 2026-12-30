@@ -1,3 +1,6 @@
+import type { FluxItem } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
+
 import type { Draft } from '../log/log-store.ts';
 import type { WorktreeMade } from '../repos/open-repos.ts';
 import { afterTurn } from './after-turn.ts';
@@ -13,6 +16,7 @@ const ours = (log: SessionLog, id: string, status: 'waiting' | 'held', text: str
   log.entry('queue', {
     id,
     from: 'flux',
+    what: 'worktree' satisfies FluxItem,
     mode: 'steer',
     status,
     turn: null,
@@ -39,13 +43,13 @@ const moved = (log: SessionLog, { folder, branch, text }: WorktreeMade, id: stri
   const hasAsked = (waits?.worktree ?? null) !== null;
   if (!hasAsked && !turn) return [];
   const queue = log.queue();
-  const before = queue.filter(({ from }) => from === 'flux');
+  const before = queue.filter((one) => fluxItem.isOfItsWork(one));
   const told = before.flatMap(({ message }) => message?.text ?? []);
   const goesOn = hasAsked && (turn?.how === 'finished' || turn?.how === 'cut');
   const isTold = told.some((one) => one.endsWith(goOn));
   const last = goesOn ? goOn : goByThePerson;
   // With nothing of the person's to go by, it waits for that.
-  const isDue = goesOn || isTold || log.waiting().some(({ from }) => from !== 'flux');
+  const isDue = goesOn || isTold || log.waiting().some((one) => !fluxItem.isOfItsWork(one));
   const words = [placeOf(folder, branch), text, ...told, ...(isTold ? [] : [last])];
   return [
     ...before.map((item) => turnEntries.drop(log, item)),
@@ -92,7 +96,7 @@ const givenUp = (log: SessionLog, newId: () => string, hasFiles: boolean): Draft
   if (!waits?.worktree || why !== 'worktree_failed') return [];
   // After an account that ran out, the message goes in place of "carry on".
   const isInPlace = turn?.how === 'out' && hasFiles;
-  const before = isInPlace ? [] : log.queue().filter(({ from }) => from === 'flux');
+  const before = isInPlace ? [] : log.queue().filter((one) => fluxItem.isOfItsWork(one));
   const told = before.flatMap(({ message }) => message?.text ?? []);
   const last = hasFiles || told.length > 0 ? [] : [goByThePerson];
   return [

@@ -1,4 +1,5 @@
-import type { QueueItem, SessionState, TopicData } from '@flux/protocol';
+import type { FluxItem, QueueItem, SessionState, TopicData } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import { network } from './network.ts';
 import { pretendClear } from './pretend-clear.ts';
@@ -16,7 +17,7 @@ export interface RunnerParts extends RunningParts {
   tool: (data: TopicData['tool']) => void;
 }
 
-type Told = Pick<QueueItem, 'id' | 'mode' | 'message'>;
+type Told = Pick<QueueItem, 'id' | 'mode' | 'message' | 'what'>;
 
 // Runs the sessions of the boxes that are awake (4-session-life, 3.2 to 3.4). What only makes
 // entries gives them back, so that they are written in one go with the result of the command.
@@ -82,14 +83,16 @@ export class PretendRunner {
   // A message from Flux, ahead of the queue (3.2).
   carryOn(session: string, id: string): Draft[] {
     const text = 'Carry on where you stopped. A command that was running may not have finished.';
-    return this.tell(session, { id, mode: 'steer', message: { text } }, 'flux');
+    const what: FluxItem = 'carry_on';
+    return this.tell(session, { id, what, mode: 'steer', message: { text } }, 'flux');
   }
 
   // It also lets go of what was held (3.4).
-  tell(session: string, { id, mode, message }: Told, from = 'operator'): Draft[] {
+  tell(session: string, { id, what = null, mode, message }: Told, from = 'operator'): Draft[] {
     const item: QueueItem = {
       id,
       from,
+      what,
       mode,
       status: 'waiting',
       turn: null,
@@ -151,7 +154,7 @@ export class PretendRunner {
     const steers = rest.filter(({ mode }) => mode === 'steer');
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
-    const openedBy = first.from === 'flux' ? 'carry_on' : 'message';
+    const openedBy = fluxItem.isOfItsWork(first) ? 'carry_on' : 'message';
     write([
       ...this.#given(session, first, id),
       this.state(session, {

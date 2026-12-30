@@ -1,4 +1,5 @@
 import type { QueueItem, SessionState } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import type { Draft } from './pretend-log.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
@@ -24,7 +25,7 @@ export const pretendClear = (
   const { doing, turn, background, history, why } = sessions.state(session) ?? {};
   const isAtWork = doing !== 'none' || (background ?? []).length > 0;
   if (isAtWork || !turn || turn.id === history?.after) return undefined;
-  const ours = sessions.waiting(session).filter(({ body }) => body.from === 'flux');
+  const ours = sessions.waiting(session).filter(({ body }) => fluxItem.isOfItsWork(body));
   const words = ours.length === 0 ? text : `${text} ${notTold}`;
   return [
     { kind: 'note', session, ...sessions.owner(session), body: { text: words, history: id } },

@@ -1,4 +1,5 @@
 import type { LatestTurn, QueueItem, SessionState } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import type {
   AgentEvent,
@@ -164,7 +165,7 @@ export class CurrentTurn {
     const { message } = item;
     if (!message) return undefined;
     const given: GivenMessage = { item, message, sent: false, saidRead: false };
-    const turn = this.#open(item.from === 'flux' ? 'carry_on' : 'message');
+    const turn = this.#open(fluxItem.isOfItsWork(item) ? 'carry_on' : 'message');
     const isStuck = this.#mayStillBeStuck;
     try {
       const begun = turnEntries.begin(this.#log, turn, given, { isStart, isStuck });

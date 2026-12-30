@@ -1,4 +1,5 @@
 import type { SessionState } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
 import { afterTurn } from './after-turn.ts';
@@ -25,7 +26,7 @@ const stands = (log: SessionLog): Partial<SessionState> => {
   // It was opened for that worktree, and works nowhere else.
   const needsIt = why === 'worktree_failed' && (repo ?? null) !== null && (folder ?? null) === null;
   if ((why ?? null) === null || needsIt) return {};
-  const queue = log.queue().filter(({ from }) => from !== 'flux');
+  const queue = log.queue().filter((one) => !fluxItem.isOfItsWork(one));
   if (queue.length > 0 && !ofItsWork.has(why)) return {};
   return queue.some(({ status }) => status === 'held')
     ? { run: 'needs_you', why: 'held' }
@@ -35,7 +36,7 @@ const stands = (log: SessionLog): Partial<SessionState> => {
 // What is written once the agent of a session is to begin anew in this history (4-session-life, 3.10).
 // Its last work goes with what it knew: that it is to carry on, and a worktree that it asked for.
 export const clearEntries = (log: SessionLog, history: { id: string; after: string }): Draft[] => {
-  const ours = log.queue().filter(({ from }) => from === 'flux');
+  const ours = log.queue().filter((one) => fluxItem.isOfItsWork(one));
   const text = ours.length === 0 ? cleared : `${cleared} ${notTold}`;
   return [
     log.entry('note', { text, history: history.id }),

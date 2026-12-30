@@ -1,0 +1,122 @@
+import type { QueueItem, SessionState } from '@flux/protocol';
+import { expect, test } from 'vitest';
+
+import { noDetails } from '../../test/no-details.ts';
+import { messageEntries } from '../commands/message-entries.ts';
+import type { Draft } from '../log/log-store.ts';
+import { clearEntries } from './clear-entries.ts';
+import type { SessionLog } from './session-log.ts';
+import { Turn } from './turn.ts';
+import { turnEntries } from './turn-entries.ts';
+import { worktreeEntries } from './worktree-entries.ts';
+
+// What Flux tells an agent that is not about its own work, such as what became of a pull request, is
+// a message like that of a person. Nothing that ends or replaces "carry on" may take it out.
+
+const WAKE = '00000000-0000-4000-8000-00000000000a';
+const NEW = '00000000-0000-4000-8000-00000000000b';
+const text = 'The checks are done.';
+const asks = { compact: null, worktree: { repo: { remote: 'example.invalid/team/web' } } };
+
+const wake = (status: QueueItem['status'] = 'waiting'): QueueItem => ({
+  id: WAKE,
+  from: 'flux',
+  what: 'pull_request',
+  mode: 'queue',
+  status,
+  message: { text },
+});
+
+const logOf = (state: Partial<SessionState>, ...queue: readonly QueueItem[]): SessionLog => {
+  const log = {
+    session: 'a session',
+    now: () => 1000,
+    state: () => state,
+    queue: () => queue,
+    waiting: () => queue.filter(({ status }) => status === 'waiting'),
+    entry: (kind: string, body: object) => ({ kind, body }),
+    change: (body: object) => ({ kind: 'session.state', body }),
+  };
+  return log as unknown as SessionLog;
+};
+const turn = (): Turn =>
+  new Turn(
+    'a session',
+    { id: 'a turn', openedBy: 'message' },
+    { live: () => {}, details: noDetails },
+  );
+const over = (how: 'out' | 'finished'): SessionState['turn'] => ({
+  id: 'a turn',
+  openedBy: 'message',
+  how,
+  ended: 1000,
+});
+const inQueue = (drafts: readonly Draft[]): unknown[] =>
+  drafts.filter(({ kind }) => kind === 'queue').map(({ body }) => body);
+const send = (log: SessionLog): readonly Draft[] =>
+  messageEntries(log, { id: 'mine', newId: () => NEW }, { message: { text: 'x' }, mode: 'queue' });
+
+test('a message in place of "carry on" leaves it', () => {
+  const log = logOf({ turn: over('out') }, wake());
+  expect(inQueue(send(log))).toEqual([expect.objectContaining({ id: 'mine' })]);
+});
+
+test('with a worktree that was given up it goes into the turn that says so', () => {
+  const log = logOf({ why: 'worktree_failed', turn: over('finished'), afterTurn: asks }, wake());
+  expect(inQueue(send(log))).toEqual([
+    expect.objectContaining({ id: NEW, what: 'worktree', message: { text: expect.any(String) } }),
+    { ...wake(), mode: 'steer' },
+    // It is not the first that waits, so it keeps its own mode.
+    expect.objectContaining({ id: 'mine', mode: 'queue' }),
+  ]);
+  expect(JSON.stringify(inQueue(send(log))[0])).not.toContain(text);
+});
+
+test('a new folder leaves it, and the agent hears of the folder with it', () => {
+  const log = logOf({ turn: over('finished') }, wake());
+  const made = { folder: '/a', repo: asks.worktree.repo, branch: 'topic', text: 'It is made.' };
+  expect(inQueue(worktreeEntries.made(log, made, NEW))).toEqual([
+    expect.objectContaining({ id: NEW, what: 'worktree', status: 'waiting' }),
+  ]);
+});
+
+test('once the context is cleared, a held one is what the session waits with', () => {
+  const log = logOf({ run: 'needs_you', why: 'cut' }, wake('held'));
+  expect(clearEntries(log, { id: 'new', after: 'last' }).at(-1)?.body).toMatchObject({
+    run: 'needs_you',
+    why: 'held',
+  });
+});
+
+test('at the end of a turn that ran out it goes next, and the chat says what that leaves out', () => {
+  const log = logOf({}, wake());
+  const ended = {
+    kind: 'turn-ended',
+    how: 'out',
+    why: 'limit',
+    reason: 'used up',
+    answered: [],
+    usage: [],
+  } as const;
+  const more = { read: [], account: null, carryOn: NEW, waiting: [wake()] };
+  const drafts = turnEntries.end(log, turn(), ended, more);
+  expect(inQueue(drafts)).toEqual([]);
+  expect(JSON.stringify(drafts)).toContain('What waits here goes next');
+});
+
+const cut = { account: null, history: undefined, hold: false };
+
+test('a Stop before it was read holds it', () => {
+  const item = { ...wake('given'), message: null };
+  const given = [{ item, message: { text }, sent: false, saidRead: false }];
+  expect(inQueue(turnEntries.cut(logOf({}), turn(), { ...cut, how: 'stopped', given }))).toEqual([
+    { ...wake('held'), mode: 'steer', turn: null },
+  ]);
+});
+
+test('"carry on" after a crash goes beside it, and not in its place', () => {
+  const ending = { ...cut, how: 'cut', given: [], carryOn: NEW } as const;
+  expect(inQueue(turnEntries.cut(logOf({}, wake()), turn(), ending))).toEqual([
+    expect.objectContaining({ id: NEW, what: 'carry_on' }),
+  ]);
+});

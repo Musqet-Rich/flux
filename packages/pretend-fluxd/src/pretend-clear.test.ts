@@ -33,7 +33,11 @@ test('it leaves the chat, with a line, and is refused while a turn runs', () => 
 });
 
 test('a "carry on" and a compacting that still wait go with it, and what the person wrote stays', () => {
-  const waits = (id: string, from: string): Extract<KnownEntry, { kind: 'queue' }> => ({
+  const waits = (
+    id: string,
+    from: string,
+    what?: string,
+  ): Extract<KnownEntry, { kind: 'queue' }> => ({
     type: 'entry',
     kind: 'queue',
     text: '',
@@ -42,7 +46,7 @@ test('a "carry on" and a compacting that still wait go with it, and what the per
     stamp: 1,
     time: 1,
     session: director,
-    body: { id, from, mode: 'queue', status: 'waiting', message: { text: id } },
+    body: { id, from, what, mode: 'queue', status: 'waiting', message: { text: id } },
   });
   const drafts = pretendClear(
     {
@@ -53,7 +57,11 @@ test('a "carry on" and a compacting that still wait go with it, and what the per
         afterTurn: { compact: { keep: null } },
       }),
       owner: () => ({ box: network.harbour, term: 1 }),
-      waiting: () => [waits('on', 'flux'), waits('mine', 'operator')],
+      waiting: () => [
+        waits('on', 'flux'),
+        waits('mine', 'operator'),
+        waits('passed', 'flux', 'pull_request'),
+      ],
     },
     director,
     {

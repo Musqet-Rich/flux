@@ -207,18 +207,22 @@ A `command` entry, in the log of the box that accepted it:
 
 A `command.result` entry, in the log of the box that acted on it:
 
-| State     | Meaning                                                                                                                                           |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `started` | begun; it touches files or processes                                                                                                              |
-| `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no |
-| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`                                                   |
-| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                              |
+| State     | Meaning                                                                                                                                                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `started` | begun; it touches files or processes                                                                                                                                                                                       |
+| `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no: before the command was started, or before the agent was given the order |
+| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`                                                                                                                            |
+| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                                                                                                       |
 
 `until` by type: `stop`, 2 minutes. Anything else that acts on a box or worktree, 10 minutes. A manager's order, 24 hours (6-director). An update, and the operator's message (steer or queue), new session or `session.model`, 7 days; the app shows "waiting for (box)" with a cancel button.
 
 **Known limit:** once a box has taken a new session for one that is away, only the open page shows it. After a reload the app says nothing of it and cannot take it back, for up to 7 days: there is no session in the list yet, and what was written is gone from the screen. Whoever writes it again gets two sessions. Until a box has taken it, it is held by the page alone, and the app says to keep that open.
 
 **`session.open`** names the repo to work in as `repo`, in either form (4-session-life, 2.1), and optionally a `branch` of it. By its remote address the session always gets a worktree. By box and folder it starts in that folder itself, unless `worktree` is yes: then it gets a worktree too. A box that does not know that field would start in the folder, and an older one refuses an address, so whoever wants a worktree puts the feature `worktree` in `needs`. The answer comes before the worktree is made; whether that works is told by the state of the session.
+
+**`session.send`** carries the message and its `mode`, `steer` or `queue`. With `onlyToKnow` the agent is only to know of it, and no turn starts for it (6-director, 3.2). Its mode is then `queue`. A box that does not know that field would start a turn, so whoever sets it puts the feature `only-to-know` in `needs`.
+
+**`cancel`** withdraws the command that it names. If that is an order, it also leaves the queue, as long as the agent was not given it. A session can name only an order to a session whose manager it is now (6-director, 3.2). Anything else is `not_allowed`.
 
 **`session.model`** changes the model or effort of an open session. It carries `model` and `effort`, each optional; `null` goes back to the default. The model holds from the next request, the effort from the next turn (4-session-life, 3.8). It waits as long as a message does, 24 hours from a manager, so it never runs out before one sent with it.
 

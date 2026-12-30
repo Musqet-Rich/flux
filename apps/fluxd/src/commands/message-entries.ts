@@ -1,4 +1,5 @@
 import type { CommandArgs } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
 import { folderMessage } from '../session/folder-message.ts';
@@ -19,7 +20,7 @@ const replaced =
 // a crash stays, as the agent has yet to hear what became of its work.
 const carryOns = (log: SessionLog): Draft[] => {
   if (log.state()?.turn?.how !== 'out') return [];
-  const ours = log.queue().filter(({ from }) => from === 'flux');
+  const ours = log.queue().filter((one) => fluxItem.isOfItsWork(one));
   if (ours.length === 0) return [];
   return [
     ...ours.map((item) => folderMessage.keep(log, item, 'waiting') ?? turnEntries.drop(log, item)),
@@ -36,9 +37,10 @@ export const messageEntries = (
   { message, mode }: CommandArgs['session.send'],
 ): Draft[] => {
   const givenUp = worktreeEntries.givenUp(log, newId, hasFiles);
-  const isFirst = log.queue().every(({ from }) => from === 'flux');
+  const isFirst = log.queue().every((one) => fluxItem.isOfItsWork(one));
   // What Flux says of that opens the turn, and a steer goes into the same one.
-  const [first] = givenUp.length === 0 ? [] : log.queue().filter(({ from }) => from !== 'flux');
+  const [first] =
+    givenUp.length === 0 ? [] : log.queue().filter((one) => !fluxItem.isOfItsWork(one));
   return [
     ...turnEntries.letGo(log),
     ...(hasFiles ? carryOns(log) : []),

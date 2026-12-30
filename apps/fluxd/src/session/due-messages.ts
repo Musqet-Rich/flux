@@ -1,4 +1,5 @@
 import type { QueueItem } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -29,7 +30,7 @@ export const dueMessages = (
       (one) => attachments.path(one) === undefined,
     );
     if (missing.length === 0) {
-      if (!isHeldUp || body.from === 'flux') due.push(body);
+      if (!isHeldUp || fluxItem.isOfItsWork(body)) due.push(body);
       continue;
     }
     const last = Math.max(time, ...missing.map((one) => attachments.at(one)));
