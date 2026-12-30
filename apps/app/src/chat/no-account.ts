@@ -16,7 +16,7 @@ export const noAccount = (
   const isIn = picked === undefined ? signedIn.length > 0 : picked.state?.signedIn === true;
   if (!isIn) {
     return {
-      text: `Claude Code is not signed in on ${name}${picked === undefined ? '' : ` with ${picked.name}`}. Sign in there, in a terminal:`,
+      text: `Claude Code is not signed in on ${name}${picked === undefined ? '' : ` with ${picked.name}`}. Sign in on that computer itself, in its own terminal:`,
       command: 'claude auth login',
       goOn: again,
     };

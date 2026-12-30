@@ -14,6 +14,24 @@
   --dangerfg: light-dark(#f7f0e0, #1c1300);
   --ok: light-dark(#3d6a12, #8fd000);
   --warn: light-dark(#6e5d00, #ffe000);
+  /* The sixteen that programs name in a terminal. All can be read on --bg, so black and white are
+     not quite that. */
+  --ansi-0: light-dark(#3a2e1c, #8a7a5c);
+  --ansi-1: light-dark(#ad2a1a, #ff6a4d);
+  --ansi-2: light-dark(#3d6a12, #8fd000);
+  --ansi-3: light-dark(#6e5d00, #ffd000);
+  --ansi-4: light-dark(#1f5a96, #6cb2ff);
+  --ansi-5: light-dark(#8a2f7a, #e88ae0);
+  --ansi-6: light-dark(#0f6660, #4fd0c4);
+  --ansi-7: light-dark(#6b5636, #d8cbb0);
+  --ansi-8: light-dark(#6b5636, #a89878);
+  --ansi-9: light-dark(#c02a14, #ff8a70);
+  --ansi-10: light-dark(#366300, #a8e83a);
+  --ansi-11: light-dark(#6a5200, #ffe45c);
+  --ansi-12: light-dark(#1a53b0, #94c8ff);
+  --ansi-13: light-dark(#96268a, #f4a8ee);
+  --ansi-14: light-dark(#005f6e, #80e6dc);
+  --ansi-15: light-dark(#3a2e1c, #fff4dc);
   --code: ui-monospace, SFMono-Regular, Menlo, monospace;
   /* Of the browser's own size, so that whoever has set that larger gets it here too. */
   --fs: 0.9375rem;

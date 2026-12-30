@@ -1,0 +1,96 @@
+/* A terminal: what was said scrolls, and the line to type in stays below it. */
+.about:has(> .terminal) {
+  display: flex;
+  overflow: hidden;
+}
+.terminal {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.term {
+  flex: 1;
+  min-height: 0;
+  /* The end is where it starts, and stays there while more comes. */
+  display: flex;
+  flex-direction: column-reverse;
+  /* `stayPut` does it, and the two together go too far. */
+  overflow-anchor: none;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 11px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font: 0.86em / 1.6 var(--code);
+}
+.term p {
+  margin: 0;
+}
+.runs {
+  /* A few lines stand at the top. */
+  margin-bottom: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.typed {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.term :is(code, pre) {
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.term .btn {
+  flex: none;
+}
+.typed .btn {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 0.9em;
+}
+.tin {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+.tin input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 11px;
+  font-family: var(--code);
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.terminal > .note {
+  flex: none;
+}
+.terminal > .note:empty {
+  display: none;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .tin input {
+    min-height: 44px;
+  }
+  /* Easy to touch, and no higher than the line it stands on. */
+  .typed .btn {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -11px -8px -11px 0;
+    background: none;
+    border: 0;
+    text-decoration: underline;
+  }
+}

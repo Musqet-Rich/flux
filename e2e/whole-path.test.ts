@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { basename } from 'node:path';
 import type { TestContext } from 'node:test';
 import { test } from 'node:test';
 
@@ -101,6 +102,18 @@ const stopTurn = async (page: Page): Promise<void> => {
   await page.shows('begun: wait until I stop you');
   await page.press('Stop');
   await page.shows('Stopped');
+};
+
+// Runs one command in the folder of the session that is open, and stops it.
+const useTerminal = async (page: Page, project: string): Promise<void> => {
+  await page.press('Details');
+  await page.press('Terminal');
+  await page.write('Command', 'basename "$PWD"; sleep 1000');
+  await page.press('Run');
+  assert.deepEqual(await page.texts('.term pre', 1), [`${basename(project)}\n`]);
+  await page.press('Stop');
+  await page.shows('Stopped.');
+  await page.press('Close details');
 };
 
 const answered = (text: string): string[] => [`You: ${text}`, `Agent: re: ${text}`];
@@ -214,6 +227,9 @@ await test('from the link to the removal', { timeout: 180_000 }, async (t) => {
   await stopTurn(page);
   await page.reload();
   await hasChat(page, untilStop);
+
+  t.diagnostic('a command is run in the terminal, and stopped');
+  await useTerminal(page, project);
 
   t.diagnostic('fluxd is killed, and started again');
   await killInTurn(page, fluxd);
