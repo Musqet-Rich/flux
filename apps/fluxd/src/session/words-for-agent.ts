@@ -20,7 +20,8 @@ interface Words {
   readonly entries: readonly Draft[];
 }
 
-// They were in a context that was compacted, so nobody knows how much of them is left.
+// They were in a context that was compacted, or went with a message that may not have been read, so
+// nobody knows how much of them the agent has.
 const inPart = 'old';
 
 // Tells one text from another. The text itself is in the setting, and not in every session.
@@ -49,6 +50,7 @@ const wasRead = (log: SessionLog, { message, turn }: InstructionsGiven): boolean
 
 // The mark of what the agent goes by, or null if it has none.
 const knownTo = (log: SessionLog, last: InstructionsGiven | undefined): string | null => {
+  if (last?.unsure === true) return inPart;
   const known = (last && wasRead(log, last) ? last.now : last?.before) ?? null;
   const wasCompacted = (log.state()?.contextCompacted ?? null) !== (last?.compacted ?? null);
   return known !== null && wasCompacted ? inPart : known;
@@ -74,9 +76,16 @@ export const wordsForAgent = (
     const isForgotten = hasReadNothing && last !== undefined;
     return { text: whole, entries: isForgotten ? [session.change({ instructions: null })] : [] };
   }
-  // It was said when the message was sent that the agent did not read.
-  const wasSaid = last !== undefined && last.now === now && !wasRead(session, last);
-  const change = { now, before, message: id, turn: turn.id, compacted: contextCompacted ?? null };
+  // It was said when the message was sent that the agent did not read, or perhaps did not.
+  const wasSaid = last?.now === now && (last.unsure === true || !wasRead(session, last));
+  const change = {
+    now,
+    before,
+    message: id,
+    turn: turn.id,
+    compacted: contextCompacted ?? null,
+    unsure: null,
+  };
   return {
     text: [wanted === null ? gone : given(wanted), next, whole].join('\n\n'),
     entries: [

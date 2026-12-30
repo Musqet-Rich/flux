@@ -53,6 +53,10 @@ test('the text is saved over the one that was seen, and says when it applies', a
     { body: { name: 'instructions', value: 'Be kind' }, stamp: 4 },
   ]);
   expect(text(one)).toContain('Saving.');
+  type(one, 'Be kinder');
+  // If the first is refused, there has to be something to go back to.
+  expect(one.page.textContent).not.toContain('Discard changes');
+  type(one, 'Be kind');
   one.box(() => {
     one.seam.line.answer(one.seam.line.last('value.set'), { stamp: 5 });
   });

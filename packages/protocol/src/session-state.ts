@@ -85,6 +85,8 @@ export interface InstructionsGiven {
   turn: string;
   // `contextCompacted` as it was then.
   compacted?: number | null | undefined;
+  // Nobody can tell whether that message was read, so they go again with the next one.
+  unsure?: boolean | null | undefined;
 }
 
 export interface SessionState {
@@ -193,6 +195,7 @@ export const sessionState: Guard<SessionState> = isShape<SessionState>({
       message: ids.isRandom,
       turn: ids.isRandom,
       compacted: isMaybe(isCount),
+      unsure: isMaybe(isBoolean),
     }),
   ),
 });

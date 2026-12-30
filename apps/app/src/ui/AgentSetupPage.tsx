@@ -47,7 +47,7 @@ export const AgentSetupPage = ({ parts }: { parts: AppParts }): ReactElement => 
         <button type="submit" className="btn pri" disabled={!canSave}>
           {theirs === undefined ? 'Save' : 'Save mine'}
         </button>
-        {isUnsaved && theirs === undefined ? (
+        {isUnsaved && theirs === undefined && change?.is !== 'sent' ? (
           <button type="button" className="btn" onClick={drop}>
             Discard changes
           </button>

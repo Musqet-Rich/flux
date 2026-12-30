@@ -306,7 +306,8 @@
         "instructions.before": ["Be brief"],
         "instructions.message": ["a b", null],
         "instructions.turn": ["a b", null],
-        "instructions.compacted": [-1]
+        "instructions.compacted": [-1],
+        "instructions.unsure": ["yes"]
       }
     },
     {

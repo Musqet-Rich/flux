@@ -267,6 +267,14 @@ const lost = (log: SessionLog): Draft[] => {
   return [noteText(log, `${text} ${titles}`)];
 };
 
+// The instructions for all agents that went with a message that may not have been read. They go again:
+// twice does no harm, and without them the agent would go on as if there were none.
+const doubted = (log: SessionLog, unsure: readonly GivenMessage[]): Partial<SessionState> => {
+  const { instructions } = log.state() ?? {};
+  const isDoubted = unsure.some(({ item }) => item.id === instructions?.message);
+  return instructions && isDoubted ? { instructions: { ...instructions, unsure: true } } : {};
+};
+
 // For a turn that the agent did not close itself, once its process is gone. Its history says what
 // it had read (4-session-life, 3.2).
 const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
@@ -297,6 +305,7 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
         ? { run: 'needs_you', why: how }
         : { run: 'finished', why: null }),
       background: null,
+      ...doubted(log, unsure),
     }),
   ];
 };
