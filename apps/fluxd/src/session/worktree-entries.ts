@@ -91,11 +91,16 @@ const goesOnThere =
 // goes on without it, and hears so together with that message. Nothing for a session that was opened
 // with a repo: it never starts without its worktree. Without its files that message comes later, so
 // "carry on" stays, and with nothing else to do the agent is told to wait for the person.
-const givenUp = (log: SessionLog, newId: () => string, hasFiles: boolean): Draft[] => {
+const givenUp = (
+  log: SessionLog,
+  newId: () => string,
+  { hasFiles, isPerson }: { readonly hasFiles: boolean; readonly isPerson: boolean },
+): Draft[] => {
   const { why, afterTurn: waits, turn } = log.state() ?? {};
   if (!waits?.worktree || why !== 'worktree_failed') return [];
-  // After an account that ran out, the message goes in place of "carry on".
-  const isInPlace = turn?.how === 'out' && hasFiles;
+  // After an account that ran out, the message of the person goes in place of "carry on". An order goes
+  // behind it.
+  const isInPlace = turn?.how === 'out' && hasFiles && isPerson;
   const before = isInPlace ? [] : log.queue().filter((one) => fluxItem.isOfItsWork(one));
   const told = before.flatMap(({ message }) => message?.text ?? []);
   const last = hasFiles || told.length > 0 ? [] : [goByThePerson];

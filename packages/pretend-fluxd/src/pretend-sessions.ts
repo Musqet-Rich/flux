@@ -7,7 +7,7 @@ import type {
   SessionRow,
   SessionState,
 } from '@flux/protocol';
-import { ids } from '@flux/protocol';
+import { ids, queueOrder } from '@flux/protocol';
 
 import { freshState } from './fresh-state.ts';
 import type { PageGiven } from './pretend-beside.ts';
@@ -83,14 +83,9 @@ export class PretendSessions {
       }));
   }
 
-  // The one in force of each. Steers first, then by the first entry of each (4-session-life, 3.3):
-  // the log gives them in that order.
+  // The one in force of each, in the order they run. The log gives them by the first entry of each.
   queueEntries(session: string): QueueEntry[] {
-    return this.#log
-      .inForce('queue', session)
-      .toSorted(
-        ({ body: a }, { body: b }) => Number(b.mode === 'steer') - Number(a.mode === 'steer'),
-      );
+    return queueOrder(this.#log.inForce('queue', session), ({ body }) => body);
   }
 
   // What the chat needs beside this page of it.

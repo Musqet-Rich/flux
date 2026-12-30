@@ -122,7 +122,9 @@ const queue = (story: Story, one: Machine): void => {
     ...one.store.queue(at.session).map(({ body }) => [body.id, dice.pick(['held', 'given'])]),
   ] as [string, string][]);
   const mode = dice.pick(['queue', 'steer']);
-  one.write({ kind: 'queue', ...at, body: { id, from: 'operator', mode, status } });
+  // No dice for these: other seeds would then tell of other troubles.
+  const reports = status === 'given' ? [{ id: `report-${id}`, upTo: mode === 'steer' }] : null;
+  one.write({ kind: 'queue', ...at, body: { id, from: 'operator', mode, status, reports } });
 };
 
 const mark = ({ next }: Story, one: Machine, session: string): void => {

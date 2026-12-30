@@ -28,6 +28,13 @@ test('it goes in front of the next message, each with a line of its own', async 
   expect(await say('And on.', lead)).toBe('[From your Lead, "its lead"]\n\nAnd on.');
 });
 
+test('they stand in the order they came in, whoever sent them', async () => {
+  const { box, session, lead, say } = await builder();
+  letKnow(box, session, 'From the Lead.', { by: lead });
+  letKnow(box, session, 'From the operator.');
+  expect(await say('Go on.')).toMatch(/From the Lead\.[^]*From the operator\.[^]*Go on\./u);
+});
+
 test('the operator who writes next brings it too, and so does Flux', async () => {
   const { box, hand, session, lead, say } = await builder();
   const known = '[From your Lead, "its lead", only for you to know]\n\nNote.\n\n';

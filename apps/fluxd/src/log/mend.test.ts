@@ -181,7 +181,7 @@ const textsOf = (store: LogStore): string[] =>
 
 // 1-log, 3.4: as after a restore, it writes to a new log.
 test.each([
-  { what: 'the end', from: (pages: number) => pages - 20, isLeft: true },
+  { what: 'the end', from: (pages: number) => pages - 14, isLeft: true },
   { what: 'all of it', from: () => 0, isLeft: false },
 ])(
   'with $what damaged, no number of its own is used again',

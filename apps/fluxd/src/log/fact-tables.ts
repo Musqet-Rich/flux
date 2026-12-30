@@ -9,14 +9,16 @@
 // - `message`: one of the messages that a page is so many of.
 // - `command`: of a result that a limited member gave, the command.
 // - `waits`: 1 for a message that waits in the queue or is held, 2 for one that is only to be known.
+// - `session` in `d_reports`: of the report itself, and NULL for an item of a queue that names it as given.
+// - `up_to`: the earlier ones of its session are given with it.
 // - `ended`: of a result, any but `started`; of a command, that it has such a one that counts.
 //
 // SQLite keeps these words as they are, and its list of tables has to fit on the first page of the file.
 // If it does not, it moves to any other page, and a log with that one damaged cannot be read at all. So
-// they are written without the line breaks.
+// they are written without the line breaks, and without `NOT NULL` where the primary key says it already.
 export const factTables = `
   CREATE TABLE d_facts (
-    log TEXT NOT NULL, seq INTEGER NOT NULL, stamp INTEGER NOT NULL, term INTEGER NOT NULL,
+    log TEXT, seq INTEGER, stamp INTEGER NOT NULL, term INTEGER NOT NULL,
     session TEXT, kind TEXT NOT NULL, key TEXT, known INTEGER NOT NULL,
     understood INTEGER NOT NULL, owned INTEGER NOT NULL, counts INTEGER NOT NULL,
     raises INTEGER NOT NULL, chat INTEGER NOT NULL, message INTEGER NOT NULL,
@@ -39,24 +41,31 @@ export const factTables = `
   CREATE INDEX d_in_force_reports ON d_in_force (json_extract(key, '$[2]')) WHERE kind = 'report';
   CREATE INDEX d_in_force_waits ON d_in_force (session, waits) WHERE waits > 0;
   CREATE TABLE d_commands (
-    id TEXT NOT NULL, stamp INTEGER NOT NULL, log TEXT NOT NULL, seq INTEGER NOT NULL,
+    id TEXT, stamp INTEGER, log TEXT, seq INTEGER,
     box TEXT NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (id, stamp, log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_commands_open ON d_commands (id) WHERE ended = 0;
   CREATE TABLE d_writers (box TEXT PRIMARY KEY, is_full INTEGER NOT NULL) STRICT, WITHOUT ROWID;
   CREATE TABLE d_about (
-    log TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, session TEXT,
+    log TEXT, seq INTEGER, id TEXT NOT NULL, session TEXT,
     result INTEGER NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_about_id ON d_about (id);
   CREATE INDEX d_about_session ON d_about (session) WHERE session IS NOT NULL;
+  CREATE TABLE d_reports (
+    log TEXT, seq INTEGER, id TEXT, key TEXT, session TEXT, up_to INTEGER NOT NULL,
+    PRIMARY KEY (log, seq, id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX d_reports_session ON d_reports (session, id, key);
   CREATE TABLE d_damaged (
-    log TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (log, seq)
+    log TEXT, seq INTEGER, PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE d_made_by (version TEXT NOT NULL) STRICT;
   CREATE TABLE d_owners (
-    session TEXT NOT NULL, term INTEGER NOT NULL, stamp INTEGER NOT NULL, log TEXT NOT NULL,
-    seq INTEGER NOT NULL, box TEXT NOT NULL, cut_log TEXT NOT NULL, cut_seq INTEGER NOT NULL,
+    session TEXT, term INTEGER, stamp INTEGER, log TEXT,
+    seq INTEGER, box TEXT NOT NULL, cut_log TEXT NOT NULL, cut_seq INTEGER NOT NULL,
     PRIMARY KEY (session, term, stamp, log, seq)
   ) STRICT, WITHOUT ROWID;
-  CREATE INDEX d_owners_cut ON d_owners (cut_log, session);`.replaceAll(/\s+/gu, ' ');
+  CREATE INDEX d_owners_cut ON d_owners (cut_log, session);`
+  .replaceAll(/\s+/gu, ' ')
+  .replaceAll(/ ?([(),=]) ?/gu, '$1');

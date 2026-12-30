@@ -1,5 +1,5 @@
-import type { CommandArgs } from '@flux/protocol';
-import { fluxItem } from '@flux/protocol';
+import type { CommandArgs, QueueItem } from '@flux/protocol';
+import { fluxItem, queueOrder } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
 import { folderMessage } from '../session/folder-message.ts';
@@ -41,29 +41,29 @@ export const messageEntries = (
   { message, mode, sentTo, onlyToKnow }: CommandArgs['session.send'],
 ): Draft[] => {
   const isPerson = !by.startsWith('session:');
-  const item = {
+  const mine: QueueItem = {
     id,
     from: isPerson ? 'operator' : by,
+    mode,
     status: 'waiting',
     turn: null,
     reports: null,
     ...(!isPerson && { sentTo }),
     message,
-  } as const;
-  if (onlyToKnow === true) return toKnow.arrives(log, { ...item, mode: 'queue', onlyToKnow });
-  const givenUp = worktreeEntries.givenUp(log, newId, hasFiles);
-  const isFirst = log.queue().every((one) => fluxItem.isOfItsWork(one));
-  // What Flux says of that opens the turn, and a steer goes into the same one.
-  const [first] =
-    givenUp.length === 0 ? [] : log.queue().filter((one) => !fluxItem.isOfItsWork(one));
+  };
+  if (onlyToKnow === true) return toKnow.arrives(log, { ...mine, mode: 'queue', onlyToKnow });
+  const givenUp = worktreeEntries.givenUp(log, newId, { hasFiles, isPerson });
+  const others = log.queue().filter((one) => !fluxItem.isOfItsWork(one));
+  const able = hasFiles || others.length === 0 ? [...others, mine] : others;
+  // What Flux says of that opens the turn, and what goes first after it goes into the same one.
+  const [first] = givenUp.length === 0 ? [] : queueOrder(able, (one) => one);
   return [
     ...turnEntries.letGo(log),
     ...(hasFiles && isPerson ? carryOns(log) : []),
     ...givenUp,
-    ...(first ? [log.entry('queue', { ...first, mode: 'steer', status: 'waiting' })] : []),
-    log.entry('queue', {
-      ...item,
-      mode: givenUp.length > 0 && isFirst ? 'steer' : mode,
-    }),
+    ...(first && first !== mine
+      ? [log.entry('queue', { ...first, mode: 'steer', status: 'waiting' })]
+      : []),
+    log.entry('queue', { ...mine, mode: first === mine ? 'steer' : mode }),
   ];
 };

@@ -36,12 +36,18 @@ const isAtRest = (box: RunningBox, session: string): boolean =>
 const atRest = (box: RunningBox, session: string): Promise<void> =>
   box.until(() => isAtRest(box, session));
 
-// Starts it again on the same log, until nothing is left to do.
-const again = async (folder: string): Promise<Again> => {
+// Starts it again on the same log, until nothing is left to do. `more`: the operator sends this once
+// nothing goes on by itself, which lets go of what is held.
+const again = async (folder: string, more?: string): Promise<Again> => {
   const agent = fileAgent(folder, () => [{ do: 'say', text: 'Again.' }]);
   const box = await runningBox(agent.agent, { in: folder });
   const { session = '' } = box.store.values('session.state')[0] ?? {};
   box.sessions.look();
+  if (more !== undefined) {
+    const waits = (): boolean => box.queue(session).some(({ status }) => status === 'waiting');
+    await box.until(() => box.state(session)?.doing === 'none' && !waits());
+    box.send(session, more);
+  }
   await atRest(box, session);
   return { box, agent, session };
 };

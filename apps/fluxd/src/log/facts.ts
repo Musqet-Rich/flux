@@ -162,7 +162,7 @@ const add = (desk: Desk, one: Entry): void => {
     for (const session of owned.cutOffIn(log)) judgeSession(desk, session);
   }
   if (entryKinds.understands(one)) {
-    desk.about.add(one);
+    desk.about.add(one, key);
     if (one.kind === 'command.result' && is.counts && one.body.state !== 'started') {
       file.sql('UPDATE d_commands SET ended = 1 WHERE id = ?').run(one.body.id);
     }

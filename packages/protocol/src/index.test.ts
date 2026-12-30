@@ -34,6 +34,7 @@ test('exports exactly the public names', () => {
     'pairingLink',
     'protocolVersion',
     'pushNotice',
+    'queueOrder',
     'rcFormat',
     'readJson',
     'relayMessage',

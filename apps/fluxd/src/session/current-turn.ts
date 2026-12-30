@@ -158,7 +158,9 @@ export class CurrentTurn {
     if (!message) return undefined;
     const given: GivenMessage = { item, message, toKnow, sent: false, saidRead: false };
     const turn = this.#open(fluxItem.isOfItsWork(item) ? 'carry_on' : 'message');
-    const isStuck = this.#mayStillBeStuck;
+    // What somebody writes once the tries are used up is new work, and its manager hears of that anew.
+    const isNewWork = fluxItem.isWritten(item) && this.#paidTries >= mostPaid;
+    const isStuck = this.#mayStillBeStuck && !isNewWork;
     try {
       const begun = turnEntries.begin(this.#log, turn, given, { isStart, isStuck });
       this.write([...entries, ...begun, ...this.#say(note)]);
@@ -170,8 +172,10 @@ export class CurrentTurn {
     this.#given.set(item.id, given);
     this.#isStuck = isStuck;
     this.#payer = payer;
-    // Once it is over, a "carry on" is there only because the person wants it.
-    if (item.from !== 'flux' || this.gate.isTryingOver) {
+    // Once it is over, a "carry on" is there only because the person wants it. Anything else that Flux
+    // sends by itself asks for no more tries.
+    const isWanted = this.gate.isTryingOver && fluxItem.isOfItsWork(item);
+    if (fluxItem.isWritten(item) || isWanted) {
       this.#paidTries = 0;
       this.gate.isTryingOver = false;
     }
@@ -251,9 +255,9 @@ export class CurrentTurn {
     const tries = isOut && this.gate.mayCost(this.#payer) ? this.#paidTries + 1 : 0;
     const { attachments } = this.#parts;
     const waiting = this.#log.queue().filter((one) => attachments.hasAll(one.message?.attachments));
-    const isEnough = tries >= mostPaid && waiting.length === 0;
+    const isSpent = tries >= mostPaid;
+    const isEnough = isSpent && waiting.length === 0;
     const outSince = isOut ? (this.#outSince ?? this.#parts.now()) : undefined;
-    const isLong = outSince !== undefined && this.#parts.now() - outSince >= longOut;
     // A message that the agent still holds opens a turn by itself.
     const mayCarryOn = !this.isStopping && !isEnough && read.length === this.#given.size;
     const holdsMore = read.length < this.#given.size;
@@ -265,14 +269,13 @@ export class CurrentTurn {
       account,
       report: this.#parts.newId(),
       isStopping: this.isStopping,
+      isSpent,
       goesOn: !isEnough && holdsMore,
       state:
         state ??
         this.#stopping?.before ??
         turn.leaves(event.isOwnOrder === true && event.how === 'finished'),
-      ...((isEnough || isLong || (isOut && this.#isStuck)) && {
-        state: { run: 'needs_you' } as const,
-      }),
+      ...(this.#needsSomebody(outSince, isSpent) && { state: { run: 'needs_you' } as const }),
       ...(mayCarryOn && { carryOn: this.#parts.newId() }),
     };
     // The agent does not say it again, so it has to outlast a write that fails.
@@ -287,7 +290,8 @@ export class CurrentTurn {
     this.#paidTries = tries;
     this.#outSince = outSince;
     this.#isStuck = false;
-    this.gate.isTryingOver ||= isEnough;
+    // Not any more after a turn that went well.
+    this.gate.isTryingOver = isEnough;
     this.#close(turn);
   }
 
@@ -397,8 +401,8 @@ export class CurrentTurn {
   // something else than a message is.
   askFirst(away: CameBack, isDue: boolean): void {
     const waiting = this.#log.waiting();
-    const isOld = ({ id, from }: QueueItem): boolean =>
-      from === 'flux' || away.waited.some((one) => one.id === id);
+    const isOld = (item: QueueItem): boolean =>
+      !fluxItem.isWritten(item) || away.waited.some(({ id }) => id === item.id);
     if (waiting.length === 0 && !isDue) return;
     // Whoever wrote since wants it to go on, as after every hold.
     if (waiting.every((one) => isOld(one))) this.write(turnEntries.askFirst(this.#log, away));
@@ -418,6 +422,13 @@ export class CurrentTurn {
   get #mayStillBeStuck(): boolean {
     const { run, why } = this.#log.state() ?? {};
     return run === 'needs_you' && why === 'service' && !this.gate.isTryingOver;
+  }
+
+  // Whether somebody has to know that the service does not answer. `since`: since when, if it does not.
+  // `isSpent`: also if something goes next, as the work that was cut is left.
+  #needsSomebody(since: number | undefined, isSpent: boolean): boolean {
+    if (since === undefined) return false;
+    return isSpent || this.#isStuck || this.#parts.now() - since >= longOut;
   }
 
   #say(note: string | undefined): Draft[] {

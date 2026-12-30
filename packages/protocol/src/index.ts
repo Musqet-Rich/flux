@@ -51,6 +51,7 @@ export { protocolVersion } from './protocol-version.ts';
 export type { PushSignUp } from './push-asks.ts';
 export type { PushNotice } from './push-notice.ts';
 export { pushNotice } from './push-notice.ts';
+export { queueOrder } from './queue-order.ts';
 export { rcFormat } from './rc-format.ts';
 export type { JsonText, Reading, Refusal } from './read-json.ts';
 export { readJson } from './read-json.ts';

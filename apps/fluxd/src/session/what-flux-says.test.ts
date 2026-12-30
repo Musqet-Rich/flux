@@ -100,7 +100,8 @@ test.each(messages)('a Stop holds %s, clearing leaves it, and then it is given',
   expect(inQueue(box, session)).toEqual([[id, 'held']]);
   box.send(session, 'mine');
   await box.turns(session, 3);
-  expect(given).toEqual(['hello', 'From Flux', 'mine']);
+  // The operator goes before it, though it has waited longer.
+  expect(given).toEqual(['hello', 'mine', 'From Flux']);
 });
 
 test.each(messages)('a steer that is %s goes into the turn that runs', async (what) => {

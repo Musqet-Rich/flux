@@ -7,7 +7,15 @@ import type { Machine } from './machine.ts';
 
 // What boxes hold and make of it, in a form that can be compared.
 
-const tables = ['d_facts', 'd_in_force', 'd_owners', 'd_commands', 'd_about', 'd_writers'];
+const tables = [
+  'd_facts',
+  'd_in_force',
+  'd_owners',
+  'd_commands',
+  'd_about',
+  'd_reports',
+  'd_writers',
+];
 
 // Everything that is worked out, but for `raises`: a box's own entries always do that.
 const workedOut = ({ folder }: Machine, leftOut: ReadonlySet<string> = new Set()): unknown =>

@@ -2,16 +2,16 @@ import type { KnownEntry } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { LogFile } from './log-file.ts';
+import { namedReports } from './named-reports.ts';
+import type { Place } from './place.ts';
 
-export interface Place {
-  log: string;
-  seq: number;
-}
+export type { Place };
 
 // Which commands and results are about a session. They are not of it, and a message or a title in
-// one has to go with it all the same (1-log, 3.7).
+// one has to go with it all the same (1-log, 3.7). It also keeps which reports an entry names.
 export interface About {
-  add: (entry: KnownEntry) => void;
+  // `key`: the value that the entry is a version of.
+  add: (entry: KnownEntry, key: string | null) => void;
   // Gives the id of the command, if there was something.
   forget: (place: Place) => string | undefined;
   // Commands to the session, that take it over or that opened it, and their results. Not the result
@@ -34,7 +34,7 @@ const sessionOf = (entry: KnownEntry): string | null => {
   return entry.kind === 'command.result' ? textIn(entry.body.answer, 'session') : null;
 };
 
-export const about = ({ sql }: LogFile): About => ({
+const commandsAbout = ({ sql }: LogFile): About => ({
   add: (entry) => {
     if (entry.kind !== 'command' && entry.kind !== 'command.result') return;
     const isResult = entry.kind === 'command.result';
@@ -67,3 +67,19 @@ export const about = ({ sql }: LogFile): About => ({
       .all(session)
       .map((row) => ({ log: String(row['log']), seq: Number(row['seq']) })),
 });
+
+export const about = (file: LogFile): About => {
+  const commands = commandsAbout(file);
+  const reports = namedReports(file);
+  return {
+    ...commands,
+    add: (entry, key) => {
+      commands.add(entry, key);
+      reports.add(entry, key);
+    },
+    forget: (place) => {
+      reports.forget(place);
+      return commands.forget(place);
+    },
+  };
+};
