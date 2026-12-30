@@ -82,7 +82,9 @@ const wayText = ({ state }: ListedCommand, { isUp, isAwake }: Where): string => 
   if (state.state === 'sending' && !isUp) {
     return 'There is no connection. Keep this page open: it is sent once there is one.';
   }
-  return isAwake === false ? 'It is done when its box wakes.' : 'Being sent.';
+  if (isAwake === false) return 'It is done when its box wakes.';
+  if (state.state === 'sending') return 'Being sent.';
+  return state.state === 'started' ? 'Its box is at it.' : 'Waits for its box.';
 };
 
 const asked = (

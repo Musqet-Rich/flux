@@ -79,6 +79,8 @@ test('how the last press stands: on its way, for a box asleep, without a line, a
   expect(asked([sending])).toEqual({ text: 'Being sent.', isBad: false, isAsked: true });
   expect(asked([sending], { ...here, isAwake: false }).text).toContain('when its box wakes');
   expect(asked([sending], { ...here, isUp: false }).text).toContain('no connection');
+  expect(asked([command({ state: 'accepted' })]).text).toBe('Waits for its box.');
+  expect(asked([command({ state: 'started' })]).text).toBe('Its box is at it.');
   const refused = asked([command({ state: 'refused', code: 'not_possible' })]);
   expect(refused).toMatchObject({ isBad: true, isAsked: false });
   expect(refused.text).toContain('The context was not cleared: something');

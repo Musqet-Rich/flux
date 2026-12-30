@@ -79,6 +79,8 @@ test('compacting that waits for the turn is said in the chat, and can be taken b
   const one = openChat({ state: madeState({ run: 'working', doing: 'turn', turn, afterTurn }) });
   expect(one.page.textContent).toContain('Compacts its context after this turn.');
   one.click('Do not compact');
+  expect(one.page.textContent).toContain('after this turn. Being sent.');
+  one.click('Do not compact');
   expect(sent(one)).toMatchObject([{ name: 'session.compact', args: { wanted: false } }]);
 });
 

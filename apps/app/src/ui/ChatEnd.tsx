@@ -52,24 +52,28 @@ const Settle = ({
 };
 
 // That compacting was asked for, as long as it waits for the turn.
-const Compacts = ({
-  parts: { actions },
-  found: { row },
-}: Pick<Props, 'parts' | 'found'>): ReactElement | null =>
-  (row.state?.afterTurn?.compact ?? null) === null ? null : (
+const Compacts = ({ parts, found }: Pick<Props, 'parts' | 'found'>): ReactElement | null => {
+  const { text, isAsked } = useSessionContext(parts, found).compacting;
+  const { session, state } = found.row;
+  return (state?.afterTurn?.compact ?? null) === null ? null : (
     <div className="fin" data-row tabIndex={-1}>
-      <span className="grow">Compacts its context after this turn.</span>
+      <span className="grow">
+        Compacts its context after this turn.{' '}
+        <output className="small muted">{isAsked ? text : ''}</output>
+      </span>
       <button
         type="button"
         className="btn"
+        aria-disabled={isAsked}
         onClick={() => {
-          actions.compact(row.session, { wanted: false });
+          if (!isAsked) parts.actions.compact(session, { wanted: false });
         }}
       >
         Do not compact
       </button>
     </div>
   );
+};
 
 // That the context is to be cleared, while its box does not have that. If it does not work, that is said
 // with all else that failed. A session whose context is full says it at its button.
