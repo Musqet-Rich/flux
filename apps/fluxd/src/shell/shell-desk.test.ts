@@ -169,16 +169,18 @@ test('a device that is removed loses its command at once, and no other does', as
   expect(await ask(world, 'terminal.run', { id: 'd', command: 'ls' })).toBe('not_found');
 });
 
-const clocks = (): number =>
-  process.getActiveResourcesInfo().filter((name) => name === 'Timeout').length;
-
 test('once all is closed no clock is left, also of a command before the last', async () => {
   const world = await deskWorld();
-  const before = clocks();
+  // So that only the clocks from here on are counted.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   await ask(world, 'terminal.run', { id: 'a', command: 'true' });
   await whole(world, 'a');
   await ask(world, 'terminal.run', { id: 'b', command: 'true' });
   await whole(world, 'b');
+  expect(vi.getTimerCount()).toBe(1);
   world.desk.close();
-  expect(clocks()).toBe(before);
+  expect(vi.getTimerCount()).toBe(0);
 });

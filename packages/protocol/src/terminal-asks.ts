@@ -34,7 +34,8 @@ export interface TerminalRequests {
     params: { id: string; from: number };
     result: { text: string; end?: TerminalEnd | undefined };
   };
-  // Ends it with all that it has started, gently at first. Also fine if it is over.
+  // Ends it and what it has started, gently at first, except what has left its process group. Also
+  // fine if it is over.
   'terminal.stop': { params: { id: string }; result: Record<string, unknown> };
 }
 
