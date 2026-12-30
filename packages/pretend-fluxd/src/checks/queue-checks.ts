@@ -1,3 +1,6 @@
+import type { CommandResult } from '@flux/protocol';
+import { commands } from '@flux/protocol';
+
 import type { CheckApp } from './check-app.ts';
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
@@ -162,6 +165,39 @@ export const queueChecks: readonly SharedCheck[] = [
       await app.say(session, 'Two');
       await app.rest(session, 2);
       must(given(app, session).join() === 'One,Better,Two', 'the edit is what is given');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '6-director, 3.2',
+      name: 'an order that clears the context first is refused in a turn, and else is all that the agent knows',
+      needs,
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const fresh = async (session: string, text: string): Promise<CommandResult> => {
+        const args = { message: { text }, mode: 'queue', fresh: true };
+        return app.result(await app.command(session, 'session.send', args));
+      };
+      const busy = await app.begin(bench.long);
+      await app.atWork(busy);
+      must((await fresh(busy, 'Not now')).code === 'in_turn', 'it is refused in a turn');
+      must(given(app, busy).join() === bench.long, 'and then nothing is sent');
+      must(app.bodies('note', busy).length === 0, 'or cleared');
+      const session = await app.begin('One');
+      await app.rest(session, 1);
+      const { state, answer } = await fresh(session, 'Two');
+      must(state === 'done' && commands.isAnswer('session.send', answer), 'it is done');
+      must(answer.cleared, 'the answer says that something was cleared');
+      await app.rest(session, 2);
+      const history = app.bodies('note', session).at(-1)?.history ?? null;
+      const now = (await app.row(session)).state?.history;
+      must(
+        history !== null && now?.id === history,
+        'the chat has the line, and the state the history',
+      );
+      must(given(app, session).join() === 'One,Two', 'the message is given after it');
     },
   ),
 ];

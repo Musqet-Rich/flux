@@ -2,9 +2,10 @@ import { lstat, readdir, realpath } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import { inBatches } from './in-batches.ts';
+import { filesInGit } from './files-in-git.ts';
+import { gitSays } from './git-says.ts';
 import type { WorktreeToLeave } from './leave-worktree.ts';
 import type { Git } from './open-git.ts';
-import { RepoError } from './repo-error.ts';
 import { reposInside } from './repos-inside.ts';
 import { storesIn } from './stores-in.ts';
 
@@ -14,37 +15,8 @@ export interface WorktreeFacts extends Omit<WorktreeToLeave, 'session'> {
 }
 
 const within = 60_000;
-const unclear = 'git could not say what is in it, so it stays.';
-const quiet = '--no-optional-locks';
-
-// What git says in full. Everything else is no answer, and without one nothing is removed.
-const say = async (git: Git, folder: string, args: readonly string[]): Promise<string> => {
-  const { how, output, isCut } = await git.run(folder, args, { within });
-  if (how !== 'done' || isCut === true) throw new RepoError(unclear);
-  return output;
-};
 
 const parts = (output: string): string[] => output.split('\0').filter((one) => one !== '');
-
-const ignored = '!! ';
-
-// Whether there are changes without a commit, new files too, and what git ignores: a whole folder
-// under one name if it can.
-const filesIn = async (git: Git, folder: string): Promise<{ isClean: boolean; not: string[] }> => {
-  const all = parts(
-    await say(git, folder, [
-      quiet,
-      'status',
-      '--porcelain',
-      '-z',
-      '--untracked-files=normal',
-      '--ignored=matching',
-      '--ignore-submodules=none',
-    ]),
-  );
-  const not = all.filter((one) => one.startsWith(ignored));
-  return { isClean: not.length === all.length, not: not.map((one) => one.slice(ignored.length)) };
-};
 
 const isThere = async (path: string): Promise<boolean> => {
   try {
@@ -58,7 +30,7 @@ const isThere = async (path: string): Promise<boolean> => {
 // Files that git was told not to look at (`git update-index`): it says nothing of changes in them.
 // With a sparse checkout most of those are not there at all.
 const hasOverlooked = async (git: Git, folder: string): Promise<boolean> => {
-  const all = parts(await say(git, folder, ['ls-files', '-v', '-z']));
+  const all = parts(await gitSays(git, folder, ['ls-files', '-v', '-z']));
   const marked = all.filter((one) => /^[a-zS] /u.test(one)).map((one) => one.slice(2));
   const there = await Promise.all(marked.map((path) => isThere(join(folder, path))));
   return there.includes(true);
@@ -66,7 +38,7 @@ const hasOverlooked = async (git: Git, folder: string): Promise<boolean> => {
 
 // A commit that none of these has, if there is one.
 const beyond = (git: Git, folder: string, what: string[], known: string): Promise<string> =>
-  say(git, folder, ['rev-list', '--max-count=1', ...what, '--not', known]);
+  gitSays(git, folder, ['rev-list', '--max-count=1', ...what, '--not', known]);
 
 // Its last commit is at a remote, as far as this box knows, or a merged pull request ends with it.
 // Without a remote the branch that the repo itself is on has to have it.
@@ -74,10 +46,10 @@ const whyNotSafe = async (
   git: Git,
   { folder, merged, isMergedOnly = false }: WorktreeFacts,
 ): Promise<string | undefined> => {
-  const last = (await say(git, folder, ['rev-parse', '--verify', 'HEAD^{commit}'])).trimEnd();
+  const last = (await gitSays(git, folder, ['rev-parse', '--verify', 'HEAD^{commit}'])).trimEnd();
   if (merged.includes(last)) return undefined;
   if (isMergedOnly) return 'No merged pull request of the session ends with its last commit.';
-  const hasRemote = (await say(git, folder, ['remote'])) !== '';
+  const hasRemote = (await gitSays(git, folder, ['remote'])) !== '';
   const known = hasRemote ? '--remotes' : 'main-worktree/HEAD';
   if ((await beyond(git, folder, [last], known)) === '') return undefined;
   return hasRemote
@@ -107,7 +79,7 @@ type Found = { readonly why: string } | { readonly ignored: readonly string[] };
 
 const inRepo = async (git: Git, folder: string, repo: string): Promise<Found> => {
   const name = relative(folder, repo);
-  const files = await filesIn(git, repo);
+  const files = await filesInGit(git, repo);
   return (await hasOwnWork(git, repo, files.isClean))
     ? { why: `It holds another repo with work of its own: ${name}` }
     : { ignored: files.not.map((one) => join(name, one)) };
@@ -118,7 +90,7 @@ const inRepo = async (git: Git, folder: string, repo: string): Promise<Found> =>
 const hasLoose = async (git: Git, stores: string[], repos: readonly string[]): Promise<boolean> => {
   if (stores.length === 0) return false;
   const used = await inBatches(repos, 1, async (repo) =>
-    realpath((await say(git, repo, ['rev-parse', '--absolute-git-dir'])).trimEnd()),
+    realpath((await gitSays(git, repo, ['rev-parse', '--absolute-git-dir'])).trimEnd()),
   );
   const all = await Promise.all(stores.map((store) => realpath(store)));
   return all.some((store) => !used.includes(store));
@@ -147,7 +119,7 @@ export const whatWouldGo = async (git: Git, facts: WorktreeFacts): Promise<Found
   const inGit = new Set(await readdir(own));
   const sign = signs.find(([name]) => inGit.has(name));
   if (sign) return { why: sign[1] };
-  const files = await filesIn(git, folder);
+  const files = await filesInGit(git, folder);
   if (!files.isClean) return { why: changed };
   if (await hasOverlooked(git, folder)) {
     return { why: 'git was told to overlook changes in some of its files.' };
@@ -157,7 +129,7 @@ export const whatWouldGo = async (git: Git, facts: WorktreeFacts): Promise<Found
   const found = await inside(git, folder, own);
   if ('why' in found) return found;
   // That can take long, and somebody may have saved or committed something meanwhile.
-  const now = await filesIn(git, folder);
+  const now = await filesInGit(git, folder);
   const whyNow = now.isClean ? await whyNotSafe(git, facts) : changed;
   return whyNow === undefined ? { ignored: [...now.not, ...found.ignored] } : { why: whyNow };
 };

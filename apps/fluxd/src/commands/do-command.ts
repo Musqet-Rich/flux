@@ -5,7 +5,8 @@ import type { SessionParts } from '../session/session-parts.ts';
 import type { CommandEntry } from './command-entry.ts';
 import { openSession } from './open-session.ts';
 import type { Outcome } from './outcome.ts';
-import { type Runners, sessionCommands } from './session-commands.ts';
+import { sessionCommands } from './session-commands.ts';
+import type { SessionsHere } from './sessions-here.ts';
 import { whyNotTaken } from './why-not-taken.ts';
 import { withdraw } from './withdraw.ts';
 
@@ -29,7 +30,7 @@ const cancel = (
 export const doCommand = (
   parts: SessionParts,
   command: Command,
-  { open, runners }: { open: readonly CommandEntry[]; runners: Runners },
+  { open, ...its }: SessionsHere & { readonly open: readonly CommandEntry[] },
 ): Outcome => {
   const { to, name, args } = command;
   if (name === 'cancel' && commands.understands(name, args)) {
@@ -40,6 +41,6 @@ export const doCommand = (
     const refused = whyNotTaken(args.message);
     return refused === undefined ? openSession(parts, command, args) : { refused };
   }
-  if (ids.isSession(to)) return sessionCommands.toSession(parts, command, runners);
+  if (ids.isSession(to)) return sessionCommands.toSession(parts, command, its);
   return { refused: sessionCommands.names.has(name) ? 'not_possible' : 'unsupported' };
 };

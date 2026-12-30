@@ -16,6 +16,7 @@ const app = idOf('pretend-app');
 const features = [
   attachmentLimits.name,
   'only-to-know',
+  'fresh',
   'changes',
   'worktree',
   'open-director',

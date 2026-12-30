@@ -10,6 +10,8 @@ export interface AgentFeatures {
   readonly permissionQuestions: boolean;
   // Left out, it is shown no pictures, and gets them as files like any other.
   readonly pictures?: PicturesTaken;
+  // It never says `published`, so nobody knows of its pull requests.
+  readonly isSilentOnRequests?: boolean;
 }
 
 // What a picture must be to be shown to the agent with a message. Any other would be refused, some

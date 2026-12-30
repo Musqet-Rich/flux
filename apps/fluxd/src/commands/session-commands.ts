@@ -8,11 +8,8 @@ import { nextCommands } from './next-commands.ts';
 import type { Outcome } from './outcome.ts';
 import { queueCommands } from './queue-commands.ts';
 import { sendCommand } from './send-command.ts';
-import type { SessionRunners } from './session-runners.ts';
+import type { SessionsHere } from './sessions-here.ts';
 import { updateCommand } from './update-command.ts';
-
-// What runs a session: `of` if it had anything to do since fluxd started, and `made` in any case.
-export type Runners = Pick<SessionRunners, 'of' | 'made'>;
 
 const names: ReadonlySet<string> = new Set([
   'session.send',
@@ -29,8 +26,9 @@ const names: ReadonlySet<string> = new Set([
 const stepOf = (step: Outcome | undefined): Outcome => step ?? { refused: 'not_possible' };
 
 // What a command to a running session comes to.
-const toSession = (parts: SessionParts, command: Command, runners: Runners): Outcome => {
+const toSession = (parts: SessionParts, command: Command, here: SessionsHere): Outcome => {
   const { id, to, name, args } = command;
+  const { runners } = here;
   if (name === 'session.stop' && commands.understands(name, args)) {
     return stepOf(runners.of(to)?.stop(args.turn, id));
   }
@@ -46,7 +44,7 @@ const toSession = (parts: SessionParts, command: Command, runners: Runners): Out
   }
   if (name === 'session.continue') return nextCommands.goOn(sessionLog(parts, to), parts);
   if (name === 'session.send' && commands.understands(name, args)) {
-    return sendCommand(parts, sessionLog(parts, to), command, args);
+    return sendCommand(parts, command, args, here);
   }
   if (name === 'session.model' && commands.understands(name, args)) {
     return nextCommands.choose(sessionLog(parts, to), args);

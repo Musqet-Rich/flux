@@ -13,6 +13,10 @@ export interface HandRepos {
   // All that a tool wanted to know of, and what it hears: nothing is wrong, unless the test says so.
   readonly checked: Pick<WorktreeWanted, 'repo' | 'branch'>[];
   readonly answerCheck: (answer: () => Promise<void>) => void;
+  // The folders that were looked at for changes without a commit, and what is said of each: there are none,
+  // unless the test says so.
+  readonly askedClean: string[];
+  readonly answerClean: (answer: () => Promise<boolean>) => void;
   // All that was asked for.
   readonly asked: WorktreeWanted[];
   // The next one that waits is there, in this folder, or cannot be had.
@@ -64,18 +68,37 @@ const handLooks = (): Pick<HandRepos, 'looked' | 'found' | 'did'> & Pick<Repos, 
   };
 };
 
+const allClean = (): Promise<boolean> => Promise.resolve(true);
+
+const handCleans = (): Pick<HandRepos, 'askedClean' | 'answerClean'> & Pick<Repos, 'isClean'> => {
+  const askedClean: string[] = [];
+  let answer = allClean;
+  return {
+    askedClean,
+    answerClean: (next) => {
+      answer = next;
+    },
+    isClean: (folder) => {
+      askedClean.push(folder);
+      return answer();
+    },
+  };
+};
+
 // Makes no worktree, and waits until the test says what came of each.
 export const handRepos = (): HandRepos => {
   const asked: WorktreeWanted[] = [];
   const waiting: PromiseWithResolvers<WorktreeMade>[] = [];
   const checked: HandRepos['checked'] = [];
   let answer = fine;
+  const { isClean, ...cleans } = handCleans();
   const { leaving, ...looks } = handLooks();
   const gone = new Set<string>();
   const known: BoxRepo[] = [];
   return {
     asked,
     checked,
+    ...cleans,
     ...looks,
     gone,
     known,
@@ -85,6 +108,7 @@ export const handRepos = (): HandRepos => {
     repos: {
       list: () => Promise.resolve({ repos: known }),
       isGone: (folder) => gone.has(folder),
+      isClean,
       finish: () => Promise.resolve(),
       leaving,
       files: noRepos.files,

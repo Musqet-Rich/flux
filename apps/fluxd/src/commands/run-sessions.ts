@@ -93,19 +93,22 @@ export const runSessions = (
   };
   tryIt(start.begin);
 
+  const look = (): void => {
+    if (isClosed) return;
+    tryIt(() => {
+      start.begin();
+      act();
+    });
+    runners.next();
+    tidy();
+    tryIt(() => {
+      erasing.look();
+    });
+  };
+  const act = actOnCommands(parts, runners, look);
+
   return {
-    look: () => {
-      if (isClosed) return;
-      tryIt(() => {
-        start.begin();
-        actOnCommands(parts, runners);
-      });
-      runners.next();
-      tidy();
-      tryIt(() => {
-        erasing.look();
-      });
-    },
+    look,
     retry: () => {
       if (!isClosed) runners.retry();
     },
