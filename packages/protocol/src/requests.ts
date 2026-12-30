@@ -7,6 +7,8 @@ import { guards } from './guards.ts';
 import { ids } from './ids.ts';
 import type { PairingRequests } from './pairing-asks.ts';
 import { pairingAsks } from './pairing-asks.ts';
+import type { PushRequests } from './push-asks.ts';
+import { pushAsks } from './push-asks.ts';
 import type { SessionRow } from './session-row.ts';
 import { sessionRow } from './session-row.ts';
 
@@ -35,7 +37,7 @@ export interface BoxRepo {
   branch?: string | null | undefined;
 }
 
-export interface Requests extends PairingRequests {
+export interface Requests extends PairingRequests, PushRequests {
   // Both sides say what they hold.
   'log.have': { params: { logs: Held }; result: { logs: Held } };
   // Oldest first, from the one after `after`. Holes are in it like entries.
@@ -218,6 +220,7 @@ const params: Half<'params'> = {
   }),
   'value.set': isChange,
   ...pairingAsks.params,
+  ...pushAsks.params,
   give: isShape<Requests['give']['params']>({
     entries: isOptional(isTexts),
     own: isOptional(isTexts),
@@ -263,6 +266,7 @@ const results: Half<'result'> = {
   'command.send': isRecord,
   'value.set': isShape<{ stamp: number }>({ stamp: isCount }),
   ...pairingAsks.results,
+  ...pushAsks.results,
   give: isRecord,
 };
 

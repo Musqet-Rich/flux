@@ -1,0 +1,27 @@
+{
+  "about": "Written by hand from docs/design, not captured. An example may be added. One that is here never changes, neither its text nor how it reads: every later 3.x has to read what 3.0 wrote. If a test fails on one, the code is wrong.",
+  "notices": [
+    {
+      "name": "a session that needs the person",
+      "value": {
+        "title": "Fix it",
+        "text": "It asks you something.",
+        "tag": "boxA-boxA_boxA-boxA_01-s1/t1",
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "good": true
+    },
+    {
+      "name": "about no session, with a field of a later version",
+      "value": { "title": "Flux", "text": "Something needs a look.", "tag": "x", "glow": 1 },
+      "good": true
+    },
+    { "name": "without words", "value": { "title": "Fix it", "tag": "x" }, "good": false },
+    { "name": "without a tag", "value": { "title": "Fix it", "text": "It ended." }, "good": false },
+    {
+      "name": "about what is no session",
+      "value": { "title": "Fix it", "text": "It ended.", "tag": "x", "session": "s1" },
+      "good": false
+    }
+  ]
+}

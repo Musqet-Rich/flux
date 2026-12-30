@@ -1,4 +1,5 @@
-import { answerApps } from './answers/answer-apps.ts';
+import type { AnswerAndPushOptions } from './answer-and-push.ts';
+import { answerAndPush } from './answer-and-push.ts';
 import type { BoxSessionsOptions } from './box-sessions.ts';
 import { boxSessions } from './box-sessions.ts';
 import type { BoxRoom } from './connection/box-room.ts';
@@ -28,6 +29,8 @@ export interface BoxOptions {
   // Is called once no other fluxd has the folder, which it gets.
   runs?: (folder: string) => Promise<Runs>;
   now?: () => number;
+  // How notifications leave, for a test only.
+  pushParts?: AnswerAndPushOptions['pushParts'];
 }
 
 export interface RunningBox {
@@ -69,6 +72,7 @@ const startAll = async (
     fault,
     runs = (): Promise<Runs> => Promise.resolve(nothingRuns),
     now = Date.now,
+    pushParts,
   }: BoxOptions,
   // Is told at once how to end each, in case the next one cannot start.
   started: (end: End) => void,
@@ -84,7 +88,14 @@ const startAll = async (
   started(close);
   const parts = { self, store, ...held, members, features, now, warn };
   started(mendFromOthers(parts));
-  const { serve, live } = answerApps({ ...parts, version, more: (line) => room.pairs(line) });
+  const { serve, live, ...pushing } = answerAndPush({
+    ...parts,
+    folder,
+    version,
+    pushParts,
+    pairs: (line) => room.pairs(line),
+  });
+  started(pushing.close);
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
   const { desk, pass: tell, open } = room;
   const here = await runs(folder);
