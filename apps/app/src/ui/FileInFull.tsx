@@ -20,11 +20,14 @@ export const FileInFull = ({ name, file, reading, save }: Props): ReactElement =
   const { isLoading, more } = reading;
   const content = useMemo(() => fileContent(file.parts), [file.parts]);
   if (file.size === 0) return <p className="muted">This file is empty.</p>;
+  // It may have grown since it was given.
+  const why = filesText.tooLarge(file.size, true);
+  if (why !== undefined) return <p className="muted">{why}</p>;
   if (content.is === 'picture') {
     return <PictureFile {...{ name, reading, save }} parts={file.parts} />;
   }
   if (content.is === 'other') {
-    return <p className="muted">This kind of file is not shown here. Save it to open it.</p>;
+    return <p className="muted">This kind of file is not shown here. Download it to open it.</p>;
   }
   const part = filesText.howMuch(file);
   return (

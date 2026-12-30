@@ -18,8 +18,9 @@ export interface Files {
   readonly list: (folder: string, named?: string) => Promise<FolderList>;
   readonly read: (folder: string, asked: FileAsked) => Promise<FilePart>;
   // One that the agent of a session gives the person, by the path that the agent says: into the shared
-  // folder, if it is not there. Rejects with a DiskFullError as well.
-  readonly give: (folder: string, path: string) => Promise<GivenFile>;
+  // folder, if it is not there. Rejects with a DiskFullError as well. A copy ends as soon as `isWanted`
+  // says no.
+  readonly give: (folder: string, path: string, isWanted?: () => boolean) => Promise<GivenFile>;
   readonly shared: {
     readonly folder: string;
     readonly list: (named?: string) => Promise<FolderList>;
@@ -61,8 +62,10 @@ export const openFiles = (
   return {
     list: (folder, named) => list(() => whereIs(folder), folder, named),
     read: (folder, asked) => read(() => whereIs(folder), folder, asked),
-    give: (folder, path) =>
-      given(folder, () => takeFile({ git, where: whereIs(folder), shared, temps, within }, path)),
+    give: (folder, path, isWanted) =>
+      given(folder, () =>
+        takeFile({ git, where: whereIs(folder), shared, temps, within, isWanted }, path),
+      ),
     shared: {
       folder: shared.path,
       list: (named) => list(inShared, shared.path, named),

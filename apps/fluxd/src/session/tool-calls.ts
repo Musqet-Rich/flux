@@ -29,7 +29,8 @@ export const toolCalls = (
       isSubagent,
       check: (wanted) => parts.repos.check(wanted),
       newId: () => parts.newId(),
-      give: (path) => parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path),
+      give: (path) =>
+        parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path, () => !isOver()),
       write: (drafts) => {
         // The tool may have waited for something.
         isLate = isOver();

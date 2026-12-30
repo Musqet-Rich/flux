@@ -12,14 +12,17 @@ const unsaved = ({ now, watch }: Sent): OnItsWay => ({
 });
 
 // What only this page has until a box has it: files, messages and all else that is asked of a session,
-// settings, and what is said of the accounts.
+// settings, and what is said of the accounts. Also what this device is being given, as a download ends
+// with the page.
 export const onItsWay = ({
   uploads,
+  downloads,
   connection: { commands },
   changes,
   answers,
-}: Pick<AppParts, 'uploads' | 'connection' | 'changes' | 'answers'>): OnItsWay[] => [
+}: Pick<AppParts, 'uploads' | 'downloads' | 'connection' | 'changes' | 'answers'>): OnItsWay[] => [
   uploads,
+  downloads,
   {
     watch: commands.watch,
     get isBusy() {

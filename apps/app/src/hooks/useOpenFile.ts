@@ -1,4 +1,5 @@
 import type { AppParts } from '../page/app-parts.ts';
+import { fileRow } from '../page/file-row.ts';
 import type { FileInPanel } from '../page/panel.ts';
 import { useWatched } from './useWatched.ts';
 
@@ -9,6 +10,8 @@ export interface OpenInPanel {
   // The one that is open, and the one that was opened last in this session.
   now: NamedFile | undefined;
   last: NamedFile | undefined;
+  // By which that one is found again in the lists.
+  row: string | undefined;
   open: (file: NamedFile) => void;
   close: () => void;
   // There is room for the rest beside it, so it need not take its place.
@@ -29,6 +32,7 @@ export const useOpenFile = (
   return {
     now: isOpen ? last : undefined,
     last,
+    row: last && fileRow(last),
     open: ({ path, was, id, note, shared, size }) => {
       const next = { session, tab, path, was, id, note, shared, size };
       panel.change({ file: next, isFileShut: false });

@@ -9,6 +9,7 @@ import type { TabProps } from './DetailsTabs.tsx';
 import { FileShown } from './FileShown.tsx';
 import { FolderFiles } from './FolderFiles.tsx';
 import { SentFiles } from './SentFiles.tsx';
+import { SharedFiles } from './SharedFiles.tsx';
 
 // What the agent gave the person, and what is in the folder of the session. One of them opens in the
 // place of the lists, or beside them where there is room. The lists stay as they are behind it.
@@ -20,32 +21,28 @@ export const Files = ({ parts, found }: TabProps): ReactElement => {
   const when = JSON.stringify([state?.turn?.id, state?.turn?.ended, isAwake]);
   const entries = useWatched(chat)?.view.entries ?? [];
   const sent = entries.filter(({ kind }) => kind === 'msg.file').length;
-  const { now, last, open, close, isWide } = useOpenFile(parts, { session, tab: 'files' });
+  const { now, last, row, open, close, isWide } = useOpenFile(parts, { session, tab: 'files' });
   const shown = now ?? (isWide ? last : undefined);
   const isAlone = shown !== undefined && !isWide;
   const lists = useRef<HTMLDivElement>(null);
   // Back from a file, the focus is where it was before.
-  useRowFocus(lists, { path: last && (last.id ?? last.path), isReady: !isAlone, orFirst: false });
-  const which = { parts, session, open };
+  useRowFocus(lists, { path: row, isReady: !isAlone, orFirst: false });
+  const which = { parts, session, open, shown: isWide ? row : undefined };
   return (
     <div className={isWide ? 'two' : 'stack'}>
       <div className="stack" ref={lists} hidden={isAlone}>
-        <SentFiles
+        <SentFiles {...which} when={`${when} ${String(sent)}`} />
+        <SharedFiles
+          key={`shared ${session}`}
           {...which}
+          box={owner}
           when={`${when} ${String(sent)}`}
-          shown={isWide ? shown?.id : undefined}
         />
-        <FolderFiles
-          key={session}
-          {...which}
-          {...{ when }}
-          name={folderName(found.row)}
-          shown={isWide && shown?.id === undefined ? shown?.path : undefined}
-        />
+        <FolderFiles key={session} {...which} {...{ when }} name={folderName(found.row)} />
       </div>
       {shown === undefined ? null : (
         <FileShown
-          key={shown.id ?? shown.path}
+          key={row}
           {...{ parts, session, when }}
           file={shown}
           back={isWide ? undefined : close}

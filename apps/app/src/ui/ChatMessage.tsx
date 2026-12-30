@@ -3,7 +3,6 @@ import type { ReactElement } from 'react';
 import type { ChatItem } from '../chat/chat-items.ts';
 import type { ReadWhole } from '../hooks/useWholeText.ts';
 import type { AppParts } from '../page/app-parts.ts';
-import { openSent } from '../page/open-sent.ts';
 import { FileView } from './FileView.tsx';
 import { LongText } from './LongText.tsx';
 import { SentLine } from './SentLine.tsx';
@@ -11,8 +10,8 @@ import { SentLine } from './SentLine.tsx';
 const standing = { given: 'Given to the agent', read: 'Read by the agent' } as const;
 const senders = { operator: 'You', flux: 'Flux', session: 'Another session' } as const;
 
-// What it takes to show a file, or to open one in the details.
-export type ChatFileParts = Pick<AppParts, 'readFile' | 'isRoomy' | 'navigation' | 'panel'>;
+// What it takes to show a file, or to download one.
+export type ChatFileParts = Pick<AppParts, 'readFile' | 'connection' | 'downloads'>;
 
 interface Props {
   item: ChatItem;
@@ -31,14 +30,7 @@ export const ChatMessage = ({ item, session, read, parts }: Props): ReactElement
     );
   }
   if (item.kind === 'sent') {
-    return (
-      <SentLine
-        file={item.file}
-        open={() => {
-          openSent(parts, session, item.file, item.box);
-        }}
-      />
-    );
+    return <SentLine {...{ parts }} box={item.box} file={item.file} />;
   }
   if (item.kind === 'answer') {
     return (
