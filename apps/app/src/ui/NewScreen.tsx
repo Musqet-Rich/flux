@@ -40,7 +40,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
             {...{ field, isStill, isTouch, about }}
             hint="What do you want done?"
             draft={fresh.draft}
-            attach={{ parts, place: '', box: place.meant?.box }}
+            attach={{ parts, place: '', box: place.meant?.box, agent: model.tool.meant }}
             action="Start"
             send={() => {
               start();

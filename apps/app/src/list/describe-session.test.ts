@@ -14,7 +14,7 @@ const needs = (why: string | null): Partial<SessionRow> => ({
 test('says why it needs someone, and just that it does for a reason we do not know', () => {
   expect(line('needs_you', needs('question'))).toBe('Has a question for you');
   expect(line('needs_you', needs('no_agent'))).toBe('Its box has nothing that can run its agent');
-  expect(line('needs_you', needs('unusable_agent'))).toBe('Claude Code on its box cannot be used');
+  expect(line('needs_you', needs('unusable_agent'))).toBe('The agent on its box cannot be used');
   expect(line('needs_you', needs('from_a_later_version'))).toBe('Needs you');
   expect(line('needs_you', needs('constructor'))).toBe('Needs you');
   expect(line('needs_you', needs(null))).toBe('Needs you');

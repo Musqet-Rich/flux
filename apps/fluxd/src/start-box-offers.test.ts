@@ -17,5 +17,5 @@ test('members are told what its agents let a person choose', async () => {
   const box = await openBox(folder);
   const [info] = box.log.store.values('box.info');
   box.close();
-  expect(info?.body.agents).toEqual([{ id: 'claude', own: 'large', ...models }]);
+  expect(info?.body.agents).toEqual([{ id: 'claude', own: 'large', pictures: false, ...models }]);
 });

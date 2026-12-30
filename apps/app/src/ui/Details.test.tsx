@@ -98,6 +98,20 @@ test('another session has its own, and one that is gone has none', () => {
   expect(one.details()).toBeNull();
 });
 
+test('of another agent than Claude Code it is said that nobody knows who pays', () => {
+  const one = detailsPage();
+  one.box(() => {
+    one.seam.line.entries(
+      madeValue(7, 'account', { id: 'plan', name: 'Work plan', type: 'subscription' }),
+      madeValue(8, 'setting', { name: `box/${idOf('one').slice(0, 22)}/current`, value: 'plan' }),
+    );
+  });
+  expect(one.text()).toContain('Work plan');
+  one.goesOn({}, { agent: 'pi' });
+  expect(one.text()).toContain('Who paysIt is not known who pays for Pi.');
+  expect(one.text()).not.toContain('Work plan');
+});
+
 test('the status has its reason, and who pays is said once it is known', () => {
   const one = detailsPage({ run: 'needs_you', why: 'question' });
   expect(one.text()).toContain('Needs you. Has a question for you');

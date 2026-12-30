@@ -4,10 +4,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeEach, expect, onTestFinished, test } from 'vitest';
 
-import { boxOf } from '../test/fake-program.ts';
+import { boxOf, noAgents } from '../test/fake-program.ts';
 import { goodClaude } from '../test/stand-in.ts';
 import { tempFolder } from '../test/temp-folder.ts';
-import { claudeHere } from './claude-here.ts';
+import { agentsHere } from './agents-here.ts';
 import { leftovers } from './session/leftovers.ts';
 
 // What the agent of a box is made of besides Claude itself.
@@ -22,10 +22,10 @@ beforeEach(async () => {
 const here = async (
   folder: string,
   env: Record<string, string> = {},
-): ReturnType<typeof claudeHere> => {
+): ReturnType<typeof agentsHere> => {
   const { bin } = await goodClaude();
-  const PATH = [bin, process.env['PATH']].join(':');
-  return claudeHere({
+  const PATH = [bin, noAgents, process.env['PATH']].join(':');
+  return agentsHere({
     folder,
     env: { PATH, HOME: home, ...env },
     warn: () => {},

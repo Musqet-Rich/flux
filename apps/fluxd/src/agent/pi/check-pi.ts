@@ -74,7 +74,8 @@ export const checkPi = async (check: CheckPi): Promise<AgentCheck> => {
     }
     await tryOut(await check.start(start, join(folder.path, 'histories')), askAll, check);
     // Its models are those of the person's own sign-ins, so here there are none to tell of.
-    return { usable: true, version, tested: testedVersions.include(version) };
+    const offers = { version, models: [] };
+    return { usable: true, version, tested: testedVersions.include(version), offers };
   } catch (error) {
     const what = error instanceof AgentRefusedError ? `: ${error.message}` : '';
     const name = version === undefined ? 'Pi' : `Pi ${version}`;

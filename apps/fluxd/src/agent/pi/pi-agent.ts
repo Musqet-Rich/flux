@@ -12,21 +12,23 @@ export const piAgent = (given: Omit<PiOptions, 'signal'>): Agent => {
   const options = { ...given, signal };
   // The sessions whose process is not gone yet.
   const running = new Set<string>();
+  // Of the program that was checked last. None starts that was not.
+  let version: string | undefined;
 
   return {
     // It asks for no permission. Which of its models can be shown a picture is not looked at yet, so it
     // gets them as files.
     features: { steer: true, compact: true, permissionQuestions: false },
-    check: (env) =>
-      checkPi({
-        program: options.program,
-        privateFolder: options.privateFolder,
+    check: async (env) => {
+      const found = await checkPi({
+        ...options,
         env,
         start: (start, histories) => runPi(start, { ...options, histories }),
         withinMs: options.readyWithinMs ?? 30_000,
-        log: options.log,
-        signal,
-      }),
+      });
+      version = found.usable ? found.version : undefined;
+      return found;
+    },
     testedWith: testedVersions.standing,
     close: () => {
       ending.abort();
@@ -39,7 +41,7 @@ export const piAgent = (given: Omit<PiOptions, 'signal'>): Agent => {
       if (running.has(id)) throw new SessionRunningError(id);
       running.add(id);
       try {
-        const session = await runPi(start, options);
+        const session = await runPi(start, { ...options, version });
         void session.gone.then(() => running.delete(id));
         return session;
       } catch (error) {

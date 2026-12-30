@@ -1,6 +1,7 @@
 import type { SessionRow } from '@flux/protocol';
 
 import type { Value } from '../connection/value-list.ts';
+import { modelText } from '../model/model-text.ts';
 import type { BoxAccount, BoxAccounts } from '../new/box-accounts.ts';
 import { boxAccounts } from '../new/box-accounts.ts';
 import { valuesNow } from '../page/values-now.ts';
@@ -18,8 +19,8 @@ export interface WhyWaits {
   canClear?: boolean;
 }
 
-// `hasQueue`: a message waits below, or is held there.
-type Reason = (name: string, hasQueue: boolean) => WhyWaits;
+// `agent`: what the operator calls it. `hasQueue`: a message waits below, or is held there.
+type Reason = (name: string, hasQueue: boolean, agent: string) => WhyWaits;
 
 const lookAgain = 'Look again';
 
@@ -66,28 +67,28 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
   ],
   [
     'sign_in',
-    (name, hasQueue) => ({
-      text: `Claude Code on ${name} would use something that needs your yes or no. Nothing is sent before you answer.${hasQueue ? '' : ' No message waits, so tap "Look again" after your answer to let it go on.'}`,
+    (name, hasQueue, agent) => ({
+      text: `${agent} on ${name} would use something that needs your yes or no. Nothing is sent before you answer.${hasQueue ? '' : ' No message waits, so tap "Look again" after your answer to let it go on.'}`,
       goOn: lookAgain,
     }),
   ],
   [
     'no_answer',
-    (name) => ({
-      text: `Claude Code on ${name} does not say which account it uses, so nothing is sent.`,
+    (name, _, agent) => ({
+      text: `${agent} on ${name} does not say which account it uses, so nothing is sent.`,
       goOn: lookAgain,
     }),
   ],
   [
     'no_agent',
-    (name) => ({
-      text: `Flux found no Claude Code on ${name}. Install it there, then start fluxd again. Your message waits here until then.`,
+    (name, _, agent) => ({
+      text: `Flux found no ${agent} on ${name}. Install it there, then start fluxd again. Your message waits here until then.`,
     }),
   ],
   [
     'unusable_agent',
-    (name) => ({
-      text: `Claude Code on ${name} cannot be used. Why is above. Mend it there, and your message is read.`,
+    (name, _, agent) => ({
+      text: `${agent} on ${name} cannot be used. Why is above. Mend it there, and your message is read.`,
       goOn: lookAgain,
     }),
   ],
@@ -141,7 +142,7 @@ const wasAway = (name: string, since: number | null, hasQueue: boolean): WhyWait
 // Why a session waits for the operator, and what to do about it, for its chat. A question of the
 // agent is not among them: it stands above in its own words.
 export const whyWaits = (
-  { state, owner }: Pick<SessionRow, 'state' | 'owner'>,
+  { state, owner, agent }: Pick<SessionRow, 'state' | 'owner' | 'agent'>,
   values: readonly Value[],
   now: number,
   hasQueue = true,
@@ -155,7 +156,7 @@ export const whyWaits = (
   }
   if (why === 'away') return wasAway(name, state.awaySince ?? null, hasQueue);
   if (why === 'other_account') return otherAccount(boxAccounts(values, owner), name);
-  const known = reasons.get(why)?.(name, hasQueue);
+  const known = reasons.get(why)?.(name, hasQueue, modelText.agentName(agent));
   if (known !== undefined) return known;
   return {
     text:

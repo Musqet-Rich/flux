@@ -26,7 +26,7 @@ test('the Claude Code of whoever runs the tests is never started', async () => {
   // By then it has tried the one that it found.
   await vi.waitFor(
     () => {
-      expect(allErrors()).toContain('no-claude');
+      expect(allErrors()).toContain('no-agents');
     },
     { timeout: 10_000 },
   );

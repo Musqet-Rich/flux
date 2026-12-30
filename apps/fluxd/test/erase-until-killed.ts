@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { claudeLeft } from '../src/claude-left.ts';
+import { agentsLeft } from '../src/agents-left.ts';
 import { Details } from '../src/details/details.ts';
 import { forgetDetails } from '../src/details/forget-details.ts';
 import { deletedSession } from './deleted-session.ts';
@@ -16,7 +16,7 @@ const killAt = (at: string): void => {
 };
 
 const details = new Details(join(folder, 'details.db'), console.error);
-const { eraseHistory } = claudeLeft({ HOME: folder });
+const { eraseHistory } = agentsLeft(folder, { HOME: folder });
 let erased = 0;
 let time = deletedSession.due;
 const box = startBox(handAgent().agent, folder, {

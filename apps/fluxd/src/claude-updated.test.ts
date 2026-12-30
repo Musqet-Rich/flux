@@ -2,10 +2,10 @@ import { chmod, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs
 import { delimiter, join } from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
 
-import { fakeProgram } from '../test/fake-program.ts';
+import { fakeProgram, noAgents } from '../test/fake-program.ts';
 import { goodClaude, scriptAsClaude } from '../test/stand-in.ts';
 import { tempFolder } from '../test/temp-folder.ts';
-import { claudeHere } from './claude-here.ts';
+import { agentsHere } from './agents-here.ts';
 
 // Claude updates itself while fluxd runs: the link on the PATH then leads to another file.
 
@@ -15,8 +15,8 @@ beforeEach(async () => {
   const [bin, home] = [await tempFolder(), await tempFolder()];
   link = join(bin, 'claude');
   await symlink((await goodClaude()).program, link);
-  const env = { PATH: [bin, process.env['PATH']].join(delimiter), HOME: home };
-  const { agents, signIn } = await claudeHere({ folder: home, env, warn: () => {} });
+  const env = { PATH: [bin, noAgents, process.env['PATH']].join(delimiter), HOME: home };
+  const { agents, signIn } = await agentsHere({ folder: home, env, warn: () => {} });
   look = async () => agents.get('claude')?.agent.signIn({ ...signIn(), folder: home });
   await look();
 });

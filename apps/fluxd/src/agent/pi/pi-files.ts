@@ -9,6 +9,8 @@ import { isWholeHistory } from './is-whole-history.ts';
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 
 export interface PiFiles {
+  // All below is in this one, and nothing else.
+  readonly folder: string;
   // For Pi alone, which finds a session by looking into every file there.
   readonly histories: string;
   // See `givenMessages`.
@@ -28,6 +30,7 @@ export const piFiles = (inside: string, session: string): PiFiles => {
   const folder = join(inside, session.toLowerCase());
   const histories = join(folder, 'history');
   return {
+    folder,
     histories,
     given: join(folder, 'given.jsonl'),
     make: () => {

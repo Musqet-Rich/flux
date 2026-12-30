@@ -62,7 +62,7 @@ export const liveChecks: readonly SharedCheck[] = [
     async ({ bench, connect }) => {
       const app = await connect();
       const session = await app.begin(bench.long);
-      const turn = await app.running(session);
+      const turn = await app.atWork(session);
       must((await app.page(session)).queue?.length === 0, 'it is there when empty too');
       const one = await app.say(session, 'One');
       const two = await app.say(session, 'Two');

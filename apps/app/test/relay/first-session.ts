@@ -33,17 +33,17 @@ export const firstSession = (connection: Connection): FirstSession => {
       await reached(connection.sessions, ({ sessions }) => sessions[0]?.state?.why === why);
     },
     whyText: () => {
-      const { state, owner = '', queued = 0 } = row() ?? {};
-      return whyWaits({ state, owner }, connection.values.now().values, 0, queued > 0)?.text;
+      const { state, owner = '', agent = '', queued = 0 } = row() ?? {};
+      return whyWaits({ state, owner, agent }, connection.values.now().values, 0, queued > 0)?.text;
     },
     says: async (text) => {
       await reached(connection.sessions, ({ sessions }) => sessions.length > 0);
       await reached(connection.follow(id()), (view) => answersIn(view).includes(text));
     },
     pick: async () => {
-      const { state, owner = '' } = row() ?? {};
+      const { state, owner = '', agent = '' } = row() ?? {};
       const offered = (values: readonly Value[]): readonly BoxAccount[] =>
-        whyWaits({ state, owner }, values, 0)?.accounts ?? [];
+        whyWaits({ state, owner, agent }, values, 0)?.accounts ?? [];
       await reached(connection.values, ({ values }) => offered(values).length > 0);
       const [first] = offered(connection.values.now().values);
       boxAnswers(connection).give(`box/${owner}/current`, String(first?.id), {

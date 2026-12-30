@@ -26,6 +26,7 @@
             "version": "1.2.3",
             "tested": { "oldest": "1.0.0", "newest": "1.2.0", "is": "newer" },
             "own": "default",
+            "pictures": true,
             "models": [
               {
                 "id": "default",
@@ -53,6 +54,7 @@
         "agents.0.tested.newest": ["", null],
         "agents.0.tested.is": ["", null],
         "agents.0.own": [""],
+        "agents.0.pictures": ["yes", 1],
         "agents.0.models": ["default", null],
         "agents.0.models.0.id": ["", null],
         "agents.0.models.0.name": ["", null],

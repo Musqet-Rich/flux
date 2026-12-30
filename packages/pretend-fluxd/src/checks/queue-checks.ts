@@ -42,7 +42,7 @@ export const queueChecks: readonly SharedCheck[] = [
     async ({ bench, connect }) => {
       const app = await connect();
       const session = await app.begin(bench.long);
-      const turn = await app.running(session);
+      const turn = await app.atWork(session);
       const id = await app.say(session, 'This as well', 'steer');
       const message = await app.wait('the steer', () =>
         app.bodies('msg.user', session).find((one) => one.id === id),
@@ -56,7 +56,7 @@ export const queueChecks: readonly SharedCheck[] = [
     async ({ bench, connect }) => {
       const app = await connect();
       const session = await app.begin(bench.long);
-      const turn = await app.running(session);
+      const turn = await app.atWork(session);
       const edited = await app.say(session, 'Edited');
       const removed = await app.say(session, 'Removed');
       const now = await app.say(session, 'Now');
@@ -85,7 +85,7 @@ export const queueChecks: readonly SharedCheck[] = [
     async ({ bench, connect }) => {
       const app = await connect();
       const session = await app.begin(bench.long);
-      const turn = await app.running(session);
+      const turn = await app.atWork(session);
       const other = await app.command(session, 'session.stop', { turn: 'an-earlier-turn' });
       must(await refused(app, other), 'a stop for another turn is refused');
       must((await app.row(session)).state?.run === 'working', 'and stops nothing');

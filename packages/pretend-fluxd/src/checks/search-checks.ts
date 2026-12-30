@@ -20,10 +20,12 @@ const markedIn = ({ text, found = [] }: SearchHit): string[] =>
 
 export const searchChecks: readonly SharedCheck[] = [
   sharedCheck(
-    { section, name: 'a message is found by its words, and leads to its place' },
+    { section, name: 'a message is found by its words, and leads to its place', needs: 'turns' },
     async ({ connect }) => {
       const app = await connect();
       const session = await app.begin('The Zebrafish, crème and all');
+      // Until it is given to the agent it is in the queue alone.
+      await app.running(session);
       const hits = await hitsIn(app, session, 'creme "zebra');
       const hit = hits.find(({ by }) => by === 'operator');
       must(hit !== undefined, 'the message of the operator is found, whatever its capitals are');
@@ -49,7 +51,7 @@ export const searchChecks: readonly SharedCheck[] = [
     async ({ bench, connect }) => {
       const app = await connect();
       const session = await app.begin(bench.long);
-      const turn = await app.running(session);
+      const turn = await app.atWork(session);
       // The agent has it, and as a rule not read it when the turn is stopped. Then it waits again.
       const steer = await app.say(session, 'Zebrafish', 'steer');
       await app.done(session, 'session.stop', { turn });

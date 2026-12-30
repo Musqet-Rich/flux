@@ -6,6 +6,8 @@ import { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
 
+import { noAgents } from './fake-program.ts';
+
 const program = fileURLToPath(new URL('../src/index.ts', import.meta.url));
 
 export interface Running {
@@ -13,7 +15,7 @@ export interface Running {
   // Everything it wrote until this is in it.
   until: (text: string) => Promise<string>;
   ended: Promise<{ code: number | null; signal: string | null; out: string; error: string }>;
-  // All that it has said so far of what is wrong. That there is no Claude is left out, as there
+  // All that it has said so far of what is wrong. That there is no agent is left out, as there
   // never is one that starts. `ended` also leaves out that the relay is away, as it nearly always is here.
   errors: () => string;
   // The same with nothing left out.
@@ -28,8 +30,8 @@ const atTerminal = (line: string): [string, string[]] =>
     ? ['bash', ['-c', 'script -q /dev/null sh -c "$1" < <(cat 2> /dev/null)', 'bash', line]]
     : ['script', ['-qec', line, '/dev/null']];
 
-// So that no test ever starts the Claude Code of whoever runs it.
-const noClaude = fileURLToPath(new URL('no-claude', import.meta.url));
+const notStarting =
+  /^fluxd: (?:Claude Code|Pi) was found on this box, but it does not start\..*\n/gmu;
 
 const watched = (
   home: string,
@@ -38,13 +40,13 @@ const watched = (
   args: readonly string[],
   {
     relay = 'http://127.0.0.1:9',
-    first = noClaude,
+    first = noAgents,
   }: Partial<Record<'relay' | 'first', string>> = {},
 ): Running => {
   const child = spawn(command, args, {
     env: {
       ...process.env,
-      PATH: [first, process.env['PATH'] ?? ''].join(delimiter),
+      PATH: [first, noAgents, process.env['PATH'] ?? ''].join(delimiter),
       HOME: home,
       FLUXD_DATA: folder,
       FLUXD_RELAY: relay,
@@ -67,8 +69,7 @@ const watched = (
     await once(child.stdout, 'data');
     return until(text);
   };
-  const errors = (): string =>
-    error.replace(/^fluxd: Claude Code was found on this box, but it does not start\..*\n/mu, '');
+  const errors = (): string => error.replaceAll(notStarting, '');
   const ended = (async () => {
     await once(child, 'close');
     return {
