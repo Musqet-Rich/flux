@@ -17,7 +17,7 @@ const ownText = ({ draft, setting: { change } }: Props): string | undefined => {
     return 'Another text was saved somewhere else. Yours is still here, but agents do not get it.';
   }
   if (change?.is === 'failed') {
-    return change.code === 'newer'
+    return change.code === 'newer' && draft.isUnsaved
       ? 'Not saved: it was changed somewhere else just now. Your text is still here.'
       : undefined;
   }

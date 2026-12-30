@@ -81,6 +81,20 @@ test('one that loses to another page is told, with its text kept', async () => {
   expect(asked(one).at(-1)).toMatchObject({ body: { value: 'Mine' }, stamp: 9 });
 });
 
+test('once the other text is taken, nothing says that the own one is still here', async () => {
+  const one = open(inForce(4, 'Old'));
+  type(one, 'Mine');
+  one.click('Save');
+  one.box(() => {
+    one.seam.line.refuse(one.seam.line.last('value.set'), 'newer');
+  });
+  await one.settled();
+  comes(one, inForce(9, 'Theirs'));
+  one.click('Use this one');
+  expect(field(one).value).toBe('Theirs');
+  expect(text(one)).not.toContain('still here');
+});
+
 test('one that was saved first is told when a later one replaces it', async () => {
   const one = open();
   type(one, 'Mine');

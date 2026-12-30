@@ -69,7 +69,11 @@ export const wordsForAgent = (
   const { turn, contextCompacted, instructions } = session.state() ?? {};
   const last = instructions ?? undefined;
   const before = hasReadNothing ? null : knownTo(session, last);
-  if (now === before || !turn || isCommand(whole)) return { text: whole, entries: [] };
+  if (now === before || !turn || isCommand(whole)) {
+    // What an earlier history had is not known to the agent from here on, also once this one is read.
+    const isForgotten = hasReadNothing && last !== undefined;
+    return { text: whole, entries: isForgotten ? [session.change({ instructions: null })] : [] };
+  }
   // It was said when the message was sent that the agent did not read.
   const wasSaid = last !== undefined && last.now === now && !wasRead(session, last);
   const change = { now, before, message: id, turn: turn.id, compacted: contextCompacted ?? null };

@@ -1,3 +1,4 @@
+import { ids } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { type HandAgent, ended, handAgent } from '../../test/hand-agent.ts';
@@ -11,6 +12,8 @@ import type {
   AgentMessage,
   AgentSession,
 } from '../agent/agent.ts';
+import { sessionLog } from './session-log.ts';
+import { wordsForAgent } from './words-for-agent.ts';
 
 const died: AgentEvent = { kind: 'exited', how: 'died', reason: 'made up' };
 const opened: AgentEvent = { kind: 'turn-opened', by: 'message' };
@@ -206,4 +209,39 @@ test('an agent whose history is gone gets them again, before the chat', async ()
   box.send(session, 'three');
   await box.turns(session, 3);
   expect(texts[2]).toMatch(/Be brief\.[^]*<chat>[^]*\n\nthree$/u);
+});
+
+test('an agent that begins anew is not told that something it never had is taken back', async () => {
+  const texts: string[] = [];
+  const { agent, forget } = forgetfulAgent((messages) => {
+    texts.push(...messages.map(({ text }) => text));
+    return [{ do: 'say', text: 'Hi.' }, { do: 'crash' }];
+  });
+  const box = await runningBox(agent);
+  setIn(box, 'Be brief.');
+  const { session } = box.open('one');
+  await box.turns(session, 2);
+  forget();
+  setIn(box, null);
+  box.send(session, 'three');
+  await box.turns(session, 4);
+  expect(texts.length).toBeGreaterThan(3);
+  expect(texts.filter((text) => text.includes('taken back'))).toEqual([]);
+});
+
+test('a command that begins a new history does not keep them from the message after it', async () => {
+  const { box, session, set, say } = await world();
+  set('Be brief.');
+  await say('two');
+  // With nothing of the chat to be told, as once the context was cleared.
+  const log = {
+    ...sessionLog({ box: ids.boxOf(session), log: box.store, now: () => 0 }, session),
+    chat: () => [],
+  };
+  const parts = { log: box.store, attachments: box.attachments };
+  const first = wordsForAgent(parts, log, { id: 'c1', text: '/review', hasReadNothing: true });
+  expect(first.text).toBe('/review');
+  box.store.append(first.entries);
+  expect(await say('three')).toContain('Be brief.');
+  expect(await say('four')).toBe('four');
 });
