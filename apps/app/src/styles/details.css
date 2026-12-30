@@ -1,0 +1,162 @@
+/* The details of a session: from 1280 px on in a column beside the chat, which is the same width as
+   `isRoomy` in `page/screen-of.ts`, below that at the right edge over it, and on a phone over all. */
+.screens.beside {
+  grid-template-columns: var(--left) minmax(0, 1fr) 380px;
+}
+.screens.beside.big {
+  grid-template-columns: var(--left) 0 minmax(0, 1fr);
+}
+.screens.big .mid {
+  visibility: hidden;
+}
+.right {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+}
+.settings.details {
+  width: min(480px, 100%);
+  height: 100%;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+.settings.details.big {
+  width: calc(100% - var(--left));
+}
+.right .ttl:focus-visible {
+  outline: 0;
+}
+.eye {
+  font-size: 0.76em;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.tabs {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+.tabs button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 0 4px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.tabs [aria-selected='true'] {
+  color: var(--fg);
+  font-weight: 600;
+  border-color: var(--accent);
+}
+.about {
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  max-width: 900px;
+}
+.stack .acts:focus-visible {
+  outline-offset: 2px;
+}
+.kv {
+  display: grid;
+  grid-template-columns: minmax(88px, auto) minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+}
+.kv > div {
+  display: contents;
+}
+.kv dt {
+  color: var(--muted);
+}
+.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kv .note {
+  margin: 0;
+}
+.kv code,
+.work code {
+  font-family: var(--code);
+  font-size: 0.92em;
+}
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.fold:hover {
+  background: var(--panel2);
+}
+.fold b {
+  font-weight: 600;
+}
+.foldin {
+  padding: 10px 4px 14px;
+}
+.foldin .kv {
+  margin-top: 12px;
+}
+.work li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.work .grow {
+  overflow-wrap: anywhere;
+}
+.work b {
+  font-weight: 600;
+}
+.work .btn {
+  flex: none;
+}
+.right :disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 760px) {
+  .settings.details,
+  .settings.details.big {
+    width: 100%;
+    border: 0;
+  }
+  .settings.details .ttl {
+    padding-left: 0;
+  }
+  .to-details {
+    width: 44px;
+    padding: 0;
+  }
+  .to-details span {
+    display: none;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .tabs button,
+  .fold {
+    min-height: 46px;
+  }
+}

@@ -42,6 +42,12 @@ const ignored = new Set([
   'system:thinking_tokens',
 ]);
 
+// What it calls the two sorts of work that go on in the background.
+const sorts: ReadonlyMap<string, 'agent' | 'command'> = new Map([
+  ['local_agent', 'agent'],
+  ['local_bash', 'command'],
+]);
+
 // What Claude is doing, as far as its messages tell, and the events that follow from them.
 export class ClaudeStream {
   readonly #parts: ClaudeStreamParts;
@@ -196,9 +202,16 @@ export class ClaudeStream {
 
   #background(message: Message): void {
     const work = list(message['tasks']).flatMap((task) => {
-      const { task_id: id, description } = record(task);
+      const { task_id: id, task_type: type, description } = record(task);
       if (typeof id !== 'string') return [];
-      return [{ id, description: typeof description === 'string' ? description : id }];
+      const sort = typeof type === 'string' ? sorts.get(type) : undefined;
+      return [
+        {
+          id,
+          description: typeof description === 'string' ? description : id,
+          ...(sort !== undefined && { sort }),
+        },
+      ];
     });
     this.#parts.emit({ kind: 'background', work });
   }

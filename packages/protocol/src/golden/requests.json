@@ -431,6 +431,18 @@
         "repos": [],
         "cut": true
       }
+    },
+    {
+      "name": "what a session has cost",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": 1.25, "unpriced": [] }
+    },
+    {
+      "name": "the cost of a session whose model has no known price",
+      "method": "session.cost",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "result": { "dollars": null, "unpriced": ["made-up-model"] }
     }
   ]
 }

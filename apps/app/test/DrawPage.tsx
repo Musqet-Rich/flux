@@ -6,17 +6,19 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Connection } from '../src/connection/connection.ts';
 import type { Watchable, Watched } from '../src/connection/watched.ts';
 import { watched } from '../src/connection/watched.ts';
-import type { DeviceLook, LightOrDark } from '../src/page/device-look.ts';
 import type { Navigation } from '../src/page/navigation.ts';
 import type { Place } from '../src/page/place-address.ts';
 import type { AppParts } from '../src/page/app-parts.ts';
 import { appParts } from '../src/page/app-parts.ts';
 import { App } from '../src/ui/App.tsx';
 import { HandSeam } from './hand-seam.ts';
+import { plainDevice } from './plain-device.ts';
 
 interface Options {
   open?: string | undefined;
   isPhone?: boolean;
+  // Whether the details have a place beside the chat.
+  isRoomy?: boolean;
   isTouch?: boolean;
   isVisible?: boolean;
   // What this device has kept of the setting for a send.
@@ -24,7 +26,7 @@ interface Options {
   // Whether the settings are open.
   settings?: Place['settings'];
   // Whether the details of the session are.
-  isDetails?: true;
+  isDetails?: true | undefined;
   // The list that the box does not give by itself.
   leaves?: string;
   // What the box can do.
@@ -32,11 +34,6 @@ interface Options {
 }
 
 const none = (): undefined => undefined;
-
-const plainLook = (): DeviceLook => {
-  const [mode, size] = [watched<LightOrDark>('system'), watched(15)];
-  return { mode, setMode: mode.set, size, setSize: size.set };
-};
 
 const handNavigation = (place: Watchable<Place>): Navigation => ({
   now: place.now,
@@ -80,6 +77,7 @@ export const drawPage = (
   {
     open,
     isPhone = false,
+    isRoomy = false,
     isTouch = isPhone,
     isVisible = true,
     lastMode = null,
@@ -95,11 +93,12 @@ export const drawPage = (
   const parts = appParts(new Connection(seam, { version: '3.0.0' }), {
     navigation: handNavigation(place),
     isPhone: fixed(isPhone),
+    isRoomy: fixed(isRoomy),
     isTouch: fixed(isTouch),
     isVisible: fixed(isVisible),
     visible: fixed(null),
     lastMode: { now: () => lastMode, set: none },
-    look: plainLook(),
+    ...plainDevice(),
   });
   seam.line.hello({ features });
   seam.line.answer(seam.line.last('sessions.list'), { sessions });

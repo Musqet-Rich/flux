@@ -1,0 +1,130 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { expect, test } from 'vitest';
+
+import { detailsPage } from '../../test/details-page.ts';
+import type { DetailsPage } from '../../test/details-page.ts';
+import { idOf } from '../../test/made-row.ts';
+import { madeValue } from '../../test/made-value.ts';
+
+const beside = { isRoomy: true };
+const costs = ({ seam }: DetailsPage): number => seam.line.asked('session.cost').length;
+const says = (one: DetailsPage, dollars: number | null, unpriced: string[]): Promise<void> => {
+  one.box(() => {
+    one.seam.line.answer(one.seam.line.last('session.cost'), { dollars, unpriced });
+  });
+  return one.settled();
+};
+const main = ({ page }: DetailsPage): HTMLElement | null => page.querySelector('main');
+
+test('where there is room they are beside the chat, and the button closes and opens them', () => {
+  const one = detailsPage({}, { ...beside, isDetails: undefined });
+  expect(one.details()?.tagName).toBe('ASIDE');
+  expect(one.button('Details').getAttribute('aria-expanded')).toBe('true');
+  one.click('Close details');
+  expect(one.details()).toBeNull();
+  expect(document.activeElement).toBe(one.button('Details'));
+  one.click('Details');
+  expect(one.details()).not.toBeNull();
+  one.click('Details');
+  expect(one.details()).toBeNull();
+});
+
+test('made big they lie over the chat, which is then out of reach and not read', () => {
+  const one = detailsPage({ turn: { id: 'turn-2', openedBy: 'message', ended: 5 } }, beside);
+  one.click('Expand details');
+  expect(main(one)?.inert).toBe(true);
+  one.box(() => {
+    one.seam.line.page([], 0);
+  });
+  expect(one.seam.line.asked('value.set')).toHaveLength(0);
+  one.click('Shrink details');
+  expect(main(one)?.inert).toBe(false);
+  expect(one.seam.line.last('value.set').params).toMatchObject({
+    body: { name: 'seen', value: 'turn-2' },
+  });
+});
+
+test('big and closed, the chat is back and its button has the focus', () => {
+  const one = detailsPage({}, beside);
+  one.click('Expand details');
+  one.click('Close details');
+  expect(main(one)?.inert).toBe(false);
+  expect(document.activeElement).toBe(one.button('Details'));
+});
+
+test('on a phone they are over the chat with a way back, and hold the focus', () => {
+  const one = detailsPage({}, { isPhone: true, isDetails: undefined });
+  expect(one.details()).toBeNull();
+  one.click('Details');
+  expect(one.details()?.tagName).toBe('DIALOG');
+  expect(document.activeElement?.textContent).toBe('one');
+  one.click('Back to the chat');
+  expect(one.details()).toBeNull();
+});
+
+test('another session has its own, and one that is gone has none', () => {
+  const one = detailsPage({}, beside);
+  act(() => {
+    one.parts.navigation.open(idOf('two'));
+  });
+  expect(one.details()?.querySelector('h2')?.textContent).toBe('two');
+  act(() => {
+    one.parts.navigation.open(idOf('nobody'));
+  });
+  expect(one.details()).toBeNull();
+});
+
+test('the status has its reason, and who pays is said once it is known', () => {
+  const one = detailsPage({ run: 'needs_you', why: 'question' });
+  expect(one.text()).toContain('Needs you. Has a question for you');
+  expect(one.text()).not.toContain('Account');
+  one.box(() => {
+    const account = { id: 'key', name: 'Team key', type: 'api', limit: null };
+    one.seam.line.entries(
+      madeValue(7, 'account', account),
+      madeValue(8, 'account.using', { account: 'key' }),
+      madeValue(9, 'setting', { name: `box/${idOf('one').slice(0, 22)}/current`, value: 'key' }),
+    );
+  });
+  expect(one.text()).toContain('Uses the API account Team key. It costs per use.');
+});
+
+test('it can be settled from here, and brought back', () => {
+  const one = detailsPage();
+  one.click('Snooze until tomorrow');
+  expect(one.seam.line.last('value.set').params).toMatchObject({
+    session: idOf('one'),
+    body: { name: 'place', value: { place: 'snoozed' } },
+  });
+  one.goesOn({}, { place: { place: 'settled', at: one.parts.clock.now(), turn: 'turn-1' } });
+  one.click('Bring back to inbox');
+  expect(one.seam.line.last('value.set').params).toMatchObject({
+    body: { name: 'place', value: { place: 'normal' } },
+  });
+});
+
+test('the cost is asked when the fold is opened, and again when a turn is over', async () => {
+  const one = detailsPage();
+  expect(costs(one)).toBe(0);
+  one.click('SessionLarge, on Harbour');
+  expect(one.text()).not.toContain('Cost');
+  await says(one, 1.5, []);
+  expect(one.text()).toContain('Cost$1.50 at API prices');
+  one.goesOn({ turn: { id: 'turn-2', openedBy: 'message' } });
+  one.goesOn({ turn: { id: 'turn-2', openedBy: 'message', ended: 9 } });
+  expect(costs(one)).toBe(3);
+  await says(one, 1.5, ['odd-1']);
+  expect(one.text()).toContain('and more for odd-1: price unknown');
+});
+
+test('a box that is too old for the cost leaves its line out', async () => {
+  const one = detailsPage();
+  one.click('SessionLarge, on Harbour');
+  one.box(() => {
+    one.seam.line.refuse(one.seam.line.last('session.cost'), 'unsupported');
+  });
+  await one.settled();
+  expect(one.text()).toContain('BoxHarbour');
+  expect(one.text()).not.toContain('Cost');
+});

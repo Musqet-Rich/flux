@@ -25,6 +25,9 @@ const details = (more: Parameters<typeof madeState>[0] = {}, isAwake = true): Op
     one.seam.line.entries(madeValue(3, 'box.info', madeInfo('Harbour', [madeOffers()])));
     one.seam.line.live('boxes', { box: home, awake: isAwake });
   });
+  act(() => {
+    one.parts.panel.change({ folds: ['Session'] });
+  });
   return one;
 };
 
@@ -199,6 +202,9 @@ test('a change of one session is not shown in another', () => {
   one.box(() => {
     one.seam.line.entries(madeValue(3, 'box.info', madeInfo('Harbour', [madeOffers()])));
   });
+  act(() => {
+    one.parts.panel.change({ folds: ['Session'] });
+  });
   choose(one.page, 'Model', 'Middle');
   act(() => {
     one.parts.navigation.open(idOf('two'));
@@ -231,7 +237,7 @@ test('without a connection a change waits with the page, and says so', () => {
 test('the details open from the chat and close to it', () => {
   const one = openPage([madeRow('one')], { open: idOf('one') });
   one.click('Details');
-  expect(document.activeElement?.textContent).toBe('Details');
+  expect(document.activeElement?.textContent).toBe('one');
   one.click('Close details');
   expect(one.page.querySelector('dialog')).toBeNull();
   expect(one.parts.navigation.now().session).toBe(idOf('one'));

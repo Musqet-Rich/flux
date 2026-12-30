@@ -1,4 +1,4 @@
-import type { InboxPlace, QueueItem, Report, SessionState, TurnHow } from '@flux/protocol';
+import type { InboxPlace, QueueItem, Report, SessionState, TurnHow, Usage } from '@flux/protocol';
 
 import { network } from './network.ts';
 
@@ -20,6 +20,8 @@ export interface MadeUp {
   state: Pick<SessionState, 'run'> & Partial<SessionState>;
   // How the last turn ended, if not well.
   how?: TurnHow;
+  // What each turn used, if not the usual.
+  usage?: Usage[];
   choices?: string[];
   report?: Pick<Report, 'kind' | 'needs' | 'status'>;
   queued?: { status: QueueItem['status']; text: string };
@@ -170,6 +172,8 @@ const waiting: readonly MadeUp[] = [
     box: network.harbour,
     title: 'Read the old letters',
     quiet: 5 * hour,
+    // One that nobody knows the price of.
+    usage: [{ name: 'odd-1', input: 5000, output: 700 }],
     talk: [['Read them all and make a list.', 'I have read 212 letters.']],
     state: { run: 'needs_you', why: 'context_full', context: 198_000, contextCompacted: 167_000 },
   },
@@ -232,7 +236,13 @@ const elsewhere: readonly MadeUp[] = [
     repo: fieldnotes,
     quiet: 35 * minute,
     talk: [['Show me the new site.', 'It runs at port 4000. I leave it on.']],
-    state: { run: 'finished', background: [{ id: 'server', title: 'npm run preview' }] },
+    state: {
+      run: 'finished',
+      background: [
+        { id: 'server', title: 'npm run preview', sort: 'command' },
+        { id: 'pictures', title: 'Look for pictures that are too large', sort: 'agent' },
+      ],
+    },
     isSeen: true,
   },
   {

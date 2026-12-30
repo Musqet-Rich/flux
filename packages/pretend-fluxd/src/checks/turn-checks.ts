@@ -1,4 +1,4 @@
-import type { Frame, TopicData } from '@flux/protocol';
+import type { Frame, TopicData, TurnEnded } from '@flux/protocol';
 import { topics } from '@flux/protocol';
 
 import type { CheckApp } from './check-app.ts';
@@ -34,6 +34,19 @@ const compare = (app: CheckApp, session: string): number => {
     }
   }
   return compared;
+};
+
+// What the ends of these turns say that they used.
+const costOf = (ends: readonly TurnEnded[]): { dollars: number | null; unpriced: string[] } => {
+  const usage = ends.flatMap((one) => one.usage ?? []);
+  const isPriced = ({ cost, guess }: (typeof usage)[number]): boolean =>
+    typeof cost === 'number' && guess !== true;
+  const priced = usage.filter((one) => isPriced(one));
+  const names = usage.filter((one) => !isPriced(one)).map(({ name }) => name);
+  return {
+    dollars: priced.length === 0 ? null : priced.reduce((sum, { cost }) => sum + (cost ?? 0), 0),
+    unpriced: [...new Set(names)],
+  };
 };
 
 export const turnChecks: readonly SharedCheck[] = [
@@ -109,6 +122,26 @@ export const turnChecks: readonly SharedCheck[] = [
       must(ended.read.includes(message.id), 'it names the message that was read');
       const { state } = await app.row(session);
       must(state?.doing === 'none' && state.turn?.id === turn, 'the state says it is over');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '2-messages-versions, 2.4',
+      name: 'a session has cost what its turns say, and a price that is not known is said',
+      needs,
+    },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('Hello');
+      await app.rest(session, 1);
+      await app.say(session, 'Hello again');
+      await app.rest(session, 2);
+      const [cost] = await app.ask('session.cost', { session });
+      const meant = costOf(app.bodies('turn.ended', session));
+      must(JSON.stringify(cost) === JSON.stringify(meant), 'it is what the turns come to');
+      const { code } = await app.refusal('session.cost', { session: `${session}-not` });
+      must(code === 'not_found', 'a session that is not there has no cost');
     },
   ),
 ];

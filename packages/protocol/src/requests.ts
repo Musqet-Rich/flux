@@ -1,5 +1,7 @@
 import type { BoxPresence } from './box-presence.ts';
 import { boxPresence } from './box-presence.ts';
+import type { CostRequests } from './cost-asks.ts';
+import { costAsks } from './cost-asks.ts';
 import type { Place, Repo } from './fields.ts';
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
@@ -35,7 +37,7 @@ export interface BoxRepo {
   branch?: string | null | undefined;
 }
 
-export interface Requests extends PairingRequests {
+export interface Requests extends PairingRequests, CostRequests {
   // Both sides say what they hold.
   'log.have': { params: { logs: Held }; result: { logs: Held } };
   // Oldest first, from the one after `after`. Holes are in it like entries.
@@ -218,6 +220,7 @@ const params: Half<'params'> = {
   }),
   'value.set': isChange,
   ...pairingAsks.params,
+  ...costAsks.params,
   give: isShape<Requests['give']['params']>({
     entries: isOptional(isTexts),
     own: isOptional(isTexts),
@@ -263,6 +266,7 @@ const results: Half<'result'> = {
   'command.send': isRecord,
   'value.set': isShape<{ stamp: number }>({ stamp: isCount }),
   ...pairingAsks.results,
+  ...costAsks.results,
   give: isRecord,
 };
 

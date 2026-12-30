@@ -1,0 +1,32 @@
+import type { EntryBodies, Requests } from '@flux/protocol';
+
+import type { LogStore } from '../log/log-store.ts';
+import type { Answered } from './reading.ts';
+import { refusal } from './refusal.ts';
+
+type Usage = NonNullable<EntryBodies['turn.ended']['usage']>[number];
+
+// With a price that the agent had to guess it is no more known than with none.
+const priceOf = ({ cost, guess }: Usage): number | undefined =>
+  guess === true ? undefined : (cost ?? undefined);
+
+// What all turns of a session came to, each as its own entry has it (5-accounts, 3.5).
+export const sessionCost = (
+  store: Pick<LogStore, 'values' | 'turns'>,
+  { session }: Requests['session.cost']['params'],
+): Answered<'session.cost'> => {
+  if (store.values('session.created', session).length === 0) {
+    return refusal('not_found', 'there is no such session');
+  }
+  const usage = store.turns(session).flatMap(({ body }) => body.usage ?? []);
+  const prices = usage.map((one) => priceOf(one)).filter((price) => price !== undefined);
+  const unpriced = usage.filter((one) => priceOf(one) === undefined).map(({ name }) => name);
+  return {
+    parts: [
+      {
+        dollars: prices.length === 0 ? null : prices.reduce((sum, price) => sum + price, 0),
+        unpriced: [...new Set(unpriced)],
+      },
+    ],
+  };
+};

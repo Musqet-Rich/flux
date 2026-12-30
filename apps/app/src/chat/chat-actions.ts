@@ -17,6 +17,8 @@ export interface ChatActions {
   stop: (session: string, turn: string) => void;
   // Its model or effort. What is left out stays, and `null` is back to the default.
   choose: (session: string, choice: CommandArgs['session.model']) => void;
+  // Of a command or subagent that the agent left running.
+  stopTask: (session: string, task: string) => void;
   // Has its box look again at what holds the session up.
   goOn: (session: string) => void;
   // Of a message in the queue.
@@ -95,6 +97,9 @@ export const chatActions = (
   },
   stop: (session, turn) => {
     connection.command('session.stop', session, { turn });
+  },
+  stopTask: (session, task) => {
+    connection.command('task.stop', session, { task });
   },
   goOn: (session) => {
     connection.command('session.continue', session, {});

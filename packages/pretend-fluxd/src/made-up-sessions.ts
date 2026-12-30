@@ -15,6 +15,7 @@ const lastTurn = ({ name, talk }: MadeUp): string => turnOf(name, talk.length - 
 
 const talk = ({ name, box, ...one }: MadeUp, end: number): Draft[] => {
   const base = { session: idOf({ name, box }), term: 1, box };
+  const { usage = network.usage } = one;
   return one.talk.flatMap(([asked, answered], at): Draft[] => {
     const turn = turnOf(name, at);
     const id = `${name}-message-${String(at + 1)}`;
@@ -28,7 +29,7 @@ const talk = ({ name, box, ...one }: MadeUp, end: number): Draft[] => {
         ...base,
         time,
         kind: 'turn.ended',
-        body: { turn, how, read: [id], account: network.account, tools: 3, files: 1 },
+        body: { turn, how, read: [id], account: network.account, tools: 3, files: 1, usage },
       },
     ];
   });
@@ -100,6 +101,7 @@ const write = (one: MadeUp, now: number): Draft[] => {
     context: 84_000,
     repo,
     ...one.state,
+    background: one.state.background?.map((work) => ({ ...work, since: end })) ?? null,
   };
   return [
     {
