@@ -194,6 +194,20 @@ const files: Broken[] = [
   },
 ];
 
+const changes: Broken[] = [
+  {
+    check: 'the files that a session has changed are listed, and the lines of each',
+    toApp: results((result) => ('pieces' in result ? { ...result, pieces: [] } : result)),
+  },
+  {
+    check: 'only a changed file of a session in a repo can be read',
+    toApp: () => (message) =>
+      message.error?.['code'] === 'no_repo'
+        ? { ...message, error: { code: 'failed', text: '' } }
+        : message,
+  },
+];
+
 export const brokenTurns: readonly Broken[] = [
   ...turns,
   ...queue,
@@ -202,4 +216,5 @@ export const brokenTurns: readonly Broken[] = [
   ...live,
   ...details,
   ...files,
+  ...changes,
 ];

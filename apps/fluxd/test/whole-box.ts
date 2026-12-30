@@ -33,7 +33,13 @@ export const joined = async (caller: Caller): Promise<void> => {
 export const wholeBox = async (): Promise<WholeBox> => {
   const [relay, home, app] = [await realRelay(), await tempFolder(), await person()];
   const said: string[] = [];
-  const env = { FLUXD_RELAY: relay.url.origin };
+  // It finds git, and no settings of whoever runs the tests.
+  const env = {
+    FLUXD_RELAY: relay.url.origin,
+    PATH: process.env['PATH'],
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
   const start: WholeBox['start'] = async (options = {}) => {
     const box = await startBox({
       env,

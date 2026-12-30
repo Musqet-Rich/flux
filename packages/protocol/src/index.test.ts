@@ -10,6 +10,7 @@ test('exports exactly the public names', () => {
     'SecureError',
     'attachmentLimits',
     'carryOver',
+    'changedFiles',
     'channelMessage',
     'commands',
     'entry',

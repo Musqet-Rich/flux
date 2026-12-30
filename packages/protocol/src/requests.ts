@@ -2,6 +2,8 @@ import type { BoxPresence } from './box-presence.ts';
 import { boxPresence } from './box-presence.ts';
 import type { CostRequests } from './cost-asks.ts';
 import { costAsks } from './cost-asks.ts';
+import type { ChangedFile, ChangedPiece } from './changed-files.ts';
+import { changedFiles } from './changed-files.ts';
 import type { Place, Repo } from './fields.ts';
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
@@ -15,9 +17,8 @@ import type { SessionRow } from './session-row.ts';
 import { sessionRow } from './session-row.ts';
 
 // What a `req` frame can ask, and what comes back (2-messages-versions, 2.4). Entries and member
-// records travel as the exact text they came in. The views of one box, `files.*`, `diff.*`,
-// `box.*` and `terminal.*`, join with the slices that build them; the design does not say more
-// than their names.
+// records travel as the exact text they came in. The other views of one box, `files.*`, `box.*` and
+// `terminal.*`, join with the slices that build them; the design does not say more than their names.
 
 // Logs, and the highest number of each that is held.
 type Held = Record<string, number>;
@@ -92,6 +93,35 @@ export interface Requests extends PairingRequests, CostRequests, PushRequests {
   'box.repos': {
     params: Record<string, unknown>;
     result: { repos: BoxRepo[]; cut?: boolean | undefined };
+  };
+  // What the session has changed in its folder, by path. Asked with `to`, as only the box that has the
+  // session has the folder. It takes a moment, as `box.repos` does. A box that has it lists the
+  // feature `changes`.
+  //
+  // `since`: all that is new since the session left this branch, such as `origin/main`, as the box
+  // knew it last: committed or not. Nothing is fetched for it. Without `since` it is only what is not
+  // committed. New files that git ignores are never in it. `cut`: there are more files.
+  //
+  // `filtered`: git keeps files of this repo through a filter, as Git LFS does. The box does not run
+  // it, so such files may be listed though they are the same.
+  //
+  // `no_folder`, `no_repo`, `too_slow` and `failed` say why there is none, each with a sentence.
+  'diff.list': {
+    params: { session: string };
+    result: {
+      since?: string | undefined;
+      files: ChangedFile[];
+      cut?: boolean | undefined;
+      filtered?: boolean | undefined;
+    };
+  };
+  // The lines of one of them, and a few around each. `path` and `was` are as in the list. In parts
+  // the pieces go on, and one that was split goes on in the next with the numbers that follow. No
+  // piece at all: it is empty, binary, or only its name or its rights are another. `cut`: there is
+  // more in it. `not_found`: it is not one of the changed files, or no longer.
+  'diff.file': {
+    params: { session: string; path: string; was?: string | undefined };
+    result: { file: ChangedFile; pieces: ChangedPiece[]; cut?: boolean | undefined };
   };
   // The bytes from `from` on, as base64url, and the size of the whole. One part per question, never
   // with `more` in the frame: the app asks again from where it is until it has `size`, also after a
@@ -206,6 +236,12 @@ const params: Half<'params'> = {
   'session.leave': isShape<{ session: string }>({ session: ids.isSession }),
   search: isShape<{ text: string }>({ text: isText(1000) }),
   'box.repos': isRecord,
+  'diff.list': isShape<Requests['diff.list']['params']>({ session: ids.isSession }),
+  'diff.file': isShape<Requests['diff.file']['params']>({
+    session: ids.isSession,
+    path: changedFiles.isPath,
+    was: isOptional(changedFiles.isPath),
+  }),
   'detail.get': isShape<Requests['detail.get']['params']>({
     sort: isOneOf(['tools', 'text', 'attachment', 'pack']),
     id: ids.isRandom,
@@ -264,6 +300,17 @@ const results: Half<'result'> = {
     repos: isList(isBoxRepo),
     cut: isOptional(isBoolean),
   }),
+  'diff.list': isShape<Requests['diff.list']['result']>({
+    since: isOptional(isName),
+    files: isList(changedFiles.isFile),
+    cut: isOptional(isBoolean),
+    filtered: isOptional(isBoolean),
+  }),
+  'diff.file': isShape<Requests['diff.file']['result']>({
+    file: changedFiles.isFile,
+    pieces: isList(changedFiles.isPiece),
+    cut: isOptional(isBoolean),
+  }),
   'detail.get': isShape<Requests['detail.get']['result']>({ data: isData, size: isCount }),
   'attachment.put': isShape<{ has: number }>({ has: isCount }),
   'command.send': isRecord,
@@ -294,6 +341,7 @@ const rowsOf = new Map<Method, { field: string; isRow: (row: unknown) => boolean
   ['sessions.list', { field: 'sessions', isRow: sessionRow }],
   ['values.list', { field: 'boxes', isRow: boxPresence }],
   ['box.repos', { field: 'repos', isRow: isBoxRepo }],
+  ['diff.list', { field: 'files', isRow: changedFiles.isFile }],
 ]);
 
 const withoutBadRows = (method: Method, value: unknown): { value: unknown; leftOut: unknown[] } => {

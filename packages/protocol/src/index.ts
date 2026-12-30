@@ -3,6 +3,8 @@ export { carryOver } from './carry-over.ts';
 export type { ChannelMessage } from './channel-message.ts';
 export { channelMessage } from './channel-message.ts';
 export type { BoxPresence } from './box-presence.ts';
+export type { ChangedFile, ChangedPiece } from './changed-files.ts';
+export { changedFiles } from './changed-files.ts';
 export type { CommandAnswers, CommandArgs, CommandName, RefusedCode } from './commands.ts';
 export { commands } from './commands.ts';
 export type { DoorMessage } from './door-message.ts';

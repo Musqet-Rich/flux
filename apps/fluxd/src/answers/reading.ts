@@ -14,7 +14,7 @@ import { valuesAnswer } from './values-answer.ts';
 export type Answered<M extends Method = Method> =
   | { parts: Requests[M]['result'][] }
   | { error: FrameError }
-  | { later: Promise<{ parts: Requests[M]['result'][] }> };
+  | { later: Promise<{ parts: Requests[M]['result'][] } | { error: FrameError }> };
 
 // One for each method this box can answer. What is asked is well made by then.
 export type Methods = { [M in Method]?: (params: Requests[M]['params']) => Answered<M> };
@@ -26,7 +26,7 @@ export interface ReadsFrom {
   members: Members;
   details: Pick<Holdings['details'], 'piece'>;
   attachments: Pick<Holdings['attachments'], 'piece' | 'put'>;
-  repos: Pick<Holdings['repos'], 'list'>;
+  repos: Pick<Holdings['repos'], 'list' | 'changes' | 'change'>;
   now: () => number;
 }
 

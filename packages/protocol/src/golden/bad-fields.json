@@ -1175,6 +1175,77 @@
     },
     {
       "reader": "params",
+      "of": "diff.list",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "diff.list",
+      "good": {
+        "since": "origin/main",
+        "files": [
+          {
+            "path": "b",
+            "kind": "renamed",
+            "was": "a",
+            "type": "link",
+            "added": 1,
+            "removed": 0,
+            "binary": false
+          }
+        ],
+        "cut": true,
+        "filtered": true
+      },
+      "bad": {
+        "since": ["", null],
+        "files": ["x", ["x"], null],
+        "files.0.path": ["", null],
+        "files.0.kind": ["moved", null],
+        "files.0.was": ["", null],
+        "files.0.type": ["file", null],
+        "files.0.added": [-1, null],
+        "files.0.removed": [-1, null],
+        "files.0.binary": ["yes", null],
+        "cut": ["yes", null],
+        "filtered": ["yes", null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "diff.file",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1", "path": "b", "was": "a" },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null],
+        "path": ["", null],
+        "was": ["", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "diff.file",
+      "good": {
+        "file": { "path": "b", "kind": "changed" },
+        "pieces": [{ "before": 1, "after": 1, "lines": ["-a", "+b"], "long": [1] }],
+        "cut": true
+      },
+      "bad": {
+        "file": ["x", null],
+        "file.path": ["", null],
+        "file.kind": ["moved", null],
+        "pieces": ["x", ["x"], null],
+        "pieces.0.before": [-1, null],
+        "pieces.0.after": [-1, null],
+        "pieces.0.lines": ["x", ["a"], [""], null],
+        "pieces.0.long": ["x", [-1], null],
+        "cut": ["yes", null]
+      }
+    },
+    {
+      "reader": "params",
       "of": "give",
       "good": {
         "entries": ["x"],

@@ -3,6 +3,7 @@ import { sharedChecks } from '@flux/pretend-fluxd';
 import { expect, test } from 'vitest';
 
 import { benchAgent, long } from '../../../fluxd/test/bench-agent.ts';
+import { changedRepo } from '../../../fluxd/test/changed-repo.ts';
 import { runs } from '../../../fluxd/test/runs.ts';
 import { appAtFluxd } from './box-of-fluxd.ts';
 
@@ -22,7 +23,7 @@ const oneBox = sharedChecks.filter(({ needs }) => needs !== 'sleeper');
 test.each(oneBox.filter(({ name }) => !notYet.includes(name)))(
   '$section: $name',
   async ({ run }) => {
-    const { start, seam, box, said } = await appAtFluxd();
+    const { start, seam, box, said, home } = await appAtFluxd();
     await start(runs(benchAgent()));
     const bench = {
       // The checks send what no app of today would, so theirs takes more.
@@ -30,6 +31,7 @@ test.each(oneBox.filter(({ name }) => !notYet.includes(name)))(
       box: box.id,
       agent: 'claude',
       long,
+      changed: () => changedRepo(home),
       patience: 60_000,
     };
     await expect(run(bench)).resolves.toBeUndefined();

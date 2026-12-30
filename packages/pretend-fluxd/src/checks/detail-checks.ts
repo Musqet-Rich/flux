@@ -2,6 +2,7 @@ import type { ToolDetail } from '@flux/protocol';
 import { toolDetails } from '@flux/protocol';
 
 import { bytesOf } from '../bytes-of.ts';
+import { changeChecks } from './change-checks.ts';
 import type { CheckApp } from './check-app.ts';
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
@@ -87,4 +88,6 @@ export const detailChecks: readonly SharedCheck[] = [
       must(code === 'not_found', `the code is not_found, and not ${code}`);
     },
   ),
+
+  ...changeChecks,
 ];
