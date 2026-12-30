@@ -1,7 +1,7 @@
 import type { KeyPair } from '@flux/protocol';
 import { memberId } from '@flux/protocol';
 
-import type { Answer, Member, Question, Who } from '../connection/seam.ts';
+import type { Answer, Member, Question, Removal, Removed, Who } from '../connection/seam.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 import { askToStay } from './ask-to-stay.ts';
@@ -31,6 +31,9 @@ export class Home {
   readonly #shelf: Shelf;
   readonly #members = watched<readonly Member[]>([]);
   readonly #questions = watched<readonly Question[]>([]);
+  readonly #removals = watched<readonly Removed[]>([]);
+  // Those of them that a box has answered for since the page was opened.
+  #known: ReadonlySet<string> = new Set();
   readonly #hearAnswers = new Set<() => void>();
   readonly #pair: KeyPair;
   #kept: Kept;
@@ -98,6 +101,11 @@ export class Home {
   // What the operator is to be asked about them.
   get questions(): Watched<readonly Question[]> {
     return this.#questions;
+  }
+
+  // Whom the operator has removed here.
+  get removals(): Watched<readonly Removed[]> {
+    return this.#removals;
   }
 
   // Whether work may be given to it now, as far as that hangs on the operator's answers.
@@ -191,6 +199,19 @@ export class Home {
     for (const heard of this.#hearAnswers) heard();
   }
 
+  // Several at once, and what is to stay with them.
+  remove(removal: Removal): void {
+    const time = Date.now();
+    this.#change((kept) => operatorWords.removedAll(kept, this.id, removal, time));
+    for (const heard of this.#hearAnswers) heard();
+  }
+
+  // A box in reach has these removals on its list.
+  known(members: readonly string[]): void {
+    this.#known = new Set([...this.#known, ...members]);
+    this.#show();
+  }
+
   // Called after each answer, until what is given back is called.
   onAnswer(heard: () => void): () => void {
     this.#hearAnswers.add(heard);
@@ -245,6 +266,7 @@ export class Home {
     const { records } = this.#kept;
     const vouched = operatorWords.vouchedOf(this.#kept, this.id);
     this.#members.set(memberList.members(records, vouched, this.#heard));
+    this.#removals.set(operatorWords.removedBy(this.#kept, this.id, this.#known));
     // To one that was removed itself nobody listens any more.
     this.#questions.set(this.isRemoved() ? [] : operatorWords.questions(this.#kept, this.id));
   }

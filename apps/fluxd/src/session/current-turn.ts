@@ -7,14 +7,16 @@ import type {
   BackgroundWork,
   TurnEnded,
 } from '../agent/agent.ts';
-import type { Draft } from '../log/log-store.ts';
 import { LeftRunning } from './left-running.ts';
+import { publishedEntry } from './published-entry.ts';
 import type { SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
 import { Turn } from './turn.ts';
 import { type Cut, type GivenMessage, turnEntries } from './turn-entries.ts';
 import { writeEntries } from './write-entries.ts';
+
+type Draft = Parameters<typeof writeEntries>[1][number];
 
 export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly item: QueueItem;
@@ -305,6 +307,11 @@ export class CurrentTurn {
     this.#leftRunning.changed(() => {
       this.write([this.#leftRunning.entry(work)]);
     });
+  }
+
+  published(event: Extract<AgentEvent, { kind: 'published' }>): void {
+    const entry = publishedEntry(this.#log, event);
+    if (entry) this.write([entry]);
   }
 
   // Its background work went with the process.

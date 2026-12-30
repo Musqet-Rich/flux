@@ -78,7 +78,13 @@ export class Commander {
     this.#asker = asker;
   }
 
-  send<K extends CommandName>(name: K, to: string, args: CommandArgs[K]): SentCommand {
+  // `needs`: what its box has to have beyond 3.0. One that lacks it refuses, and does nothing.
+  send<K extends CommandName>(
+    name: K,
+    to: string,
+    args: CommandArgs[K],
+    needs?: readonly string[],
+  ): SentCommand {
     const id = crypto.randomUUID();
     const lifetime = commands.lifetime(name, 'app');
     const made = Date.now();
@@ -91,7 +97,7 @@ export class Commander {
     const cancels = cancelled(name, args);
     // Or a message that is being withdrawn would go out first.
     if (cancels === undefined) this.#hurry(to);
-    const order = { id, to, name, args };
+    const order = { id, to, name, args, ...(needs && { needs: [...needs] }) };
     const open: Open = { state, made, lifetime, order, cancels, times: 0 };
     this.#all.set(id, open);
     open.end = setTimeout(() => {

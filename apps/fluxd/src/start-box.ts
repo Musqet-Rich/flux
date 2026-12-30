@@ -1,7 +1,5 @@
 import type { AnswerAndPushOptions } from './answer-and-push.ts';
 import { answerAndPush } from './answer-and-push.ts';
-import type { BoxSessionsOptions } from './box-sessions.ts';
-import { boxSessions } from './box-sessions.ts';
 import type { BoxRoom } from './connection/box-room.ts';
 import { boxRoom } from './connection/box-room.ts';
 import { mendFromOthers } from './mend-from-others.ts';
@@ -10,10 +8,11 @@ import { openBox } from './open-box.ts';
 import { openDataFolder } from './open-data-folder.ts';
 import { openHoldings } from './open-holdings.ts';
 import { relays } from './relays.ts';
+import { type RunBoxOptions, runBox } from './run-box.ts';
 import { sayBoxInfo } from './say-box-info.ts';
 import { serveTerminal } from './serve-terminal.ts';
 
-type Runs = Pick<BoxSessionsOptions, 'agents' | 'signIn' | 'endLeftovers'>;
+type Runs = Pick<RunBoxOptions, 'agents' | 'signIn' | 'endLeftovers'>;
 
 export interface BoxOptions {
   env: NodeJS.ProcessEnv;
@@ -100,7 +99,7 @@ const startAll = async (
   const { desk, pass: tell, open } = room;
   const here = await runs(folder);
   const agents = info.tellOf(here.agents);
-  started(boxSessions({ ...parts, ...here, agents, live }));
+  started(runBox({ ...parts, ...here, agents, live, fault }));
   started(open());
   started(await serveTerminal({ folder, box, store, env, desk, relays: at, tell, fault, now }));
 };

@@ -1748,6 +1748,33 @@
         "key": ["", null],
         "endpoint": ["http://push.example.com/x", 7]
       }
+    },
+    {
+      "reader": "entry",
+      "of": "session.state",
+      "good": {
+        "run": "finished",
+        "doing": "none",
+        "pullRequests": [
+          {
+            "id": "example.com/team/web#12",
+            "state": "open",
+            "waits": false,
+            "title": "Fix the clock",
+            "checks": "running",
+            "review": "required",
+            "trouble": "refused",
+            "troubleSince": 5
+          }
+        ]
+      },
+      "bad": {
+        "pullRequests.0.title": ["", 5],
+        "pullRequests.0.checks": ["odd", 5],
+        "pullRequests.0.review": ["odd", 5],
+        "pullRequests.0.trouble": ["odd", 5],
+        "pullRequests.0.troubleSince": [-1, "x"]
+      }
     }
   ]
 }

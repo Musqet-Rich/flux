@@ -9,6 +9,7 @@ test('exports exactly the public names', () => {
   expect(Object.keys(protocol).toSorted()).toEqual([
     'SecureError',
     'attachmentLimits',
+    'branchName',
     'carryOver',
     'changedFiles',
     'channelMessage',

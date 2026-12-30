@@ -55,6 +55,16 @@ const begin = (more: object = {}, options: Parameters<typeof chat>[0] = {}): Ope
   return one;
 };
 
+test('whoever changes a message goes on behind its text', () => {
+  const one = chat({}, [], [item()]);
+  // A browser begins before the first letter, unlike the DOM of this test.
+  one.page.addEventListener('focusin', () => {
+    field(one).setSelectionRange(0, 0);
+  });
+  one.click('Edit');
+  expect([field(one).selectionStart, field(one).selectionEnd]).toEqual([5, 5]);
+});
+
 test('a waiting message is changed where it stands, and its files stay with it', () => {
   const one = begin({ message: { text: 'First', attachments: files } });
   expect(field(one).value).toBe('First');

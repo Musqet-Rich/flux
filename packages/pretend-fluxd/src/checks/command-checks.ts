@@ -8,6 +8,8 @@ import { sharedCheck } from './shared-check.ts';
 const isRefused = ({ state, code }: CommandResult): boolean =>
   state === 'refused' && code === 'not_possible';
 
+const word = 'a-made-up-token';
+
 const section = '2-messages-versions, 2.5';
 
 export const commandChecks: readonly SharedCheck[] = [
@@ -121,6 +123,39 @@ export const commandChecks: readonly SharedCheck[] = [
       // One that starts something says `started` before it.
       const ends = results.filter(({ state }) => state !== 'started');
       must(ends.length === 1, 'the result of the other stands');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '4-session-life, 2.1',
+      name: 'a repo that is named by its address is refused, and nothing of it is written',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const address = `https://me:${word}@example.invalid/team/web`;
+      // Also if it was put in the wrong field.
+      const places = [
+        { repo: { remote: address } },
+        { repo: { box: bench.box, folder: address } },
+        { repo: { remote: 'example.invalid/team/web' }, branch: address },
+      ];
+      const until = Date.now() + 60_000;
+      const codes = await Promise.all(
+        places.map(async (place) => {
+          const args = { agent: bench.agent, title: 'Not this', message: { text: 'No' }, ...place };
+          const id = crypto.randomUUID();
+          const order = { id, to: bench.box, name: 'session.open', args, until };
+          return (await app.refusal('command.send', order)).code;
+        }),
+      );
+      must(
+        codes.every((code) => code === 'bad_request'),
+        'each is a bad request',
+      );
+      // Once this is answered, whatever was written has come too.
+      await app.rows();
+      must(!JSON.stringify(app.frames).includes(word), 'the address comes back nowhere');
     },
   ),
 ];

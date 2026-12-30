@@ -213,3 +213,19 @@ test('a detail that is gone part-way fails as a whole', async () => {
   seam.line.refuse(seam.line.last('detail.get'), 'not_found');
   await expect(detail).rejects.toMatchObject({ code: 'not_found' });
 });
+
+test('what belongs to one line is never asked on the next, nor without one', async () => {
+  const { seam, connection } = start();
+  await expect(connection.askOnce('pairing.open', { type: 'app' })).rejects.toMatchObject({
+    code: 'away',
+  });
+  seam.line.hello();
+  expect(seam.line.asked('pairing.open')).toEqual([]);
+  const open = connection.askOnce('pairing.open', { type: 'app' });
+  seam.line.events.closed();
+  await expect(open).rejects.toMatchObject({ code: 'away' });
+  connection.tryNow();
+  seam.line.hello();
+  expect(seam.lines).toHaveLength(2);
+  expect(seam.line.asked('pairing.open')).toEqual([]);
+});

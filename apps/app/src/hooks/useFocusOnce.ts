@@ -1,8 +1,8 @@
 import type { RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 
-// Gives a field the focus the first time it is wanted, and never again: later the operator may be
-// writing somewhere else.
+// Gives a field the focus the first time it is wanted, behind what is written there, and never again:
+// later the operator may be writing somewhere else.
 export const useFocusOnce = (
   field: RefObject<HTMLTextAreaElement | null>,
   isWanted: boolean,
@@ -11,6 +11,8 @@ export const useFocusOnce = (
   useEffect(() => {
     if (!isWanted || isDone.current) return;
     isDone.current = true;
-    field.current?.focus();
+    const { current } = field;
+    current?.focus();
+    current?.setSelectionRange(current.value.length, current.value.length);
   }, [field, isWanted]);
 };

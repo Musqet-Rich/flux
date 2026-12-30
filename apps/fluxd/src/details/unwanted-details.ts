@@ -1,6 +1,7 @@
 import type { SessionRow } from '@flux/protocol';
 
 import { sessionRows } from '../answers/session-rows.ts';
+import { settledByHand } from '../answers/settled-by-hand.ts';
 import type { LogStore } from '../log/log-store.ts';
 import { settingOf } from '../session/setting-of.ts';
 
@@ -21,14 +22,6 @@ const isBusy = ({ state }: SessionRow): boolean =>
   state?.run === 'waiting_for_account' ||
   state?.doing === 'move' ||
   state?.doing === 'take';
-
-// By hand, and nothing has happened since that brings it back.
-const settledByHand = ({ place, state }: SessionRow): number | undefined => {
-  if (place?.place !== 'settled') return undefined;
-  const at = place.at ?? undefined;
-  if (at === undefined || (state?.run === 'needs_you' && (state.since ?? 0) > at)) return undefined;
-  return (place.turn ?? undefined) === (state?.turn?.id ?? undefined) ? at : undefined;
-};
 
 const mayBeDirector = (row: SessionRow, { director, leads }: Judge): boolean =>
   director === null

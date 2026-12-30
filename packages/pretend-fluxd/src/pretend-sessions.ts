@@ -1,6 +1,7 @@
 import type { KnownEntry, QueueItem, RowStamps, SessionRow, SessionState } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
+import { freshState } from './fresh-state.ts';
 import type { PretendLog } from './pretend-log.ts';
 
 type QueueEntry = Extract<KnownEntry, { kind: 'queue' }>;
@@ -29,6 +30,13 @@ export class PretendSessions {
 
   state(session: string): SessionState | undefined {
     return this.#log.inForce('session.state', session)[0]?.body;
+  }
+
+  // Its state with a change to it. `since` moves only with `run`.
+  changed(session: string, change: Partial<SessionState>, now: number): SessionState {
+    const before = this.state(session) ?? freshState;
+    const isSame = change.run === undefined || change.run === before.run;
+    return { ...before, ...change, since: isSame ? before.since : now };
   }
 
   queue(session: string): QueueItem[] {

@@ -71,6 +71,7 @@
   color: var(--need);
   font-weight: 600;
 }
+.note + .btn,
 .starting .btn {
   margin-top: 10px;
 }

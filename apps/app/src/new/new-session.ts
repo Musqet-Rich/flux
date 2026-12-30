@@ -1,15 +1,17 @@
+import type { Repo } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { CommandState } from '../connection/commander.ts';
 import type { Connection } from '../connection/connection.ts';
 import type { Watchable, Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
-import type { AttachedFiles } from '../files/attached-files.ts';
 import type { Navigation } from '../page/navigation.ts';
 import { dropMended } from './drop-mended.ts';
+import type { Choice, NewFields } from './new-fields.ts';
+import { newFields } from './new-fields.ts';
 import { nextStarting } from './next-starting.ts';
 import { onceListed } from './once-listed.ts';
-import type { Choice, Written } from './written-start.ts';
+import type { Places, Written } from './written-start.ts';
 import { writtenStart } from './written-start.ts';
 
 // How far the start of a session has come. `sent`: until its box has answered there is no other, or
@@ -17,20 +19,16 @@ import { writtenStart } from './written-start.ts';
 export type Starting =
   | { is: 'nothing' }
   | { is: 'sent'; id: string; box: string; state: CommandState['state']; isWithdrawn: boolean }
-  | { is: 'refused'; box: string; folder: string; code: string };
+  // `where`: the folder or repo it was to work in, by its name, or empty.
+  | { is: 'refused'; box: string; where: string; isRepo: boolean; code: string };
 
 // What is written for a session that is not there yet, and its start. It outlives the screen, and
 // what is written stays until there is a session that has it.
-export interface NewSession {
-  draft: Watchable<string>;
-  folder: Watchable<string>;
-  // The box that was chosen, if any was.
-  box: Watchable<string | null>;
-  // The model and effort that were chosen, `null` for the default.
-  choice: Watchable<Choice>;
+export interface NewSession extends NewFields {
   starting: Watched<Starting>;
   // Does nothing while another start is on its way, or with nothing written.
-  start: (box: string, choice?: Choice) => void;
+  // `repo`: what the choice of one comes to on that box.
+  start: (box: string, choice?: Choice, repo?: Repo) => void;
   // If the box has not begun by then. What is written stays.
   withdraw: () => void;
 }
@@ -39,7 +37,7 @@ interface Parts {
   connection: Pick<Connection, 'command' | 'dismiss' | 'sessions'>;
   navigation: Pick<Navigation, 'now' | 'open'>;
   isPhone: Watched<boolean>;
-  attached: Pick<AttachedFiles, 'of' | 'send' | 'clear'>;
+  attached: Places['attached'];
 }
 
 const isEnded = (starting: Starting): boolean =>
@@ -73,11 +71,10 @@ const follow = (sent: Watched<CommandState>, hears: (state: CommandState) => voi
 };
 
 export const newSession = ({ connection, navigation, isPhone, attached }: Parts): NewSession => {
-  const [draft, folder] = [watched(''), watched('')];
-  const [box, choice] = [watched<string | null>(null), watched(writtenStart.byDefault)];
+  const fields = newFields.make();
   const starting = watched<Starting>({ is: 'nothing' });
-  const places = { draft, folder, choice, attached };
-  dropMended({ folder, box, starting });
+  const places = { ...fields, attached };
+  dropMended({ ...fields, starting });
 
   const begun = (id: string, written: Written, session?: string): void => {
     if (!sentAs(id, starting.now())) return;
@@ -96,22 +93,22 @@ export const newSession = ({ connection, navigation, isPhone, attached }: Parts)
       });
       return;
     }
-    const next = nextStarting(now, written.path, state);
+    const next = nextStarting(now, written, state);
     starting.set(next);
     // It is said on the screen for a new session, and nowhere else.
     if (next.is !== 'sent') connection.dismiss(id);
   };
 
   return {
-    draft,
-    folder,
-    box,
-    choice,
+    ...fields,
     starting,
-    start: (to, picked = writtenStart.byDefault) => {
-      const written = isEnded(starting.now()) ? writtenStart.take(places, to, picked) : undefined;
+    start: (to, choice = newFields.byDefault, repo) => {
+      const written = isEnded(starting.now())
+        ? writtenStart.take(places, to, { choice, repo })
+        : undefined;
       if (!written) return;
-      const sent = connection.command('session.open', to, writtenStart.argsOf(written, to));
+      const { args, needs } = writtenStart.orderOf(written, to);
+      const sent = connection.command('session.open', to, args, needs);
       starting.set({ is: 'sent', id: sent.id, box: to, state: 'sending', isWithdrawn: false });
       follow(sent, (state) => {
         heard(sent.id, written, state);

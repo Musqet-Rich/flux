@@ -158,3 +158,127 @@
     min-height: 50px;
   }
 }
+/* The pages for boxes and devices. */
+.members:focus,
+.members [tabindex='-1']:focus {
+  outline: 0;
+}
+.members,
+.members .stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.members output:empty {
+  display: none;
+}
+.members .stack {
+  padding: 0;
+}
+.members h4 {
+  margin: 0;
+  font-size: 1.1em;
+  font-weight: 650;
+}
+.members .sub {
+  display: block;
+}
+.members li.set {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.members .btn {
+  min-height: 44px;
+  white-space: normal;
+}
+.members .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.box-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 58px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.box-row b {
+  font-weight: 600;
+}
+.box-more:not([hidden]) {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 10px 4px 16px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.box-more form {
+  width: 100%;
+}
+.box-more .set {
+  align-items: end;
+}
+.members .set input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.members .set input[type='datetime-local'] {
+  width: auto;
+  max-width: 100%;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.pick input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+/* This page scrolls as a whole. */
+.members .asks {
+  max-height: none;
+}
+.members .note {
+  padding: 10px 12px;
+  background: var(--panel2);
+  border-radius: 9px;
+}
+.members .note + .note,
+.members .after {
+  margin-top: 10px;
+}
+.members .after ul,
+.members .gone {
+  display: grid;
+  gap: 6px;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+.members .link {
+  padding: 10px 12px;
+  font-family: var(--code);
+  background: var(--panel2);
+  border-radius: 9px;
+  user-select: all;
+}
+.qr {
+  width: min(260px, 100%);
+  border-radius: 9px;
+}

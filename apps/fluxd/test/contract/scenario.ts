@@ -13,6 +13,8 @@ export interface Scenario {
   readonly tools?: AgentStart['tools'];
   // What the repo has that it works in, by name.
   readonly files?: Readonly<Record<string, string>>;
+  // Programs that are found before those of the box, by name: each a script of the shell.
+  readonly programs?: Readonly<Record<string, string>>;
   readonly answerTo: (said: Said) => Answer;
   readonly run: (running: Running) => Promise<unknown>;
   // Goes on after that with the session resumed, in another process and another folder.
