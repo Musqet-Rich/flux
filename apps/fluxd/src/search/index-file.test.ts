@@ -214,10 +214,52 @@ test('forgetting makes a damaged index anew, without that session', async () => 
   expect(await world.found('relay')).toEqual(['two: the relay']);
 });
 
-test('on a full disk forgetting fails, so that the log keeps the session until it works', async () => {
+test('with little room on the disk the words go all the same', async () => {
   const world = await searchWorld();
   world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.created(two, 'the relay');
   world.work();
   freeRoom(1000);
-  await expect(world.forget(one)).rejects.toThrow('disk');
+  await world.forget(one);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+});
+
+test('if they cannot be taken out the index goes, and is made anew once it can be', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.created(two, 'the relay');
+  world.work();
+  world.deleted(one);
+  world.pass(week);
+  // Somebody else writes to it for as long as this is open.
+  const other = new DatabaseSync(world.path);
+  other.exec('BEGIN IMMEDIATE');
+  await world.forget(one);
+  other.close();
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(world.store.erase(one)).toBe(true);
+  world.work();
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+});
+
+test('forgetting stops as soon as it may not go on, and nothing is missing then', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.sayAll(
+    one,
+    Array.from({ length: 100 }, (_, at) => `zebrafish${String(at)} and more`),
+  );
+  world.work();
+  let asked = 0;
+  await world.forget(one, () => {
+    asked += 1;
+    return asked < 3;
+  });
+  expect(asked).toBe(3);
+  world.work();
+  expect(await world.found('zebrafish7')).toHaveLength(11);
 });

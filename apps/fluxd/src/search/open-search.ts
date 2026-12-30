@@ -14,8 +14,9 @@ export interface Search {
   // For one app: its next question ends the one before.
   asker: () => (text: string) => Promise<Answer | { error: FrameError }>;
   // Resolves once no word of this session is in the index. For whoever erases it, before it is gone from
-  // the log. Everything else goes on meanwhile.
-  forget: (session: string) => Promise<void>;
+  // the log. Everything else goes on meanwhile. Stops once it may not go any more, as fluxd ends or the
+  // session was brought back. Rejects if there are words left that cannot be taken out.
+  forget: (session: string, mayGo: () => boolean) => Promise<void>;
   close: () => void;
 }
 
@@ -72,9 +73,16 @@ const answer = async (
   }
 };
 
-const forget = async (keeper: IndexKeeper, session: string): Promise<void> => {
+const forget = async (
+  keeper: IndexKeeper,
+  session: string,
+  mayGo: () => boolean,
+): Promise<void> => {
   await round();
-  if (keeper.forget(session)) await forget(keeper, session);
+  if (!keeper.forget(session)) return;
+  if (mayGo()) await forget(keeper, session, mayGo);
+  // Nobody can tell which of its words are gone already.
+  else keeper.startAnew();
 };
 
 // Finds messages and titles by their words (1-log, 2.4).
@@ -102,7 +110,9 @@ export const openSearch = (options: KeeperOptions): Search => {
         }
       };
     },
-    forget: (session) => forget(keeper, session),
+    forget: async (session, mayGo) => {
+      if (mayGo()) await forget(keeper, session, mayGo);
+    },
     close: () => {
       isClosed = true;
       keeper.close();

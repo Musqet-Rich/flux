@@ -7,6 +7,7 @@ import type { BoxDetails } from './open-details.ts';
 import { openDetails } from './open-details.ts';
 import type { Search } from './search/open-search.ts';
 import { openSearch } from './search/open-search.ts';
+import { WordsLeftError } from './search/words-left-error.ts';
 
 export type BesideLog = Pick<BoxDetails, 'details' | 'close'> &
   Pick<BoxAttachments, 'attachments'> & {
@@ -17,6 +18,18 @@ export type BesideLog = Pick<BoxDetails, 'details' | 'close'> &
     readonly forget: (session: string, mayGo: () => boolean) => Promise<void>;
     readonly search: Search;
   };
+
+const forgetWords = async (
+  search: Pick<Search, 'forget'>,
+  session: string,
+  mayGo: () => boolean,
+): Promise<void> => {
+  try {
+    await search.forget(session, mayGo);
+  } catch (error) {
+    throw new WordsLeftError(error);
+  }
+};
 
 // What a box keeps of its sessions outside the log (1-log, 2.1).
 export const openBesideLog = (
@@ -31,6 +44,8 @@ export const openBesideLog = (
     details,
     attachments: files.attachments,
     forget: async (session, mayGo) => {
+      // The words first, as they can be had again from the log if this fails, and details cannot.
+      await forgetWords(search, session, mayGo);
       await forgetDetails(details, session, mayGo);
     },
     search,

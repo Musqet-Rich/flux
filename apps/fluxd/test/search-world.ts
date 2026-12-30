@@ -33,7 +33,7 @@ export interface SearchWorld {
   // Does what the index has to do, up to so many steps, or until nothing is left.
   readonly work: (steps?: number) => void;
   readonly ask: (text: string) => ReturnType<ReturnType<Search['asker']>>;
-  readonly forget: Search['forget'];
+  readonly forget: (session: string, mayGo?: () => boolean) => Promise<void>;
   readonly asker: () => ReturnType<Search['asker']>;
   // The sessions and texts of what is found.
   readonly found: (text: string) => Promise<string[]>;
@@ -133,7 +133,7 @@ const opens = (path: string, store: LogStore): Opened => {
       search = openSearch({ path, store, warn, later });
       asker = search.asker();
     },
-    forget: (session) => search.forget(session),
+    forget: (session, mayGo = () => true) => search.forget(session, mayGo),
     asker: () => search.asker(),
     ask: (text) => asker(text),
     found: async (text) => {

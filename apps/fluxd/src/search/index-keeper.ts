@@ -85,12 +85,14 @@ export class IndexKeeper {
   }
 
   // A short step towards an index without the words of this session, which the log still has. Says
-  // whether there is more to do. Throws if that cannot be done now.
+  // whether there is more to do. The index is only a cache: if they cannot be taken out, whatever the
+  // reason, its file goes and is made anew later. Throws if even that cannot be done.
   forget(session: string): boolean {
     if (this.#isClosed) return false;
     try {
-      this.#room();
-      const index = this.#open();
+      // Deleting may use the room that is left free, and mostly gives some back.
+      this.#index ??= new SearchIndex(this.#options.path);
+      const index = this.#index;
       const isMore = takeOutSome(this.#options.store, index, session);
       if (isMore === undefined) this.#anew();
       if (isMore === true) return true;
@@ -98,10 +100,16 @@ export class IndexKeeper {
       this.#isCleaningDue = true;
       if (this.#cancel === undefined) this.#plan(0);
       return isMore === undefined || index.shrinkSome();
-    } catch (error) {
-      this.damaged(error);
-      return true;
+    } catch {
+      this.startAnew();
+      return false;
     }
+  }
+
+  // Throws the index away, and makes it from the log again in its own time.
+  startAnew(): void {
+    this.#anew();
+    this.#plan(0);
   }
 
   close(): void {
@@ -116,8 +124,7 @@ export class IndexKeeper {
   damaged(error: unknown): void {
     if (!searchFile.isDamage(error) || this.#timesAnew === mostTimesAnew) throw error;
     this.#timesAnew += 1;
-    this.#anew();
-    this.#plan(0);
+    this.startAnew();
   }
 
   #changed(change: Change): void {
