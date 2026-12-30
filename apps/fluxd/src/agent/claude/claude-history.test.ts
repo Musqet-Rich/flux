@@ -246,20 +246,21 @@ test('erasing takes all that is kept by the id of the session, and nothing else'
   expect(await readdir(join(accountFolder, 'session-env'))).toEqual([other]);
 });
 
-test.each(['file-history', 'session-env', 'todos', 'debug'])(
-  'nothing is erased behind a link in place of %s, and the history stays to be found again',
-  async (name) => {
-    const [accountFolder, elsewhere] = [await tempFolder(), await tempFolder()];
-    const session = randomUUID();
-    const history = await put(join(accountFolder, 'projects', 'a', `${session}.jsonl`), '{}\n');
-    const behind = await put(join(elsewhere, session, 'one'), 'x');
-    await symlink(elsewhere, join(accountFolder, name));
-    const erasing = claudeHistory.erase({ session, accountFolder, env: {} }, yes);
-    await expect(erasing).rejects.toThrow(`behind the link ${join(accountFolder, name)}`);
-    expect(await readFile(behind, 'utf8')).toBe('x');
-    expect(await readFile(history, 'utf8')).toBe('{}\n');
-  },
-);
+test('a folder that is a link is followed, and nothing goes while it leads nowhere', async () => {
+  const [accountFolder, elsewhere] = [await tempFolder(), await tempFolder()];
+  const [session, other] = [randomUUID(), randomUUID()];
+  const history = await put(join(accountFolder, 'projects', 'a', `${session}.jsonl`), '{}\n');
+  const link = join(accountFolder, 'file-history');
+  await symlink(join(elsewhere, 'disk'), link);
+  const erase = (): Promise<void> => claudeHistory.erase({ session, accountFolder, env: {} }, yes);
+  await expect(erase()).rejects.toThrow(link);
+  expect(await readFile(history, 'utf8')).toBe('{}\n');
+  await put(join(elsewhere, 'disk', session, 'copy@v1'), 'x');
+  await put(join(elsewhere, 'disk', other, 'copy@v1'), 'x');
+  await erase();
+  expect(await readdir(join(elsewhere, 'disk'))).toEqual([other]);
+  expect(await readdir(dirname(history))).toEqual([]);
+});
 
 test('a link by the id of the session goes itself, and what it leads to stays', async () => {
   const [accountFolder, elsewhere] = [await tempFolder(), await tempFolder()];

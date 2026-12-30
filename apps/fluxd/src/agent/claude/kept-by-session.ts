@@ -1,17 +1,21 @@
-import { lstat, readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { HistoryUnreadableError } from '../history-unreadable-error.ts';
+import { deadLink } from './dead-link.ts';
 import { isMissing } from './is-missing.ts';
-import { LinkedFolderError } from './linked-folder-error.ts';
 
-// Behind a link is a place that may be somebody else's: nothing is deleted there.
-const isOwnFolder = async (path: string): Promise<boolean> => {
+// A link is followed, as in the projects: what is deleted has the id in its name. One that leads
+// nowhere, as to a disk that is not there now, says nothing about what it held.
+const isThere = async (path: string, session: string): Promise<boolean> => {
   try {
-    if ((await lstat(path)).isSymbolicLink()) throw new LinkedFolderError(path);
+    await stat(path);
     return true;
   } catch (error) {
-    if (isMissing(error)) return false;
-    throw error;
+    if (!isMissing(error)) throw error;
+    const link = await deadLink(path);
+    if (link !== undefined) throw new HistoryUnreadableError(session, link);
+    return false;
   }
 };
 
@@ -20,7 +24,7 @@ const folders = ['file-history', 'session-env', 'tasks', 'image-cache', 'uploads
 
 // What Claude keeps of a session outside its projects: earlier copies of the files it edited, what it
 // set for its shells, its lists of tasks, files that came with messages, and its debug log. Only what
-// has the id in its name. `session` has to be a uuid. Rejects if one of these folders is a link.
+// has the id in its name. `session` has to be a uuid. Rejects if one of these folders is a link that leads nowhere.
 export const keptBySession = async (
   folder: string,
   session: string,
@@ -30,7 +34,7 @@ export const keptBySession = async (
     find: (path: string) => readonly string[] | Promise<readonly string[]>,
   ): Promise<readonly string[]> => {
     const path = join(folder, name);
-    if (!(await isOwnFolder(path))) return [];
+    if (!(await isThere(path, session))) return [];
     return (await find(path)).map((one) => join(path, one));
   };
   const isList = (name: string): boolean =>
