@@ -10,6 +10,9 @@ test.each([
   ['https://example.com/team/web?token=made-up-token#top', 'example.com/team/web'],
   ['git@example.com:team/web.git', 'example.com/team/web'],
   ['ssh://git@example.com:2222/team/web', 'example.com/team/web'],
+  // As it stands for a page of the repo.
+  ['https://github.com/team/web/tree/main/src', 'github.com/team/web'],
+  ['github.com/team/web/pull/12', 'github.com/team/web'],
   // As it stands in the address line of a browser, or is told to somebody.
   ['  example.com/team/web/ ', 'example.com/team/web'],
 ])('of the address %s only the name is left', (address, name) => {

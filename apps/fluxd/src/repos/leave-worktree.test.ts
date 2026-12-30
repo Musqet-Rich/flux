@@ -252,3 +252,14 @@ test('the commits of a submodule keep it, also after its files were taken away',
   git(folder, 'submodule', '--quiet', 'deinit', '--force', 'b');
   expect(await look([last])).toEqual(why('without its files'));
 });
+
+test('the worktrees that stand are told, and nothing else that lies beside them', async () => {
+  const { repos, folder, put } = await world();
+  put('file');
+  const beside = dirname(folder);
+  mkdirSync(join(beside, 'my-notes'));
+  writeFileSync(join(beside, `${session}-7`), 'a file');
+  symlinkSync(folder, join(beside, `${session}-8`));
+  const all = await repos.standing();
+  expect(all).toEqual([{ folder, session, changed: expect.any(Number) as number }]);
+});

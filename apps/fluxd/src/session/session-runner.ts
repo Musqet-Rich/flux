@@ -56,6 +56,7 @@ export class SessionRunner {
         this.#events.hear(event);
       },
       mayAsk: () => this.#canStop(),
+      leaving: (agent) => this.#current.leaving(agent, this.#isOver),
     });
     this.#choice = new ModelChoice({
       log: parts.log,

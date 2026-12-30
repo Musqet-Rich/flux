@@ -53,6 +53,14 @@ const repos = (box = network.harbour): Answered<'box.repos'> => ({
   parts: [{ repos: [...madeUpRepos.on(box)] }],
 });
 
+// Only on one of its boxes, as mostly there are none.
+const left = (box = network.harbour): Answered<'box.left'> => {
+  const path = '/data/worktrees/00000000-0000-4000-8000-000000000001-1';
+  return {
+    parts: [{ folders: box === network.harbour ? [{ path, since: 1_700_000_000_000 }] : [] }],
+  };
+};
+
 // Everything in force that is not about a session, but for what notifications are signed with and
 // sent to.
 const values = ({ log, boxes, partSize }: AnswersFrom): Answered<'values.list'> => {
@@ -165,6 +173,7 @@ const detail = (
 export const pretendAnswers: {
   list: typeof list;
   repos: typeof repos;
+  left: typeof left;
   values: typeof values;
   page: typeof page;
   cost: typeof cost;
@@ -174,6 +183,7 @@ export const pretendAnswers: {
 } = {
   list,
   repos,
+  left,
   values,
   page,
   cost,

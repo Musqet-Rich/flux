@@ -8,7 +8,7 @@ import { inTurn } from './in-turn.ts';
 import { KnownRepos } from './known-repos.ts';
 import { type Leaving, leaveWorktree, type WorktreeToLeave } from './leave-worktree.ts';
 import { makeWorktree } from './make-worktree.ts';
-import { ownWorktrees } from './own-worktrees.ts';
+import { ownWorktrees, type Standing } from './own-worktrees.ts';
 
 export interface ReposOptions extends GitOptions {
   // The data folder, in which the worktrees are.
@@ -54,6 +54,8 @@ export interface Repos {
   // Whether the worktree of a session may be removed, and how. Changes nothing by itself. Rejects with
   // RepoError if git cannot say.
   readonly leaving: (wanted: WorktreeToLeave) => Promise<Leaving>;
+  // The worktrees of this box, whoever they were made for. Never rejects.
+  readonly standing: () => Promise<Standing[]>;
   // Whether nothing is at this place any more.
   readonly isGone: (folder: string) => boolean;
   // To be called once, before any session runs. Finishes removals that a fluxd that is gone had begun.
@@ -105,6 +107,7 @@ export const openRepos = (options: ReposOptions): Repos => {
     change: changes.file,
     files: openFiles(git, at),
     leaving: (wanted) => leaveWorktree.look(forLeaving, wanted),
+    standing: () => places.all(),
     isGone: (folder) => places.isGone(folder),
     finish: (isNamed) => leaveWorktree.finish(forLeaving, isNamed),
     close: () => {
