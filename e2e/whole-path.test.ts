@@ -69,11 +69,15 @@ const remove = async (t: TestContext, env: Env, member: string): Promise<void> =
   await terminal.ended;
 };
 
-// Lets the page in by its link, and gives the id it has as a member.
+// Lets the page in by its link, and gives the id it has as a member. One that was removed takes
+// the link in its field, as an app on a home screen has to.
 const letIn = async (t: TestContext, env: Env, page: Page, isAnew = false): Promise<string> => {
   const { link, confirm } = await pair(t, env);
-  await page.open(link);
-  if (isAnew) await page.press('Pair it anew');
+  if (isAnew) {
+    await page.write('Pairing link', link);
+    await page.press('Pair');
+    await page.press('Pair it anew');
+  } else await page.open(link);
   await page.shows('Compare these six digits');
   const [digits = ''] = await page.texts('.digits [aria-hidden]', 1);
   const member = await confirm(digits);
@@ -199,8 +203,6 @@ const isWhole = async (page: Page, read: MadeUpBox['read'], project: string): Pr
 
 const removeAway = async (t: TestContext, env: Env, page: Page, address: string): Promise<void> => {
   t.diagnostic('it is let in anew, and removed while it is away');
-  // Else only the end of the address would change, and the page would stay.
-  await page.open('about:blank');
   const anew = await letIn(t, env, page, true);
   await page.open('about:blank');
   await remove(t, env, anew);

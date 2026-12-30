@@ -5,11 +5,17 @@ import type { AppParts } from '../page/app-parts.ts';
 import { appParts } from '../page/app-parts.ts';
 import { screenOf } from '../page/screen-of.ts';
 
-// How to open the app on this page, over any way to a box.
-export const openApp = (page: Window): ((seam: Seam) => AppParts) => {
-  const screen = screenOf(page);
-  return (seam) => {
-    const parts = appParts(new Connection(seam, { version: '3.0.0' }), screen, seam);
+// How to open the app on this page, over any way to a box. With one that pretends, nobody is asked
+// for notifications, as none could ever come (3-security, 3.9).
+export const openApp = (page: Window): ((seam: Seam, isPretend?: boolean) => AppParts) => {
+  const { push, ...screen } = screenOf(page);
+  return (seam, isPretend = false) => {
+    const browser = isPretend ? { ...push.browser, may: () => 'pretend' as const } : push.browser;
+    const parts = appParts(
+      new Connection(seam, { version: '3.0.0' }),
+      { ...screen, push: { ...push, browser } },
+      seam,
+    );
     askBeforeLeaving(page, parts.uploads);
     return parts;
   };

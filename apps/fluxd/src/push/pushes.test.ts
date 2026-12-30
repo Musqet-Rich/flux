@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http';
 import { setImmediate } from 'node:timers/promises';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
@@ -12,10 +13,17 @@ interface World extends Pick<DeskIn, 'begin' | 'state' | 'store' | 'box'> {
   service: PushService;
   browser: PretendBrowser;
   said: string[];
+  // One more device, with an address at this service.
+  another: (endpoint: string) => Promise<void>;
   start: () => Pushes;
 }
 
 const post = (): Promise<never> => Promise.reject(new TypeError('not this one'));
+
+// The service of `/one` refuses, and every other takes what it gets.
+const refusesOne = (answer: ServerResponse): void => {
+  answer.writeHead(answer.req.url === '/one' ? 403 : 201).end();
+};
 
 // A clock that goes on by itself with each look at it, so that nothing has to be waited for.
 const world = async (): Promise<World> => {
@@ -32,6 +40,11 @@ const world = async (): Promise<World> => {
   targets.makeKey();
   const { p256dh, auth } = browser;
   targets.set(phone.id, { endpoint: 'https://push.example.net/one', p256dh, auth });
+  const another = async (endpoint: string): Promise<void> => {
+    const { key, id } = await person();
+    await box.members.add({ key, type: 'app', name: undefined });
+    targets.set(id, { endpoint, p256dh, auth });
+  };
   const start = (): Pushes =>
     pushes({
       folder,
@@ -44,7 +57,7 @@ const world = async (): Promise<World> => {
       },
       pushParts: toService(service.port),
     });
-  return { service, browser, said, start, begin, state, store, box };
+  return { service, browser, said, another, start, begin, state, store, box };
 };
 
 test('hears of a session from the log, and tells of it', async () => {
@@ -102,4 +115,46 @@ test('makes the key anew as soon as a full box is removed, with nothing else goi
   await setImmediate();
   await setImmediate();
   expect(keyNow()).not.toBe(before);
+});
+
+test('says once that a push service refuses, without the address, and again after one got through', async () => {
+  const { service, said, start, begin, state } = await world();
+  const { close } = start();
+  onTestFinished(close);
+  const tell = async (count: number, code: number): Promise<void> => {
+    service.answer((answer) => {
+      answer.writeHead(code).end();
+    });
+    state(begin('A title'), { run: 'needs_you' });
+    await service.until(count);
+  };
+  await tell(1, 403);
+  await vi.waitFor(() => {
+    expect(said).toHaveLength(1);
+  });
+  await tell(2, 403);
+  await tell(3, 201);
+  expect(said).toHaveLength(1);
+  await tell(4, 403);
+  await vi.waitFor(() => {
+    expect(said).toHaveLength(2);
+  });
+  expect(said[0]).toContain('check its date and time');
+  expect(said.join(' ')).not.toContain('push.example.net');
+});
+
+test('one push service that takes them does not have it said again of another that refuses', async () => {
+  const { service, said, another, start, begin, state } = await world();
+  await another('https://other.example.net/two');
+  service.answer(refusesOne);
+  const { close } = start();
+  const tell = async (count: number): Promise<void> => {
+    state(begin('A title'), { run: 'needs_you' });
+    await service.until(count);
+  };
+  await tell(2);
+  await tell(4);
+  await tell(6);
+  await close();
+  expect(said).toHaveLength(1);
 });

@@ -3,7 +3,8 @@ import type { SessionsView } from '../connection/session-list.ts';
 
 export interface LineText {
   // Across the top of the page.
-  banner?: { text: string; canTry: boolean } | undefined;
+  // `takesLink`: with the field for a pairing link below it.
+  banner?: { text: string; canTry: boolean; takesLink?: true } | undefined;
   // Above the rows, or in their place while there are none.
   list?: string | undefined;
 }

@@ -101,3 +101,17 @@ test('the app of a key that another tab has replaced is closed', async () => {
   expect(parts.connection).toBe(connections.at(-1));
   expect(connections).toHaveLength(3);
 });
+
+test('a link in the field of a page that was opened before another tab was paired', async () => {
+  const made = await startWorld();
+  const { start } = made.visit();
+  await startAt(start, 'no_key');
+  const other = made.visit(made.newLink()).start;
+  const first = await startAt(other, 'pairing');
+  await pairingAt(first.pairing, 'digits');
+  await made.approve();
+  await startAt(other, 'ready');
+  expect(start.take(made.newLink())).toBe(true);
+  const { pairing, isMember } = await startAt(start, 'pairing');
+  expect([pairing.now().is, isMember]).toEqual(['asking', true]);
+});

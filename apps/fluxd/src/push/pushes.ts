@@ -26,6 +26,8 @@ export interface PushesOptions {
   pushParts?: PostParts | undefined;
 }
 
+type Post = (one: PushPost) => ReturnType<typeof postPush>;
+
 export interface Pushes {
   // What this app can ask.
   asked: (app: string) => Methods;
@@ -39,6 +41,24 @@ const lastAnswers = 2000;
 
 const trouble =
   'something went wrong with the notifications. Sessions go on, and it is tried again within a minute.';
+
+const refused =
+  'a push service refused a notification, so a phone was not told. The usual cause is a wrong clock on this computer: check its date and time. This is said once, until one gets through again.';
+
+// Says it when a service begins to refuse, and not for each that it refuses. Each service by itself,
+// or one that takes them would have it said again and again of another that refuses. Which one it is
+// is not said.
+const telling = (post: Post, warn: PushesOptions['warn']): Post => {
+  const refusing = new Set<string>();
+  return async (one) => {
+    const outcome = await post(one);
+    const service = URL.parse(one.endpoint)?.origin ?? '';
+    if (outcome.came === 'refused' && !refusing.has(service)) warn(refused);
+    if (outcome.came === 'refused') refusing.add(service);
+    if (outcome.came === 'sent') refusing.delete(service);
+    return outcome;
+  };
+};
 
 // What has changed, from the log. All of it at first, and after a step that went wrong.
 const seeing = (desk: PushDesk): { add: (sessions: Iterable<string>) => void; see: () => void } => {
@@ -65,8 +85,7 @@ export const pushes = ({ folder, pushParts, warn, ...options }: PushesOptions): 
   const file = pushFile(join(folder, 'push.db'));
   const targets = pushTargets({ store, members, file });
   const ended = new AbortController();
-  const post = (one: PushPost): ReturnType<typeof postPush> =>
-    postPush(one, ended.signal, pushParts);
+  const post = telling((one) => postPush(one, ended.signal, pushParts), warn);
   const desk = pushDesk({ ...options, file, targets, post });
   const seen = seeing(desk);
   const work = (): number | undefined => {

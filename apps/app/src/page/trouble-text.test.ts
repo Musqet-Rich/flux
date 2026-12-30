@@ -10,8 +10,9 @@ test('nothing wrong, nothing said', () => {
 
 test('a removed device has nothing to try, and is told how to come back', () => {
   const said = troubleText({ state: 'removed' }, nameless);
-  expect(said).toMatchObject({ canTry: false });
+  expect(said).toMatchObject({ canTry: false, takesLink: true });
   expect(said?.text).toContain('fluxd pair');
+  expect(said?.text).toContain('the field Pairing link below');
 });
 
 test('one in dispute is told at which box that is settled, by its name if there is one', () => {
@@ -21,7 +22,9 @@ test('one in dispute is told at which box that is settled, by its name if there 
 });
 
 test('the others can be tried again, and say what to do', () => {
-  expect(troubleText({ state: 'no_box' }, nameless)).toMatchObject({ canTry: true });
+  const none = troubleText({ state: 'no_box' }, nameless);
+  expect(none).toMatchObject({ canTry: true, takesLink: true });
+  expect(none?.text).toContain('the field Pairing link below');
   expect(troubleText({ state: 'other_version' }, nameless)?.text).toContain('Update Flux');
 });
 

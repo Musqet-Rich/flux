@@ -39,6 +39,8 @@ type Read =
   | 'search'
   | 'session.cost'
   | 'box.repos'
+  | 'push.key'
+  | 'push.target'
   | 'diff.list'
   | 'diff.file'
   | 'files.list'
@@ -117,8 +119,8 @@ export class Connection implements Watched<LineState> {
     this.#commander.dismiss(id);
   };
 
-  // Reads something. Asked again by itself if the line breaks, but for a command at the terminal.
-  // Fails with an `AskError`.
+  // Reads something, or signs this app up. Asked again by itself if the line breaks, but for
+  // a command at the terminal. Fails with an `AskError`.
   readonly ask = <M extends Read>(
     method: M,
     params: Requests[M]['params'],
