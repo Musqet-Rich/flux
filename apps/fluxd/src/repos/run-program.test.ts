@@ -25,6 +25,16 @@ test('nothing can be typed for it, and it has no terminal', async () => {
   expect((await runProgram('/bin/sh', ['-c', script], how)).output).toBe('');
 });
 
+test('it can be given something to read, byte by byte, and need not read it', async () => {
+  const given = { ...how, isBytes: true, input: 'a\0\u00E9' };
+  expect((await runProgram('/bin/cat', [], given)).output).toBe('a\0\u00E9');
+  const long = { ...how, input: 'a'.repeat(1_000_000) };
+  expect(await runProgram('/bin/sh', ['-c', 'echo done'], long)).toMatchObject({
+    how: 'done',
+    output: 'done\n',
+  });
+});
+
 test.each([
   ['takes too long', { within: 200 }],
   ['says nothing for too long', { quietFor: 200 }],

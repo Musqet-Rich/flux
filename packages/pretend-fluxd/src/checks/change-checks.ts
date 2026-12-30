@@ -1,8 +1,7 @@
 import type { Requests } from '@flux/protocol';
-import { commands } from '@flux/protocol';
 
-import type { Bench } from './bench.ts';
 import type { CheckApp } from './check-app.ts';
+import { inChangedRepo } from './in-changed-repo.ts';
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
@@ -18,15 +17,6 @@ const linesOf = async (app: CheckApp, params: Requests['diff.file']['params']): 
 
 const count = ({ pieces }: Lines, sign: string): number =>
   pieces.flatMap(({ lines }) => lines).filter((line) => line.startsWith(sign)).length;
-
-const inChangedRepo = async (app: CheckApp, { box, agent, changed }: Bench): Promise<string> => {
-  must(changed !== undefined, 'the bench has a repo in which something has changed');
-  const repo = { box, folder: await changed() };
-  const args = { agent, title: 'Changes', message: { text: 'Hello' }, repo };
-  const { answer } = await app.result(await app.command(box, 'session.open', args));
-  must(commands.isAnswer('session.open', answer), 'a session opens in a repo of the box');
-  return answer.session;
-};
 
 const section = '2-messages-versions, 2.4';
 

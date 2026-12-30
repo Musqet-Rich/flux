@@ -6,6 +6,8 @@ import type { ChangedFile, ChangedPiece } from './changed-files.ts';
 import { changedFiles } from './changed-files.ts';
 import type { Place, Repo } from './fields.ts';
 import { fields } from './fields.ts';
+import type { FolderFile } from './folder-files.ts';
+import { folderFiles } from './folder-files.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
@@ -17,7 +19,7 @@ import type { SessionRow } from './session-row.ts';
 import { sessionRow } from './session-row.ts';
 
 // What a `req` frame can ask, and what comes back (2-messages-versions, 2.4). Entries and member
-// records travel as the exact text they came in. The other views of one box, `files.*`, `box.*` and
+// records travel as the exact text they came in. The other views of one box, `box.*` and
 // `terminal.*`, join with the slices that build them; the design does not say more than their names.
 
 // Logs, and the highest number of each that is held.
@@ -122,6 +124,22 @@ export interface Requests extends PairingRequests, CostRequests, PushRequests {
   'diff.file': {
     params: { session: string; path: string; was?: string | undefined };
     result: { file: ChangedFile; pieces: ChangedPiece[]; cut?: boolean | undefined };
+  };
+  // What is in one folder of the session, folders first and then by name. Without `path` it is the
+  // folder of the session itself. Asked with `to`, as `diff.list` is. A box that has it lists the
+  // feature `files`. Not in it, and not to be read either: what git ignores there, and `.git`.
+  // `cut`: there are more. `not_found`: no such folder in that of the session, or no longer.
+  'files.list': {
+    params: { session: string; path?: string | undefined };
+    result: { files: FolderFile[]; cut?: boolean | undefined };
+  };
+  // The bytes of one file from `from` on, as base64url, and the size of the whole. One part per
+  // question, as with `detail.get`. `version` is another one once the file was changed, and then the
+  // app starts again from 0, or stays with what it has. `not_found`: it is no file in the folder of
+  // the session, or no longer. `too_much`: it is larger than a box sends.
+  'files.read': {
+    params: { session: string; path: string; from: number };
+    result: { data: string; size: number; version: string };
   };
   // The bytes from `from` on, as base64url, and the size of the whole. One part per question, never
   // with `more` in the frame: the app asks again from where it is until it has `size`, also after a
@@ -242,6 +260,15 @@ const params: Half<'params'> = {
     path: changedFiles.isPath,
     was: isOptional(changedFiles.isPath),
   }),
+  'files.list': isShape<Requests['files.list']['params']>({
+    session: ids.isSession,
+    path: isOptional(changedFiles.isPath),
+  }),
+  'files.read': isShape<Requests['files.read']['params']>({
+    session: ids.isSession,
+    path: changedFiles.isPath,
+    from: isCount,
+  }),
   'detail.get': isShape<Requests['detail.get']['params']>({
     sort: isOneOf(['tools', 'text', 'attachment', 'pack']),
     id: ids.isRandom,
@@ -311,6 +338,15 @@ const results: Half<'result'> = {
     pieces: isList(changedFiles.isPiece),
     cut: isOptional(isBoolean),
   }),
+  'files.list': isShape<Requests['files.list']['result']>({
+    files: isList(folderFiles.isFile),
+    cut: isOptional(isBoolean),
+  }),
+  'files.read': isShape<Requests['files.read']['result']>({
+    data: isData,
+    size: isCount,
+    version: isName,
+  }),
   'detail.get': isShape<Requests['detail.get']['result']>({ data: isData, size: isCount }),
   'attachment.put': isShape<{ has: number }>({ has: isCount }),
   'command.send': isRecord,
@@ -342,6 +378,7 @@ const rowsOf = new Map<Method, { field: string; isRow: (row: unknown) => boolean
   ['values.list', { field: 'boxes', isRow: boxPresence }],
   ['box.repos', { field: 'repos', isRow: isBoxRepo }],
   ['diff.list', { field: 'files', isRow: changedFiles.isFile }],
+  ['files.list', { field: 'files', isRow: folderFiles.isFile }],
 ]);
 
 const withoutBadRows = (method: Method, value: unknown): { value: unknown; leftOut: unknown[] } => {

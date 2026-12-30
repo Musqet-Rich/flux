@@ -3,9 +3,9 @@ import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } fro
 import type { LongTexts } from './long-texts.ts';
 import { madeUpRepos } from './made-up-repos.ts';
 import { network } from './network.ts';
-import { pretendChanges } from './pretend-changes.ts';
 import type { PretendDetails } from './pretend-details.ts';
 import type { PretendFiles } from './pretend-files.ts';
+import { pretendFolders } from './pretend-folders.ts';
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
@@ -182,5 +182,5 @@ export const pretendAnswers: {
   cost: typeof cost;
   search: typeof search;
   detail: typeof detail;
-  changes: typeof pretendChanges;
-} = { list, repos, values, page, cost, search, detail, changes: pretendChanges };
+  folders: typeof pretendFolders;
+} = { list, repos, values, page, cost, search, detail, folders: pretendFolders };

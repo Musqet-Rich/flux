@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// A repo with a commit, and then one file changed, one gone and one new. Gives its folder.
+// A repo with a commit, and then one file changed, one gone and some new. Gives its folder.
 export const changedRepo = (home: string): string => {
   const folder = join(home, 'changed-repo');
   mkdirSync(folder);
@@ -24,5 +24,13 @@ export const changedRepo = (home: string): string => {
   git('rm', '--quiet', 'gone.txt');
   writeFileSync(join(folder, 'changed.txt'), 'one\n2\n');
   writeFileSync(join(folder, 'new.txt'), 'one\n');
+  writeFileSync(join(folder, '.gitignore'), 'node_modules/\n');
+  for (const name of ['node_modules', 'src']) {
+    mkdirSync(join(folder, name));
+    writeFileSync(join(folder, name, 'a.js'), 'one\n');
+  }
+  // More than one part of an answer.
+  writeFileSync(join(folder, 'src', 'long.txt'), 'a line\n'.repeat(30_000));
+  symlinkSync('/etc', join(folder, 'elsewhere'));
   return folder;
 };

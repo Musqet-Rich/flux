@@ -1,9 +1,7 @@
 import type { FrameError, Repo, Requests } from '@flux/protocol';
-import { requests } from '@flux/protocol';
 
 import type { MadeUpChange } from './made-up-changes.ts';
 import { madeUpChanges } from './made-up-changes.ts';
-import { network } from './network.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
 type Answered<M extends 'diff.list' | 'diff.file'> =
@@ -59,21 +57,5 @@ const file = (
   return { parts: [{ file: about, pieces, ...(cut && { cut }) }] };
 };
 
-// Only the box of a session has its files, so whoever asks for them has to say where that is.
-const away = (
-  sessions: PretendSessions,
-  method: string,
-  params: unknown,
-): { error: FrameError } | undefined => {
-  if (method !== 'diff.list' && method !== 'diff.file') return undefined;
-  if (!requests.isParams(method, params) || !sessions.has(params.session)) return undefined;
-  const isHere = sessions.owner(params.session).box === network.harbour;
-  return isHere ? undefined : no('away', 'the box of this session cannot be reached now');
-};
-
 // What the sessions here have changed. Nothing an agent does here changes it.
-export const pretendChanges: { away: typeof away; list: typeof list; file: typeof file } = {
-  away,
-  list,
-  file,
-};
+export const pretendChanges: { list: typeof list; file: typeof file } = { list, file };

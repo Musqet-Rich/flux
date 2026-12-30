@@ -4,6 +4,7 @@ import { toolDetails } from '@flux/protocol';
 import { bytesOf } from '../bytes-of.ts';
 import { changeChecks } from './change-checks.ts';
 import type { CheckApp } from './check-app.ts';
+import { folderChecks } from './folder-checks.ts';
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
@@ -90,4 +91,5 @@ export const detailChecks: readonly SharedCheck[] = [
   ),
 
   ...changeChecks,
+  ...folderChecks,
 ];

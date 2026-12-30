@@ -45,14 +45,24 @@ const patterns = (named: string): string[] => [
     : []),
 ];
 
+// The other bytes that `text` can have made this name of, if there are any.
+const bytes = (named: string): PathBytes | undefined => {
+  const given = named.replaceAll(/\\x(?<two>[89A-F][0-9A-F])/gu, (_, two: string) =>
+    String.fromCodePoint(Number.parseInt(two, 16)),
+  );
+  return given !== named && text(given) === named ? given : undefined;
+};
+
 // Whether it stays in the folder it is asked for in.
 const isInside = (named: string): boolean =>
   !named.includes('\0') &&
   named.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 
 export const pathText: {
+  utf8: typeof decoded;
   text: typeof text;
+  bytes: typeof bytes;
   pattern: typeof pattern;
   patterns: typeof patterns;
   isInside: typeof isInside;
-} = { text, pattern, patterns, isInside };
+} = { utf8: decoded, text, bytes, pattern, patterns, isInside };
