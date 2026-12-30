@@ -221,6 +221,16 @@ test.each([
   60_000,
 );
 
+test('the list of tables is on the first page alone, or damage elsewhere would take the whole log', () => {
+  // What the first page is: 13 if it holds the list itself, 5 if it only says where that is.
+  const kind = (): number | undefined => readFileSync(path)[100];
+  expect(kind()).toBe(13);
+  spoil(Math.floor(statSync(path).size / pageSize) - 1);
+  world.open().close();
+  expect(existsSync(aside())).toBe(true);
+  expect(kind()).toBe(13);
+});
+
 test('if only what is worked out is damaged, nothing is lost', () => {
   spoil(pageOf("SELECT rootpage FROM sqlite_schema WHERE name = 'd_facts'"));
   const store = world.open();

@@ -47,6 +47,10 @@ export interface SessionRow {
   // Whom its report on the last turn needs, as the report says it, while it is in Needs you and reports
   // to somebody. Missing without such a report, and from an older box.
   reportNeeds?: string | null | undefined;
+  // Of the same report, and there whenever that is: its kind, and what it says as one line of at most 200
+  // letters. A longer one ends in `…`, and the whole is in the chat of the session.
+  reportKind?: string | null | undefined;
+  reportStatus?: string | null | undefined;
   // `sessions.list` leaves this session out, as it was settled long ago. An app gets such a row only
   // for a chat that it opens, and does not put it in its list.
   unlisted?: true | undefined;
@@ -77,6 +81,8 @@ export const sessionRow: Guard<SessionRow> = isShape<SessionRow>({
   deleted: isMaybe(isTime),
   asks: isMaybe(isWords),
   reportNeeds: isMaybe(isText(64)),
+  reportKind: isMaybe(isText(64)),
+  reportStatus: isMaybe(isWords),
   unlisted: isOptional(isOneOf([true])),
   stamps: isOptional(
     isShape<RowStamps>({

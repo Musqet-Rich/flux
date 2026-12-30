@@ -91,21 +91,26 @@ const pageStart = (entries: readonly KnownEntry[]): number => {
   return messages.length <= pageSize ? 0 : (messages.at(-pageSize) ?? 0);
 };
 
-// The queue as it stands goes beside the entries, unless this is an older page. The two share the
-// size of a part.
-const withQueue = (
+// The queue as it stands goes beside the entries, unless this is an older page, and so does what the chat
+// needs of other sessions. They share the size of a part.
+const withMore = (
   entries: readonly string[],
   queue: readonly string[] | undefined,
+  beside: readonly string[],
   size: number,
-): { entries: string[]; queue?: string[] }[] => {
-  const all = [
-    ...(queue ?? []).map((text) => ({ text, isQueue: true })),
-    ...entries.map((text) => ({ text, isQueue: false })),
-  ];
+): Pick<Requests['session.page']['result'], 'entries' | 'queue' | 'beside'>[] => {
+  const all = Object.entries({ queue: queue ?? [], beside, entries }).flatMap(([of, texts]) =>
+    texts.map((text) => ({ text, of })),
+  );
   return inParts(all, size).map((part) => {
-    const waiting = part.filter(({ isQueue }) => isQueue).map(({ text }) => text);
-    const rest = part.filter(({ isQueue }) => !isQueue).map(({ text }) => text);
-    return queue === undefined ? { entries: rest } : { entries: rest, queue: waiting };
+    const textsOf = (wanted: string): string[] =>
+      part.filter(({ of }) => of === wanted).map(({ text }) => text);
+    return {
+      entries: textsOf('entries'),
+      // Left out as JSON leaves it out.
+      queue: queue && textsOf('queue'),
+      beside: textsOf('beside'),
+    };
   });
 };
 
@@ -135,17 +140,25 @@ const page = (
   if (end === -1) return no('not_found', 'there is no such entry');
   const wanted = newer ? all.filter((one) => one.seq > (has[one.log] ?? 0)) : all.slice(0, end);
   const start = newer ? pageStart(wanted) : startBackTo(wanted, until);
-  const texts = wanted.slice(start).map((one) => textOf(one));
+  const given = wanted.slice(start);
+  const texts = given.map((one) => textOf(one));
+  const beside = sessions.beside({
+    session,
+    entries: given,
+    from: newer || start === 0 ? 0 : (given[0]?.stamp ?? 0),
+    below: all[end]?.stamp ?? Number.MAX_SAFE_INTEGER,
+    seen: newer ? has : {},
+  });
   const logs = new Set(all.map((one) => one.log));
   const ofSession = Object.fromEntries(Object.entries(seen).filter(([name]) => logs.has(name)));
   const queue = before ? undefined : sessions.waiting(session).map((one) => textOf(one));
   return {
-    parts: withQueue(texts, queue, partSize).map(({ entries, queue: part }) => ({
-      entries,
+    parts: withMore(texts, queue, beside, partSize).map((part) => ({
+      entries: part.entries,
+      queue: part.queue,
+      beside: part.beside,
       seen: ofSession,
       older: start > 0,
-      // Left out as JSON leaves it out.
-      queue: part,
     })),
   };
 };

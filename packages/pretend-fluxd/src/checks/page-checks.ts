@@ -153,4 +153,45 @@ export const pageChecks: readonly SharedCheck[] = [
       must(code === 'not_found', `the code is not_found, and not ${code}`);
     },
   ),
+
+  sharedCheck(
+    {
+      section,
+      name: 'who stopped a session and had it go on comes with its page, as it came live',
+      needs: 'turns',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const session = await app.begin(bench.long);
+      const early = await app.page(session);
+      await app.done(session, 'session.stop', { turn: await app.atWork(session) });
+      await app.rest(session, 1);
+      const go = await app.command(session, 'session.continue', {});
+      await app.result(go);
+      await app.say(session, 'Hello');
+      await app.rest(session, 2);
+
+      const ofChat = new Set(['session.stop', 'session.continue']);
+      const asked = app
+        .entries()
+        .flatMap((one) =>
+          one.kind === 'command' && one.body.to === session && ofChat.has(one.body.name)
+            ? [one.body.id]
+            : [],
+        );
+      const came = app
+        .entries()
+        .filter(
+          (one) =>
+            (one.kind === 'command' || one.kind === 'command.result') &&
+            asked.includes(one.body.id),
+        );
+      must(asked.length === 2, 'a Stop and a Go on were seen');
+      const { beside } = await app.page(session);
+      must(isSame(keys(beside), keys(came)), 'both are beside the page with their results');
+      const { seen } = early;
+      const newer = await app.page(session, { seen, newer: true });
+      must(isSame(keys(newer.beside), keys(came)), 'and beside what is new since');
+    },
+  ),
 ];

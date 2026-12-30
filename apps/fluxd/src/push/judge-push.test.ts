@@ -112,3 +112,8 @@ test('a title is one line, and there is always one', () => {
   expect(judge(row({}, { title: ' a\n\tb\u0000 c ' }))).toMatchObject({ title: 'a b c' });
   expect(judge(row({}, { title: ' \n ' }))).toMatchObject({ title: 'A session' });
 });
+
+test('nothing of a report goes into a notification', () => {
+  const report = { reportNeeds: 'operator', reportKind: 'done', reportStatus: 'Ready to ship.' };
+  expect(judge(row({}, report))).toEqual(judge(row()));
+});
