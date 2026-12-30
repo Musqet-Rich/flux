@@ -2,16 +2,18 @@ import { sessionLog } from '../session/session-log.ts';
 import { lookAtWorktree } from '../session/look-at-worktree.ts';
 import { askingChanges } from './asking-changes.ts';
 import { askingFiles } from './asking-files.ts';
+import { askingSearch } from './asking-search.ts';
 import { inParts } from './in-parts.ts';
 import type { Methods, ReadsFrom } from './reading.ts';
 import { refusal as no } from './refusal.ts';
 
-// The repos of this box, for an app that is to open a session in one, what the sessions have in their
-// folders and have changed there, and what would go with the worktree of one, for an app that is to
-// remove it.
+// What takes a moment to answer: the repos of this box, for an app that is to open a session in one,
+// what the sessions have in their folders and have changed there, what would go with the worktree of
+// one, for an app that is to remove it, and searching.
 export const askingRepos = (from: ReadsFrom): Methods => ({
   ...askingChanges(from),
   ...askingFiles(from),
+  ...askingSearch(from),
   'box.repos': () => ({
     later: from.repos.list().then(({ repos: all, cut }) => ({
       parts: inParts(all).map((part) => (cut === true ? { repos: part, cut } : { repos: part })),

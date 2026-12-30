@@ -105,9 +105,6 @@ export class PretendQuestions {
     if (method === 'session.cost' && requests.isParams(method, params)) {
       return pretendAnswers.cost(from, params);
     }
-    if (method === 'worktree.look' && requests.isParams(method, params)) {
-      return pretendAnswers.worktree(from, params);
-    }
     return pretendAnswers.folders.answer(sessions, method, params);
   }
 

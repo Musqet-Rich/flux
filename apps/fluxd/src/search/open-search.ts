@@ -1,0 +1,92 @@
+import type { FrameError, Requests } from '@flux/protocol';
+import { searchText } from '@flux/protocol';
+import { setImmediate as round } from 'node:timers/promises';
+
+import { refusal as no } from '../answers/refusal.ts';
+import { findMessages } from './find-messages.ts';
+import type { KeeperOptions } from './index-keeper.ts';
+import { IndexKeeper } from './index-keeper.ts';
+import { OvertakenError } from './overtaken-error.ts';
+
+type Answer = Requests['search']['result'];
+
+export interface Search {
+  // For one app: its next question ends the one before.
+  asker: () => (text: string) => Promise<Answer | { error: FrameError }>;
+  close: () => void;
+}
+
+// Milliseconds in one go.
+const atOnce = 5;
+
+// Lets everything else go on whenever this has taken a while.
+const inTurns = (isOver: () => boolean): (() => Promise<void>) => {
+  let begun = performance.now();
+  return async () => {
+    if (performance.now() - begun >= atOnce) {
+      await round();
+      begun = performance.now();
+    }
+    if (isOver()) throw new OvertakenError();
+  };
+};
+
+const catchUp = async (keeper: IndexKeeper, turn: () => Promise<void>): Promise<void> => {
+  await turn();
+  if (keeper.catchUp()) await catchUp(keeper, turn);
+};
+
+const answer = async (
+  { keeper, store }: { keeper: IndexKeeper; store: KeeperOptions['store'] },
+  words: readonly string[],
+  turn: () => Promise<void>,
+): Promise<Answer | { error: FrameError }> => {
+  await catchUp(keeper, turn);
+  const { index } = keeper;
+  if (index === undefined) return no('failed', 'this box cannot search at the moment');
+  try {
+    const { hits, isMore } = await findMessages({ index, store }, words, turn);
+    return {
+      hits,
+      ...(!keeper.isWhole && { unfinished: true }),
+      ...(isMore && { more: true }),
+    };
+  } catch (error) {
+    if (error instanceof OvertakenError) throw error;
+    // It was made again meanwhile, or is to be now.
+    if (keeper.index === index) keeper.damaged(error);
+    return { hits: [], unfinished: true };
+  }
+};
+
+// Finds messages and titles by their words (1-log, 2.4).
+export const openSearch = (options: KeeperOptions): Search => {
+  const keeper = new IndexKeeper(options);
+  let isClosed = false;
+  return {
+    asker: () => {
+      let last = 0;
+      return async (text) => {
+        last += 1;
+        const mine = last;
+        // The next question may be here already.
+        await round();
+        try {
+          const turn = inTurns(() => isClosed || mine !== last);
+          await turn();
+          const words = searchText.words(text);
+          return words.length === 0
+            ? { hits: [] }
+            : await answer({ keeper, store: options.store }, words, turn);
+        } catch (error) {
+          if (!(error instanceof OvertakenError)) throw error;
+          return no('overtaken', 'the same app has asked for something else since');
+        }
+      };
+    },
+    close: () => {
+      isClosed = true;
+      keeper.close();
+    },
+  };
+};

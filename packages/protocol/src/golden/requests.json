@@ -180,6 +180,61 @@
       }
     },
     {
+      "name": "search in a box that is not done reading",
+      "method": "search",
+      "params": {
+        "text": "Relay \"up"
+      },
+      "result": {
+        "hits": [
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "place": {
+              "log": "boxA-boxA_boxA-boxA_01.run1",
+              "seq": 3
+            },
+            "text": "…the relay is up again.",
+            "found": [
+              {
+                "at": 5,
+                "length": 5
+              },
+              {
+                "at": 14,
+                "length": 2
+              }
+            ],
+            "by": "agent",
+            "title": "Watch the relay",
+            "time": 1800000000000
+          },
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s2",
+            "place": {
+              "log": "boxA-boxA_boxA-boxA_01.run1",
+              "seq": 1
+            },
+            "text": "Relay updates",
+            "found": [
+              {
+                "at": 0,
+                "length": 5
+              },
+              {
+                "at": 6,
+                "length": 2
+              }
+            ],
+            "by": "title",
+            "title": "Relay updates",
+            "time": 1799999990000
+          }
+        ],
+        "unfinished": true,
+        "more": true
+      }
+    },
+    {
       "name": "part of an attachment",
       "method": "detail.get",
       "params": {
