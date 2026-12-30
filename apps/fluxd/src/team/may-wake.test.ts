@@ -23,9 +23,13 @@ test.each<[string, Partial<Stands>, boolean]>([
   ['it was stopped', { isStopped: true }, false],
   ['it is in a turn', { state: { run: 'working', doing: 'turn' } }, false],
   ['it compacts', { state: { run: 'finished', doing: 'compact' } }, false],
-  ['it waits for an account', { state: { run: 'waiting_for_account', doing: 'none' } }, false],
+  // The look before the turn says whether there is one by now.
+  ['it waits for an account', { state: { run: 'waiting_for_account', doing: 'none' } }, true],
+  ...['sign_in', 'other_account', 'no_answer', 'no_agent', 'unusable_agent'].map(
+    (why): [string, Partial<Stands>, boolean] => [why, needs(why), true],
+  ),
   ['it has not begun', { state: undefined }, false],
-  ...['cut', 'held', 'away', 'context_full', 'sign_in', 'service', 'of a later version'].map(
+  ...['cut', 'held', 'away', 'context_full', 'service', 'of a later version'].map(
     (why): [string, Partial<Stands>, boolean] => [why, needs(why), false],
   ),
 ])('%s', (_, stands, expected) => {

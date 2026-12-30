@@ -27,17 +27,17 @@ test('it is woken as it stands', async () => {
   expect(asks(lead)).toMatchObject(wake);
 });
 
+test('it is due without an account as well, as only the look before a turn knows of one', async () => {
+  const { state, lead, asks } = await world();
+  state(lead, { run: 'waiting_for_account' });
+  expect(asks(lead)).toMatchObject(wake);
+});
+
 test.each<[string, (world: World) => void]>([
   [
     'in a turn',
     ({ state, lead }) => {
       state(lead, { run: 'working', doing: 'turn' });
-    },
-  ],
-  [
-    'without an account',
-    ({ state, lead }) => {
-      state(lead, { run: 'waiting_for_account' });
     },
   ],
   [

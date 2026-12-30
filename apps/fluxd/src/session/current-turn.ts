@@ -27,6 +27,8 @@ export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly note?: string | undefined;
   // The orders that go in front of it.
   readonly toKnow?: readonly ToKnow[];
+  // What Flux says in front of it.
+  readonly beside?: string | undefined;
 }
 
 interface Left {
@@ -153,10 +155,18 @@ export class CurrentTurn {
   }
 
   // Nothing for a message that has no text here.
-  begin({ item, payer, entries, isStart, note, toKnow = [] }: Beginning): GivenMessage | undefined {
+  begin({
+    item,
+    payer,
+    entries,
+    isStart,
+    note,
+    toKnow = [],
+    beside,
+  }: Beginning): GivenMessage | undefined {
     const { message } = item;
     if (!message) return undefined;
-    const given: GivenMessage = { item, message, toKnow, sent: false, saidRead: false };
+    const given: GivenMessage = { item, message, toKnow, beside, sent: false, saidRead: false };
     const turn = this.#open(fluxItem.isOfItsWork(item) ? 'carry_on' : 'message');
     // What somebody writes once the tries are used up is new work, and its manager hears of that anew.
     const isNewWork = fluxItem.isWritten(item) && this.#paidTries >= mostPaid;

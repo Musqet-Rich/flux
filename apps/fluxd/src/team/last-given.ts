@@ -19,7 +19,8 @@ interface Given {
 }
 
 export interface LastGiven {
-  // When it was given its wakes, those of the last hour and maybe more.
+  // When it was given its wakes, those of the last hour and maybe more. Also when a turn failed before
+  // it had read one, or the next would come at once and fail as well.
   readonly wakes: readonly number[];
   // When it was last given something to act on. Nothing if it never was.
   readonly at: number | undefined;
@@ -62,8 +63,10 @@ export const lastGiven = (log: LogStore, manager: string, now: number): LastGive
     const { body } = one;
     const at = timeOf(log, one);
     if (last && at <= now - hour) break;
+    const isWake = fluxItem.isWake(body);
+    if (isWake && body.status === 'removed' && typeof body.turn === 'string') wakes.push(at);
     if (body.status !== 'given') continue;
-    if (body.what === 'wake' && body.from === 'flux') wakes.push(at);
+    if (isWake) wakes.push(at);
     if (isNews(body)) last ??= { at, stamp: one.stamp, item: body };
   }
   return { wakes, at: last?.at, wasRest: last !== undefined && isRest(log, manager, last) };
