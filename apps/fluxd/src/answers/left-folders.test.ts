@@ -37,6 +37,13 @@ test('what a session still has is not left, wherever the data folder is by now',
   expect(await left()).toEqual([]);
 });
 
+test('one that another session was opened inside is not left', async () => {
+  const { append, session, left } = await world(at('gone'), at('two'));
+  const body = { ...state, folder: `${at('gone').folder}/apps/web` };
+  append({ kind: 'session.state', session, term: 1, body });
+  expect(await left()).toEqual([{ path: at('two').folder, since: 500 }]);
+});
+
 test('that of a deleted session is its own as long as it can be brought back', async () => {
   const { append, session, left } = await world(at('one'));
   const body = { ...state, folder: at('one').folder };

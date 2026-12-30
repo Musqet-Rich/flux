@@ -256,7 +256,6 @@ export class CurrentTurn {
     const read = event.answered.filter((id) => this.#given.has(id));
     const { state = this.#stopping?.before, entries } = this.gate.ended(event, this.#payer);
     const account = this.#payer.account ?? null;
-    const usage = [...this.#leftRunning.usage.take(account), ...event.usage];
     const isPaidTry =
       event.how === 'out' && event.why === 'service' && this.gate.mayCost(this.#payer);
     const tries = isPaidTry ? this.#paidTries + 1 : 0;
@@ -278,12 +277,16 @@ export class CurrentTurn {
       }),
       ...(mayCarryOn && { carryOn: this.#parts.newId() }),
     };
-    this.write([
-      ...entries,
-      ...turnEntries.end(this.#log, turn, { ...event, usage }, end),
-      ...(isEnough ? [turnEntries.note(this.#log, stoppedTrying)] : []),
-      ...this.#stopResult(),
-    ]);
+    // The agent does not say it again, so it has to outlast a write that fails.
+    this.#leftRunning.usage.add(account, event.usage);
+    this.#leftRunning.usage.take(account, (usage) => {
+      this.write([
+        ...entries,
+        ...turnEntries.end(this.#log, turn, { ...event, usage }, end),
+        ...(isEnough ? [turnEntries.note(this.#log, stoppedTrying)] : []),
+        ...this.#stopResult(),
+      ]);
+    });
     for (const id of read) this.#given.delete(id);
     this.#isSecondTry = false;
     this.#paidTries = tries;
@@ -328,9 +331,12 @@ export class CurrentTurn {
   }
 
   // Its agent is about to be ended. Only in the middle of a turn: one that is idle is ended at once, as
-  // it could begin a turn meanwhile. As fluxd ends, the turn stays open, and the next fluxd closes it.
+  // it could begin a turn meanwhile. It also is while the turn that begins is for the next agent. As
+  // fluxd ends, the turn stays open, and the next fluxd closes it.
   leaving(agent: AgentSession, isOver: boolean): Promise<void> | undefined {
-    return this.#turn && !isOver ? this.#leftRunning.usage.readFrom(agent) : undefined;
+    const isAtWork =
+      this.#turn?.openedBy === 'agent' || [...this.#given.values()].some(({ sent }) => sent);
+    return this.#turn && isAtWork && !isOver ? this.#leftRunning.usage.readFrom(agent) : undefined;
   }
 
   // What that cost is in no turn, and would be lost with the process. The next turn has it.
@@ -359,9 +365,13 @@ export class CurrentTurn {
       this.#log.waiting().some((item) => isNew(item));
     const goesOn = mayTryAgain || (mayCarryOn && !away);
     const hold = !goOn && !goesOn && !hasNew;
-    const usage = this.#leftRunning.usage.takeCut(account);
-    const ending = { how, text, given, history, hold, account, usage, carryOn, away };
-    this.write([...turnEntries.cut(this.#log, turn, ending), ...this.#stopResult()]);
+    const ending = { how, text, given, history, hold, account, carryOn, away };
+    this.#leftRunning.usage.takeCut(account, (usage) => {
+      this.write([
+        ...turnEntries.cut(this.#log, turn, { ...ending, usage }),
+        ...this.#stopResult(),
+      ]);
+    });
     this.#isSecondTry = mayTryAgain;
     // This one is ours and not the person's, so it does not start the count again.
     if (mayCarryOn) this.gate.isTryingOver = false;

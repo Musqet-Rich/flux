@@ -1,6 +1,6 @@
 import type { LeftFolder } from '@flux/protocol';
 import { ids } from '@flux/protocol';
-import { basename } from 'node:path';
+import { basename, sep } from 'node:path';
 
 import { sessionNames } from '../session/session-names.ts';
 import type { ReadsFrom } from './reading.ts';
@@ -21,7 +21,8 @@ export const leftFolders = async ({
   const standing = await repos.standing();
   // Only now, so that no worktree is made in between.
   const ours = sessionRows(store).filter(({ owner }) => owner === self);
-  const named = new Set(ours.map(({ state }) => basename(state?.folder ?? '')));
+  // Also if a session was opened in a folder inside, as that would go with it.
+  const named = new Set(ours.flatMap(({ state }) => (state?.folder ?? '').split(sep)));
   const making = new Set(
     ours
       .filter(({ state }) => state?.doing === 'worktree')

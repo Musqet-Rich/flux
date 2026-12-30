@@ -68,6 +68,97 @@ test('so does one whose words found a full disk', async () => {
   expect(usageOf(box, session)[0]).toEqual([filled]);
 });
 
+test.each([['turn.ended'], ['msg.agent', 'turn.ended']])(
+  'a turn does not pass for a free one if the disk was full at its end: %s',
+  async (...refused) => {
+    const disk = fullDisk((kinds) => kinds.some((kind) => refused.includes(kind)));
+    const agent = scriptedAgent(byText({ hello: [fill, say('An answer.')] }));
+    const box = await runningBox(agent, { around: disk.around });
+    const { session } = box.open('hello');
+    // Until closing it was tried more than once.
+    await box.until(() => {
+      box.sessions.look();
+      return box.troubles.length > 2;
+    });
+    disk.full = false;
+    box.sessions.look();
+    await box.turns(session, 1);
+    expect(usageOf(box, session)[0]).toEqual([filled]);
+  },
+);
+
+test('figures that the log refuses do not keep the turn open, and do not pass for none', async () => {
+  const { agent, gave, tell } = handAgent();
+  const box = await runningBox(agent);
+  const { session, id } = box.open('hello');
+  await gave(1);
+  const usage = [{ model: '', output: 1 }];
+  tell(opened, { ...(ended([id]) as TurnEnded), usage });
+  await box.turns(session, 1);
+  expect(box.bodies('turn.ended', session)[0]).toMatchObject({ how: 'failed' });
+  expect(box.bodies('turn.ended', session)[0]).not.toHaveProperty('usage');
+});
+
+test('nor do those that it says as it is ended', async () => {
+  const { agent, gave, tell } = handAgent({
+    takeUsage: () => Promise.resolve([{ model: '', output: 1 }]),
+  });
+  const box = await runningBox(agent);
+  const { session, id } = box.open('hello');
+  await gave(1);
+  tell(opened, { ...(ended([id]) as TurnEnded), files: 0.5 });
+  await box.until(() => {
+    box.sessions.look();
+    return box.bodies('turn.ended', session).length > 0;
+  });
+  expect(box.bodies('turn.ended', session)[0]).not.toHaveProperty('usage');
+});
+
+// It counts how often it is asked for what it used.
+const asking = (agent: Agent): { agent: Agent; asked: () => number } => {
+  let count = 0;
+  const start: Agent['start'] = async (options) => {
+    const session = await agent.start(options);
+    const takeUsage = session.takeUsage.bind(session);
+    return Object.assign(session, {
+      takeUsage: () => {
+        count += 1;
+        return takeUsage();
+      },
+    });
+  };
+  return { agent: { ...agent, start }, asked: () => count };
+};
+
+test('an idle agent is ended at once, also as the turn of the next one begins', async () => {
+  const { agent, asked } = asking(scriptedAgent(script, { compact: () => Promise.resolve(5000) }));
+  const { watched, starts } = watchedAgent(agent);
+  const box = await runningBox(watched);
+  const { session } = box.open('250k');
+  await box.turns(session, 1);
+  box.store.append([{ kind: 'setting', body: { name: 'compact-at', value: 400_000 } }]);
+  box.send(session, 'more');
+  await box.turns(session, 2);
+  expect(starts).toHaveLength(2);
+  expect(asked()).toBe(0);
+});
+
+test('one that did not compact, as it is at work, is not asked in the middle of its turn', async () => {
+  const { agent, asked } = asking(scriptedAgent(script));
+  const start: Agent['start'] = async (options) =>
+    Object.assign(await agent.start(options), {
+      compact: () => Promise.resolve({ ok: false, reason: 'a turn is running', isBusy: true }),
+    });
+  const box = await runningBox({ ...agent, start });
+  const { session } = box.open('250k');
+  await box.turns(session, 1);
+  const id = box.command('session.compact', { wanted: true }, { to: session });
+  await box.until(() => box.bodies('command.result').some((one) => one.id === id));
+  box.send(session, 'more');
+  await box.turns(session, 2);
+  expect(asked()).toBe(0);
+});
+
 test('of an agent that died in the middle nobody knows it', async () => {
   const box = await runningBox(scriptedAgent(byText({ hello: [fill, { do: 'crash' }] })));
   const { session } = box.open('hello');

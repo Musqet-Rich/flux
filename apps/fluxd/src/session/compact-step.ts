@@ -204,11 +204,15 @@ export class CompactStep {
   }
 
   async #ask(session: AgentSession, asked: Asked | null): Promise<CompactResult> {
+    let isBusy: boolean | undefined;
     try {
-      return await session.compact(compactEntries.words(asked?.keep ?? undefined));
+      const result = await session.compact(compactEntries.words(asked?.keep ?? undefined));
+      if (!result.ok) ({ isBusy } = result);
+      return result;
     } finally {
-      // It may have cost something also if nothing came of it.
-      await this.#its.current.compacted(session);
+      // It may have cost something also if nothing came of it, but not if it did not begin. What the
+      // agent uses then is that of its own turn.
+      if (isBusy !== true) await this.#its.current.compacted(session);
     }
   }
 
