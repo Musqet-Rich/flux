@@ -164,8 +164,7 @@ export class CurrentTurn {
     if (!message) return undefined;
     const given: GivenMessage = { item, message, sent: false, saidRead: false };
     const turn = this.#open(item.from === 'flux' ? 'carry_on' : 'message');
-    const { run, why } = this.#log.state() ?? {};
-    const isStuck = run === 'needs_you' && why === 'service' && !this.gate.isTryingOver;
+    const isStuck = this.#mayStillBeStuck;
     try {
       const begun = turnEntries.begin(this.#log, turn, given, { isStart, isStuck });
       this.write([...entries, ...begun, ...this.#say(note)]);
@@ -209,7 +208,9 @@ export class CurrentTurn {
     if (this.#turn) return false;
     const turn = this.#open(by);
     const { run, why = null } = this.#log.state() ?? {};
-    this.write([turnEntries.working(this.#log, turn)]);
+    const isStuck = this.#mayStillBeStuck;
+    this.write([turnEntries.working(this.#log, turn, {}, isStuck)]);
+    this.#isStuck = isStuck;
     if (by === 'agent') this.#leftRunning.opened(turn);
     // Nothing is done any more in the folder that the agent is to leave.
     if (!this.#isHeld && !this.#log.needsWorktree()) return false;
@@ -429,6 +430,12 @@ export class CurrentTurn {
 
   write(drafts: readonly Draft[]): void {
     writeEntries(this.#parts, drafts);
+  }
+
+  // It needs somebody as the service does not answer, and a turn that only begins says nothing else.
+  get #mayStillBeStuck(): boolean {
+    const { run, why } = this.#log.state() ?? {};
+    return run === 'needs_you' && why === 'service' && !this.gate.isTryingOver;
   }
 
   #say(note: string | undefined): Draft[] {

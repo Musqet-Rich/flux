@@ -52,11 +52,13 @@ class Clock {
   // it only decides about short delays: a long one always is a sleep. If a busy one is taken for a
   // sleep after all, or the clock was put forward, its sessions are looked at once more and nothing
   // is cut. Only with "Always ask", or if the clock says more than 24 hours, the person is asked
-  // without need.
+  // without need, and then the turns that run are cut for it.
   beat(): boolean {
     const now = this.#parts.now();
-    const processors = this.#parts.processors();
     const passed = now - (this.#beat ?? now);
+    // Also asked before every message, and each reading of the processors costs a little.
+    if (this.#beat !== undefined && passed >= 0 && passed < second) return false;
+    const processors = this.#parts.processors();
     const counted = (processors ?? 0) - (this.#processors ?? 0);
     this.#beat = now;
     this.#processors = processors;

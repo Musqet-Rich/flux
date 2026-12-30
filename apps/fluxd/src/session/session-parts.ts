@@ -48,6 +48,10 @@ export interface SessionParts {
   >;
   // Something could not be written, so it was not done either. For the person at this box.
   readonly trouble: (error: unknown) => void;
+  // To be asked before anything is given to an agent: nothing goes out before it is known how long the
+  // computer slept (4-session-life, 3.7). Nothing if it did not sleep. Else this resolves once every
+  // session was looked at after it, and asked about if need be.
+  readonly waking: () => Promise<void> | undefined;
   readonly now: () => number;
   // A uuid.
   readonly newId: () => string;

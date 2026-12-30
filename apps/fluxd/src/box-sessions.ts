@@ -58,11 +58,12 @@ const fromMember =
   };
 
 // `look`: something may be due. `beat`: to be called all the time, as only that tells of a sleep.
+// `waking`: as `SessionParts` has it, for what was under way when the computer went to sleep.
 const looking = (
   awake: AwakeClock,
-  running: Pick<RunningSessions, 'look' | 'retry' | 'woke' | 'isTakenUp'>,
+  running: Pick<RunningSessions, 'look' | 'retry' | 'woke' | 'isWaking' | 'isTakenUp'>,
   { during }: Pick<SessionTroubles, 'during'>,
-): { look: () => void; beat: () => void } => {
+): { look: () => void; beat: () => void; waking: CommandParts['waking'] } => {
   // At once, or a box that is new and soon started again would count as one that was long away.
   if (running.isTakenUp()) awake.up();
   let isDue = false;
@@ -79,6 +80,13 @@ const looking = (
   };
   return {
     look,
+    waking: (): Promise<void> | undefined => {
+      if (awake.beat()) running.woke();
+      if (!running.isWaking()) return undefined;
+      look();
+      // That look is in the line already, so it comes before whoever waits for this.
+      return Promise.resolve();
+    },
     beat: () => {
       if (awake.beat()) {
         running.woke();
@@ -96,6 +104,8 @@ const looking = (
 export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) => {
   const { self, store, members, warn, awake, ...parts } = options;
   const troubles = sessionTroubles(store, warn);
+  // It runs already at its start, when no sleep can have been.
+  const wakes: { waking?: CommandParts['waking'] } = {};
   const running = runSessions(
     {
       ...parts,
@@ -103,11 +113,13 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
       log: troubles.log,
       isFromMember: fromMember(self, members),
       trouble: troubles.say,
+      waking: () => wakes.waking?.(),
       newId: () => crypto.randomUUID(),
     },
     awake,
   );
-  const { look, beat } = looking(awake, running, troubles);
+  const { look, beat, waking } = looking(awake, running, troubles);
+  wakes.waking = waking;
   const unwatch = store.watch(look);
   // A message may have waited for that file.
   const unwatchFiles = parts.attachments.watch(look);

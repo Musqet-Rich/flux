@@ -1,8 +1,11 @@
 import { expect, test } from 'vitest';
 
+import { handAgent } from '../../test/hand-agent.ts';
 import { type PayingBox, payingBox } from '../../test/paying-box.ts';
 import { rounds } from '../../test/rounds.ts';
+import { runningBox } from '../../test/running-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
+import type { AgentEvent } from '../agent/agent.ts';
 import type { Script } from '../agent/script.ts';
 
 // A service that cannot be reached for long, and how its tries are spread (5-accounts, 3.4).
@@ -57,6 +60,35 @@ test('after two hours it needs somebody, goes on trying, and stays so until one 
   go.resolve();
   await box.turns(session, 5);
   expect(box.state(session)).toMatchObject({ run: 'finished' });
+});
+
+test('a turn that the agent opens itself does not end that before the service answers', async () => {
+  let time = minute;
+  const { agent, given, gave, tell } = handAgent();
+  const box = await runningBox(agent, { now: () => time });
+  const out = (): AgentEvent => ({
+    kind: 'turn-ended',
+    how: 'out',
+    why: 'service',
+    reason: 'Out of reach.',
+    answered: given.map(({ id }) => id),
+    usage: [],
+  });
+  const { session } = box.open('hello');
+  await gave(1);
+  tell(out());
+  await box.turns(session, 1);
+  time += 121 * minute;
+  box.sessions.retry();
+  await gave(2);
+  tell(out());
+  await box.turns(session, 2);
+  expect(box.state(session)).toMatchObject(needsYou);
+  // Such as when something that it left running has ended.
+  tell({ kind: 'turn-opened', by: 'agent' });
+  expect(box.state(session)).toMatchObject({ ...needsYou, doing: 'turn' });
+  tell({ kind: 'answering', model: 'large-1' });
+  expect(box.state(session)).toMatchObject({ run: 'working', why: null, doing: 'turn' });
 });
 
 test('a try that the service answered for a while starts the two hours anew', async () => {

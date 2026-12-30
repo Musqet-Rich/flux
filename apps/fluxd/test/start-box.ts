@@ -78,6 +78,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
       live: keepIn(live),
       ...beside,
       trouble: keepIn(troubles),
+      waking: () => {},
       now,
       newId,
       isFromMember: () => true,

@@ -27,8 +27,9 @@ const AfterAway = ({ parts }: { parts: AppParts }): ReactElement => (
     nameOf={(value) => awayNames[value]}
   >
     What a box does with work that was cut off and messages that waited, once it wakes or Flux
-    starts there again. If it asks, the session needs you, and one tap lets it go on. Always ask:
-    also after a short sleep or a crash. This applies the next time a box wakes or starts.
+    starts there again. If it asks, a turn that still runs is ended first, the session needs you,
+    and one tap lets it go on. Always ask: also after a short sleep or a crash. This applies the
+    next time a box wakes or starts.
   </ChooseSetting>
 );
 

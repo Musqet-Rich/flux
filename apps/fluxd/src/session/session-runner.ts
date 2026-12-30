@@ -41,7 +41,7 @@ export class SessionRunner {
   #hasTakenUp = false;
   // Somebody asked for it to go on after a turn went wrong, and that is not closed yet.
   #isWanted = false;
-  // The box was away, and the person has yet to be asked.
+  // The box was away, and the person has yet to be asked. Until that is written nothing goes on.
   #away: CameBack | undefined;
   // It writes no more, as fluxd is ending.
   #isOver = false;
@@ -112,7 +112,7 @@ export class SessionRunner {
   // Starts the next turn, if one is due and none runs. `again`: somebody just asked for it, so
   // what kept the last one from starting is looked at anew.
   next(again = false): void {
-    if (this.#isOver || !this.#takeUp()) return;
+    if (this.#isOver || this.#parts.waking() || !this.#takeUp()) return;
     if (this.#broken) this.#mend(this.#broken);
     // It looks again when that is over.
     if (this.#between.worktree.removal.underWay) return;
@@ -120,6 +120,7 @@ export class SessionRunner {
     if (this.#between.compacting.isUnderWay) return;
     if (!this.#current.isBusy && this.#log.isOurs()) this.#log.renewTerm();
     if (this.#away) this.#askFirst(this.#away);
+    if (this.#away) return;
     // What became of one is written also if the session is deleted by now.
     if (!this.#current.gate.isPausing) this.#between.worktree.next(again);
     if (this.#log.isDeleted()) {
@@ -272,8 +273,7 @@ export class SessionRunner {
     if (!isCleared && this.#current.mayGoOn(agreed)) return false;
     if (this.#current.holdsMessages) {
       // It would open a turn with them by itself.
-      const text = 'Who pays was changed, so the agent was ended.';
-      this.#alsoWait(this.#cut('cut', { text }));
+      this.#alsoWait(this.#cut('cut', { text: 'Who pays was changed, so the agent was ended.' }));
       return true;
     }
     this.#dropAgent();

@@ -19,6 +19,8 @@ export interface RunningSessions {
   retry: () => void;
   // The computer slept. To be called before the next look, which then does as after a start.
   woke: () => void;
+  // Whether that look has yet to come.
+  isWaking: () => boolean;
   // Whether all that comes of a start or a wake is written.
   isTakenUp: () => boolean;
   // Keeps the agents' own histories from being cleaned up. To be called at the start and every few
@@ -108,6 +110,7 @@ export const runSessions = (
       if (!isClosed) runners.retry();
     },
     woke: start.woke,
+    isWaking: () => !isClosed && !start.isDone(),
     isTakenUp: () => start.isDone() && runners.isTakenUp(),
     renewHistories: () => runners.renewHistories(),
     close: async () => {

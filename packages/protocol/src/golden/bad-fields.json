@@ -202,6 +202,7 @@
         "run": "needs_you",
         "since": 5,
         "why": "question",
+        "awaySince": 5,
         "doing": "none",
         "afterTurn": {
           "move": { "box": "boxB-boxB_boxB-boxB_02" },
@@ -252,6 +253,7 @@
         "run": ["odd", null],
         "since": [-1],
         "why": ["", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+        "awaySince": [-1, "5"],
         "doing": ["odd", null],
         "afterTurn": ["move"],
         "afterTurn.move": ["x"],

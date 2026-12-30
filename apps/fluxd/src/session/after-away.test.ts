@@ -1,8 +1,10 @@
 // @full-writes
+import { setImmediate as round } from 'node:timers/promises';
 import { expect, test, vi } from 'vitest';
 
 import { awayTimes, awayWorld, hasBegun } from '../../test/away-world.ts';
 import { byText } from '../../test/by-text.ts';
+import { refusingStore } from '../../test/refusing-store.ts';
 import { never, say } from '../../test/running-agent.ts';
 import { forgetfulAgent } from '../../test/watched-agent.ts';
 import type { Script } from '../agent/script.ts';
@@ -158,6 +160,26 @@ test('ended before that is written, the next start still asks', async () => {
   await next.turns(session, 1);
   expect(next.state(session)).toMatchObject({ ...asks, awaySince: start });
   expect(given).toHaveLength(1);
+});
+
+test('while that cannot be written, what waits does not go out', async () => {
+  const given: string[] = [];
+  const agent = scriptedAgent((messages) => {
+    given.push(...messages.map(({ text }) => text));
+    return out(messages);
+  });
+  const { box, startAgain } = await awayWorld(agent);
+  const { session } = box.open('hello');
+  await box.turns(session, 1);
+  const { around, free } = refusingStore('"why":"away"');
+  const next = await startAgain(2 * day, { around });
+  await next.until(() => next.troubles.length > 0);
+  await round();
+  expect(given).toEqual(['hello']);
+  free();
+  next.sessions.look();
+  expect(next.state(session)).toMatchObject({ ...asks, awaySince: start });
+  expect(next.sessions.isTakenUp()).toBe(true);
 });
 
 test('a message that was not read is held as well, and is then given once more', async () => {
