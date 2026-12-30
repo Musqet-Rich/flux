@@ -233,3 +233,25 @@ test('a folder that somebody deleted counts as removed, once a message needs it'
   made(folder);
   await hand.gave(2);
 });
+
+test('another session that was opened in it keeps it, until that one is deleted', async () => {
+  const { box, session, looked, found, did, remove, notes } = await world();
+  const { session: other } = box.open('two');
+  const log = sessionLog({ box: BOX, log: box.store, now: () => 1000 }, other);
+  const open = (at: string) => box.store.append([log.change({ folder: at })]);
+  open(`${folder}/packages`);
+  expect(box.result(remove())).toMatchObject({ state: 'refused', code: 'not_possible' });
+  open(`${folder}-2`);
+  remove();
+  found([]);
+  await box.until(() => looked.length === 2);
+  open(folder);
+  found([]);
+  await rounds();
+  expect([did, notes()]).toEqual([[], [stays('Another session works in it.')]]);
+  box.store.append([{ kind: 'session.deleted', session: other, body: { deleted: true } }]);
+  expect(box.result(remove())).toMatchObject({ state: 'started' });
+  expect(box.state(session)).toMatchObject({ folder });
+  found('It has changes.');
+  await rounds();
+});

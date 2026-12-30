@@ -12,7 +12,9 @@ import { sessionLog } from '../session/session-log.ts';
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
-const folder = '/a/worktree';
+// Each session has its own, as Flux gives them.
+const folderOf = (name: string): string => `/worktrees/${name}`;
+const folder = folderOf('a');
 const merged = (number: number): PullRequest => ({
   id: `github.com/team/web#${String(number)}`,
   state: 'merged',
@@ -45,7 +47,7 @@ const world = async (): Promise<World> => {
       box.store.append([
         { kind: 'session.created', session, body },
         log.change({ run: 'finished', doing: 'none', turn }),
-        log.change({ folder, branch: 'flux-1', pullRequests: [...pullRequests] }),
+        log.change({ folder: folderOf(name), branch: 'flux-1', pullRequests: [...pullRequests] }),
       ]);
       return session;
     },

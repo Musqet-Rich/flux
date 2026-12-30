@@ -105,7 +105,7 @@ export const openRepos = (options: ReposOptions): Repos => {
     change: changes.file,
     files: openFiles(git, at),
     leaving: (wanted) => leaveWorktree.look(forLeaving, wanted),
-    isGone: (folder) => !places.isThere(folder),
+    isGone: (folder) => places.isGone(folder),
     finish: (isNamed) => leaveWorktree.finish(forLeaving, isNamed),
     close: () => {
       known.close();

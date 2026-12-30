@@ -1,4 +1,4 @@
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, realpath } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import { inBatches } from './in-batches.ts';
@@ -6,6 +6,7 @@ import type { WorktreeToLeave } from './leave-worktree.ts';
 import type { Git } from './open-git.ts';
 import { RepoError } from './repo-error.ts';
 import { reposInside } from './repos-inside.ts';
+import { storesIn } from './stores-in.ts';
 
 export interface WorktreeFacts extends Omit<WorktreeToLeave, 'session'> {
   // What git keeps for this worktree alone.
@@ -112,10 +113,20 @@ const inRepo = async (git: Git, folder: string, repo: string): Promise<Found> =>
     : { ignored: files.not.map((one) => join(name, one)) };
 };
 
-const inside = async (git: Git, folder: string, hasStores: boolean): Promise<Found> => {
+// Whether one of these holds the commits of none of the repos. That of a submodule is beside the
+// worktree, also after its files were taken away.
+const hasLoose = async (git: Git, stores: string[], repos: readonly string[]): Promise<boolean> => {
+  if (stores.length === 0) return false;
+  const used = await inBatches(repos, 1, async (repo) =>
+    realpath((await say(git, repo, ['rev-parse', '--absolute-git-dir'])).trimEnd()),
+  );
+  const all = await Promise.all(stores.map((store) => realpath(store)));
+  return all.some((store) => !used.includes(store));
+};
+
+const inside = async (git: Git, folder: string, own: string): Promise<Found> => {
   const { repos, hasBare } = await reposInside(folder, Date.now() + within);
-  // That of a submodule is beside the worktree, also after its files were taken away.
-  if (hasBare || (hasStores && repos.length === 0)) {
+  if (hasBare || (await hasLoose(git, await storesIn(join(own, 'modules')), repos))) {
     return { why: 'It holds the commits of another repo, without its files.' };
   }
   // Seldom more than a few, and each look starts git several times.
@@ -127,6 +138,8 @@ const inside = async (git: Git, folder: string, hasStores: boolean): Promise<Fou
   );
 };
 
+const changed = 'It has changes or new files without a commit.';
+
 // Why a worktree has to stay, or what goes with it though git does not know it: the ignored files.
 // Nothing is changed by it. Rejects with RepoError if that cannot be said.
 export const whatWouldGo = async (git: Git, facts: WorktreeFacts): Promise<Found> => {
@@ -135,12 +148,16 @@ export const whatWouldGo = async (git: Git, facts: WorktreeFacts): Promise<Found
   const sign = signs.find(([name]) => inGit.has(name));
   if (sign) return { why: sign[1] };
   const files = await filesIn(git, folder);
-  if (!files.isClean) return { why: 'It has changes or new files without a commit.' };
+  if (!files.isClean) return { why: changed };
   if (await hasOverlooked(git, folder)) {
     return { why: 'git was told to overlook changes in some of its files.' };
   }
   const why = await whyNotSafe(git, facts);
   if (why !== undefined) return { why };
-  const found = await inside(git, folder, inGit.has('modules'));
-  return 'why' in found ? found : { ignored: [...files.not, ...found.ignored] };
+  const found = await inside(git, folder, own);
+  if ('why' in found) return found;
+  // That can take long, and somebody may have saved or committed something meanwhile.
+  const now = await filesIn(git, folder);
+  const whyNow = now.isClean ? await whyNotSafe(git, facts) : changed;
+  return whyNow === undefined ? { ignored: [...now.not, ...found.ignored] } : { why: whyNow };
 };

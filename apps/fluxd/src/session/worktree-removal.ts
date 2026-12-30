@@ -93,9 +93,9 @@ export class WorktreeRemoval {
   }
 
   #why({ isErased }: RemovalAsked): string | undefined {
-    const { log, isFree } = this.#its;
+    const { parts, log, isFree } = this.#its;
     if (!log.isOurs()) return 'The session is on another box.';
-    return isFree() ? whyWorktreeStays.why(log, isErased) : 'The agent is at work.';
+    return isFree() ? whyWorktreeStays.why(parts, log, isErased) : 'The agent is at work.';
   }
 
   async #remove(asked: RemovalAsked): Promise<void> {

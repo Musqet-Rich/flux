@@ -18,6 +18,9 @@ export interface OwnWorktrees {
   // folder for them, under a name that it gives, and no link.
   readonly standing: (folder: string, session: string) => Promise<'ours' | 'gone' | 'other'>;
   readonly isThere: (folder: string) => boolean;
+  // Whether a folder that the log gives a session is there no more. One that moved with the data folder
+  // is: its next worktree would be made in its place, over the work in it.
+  readonly isGone: (folder: string) => boolean;
   // Puts it out of the way in one go, and gives back where.
   readonly putAside: (folder: string) => string;
   // Deletes one that was put aside. Rejects if some of it cannot be.
@@ -26,9 +29,14 @@ export interface OwnWorktrees {
   readonly left: () => { readonly put: string; readonly was: string }[];
 }
 
+const isThere = (folder: string): boolean =>
+  lstatSync(folder, { throwIfNoEntry: false }) !== undefined;
+
 // The folder in the data folder that holds the worktrees of the sessions of this box.
 export const ownWorktrees = (data: string): OwnWorktrees => {
   const top = join(data, 'worktrees');
+  const isGone = (folder: string): boolean =>
+    !isThere(folder) && !isThere(join(top, basename(folder)));
   return {
     pathOf: (session, term) => join(top, `${session}-${String(term)}`),
     at: (folder) => ({ folder, isOwn: folder.startsWith(top + sep) }),
@@ -40,11 +48,12 @@ export const ownWorktrees = (data: string): OwnWorktrees => {
         if (real !== where) return 'other';
         return (await lstat(folder)).isDirectory() ? 'ours' : 'other';
       } catch (error) {
-        if (errorCode(error) === 'ENOENT') return 'gone';
+        if (errorCode(error) === 'ENOENT') return isGone(folder) ? 'gone' : 'other';
         throw error;
       }
     },
-    isThere: (folder) => lstatSync(folder, { throwIfNoEntry: false }) !== undefined,
+    isThere,
+    isGone,
     putAside: (folder) => {
       const put = join(dirname(folder), `.gone-${basename(folder)}-${crypto.randomUUID()}`);
       renameSync(folder, put);

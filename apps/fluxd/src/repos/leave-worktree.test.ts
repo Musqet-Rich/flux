@@ -201,3 +201,46 @@ test('one that the log names no more is deleted by the next fluxd, and one made 
   expect(readdirSync(join(data, 'worktrees'))).toEqual([basename(folder)]);
   expect(git(folder, 'status', '--porcelain')).toBe('');
 });
+
+test('one that moved with the data folder is not taken for gone', async () => {
+  const { folder, data, put, open } = await world();
+  put('new.txt');
+  const moved = `${data}-moved`;
+  renameSync(data, moved);
+  const repos = open({ folder: moved });
+  expect(repos.isGone(folder)).toBe(false);
+  expect(await repos.leaving({ session, folder, merged: [] })).toEqual(
+    why('no worktree that Flux'),
+  );
+  expect(repos.isGone(join(moved, 'worktrees', `${session}-2`))).toBe(true);
+});
+
+test('what is saved or committed while its folders are looked through keeps it', async () => {
+  const { folder, git, before, look } = await world();
+  // The remotes are asked for once all else is known, and before the folders.
+  before(`case "$*" in *' remote' | remote) echo late > late.txt ;; esac`);
+  expect(await look()).toEqual(why('without a commit'));
+  git(folder, 'add', 'late.txt');
+  git(folder, 'commit', '--quiet', '-m', 'work');
+  git(folder, 'push', '--quiet', 'origin', 'HEAD');
+  before(`case "$*" in *rev-list*)
+    [ -e ../once ] || { touch ../once; echo late > late.txt; git add .; git commit -qm late; } ;;
+  esac`);
+  expect(await look()).toEqual(why('is not pushed'));
+});
+
+test('the commits of a submodule keep it, also after its files were taken away', async () => {
+  const { folder, git, filled, look } = await world();
+  const add = (name: string): void => {
+    const { folder: from } = filled(`team/${name}`);
+    git(folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', from, name);
+  };
+  add('a');
+  add('b');
+  git(folder, 'commit', '--quiet', '-m', 'work');
+  const last = git(folder, 'rev-parse', 'HEAD');
+  expect(await look([last])).toEqual(free);
+  git(join(folder, 'b'), 'commit', '--quiet', '--allow-empty', '-m', 'only here');
+  git(folder, 'submodule', '--quiet', 'deinit', '--force', 'b');
+  expect(await look([last])).toEqual(why('without its files'));
+});

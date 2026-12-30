@@ -1,4 +1,8 @@
+import { sep } from 'node:path';
+
 import type { SessionLog } from './session-log.ts';
+import { sessionLog } from './session-log.ts';
+import type { SessionParts } from './session-parts.ts';
 
 export interface WorktreeHad {
   readonly folder: string;
@@ -11,18 +15,32 @@ const had = (log: SessionLog): WorktreeHad | undefined => {
   return typeof folder === 'string' && typeof branch === 'string' ? { folder, branch } : undefined;
 };
 
+type Known = Pick<SessionParts, 'box' | 'log' | 'now'>;
+
+// Whether another session of this box was opened in this folder, or in one in it. It would have no
+// folder any more.
+const isShared = (parts: Known, its: string, folder: string): boolean =>
+  parts.log.values('session.state').some(({ session, body: { folder: at } }) => {
+    if (session === undefined || session === its || typeof at !== 'string') return false;
+    if (at !== folder && !at.startsWith(folder + sep)) return false;
+    const other = sessionLog(parts, session);
+    return other.isOurs() && !other.isDeleted();
+  });
+
 const hasNone = 'The session has no worktree.';
 
-// What of the session itself keeps its worktree from going, as a sentence for the person. The queue of
+// What of the sessions keeps its worktree from going, as a sentence for the person. The queue of
 // one that is erased waits for nobody.
-const why = (log: SessionLog, isErased = false): string | undefined => {
+const why = (parts: Known, log: SessionLog, isErased = false): string | undefined => {
   const { run, doing = 'none', background, afterTurn } = log.state() ?? {};
-  if (!had(log)) return hasNone;
+  const its = had(log);
+  if (!its) return hasNone;
   if (doing !== 'none' || run === 'working') return 'The agent is at work.';
   if ((background ?? []).length > 0) return 'Something that the agent started still runs.';
   if (afterTurn?.worktree || afterTurn?.move)
     return 'The session is about to go to another folder.';
-  return !isErased && log.queue().length > 0 ? 'A message waits for the agent.' : undefined;
+  if (!isErased && log.queue().length > 0) return 'A message waits for the agent.';
+  return isShared(parts, log.session, its.folder) ? 'Another session works in it.' : undefined;
 };
 
 // The last commits of its pull requests that were merged.

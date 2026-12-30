@@ -19,11 +19,11 @@ export const askingRepos = (from: ReadsFrom): Methods => ({
   }),
   'worktree.look': ({ session }) => {
     const { self, store, now, repos } = from;
-    const parts = { box: self, log: store, now };
+    const parts = { box: self, log: store, now, repos };
     const log = sessionLog(parts, session);
     if (!log.created() || log.isDeleted() || !log.isOurs()) {
       return no('not_found', 'this box runs no such session');
     }
-    return { later: lookAtWorktree(log, repos).then((look) => ({ parts: [look] })) };
+    return { later: lookAtWorktree(parts, log).then((look) => ({ parts: [look] })) };
   },
 });
