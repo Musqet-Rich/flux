@@ -39,7 +39,7 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
     store,
     warnings,
     run: (options = {}) => {
-      const close = boxSessions({
+      const { end } = boxSessions({
         self: box.id,
         store,
         members: box.members,
@@ -54,8 +54,8 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
         },
         ...options,
       });
-      onTestFinished(close);
-      return close;
+      onTestFinished(end);
+      return end;
     },
     order: (more = {}) => {
       const id = more.id ?? crypto.randomUUID();

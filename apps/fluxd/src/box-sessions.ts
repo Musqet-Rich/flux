@@ -24,6 +24,7 @@ export interface BoxSessionsOptions extends Pick<
   | 'attachments'
   | 'notes'
   | 'hasCommand'
+  | 'pullRequests'
   | 'github'
   | 'now'
 > {
@@ -36,6 +37,13 @@ export interface BoxSessionsOptions extends Pick<
   awake: AwakeClock;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
+}
+
+export interface BoxSessions {
+  // Something new waits for this session.
+  readonly poke: (session: string) => void;
+  // Resolves when their agents are gone.
+  readonly end: () => Promise<void>;
 }
 
 const app = 'app:';
@@ -101,9 +109,24 @@ const looking = (
   };
 };
 
-// The one place where the sessions of this box are started and ended. Gives what ends them, and
-// resolves when their agents are gone.
-export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) => {
+// Calls each of these again and again, so many milliseconds apart. Gives what ends that.
+const clocks = (all: readonly (readonly [() => void, number])[]): (() => void) => {
+  const running = all.map(([act, apart]) => setInterval(act, apart));
+  return () => {
+    for (const clock of running) clearInterval(clock);
+  };
+};
+
+const poking =
+  (running: Pick<RunningSessions, 'poke'>, { during }: Pick<SessionTroubles, 'during'>) =>
+  (session: string): void => {
+    during(() => {
+      running.poke(session);
+    });
+  };
+
+// The one place where the sessions of this box are started and ended.
+export const boxSessions = (options: BoxSessionsOptions): BoxSessions => {
   const { self, store, members, warn, awake, ...parts } = options;
   const troubles = sessionTroubles(store, warn);
   // It runs already at its start, when no sleep can have been.
@@ -122,9 +145,8 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
   );
   const { look, beat, waking } = looking(awake, running, troubles);
   wakes.waking = waking;
-  const unwatch = store.watch(look);
   // A message may have waited for that file.
-  const unwatchFiles = parts.attachments.watch(look);
+  const unwatch = [store.watch(look), parts.attachments.watch(look)];
   // Somebody who was in doubt may be believed now.
   members.watch(look);
   look();
@@ -134,15 +156,14 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
   const endChecks = checkAgents({ agents: parts.agents, env: parts.signIn().env, warn });
   // After the check has begun, as it waits for that.
   const endLooks = accountsAtStart({ ...parts, box: self, log: store, trouble: troubles.say });
-  const clocks = [
-    setInterval(beat, betweenBeats),
-    setInterval(look, minute),
-    setInterval(renew, betweenRenewals),
-  ];
-  return async () => {
-    unwatch();
-    unwatchFiles();
-    for (const clock of clocks) clearInterval(clock);
+  const stopClocks = clocks([
+    [beat, betweenBeats],
+    [look, minute],
+    [renew, betweenRenewals],
+  ]);
+  const end = async (): Promise<void> => {
+    for (const stop of unwatch) stop();
+    stopClocks();
     // Or one that hangs would be waited for, and whoever ends fluxd may not wait that long.
     for (const here of parts.agents.values()) here?.agent.close();
     const looked = endLooks();
@@ -152,4 +173,5 @@ export const boxSessions = (options: BoxSessionsOptions): (() => Promise<void>) 
     await running.close();
     await Promise.all([endChecks(), looked]);
   };
+  return { end, poke: poking(running, troubles) };
 };
