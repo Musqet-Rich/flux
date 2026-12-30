@@ -1,12 +1,19 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { detailsPage } from '../../test/details-page.ts';
 import type { DetailsPage } from '../../test/details-page.ts';
 import { result } from '../../test/hand-line.ts';
 import { idOf } from '../../test/made-row.ts';
 import { madeValue } from '../../test/made-value.ts';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['performance'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const at = {
   context: 84_000,
@@ -98,6 +105,7 @@ test('a clear asks one question first, and "Go back" sends nothing', () => {
   one.click('Go back');
   expect(count(one)).toBe(0);
   one.click('Clear the context');
+  vi.advanceTimersByTime(500);
   one.click('Yes, clear it');
   expect(one.sent()).toMatchObject({ name: 'session.clear', to: idOf('one'), args: {} });
   one.click('Clear the context');
@@ -108,6 +116,7 @@ test('a clear asks one question first, and "Go back" sends nothing', () => {
 test('a clear that its box refused says why', () => {
   const one = open();
   one.click('Clear the context');
+  vi.advanceTimersByTime(500);
   one.click('Yes, clear it');
   const { id } = one.sent();
   one.box(() => {
@@ -128,4 +137,16 @@ test('with nothing read there is nothing to clear, and the question says so', ()
   one.click('Clear the context');
   expect(one.text()).toContain('There is nothing to clear');
   expect(() => one.button('Yes, clear it')).toThrow('no button');
+});
+
+test('a turn that ends under a finger does not make "Go back" a yes', () => {
+  const one = open({ run: 'working', doing: 'turn' });
+  one.click('Clear the context');
+  vi.advanceTimersByTime(500);
+  one.goesOn({ ...at, run: 'finished', doing: 'none' });
+  one.click('Yes, clear it');
+  expect(count(one)).toBe(0);
+  vi.advanceTimersByTime(500);
+  one.click('Yes, clear it');
+  expect(one.sent()).toMatchObject({ name: 'session.clear' });
 });

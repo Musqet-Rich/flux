@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 
+import { useSessionContext } from '../hooks/useSessionContext.ts';
 import type { FoundSession } from '../list/find-session.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { ClearQuestion } from './ClearQuestion.tsx';
@@ -70,6 +71,16 @@ const Compacts = ({
     </div>
   );
 
+// That the context is to be cleared, while its box does not have that. If it does not work, that is said
+// with all else that failed. A session whose context is full says it at its button.
+const Clears = ({ parts, found }: Pick<Props, 'parts' | 'found'>): ReactElement => {
+  const { text, isAsked } = useSessionContext(parts, found).clearing;
+  const isSaid = isAsked && found.row.state?.why !== 'context_full';
+  return (
+    <output className="small muted">{isSaid ? `Clear the context: ${String(text)}` : ''}</output>
+  );
+};
+
 // Below the messages: what the session waits for, or what to do once it is over.
 export const ChatEnd = (props: Props): ReactElement => {
   const { parts, found, hasQueue, isClearing, cleared, released } = props;
@@ -82,6 +93,7 @@ export const ChatEnd = (props: Props): ReactElement => {
           <ClearQuestion {...{ parts, found }} over={cleared} />
         </section>
       ) : null}
+      <Clears {...{ parts, found }} />
       <Settle {...{ parts, found, released }} />
     </>
   );

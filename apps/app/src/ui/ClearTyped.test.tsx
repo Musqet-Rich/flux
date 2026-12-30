@@ -31,6 +31,7 @@ test.each(['/clear', ' /clear\n'])('%j is the button, with its question first', 
   expect(sent(one)).toEqual([]);
   expect(field(one)).toBe('');
   expect(one.page.textContent).toContain('Clear the context?');
+  vi.advanceTimersByTime(500);
   one.click('Yes, clear it');
   expect(sent(one)).toMatchObject([{ name: 'session.clear', to: session, args: {} }]);
   expect(one.page.textContent).not.toContain('Clear the context?');
@@ -66,6 +67,7 @@ test('a full context can be cleared where it says so, or tried again', () => {
   vi.advanceTimersByTime(500);
   one.click('Clear the context');
   expect(sent(one)).toEqual([]);
+  vi.advanceTimersByTime(500);
   one.click('Yes, clear it');
   one.click('Try again');
   expect(sent(one)).toMatchObject([{ name: 'session.clear' }, { name: 'session.continue' }]);
@@ -86,4 +88,17 @@ test('while it is compacted it can be stopped, and is not to be settled', () => 
   expect(one.page.querySelector('.fin')).toBeNull();
   one.click('Stop');
   expect(sent(one)).toMatchObject([{ name: 'session.stop', args: { turn: 't2' } }]);
+});
+
+test('a clear that is on its way is said in the chat, and what became of it', () => {
+  const one = openChat({});
+  send(one, '/clear');
+  vi.advanceTimersByTime(500);
+  one.click('Yes, clear it');
+  expect(one.page.textContent).toContain('Clear the context: Being sent.');
+  one.box(() => {
+    one.seam.line.refuse(one.seam.line.last('command.send'), 'not_possible');
+  });
+  expect(one.page.textContent).not.toContain('Clear the context:');
+  expect(one.page.textContent).toContain('The context was not cleared');
 });
