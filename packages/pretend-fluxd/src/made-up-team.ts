@@ -67,7 +67,16 @@ const first: readonly MadeUp[] = [
       run: 'finished',
       branch: 'export-rounding',
       pullRequests: [
-        { id: 'example.invalid/team/lantern#41', state: 'open', head: '4f1c2ab', waits: true },
+        {
+          id: 'example.invalid/team/lantern#41',
+          state: 'open',
+          head: '4f1c2ab',
+          waits: true,
+          title: 'Round totals once, at the end',
+          checks: 'passed',
+          review: 'required',
+          trouble: null,
+        },
       ],
     },
     report: { kind: 'done', needs: 'manager', status: 'The export fix is ready to ship.' },
@@ -276,7 +285,16 @@ const elsewhere: readonly MadeUp[] = [
     state: {
       run: 'finished',
       pullRequests: [
-        { id: 'example.invalid/team/lantern#38', state: 'merged', head: '91d0e7c', waits: false },
+        {
+          id: 'example.invalid/team/lantern#38',
+          state: 'merged',
+          head: '91d0e7c',
+          waits: false,
+          title: 'The login button works again',
+          checks: 'passed',
+          review: 'approved',
+          trouble: null,
+        },
       ],
     },
     place: { place: 'settled' },

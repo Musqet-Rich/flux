@@ -207,6 +207,9 @@ export class ScriptedSession implements AgentSession {
       case 'background':
         this.#startBackground(step);
         return;
+      case 'publish':
+        this.#emit({ kind: 'published', address: step.address, again: step.again ?? false });
+        return;
       case 'use':
         this.#meter.use(step);
         return;
