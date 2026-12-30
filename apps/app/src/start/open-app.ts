@@ -5,6 +5,7 @@ import type { AppParts } from '../page/app-parts.ts';
 import { appParts } from '../page/app-parts.ts';
 import { fluxVersion } from '../page/flux-version.ts';
 import { screenOf } from '../page/screen-of.ts';
+import { onItsWay } from './on-its-way.ts';
 
 // How to open the app on this page, over any way to a box. With one that pretends, nobody is asked
 // for notifications, as none could ever come (3-security, 3.9).
@@ -17,7 +18,7 @@ export const openApp = (page: Window): ((seam: Seam, isPretend?: boolean) => App
       { ...screen, push: { ...push, browser } },
       seam,
     );
-    askBeforeLeaving(page, parts.uploads);
+    askBeforeLeaving(page, onItsWay(parts));
     return parts;
   };
 };

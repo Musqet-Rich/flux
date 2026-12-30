@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import type { AppParts } from '../page/app-parts.ts';
 import { AllModelDefaults } from './AllModelDefaults.tsx';
 import { ChooseSetting } from './ChooseSetting.tsx';
+import { MergedWorktrees } from './MergedWorktrees.tsx';
 
 const tokens = new Intl.NumberFormat('en-GB');
 
@@ -30,6 +31,19 @@ const AfterAway = ({ parts }: { parts: AppParts }): ReactElement => (
     starts there again. If it asks, a turn that still runs is ended first, the session needs you,
     and one tap lets it go on. Always ask: also after a short sleep or a crash. This applies the
     next time a box wakes or starts.
+  </ChooseSetting>
+);
+
+const KeepDetails = ({ parts }: { parts: AppParts }): ReactElement => (
+  <ChooseSetting
+    {...{ parts }}
+    sort="keep-details"
+    label="Keep tool details"
+    offered={[30, 90, 365, 'forever']}
+    nameOf={daysText}
+  >
+    Counted from when a session settled. Each box deletes older ones for good, every six hours and
+    each time Flux starts there. The chat itself stays.
   </ChooseSetting>
 );
 
@@ -72,15 +86,7 @@ export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
       work to do never settles by itself. Nor do the Director and the sessions it leads. With Never,
       sessions stay in the list until you settle them.
     </ChooseSetting>
-    <ChooseSetting
-      {...{ parts }}
-      sort="keep-details"
-      label="Keep tool details"
-      offered={[30, 90, 365, 'forever']}
-      nameOf={daysText}
-    >
-      Counted from when a session settled. Each box deletes older ones for good, every six hours and
-      each time Flux starts there. The chat itself stays.
-    </ChooseSetting>
+    <MergedWorktrees {...{ parts }} />
+    <KeepDetails {...{ parts }} />
   </>
 );

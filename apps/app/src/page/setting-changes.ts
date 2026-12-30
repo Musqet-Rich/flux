@@ -15,7 +15,8 @@ import { valuesNow } from './values-now.ts';
 // later one is.
 export type SettingChange =
   | { is: 'sent'; value: unknown }
-  | { is: 'saved'; value: unknown; stamp: number }
+  // `isOld`: the settings were closed since, so it is no news any more.
+  | { is: 'saved'; value: unknown; stamp: number; isOld?: true }
   | { is: 'failed'; code: string };
 
 export interface SettingChanges {
@@ -25,6 +26,8 @@ export interface SettingChanges {
   // arrived yet. `of`: the agent, for its model or effort, or the box, for its
   // name.
   change: <K extends SharedSort>(sort: K, value: SettingValues[K] | null, of?: string) => void;
+  // The settings are closed. What was refused is still told when they are opened again.
+  closed: () => void;
   // The instructions for all agents that are being written and not saved.
   instructions: InstructionsDraft;
 }
@@ -77,6 +80,16 @@ export const settingChanges = ({
   return {
     standing,
     instructions: instructionsDraft(),
+    closed: () => {
+      standing.set(
+        new Map(
+          [...standing.now()].map(([name, one]) => [
+            name,
+            one.is === 'saved' ? { ...one, isOld: true } : one,
+          ]),
+        ),
+      );
+    },
     change: (sort, value, of) => {
       const name = valuesNow.nameOf(sort, of);
       const before = standing.now().get(name);

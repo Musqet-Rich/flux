@@ -29,6 +29,12 @@ export const useTerminal = (
   useEffect(() => {
     if (asked !== undefined) terminal.look();
   }, [terminal, asked]);
-  const off = terminalText.off(view, box, { boxes, values, name, isReady });
+  const off = terminalText.off(view, box, {
+    boxes,
+    values,
+    name,
+    isReady,
+    isOfBox: session === undefined,
+  });
   return { terminal, view, off };
 };

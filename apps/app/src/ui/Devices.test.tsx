@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
 import { choosers } from '../../test/choosers.ts';
-import type { Question } from '../connection/seam.ts';
+import type { Answer, Question } from '../connection/seam.ts';
 import { watched } from '../connection/watched.ts';
 import { handNetwork, people } from '../../test/hand-network.ts';
 import { readQr } from '../../test/read-qr.ts';
@@ -19,6 +19,8 @@ const question = {
   type: 'app',
 };
 
+type Network = NonNullable<Parameters<typeof openPage>[1]>['network'];
+
 const text = (one: OpenPage): string => choosers.dialog(one.page).textContent;
 const news = (one: OpenPage, more: object): void => {
   one.box(() => {
@@ -26,8 +28,8 @@ const news = (one: OpenPage, more: object): void => {
   });
 };
 // A link is made, and shown.
-const invited = async (): Promise<OpenPage> => {
-  const one = openPage([], { settings: { page: 'devices' }, network: handNetwork() });
+const invited = async (network: Network = handNetwork()): Promise<OpenPage> => {
+  const one = openPage([], { settings: { page: 'devices' }, network });
   one.click('Add a device');
   one.box(() => {
     one.seam.line.answer(one.seam.line.last('pairing.open'), {
@@ -210,4 +212,42 @@ test('the link goes to another app without a title, and only where the browser c
   Reflect.deleteProperty(navigator, 'share');
   expect(share).toHaveBeenCalledExactlyOnceWith({ text: link });
   expect(document.title).not.toContain('relay');
+});
+
+// The box says that `member` is in, and then who it is. Gives what was answered about it.
+const joins = async (step: 'nothing' | 'digits' | 'yes', member: string): Promise<string[]> => {
+  const asked = watched<readonly Question[]>([]);
+  const answers: string[] = [];
+  const answer = (one: Answer): void => {
+    answers.push(`${one.is} ${one.member}`);
+  };
+  const one = await invited({ ...handNetwork(), questions: { ...asked, answer } });
+  const steps = {
+    nothing: () => {},
+    digits: () => {
+      news(one, { state: 'asks', question });
+    },
+    yes: () => {
+      steps.digits();
+      settledClick(one, 'They are the same, let it in');
+    },
+  };
+  steps[step]();
+  news(one, { state: 'joined', member });
+  one.click('Close settings');
+  one.box(() => {
+    const who = { id: member, type: 'app' } as const;
+    asked.set([{ is: 'new', member: who, through: undefined, isLeft: false }]);
+  });
+  return answers;
+};
+
+test('the device whose digits were just compared is not asked about again', async () => {
+  expect(await joins('yes', question.member)).toEqual([`keep ${question.member}`]);
+});
+
+test('a box that says somebody is in without a yes, or somebody else, does not spare the question', async () => {
+  expect(await joins('nothing', question.member)).toEqual([]);
+  expect(await joins('digits', question.member)).toEqual([]);
+  expect(await joins('yes', people.tablet)).toEqual([]);
 });
