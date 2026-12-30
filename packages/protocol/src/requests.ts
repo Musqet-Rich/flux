@@ -13,11 +13,12 @@ import type { PushRequests } from './push-asks.ts';
 import { pushAsks } from './push-asks.ts';
 import type { SessionRow } from './session-row.ts';
 import { sessionRow } from './session-row.ts';
+import type { TerminalRequests } from './terminal-asks.ts';
+import { terminalAsks } from './terminal-asks.ts';
 
 // What a `req` frame can ask, and what comes back (2-messages-versions, 2.4). Entries and member
-// records travel as the exact text they came in. The views of one box, `files.*`, `diff.*`,
-// `box.*` and `terminal.*`, join with the slices that build them; the design does not say more
-// than their names.
+// records travel as the exact text they came in. The views of one box, `files.*`, `diff.*` and
+// `box.*`, join with the slices that build them; the design does not say more than their names.
 
 // Logs, and the highest number of each that is held.
 type Held = Record<string, number>;
@@ -39,7 +40,7 @@ export interface BoxRepo {
   branch?: string | null | undefined;
 }
 
-export interface Requests extends PairingRequests, CostRequests, PushRequests {
+export interface Requests extends PairingRequests, CostRequests, PushRequests, TerminalRequests {
   // Both sides say what they hold.
   'log.have': { params: { logs: Held }; result: { logs: Held } };
   // Oldest first, from the one after `after`. Holes are in it like entries.
@@ -224,6 +225,7 @@ const params: Half<'params'> = {
   ...pairingAsks.params,
   ...costAsks.params,
   ...pushAsks.params,
+  ...terminalAsks.params,
   give: isShape<Requests['give']['params']>({
     entries: isOptional(isTexts),
     own: isOptional(isTexts),
@@ -271,6 +273,7 @@ const results: Half<'result'> = {
   ...pairingAsks.results,
   ...costAsks.results,
   ...pushAsks.results,
+  ...terminalAsks.results,
   give: isRecord,
 };
 

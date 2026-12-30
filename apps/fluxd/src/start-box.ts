@@ -1,5 +1,5 @@
-import type { AnswerAndPushOptions } from './answer-and-push.ts';
-import { answerAndPush } from './answer-and-push.ts';
+import type { AnswerWithShellOptions } from './answer-with-shell.ts';
+import { answerWithShell } from './answer-with-shell.ts';
 import type { BoxSessionsOptions } from './box-sessions.ts';
 import { boxSessions } from './box-sessions.ts';
 import type { BoxRoom } from './connection/box-room.ts';
@@ -30,7 +30,7 @@ export interface BoxOptions {
   runs?: (folder: string) => Promise<Runs>;
   now?: () => number;
   // How notifications leave, for a test only.
-  pushParts?: AnswerAndPushOptions['pushParts'];
+  pushParts?: AnswerWithShellOptions['pushParts'];
 }
 
 export interface RunningBox {
@@ -88,14 +88,17 @@ const startAll = async (
   started(close);
   const parts = { self, store, ...held, members, features, now, warn };
   started(mendFromOthers(parts));
-  const { serve, live, ...pushing } = answerAndPush({
+  const { serve, live, ...answering } = answerWithShell({
     ...parts,
     folder,
     version,
+    env,
+    home,
     pushParts,
     pairs: (line) => room.pairs(line),
   });
-  started(pushing.close);
+  started(answering.close);
+  started(answering.endCommands);
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
   const { desk, pass: tell, open } = room;
   const here = await runs(folder);

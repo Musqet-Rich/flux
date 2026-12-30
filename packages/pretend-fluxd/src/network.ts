@@ -1,5 +1,5 @@
 import type { BoxPresence, OfferedAgent, Usage } from '@flux/protocol';
-import { attachmentLimits } from '@flux/protocol';
+import { attachmentLimits, terminalAsks } from '@flux/protocol';
 
 import type { Draft } from './pretend-log.ts';
 
@@ -13,7 +13,7 @@ const attic = idOf('attic-laptop');
 const app = idOf('pretend-app');
 
 // What it can do beyond 3.0 (2-messages-versions, 2.6).
-const features = [attachmentLimits.name];
+const features = [attachmentLimits.name, terminalAsks.name];
 
 const hour = 3_600_000;
 

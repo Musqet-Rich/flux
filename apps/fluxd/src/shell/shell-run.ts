@@ -1,0 +1,206 @@
+import type { CutShort, Requests, TerminalEnd } from '@flux/protocol';
+import { type ChildProcessByStdio, spawn } from 'node:child_process';
+import type { Readable } from 'node:stream';
+
+import { NamedTimers } from './named-timers.ts';
+import type { ShellLimits } from './shell-limits.ts';
+
+type Said = Requests['terminal.read']['result'];
+
+export interface ShellRunOptions {
+  readonly command: string;
+  readonly folder: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly limits: ShellLimits;
+}
+
+type Child = ChildProcessByStdio<null, Readable, Readable>;
+
+// An answer that waits for something to say.
+interface Reader {
+  readonly from: number;
+  readonly answer: (said: Said) => void;
+}
+
+// Nothing for what no shell can even be given, such as a zero byte. `detached` makes a group of the
+// command and all that it starts, so that they can be ended together.
+const begin = ({ command, folder, env }: ShellRunOptions): Child | undefined => {
+  try {
+    return spawn('sh', ['-c', command], {
+      cwd: folder,
+      env,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch {
+    return undefined;
+  }
+};
+
+// One command of the operator, from its start until its output is forgotten. Neither the command nor
+// what it says goes anywhere but to the app that asks for it.
+export class ShellRun {
+  readonly #child: Child | undefined;
+  readonly #limits: ShellLimits;
+  readonly #timers = new NamedTimers<'run' | 'harder' | 'bundle' | 'unread'>();
+  readonly #readers = new Set<Reader>();
+  #text = '';
+  #why: CutShort | undefined;
+  #end: TerminalEnd | undefined;
+  #isForgotten = false;
+
+  constructor(options: ShellRunOptions) {
+    this.#limits = options.limits;
+    this.#child = begin(options);
+    this.#asked();
+    if (this.#child === undefined) this.#over(null, null);
+    else this.#listen(this.#child);
+  }
+
+  get isOver(): boolean {
+    return this.#end !== undefined;
+  }
+
+  // Nobody has asked for it for a while, so what it said is gone.
+  get isForgotten(): boolean {
+    return this.#isForgotten;
+  }
+
+  // What it has said from there on, once there is something or it is over, else nothing after a while.
+  read(from: number): Promise<Said> {
+    this.#asked();
+    const { promise, resolve } = Promise.withResolvers<Said>();
+    const reader: Reader = {
+      from,
+      answer: (said) => {
+        clearTimeout(timer);
+        this.#readers.delete(reader);
+        resolve(said);
+      },
+    };
+    const timer = setTimeout(() => {
+      reader.answer(this.#from(from));
+    }, this.#limits.wait);
+    this.#readers.add(reader);
+    // What came last may still wait for more, to go together.
+    if (!this.#timers.has('bundle')) this.#tell();
+    return promise;
+  }
+
+  // As Ctrl-C does, and harder if that does not help.
+  stop(): void {
+    this.#cut('stopped', ['SIGINT', 'SIGTERM', 'SIGKILL']);
+  }
+
+  // At once, and with what it said.
+  close(): void {
+    this.#why ??= 'stopped';
+    this.#over(null, 'SIGKILL');
+    this.#timers.stop('unread');
+    this.#forget();
+  }
+
+  #listen(child: Child): void {
+    let code: number | null = null;
+    let signal: string | null = null;
+    // Decoded by each stream, so a letter that comes in two pieces stays whole.
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding('utf8').on('data', (text: string) => {
+        this.#heard(text);
+      });
+    }
+    child.on('error', () => {
+      this.#over(null, null);
+    });
+    child.on('exit', (...how) => {
+      [code, signal] = how;
+    });
+    // Not sooner, as what it left running may still have something to say.
+    child.on('close', () => {
+      this.#over(code, signal);
+    });
+    this.#timers.after('run', this.#limits.run, () => {
+      this.#cut('late', ['SIGTERM', 'SIGKILL']);
+    });
+  }
+
+  #heard(text: string): void {
+    if (this.isOver) return;
+    const room = this.#limits.output - this.#text.length;
+    this.#text += text.slice(0, room);
+    if (!this.#timers.has('bundle')) {
+      this.#timers.after('bundle', this.#limits.bundle, () => {
+        this.#tell();
+      });
+    }
+    if (text.length > room) this.#cut('full', ['SIGTERM', 'SIGKILL']);
+  }
+
+  // The app is there. Once it is not, the command is ended, and forgotten a while after that.
+  #asked(): void {
+    if (this.#isForgotten) return;
+    this.#timers.after('unread', this.#limits.unread, () => {
+      if (this.isOver) {
+        this.#forget();
+        return;
+      }
+      this.#cut('stopped', ['SIGTERM', 'SIGKILL']);
+      this.#asked();
+    });
+  }
+
+  #forget(): void {
+    this.#text = '';
+    this.#isForgotten = true;
+  }
+
+  // Once. Whatever comes after that does not start it over from the gentle way.
+  #cut(why: CutShort, signals: readonly NodeJS.Signals[]): void {
+    if (this.isOver || this.#why !== undefined) return;
+    this.#why = why;
+    this.#harder(signals);
+  }
+
+  #harder([signal, ...rest]: readonly NodeJS.Signals[]): void {
+    if (signal === undefined) {
+      this.#over(null, 'SIGKILL');
+      return;
+    }
+    this.#signal(signal);
+    const { harder, open } = this.#limits;
+    this.#timers.after('harder', rest.length === 0 ? open : harder, () => {
+      this.#harder(rest);
+    });
+  }
+
+  #over(code: number | null, signal: string | null): void {
+    if (this.isOver) return;
+    // Nobody could end what it has left running.
+    this.#signal('SIGKILL');
+    this.#timers.stop('run', 'harder', 'bundle');
+    this.#child?.stdout.destroy();
+    this.#child?.stderr.destroy();
+    this.#end = { code, signal, why: this.#why };
+    this.#tell();
+  }
+
+  #signal(signal: NodeJS.Signals): void {
+    try {
+      if (this.#child?.pid !== undefined) process.kill(-this.#child.pid, signal);
+    } catch {
+      // All of it is gone.
+    }
+  }
+
+  #from(from: number): Said {
+    const upTo = from + this.#limits.answer;
+    const text = this.#text.slice(from, upTo);
+    return this.#end && upTo >= this.#text.length ? { text, end: this.#end } : { text };
+  }
+
+  #tell(): void {
+    for (const { from, answer } of this.#readers) {
+      if (this.isOver || this.#text.length > from) answer(this.#from(from));
+    }
+  }
+}
