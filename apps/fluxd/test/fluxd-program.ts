@@ -81,10 +81,28 @@ const watched = (
   return { child, until, ended, errors, allErrors: () => error };
 };
 
-// fluxd as a program, on this data folder and with a relay on this machine that is not there.
-// Killed after the test if it still runs.
-export const fluxdProgram = (home: string, folder: string, ...args: readonly string[]): Running =>
-  watched(home, folder, process.execPath, [program, ...args]);
+export interface FluxdAt {
+  // On this data folder and with a relay on this machine that is not there. Killed after the test if it
+  // still runs.
+  run: (home: string, folder: string, ...args: readonly string[]) => Running;
+  // The same, typed as a line of a shell at a real terminal, in which `fluxd` stands for the program.
+  // What is written to it comes from the keyboard.
+  typed: (home: string, folder: string, line: string) => Running;
+}
+
+// fluxd as a program, which is this file.
+export const fluxdAt = (file: string): FluxdAt => ({
+  run: (home, folder, ...args) => watched(home, folder, process.execPath, [file, ...args]),
+  typed: (home, folder, line) =>
+    watched(
+      home,
+      folder,
+      ...atTerminal(line.replaceAll('fluxd', `'${process.execPath}' '${file}'`)),
+    ),
+});
+
+// From its sources, which takes it a while to load on a busy machine.
+export const { run: fluxdProgram, typed: typedProgram } = fluxdAt(program);
 
 // The same, with this folder first on its PATH.
 export const fluxdWith = (home: string, folder: string, first: string): Running =>
@@ -93,12 +111,3 @@ export const fluxdWith = (home: string, folder: string, first: string): Running 
 // The same, at a relay that is there.
 export const fluxdAtRelay = (home: string, folder: string, relay: string): Running =>
   watched(home, folder, process.execPath, [program], { relay });
-
-// The same, typed as a line of a shell at a real terminal, in which `fluxd` stands for the program.
-// What is written to it comes from the keyboard.
-export const typedProgram = (home: string, folder: string, line: string): Running =>
-  watched(
-    home,
-    folder,
-    ...atTerminal(line.replaceAll('fluxd', `'${process.execPath}' '${program}'`)),
-  );

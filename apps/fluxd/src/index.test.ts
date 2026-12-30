@@ -2,9 +2,12 @@ import { chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
 
+import { bundledFluxd } from '../test/bundled-fluxd.ts';
 import type { Running } from '../test/fluxd-program.ts';
-import { fluxdProgram, typedProgram } from '../test/fluxd-program.ts';
+import { fluxdAt } from '../test/fluxd-program.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
+
+const program = fluxdAt(await bundledFluxd());
 
 let home = '';
 let folder = '';
@@ -13,8 +16,8 @@ beforeEach(async () => {
   folder = join(home, 'data');
 });
 
-const fluxd = (...args: readonly string[]): Running => fluxdProgram(home, folder, ...args);
-const typed = (line: string): Running => typedProgram(home, folder, line);
+const fluxd = (...args: readonly string[]): Running => program.run(home, folder, ...args);
+const typed = (line: string): Running => program.typed(home, folder, line);
 const started = async (): Promise<Running> => {
   const running = fluxd();
   await running.until('data folder');
