@@ -96,6 +96,8 @@ test('while something waits for the relay, only taking it is a sign of life', as
 
 test('a relay that takes nothing is cut off before 64 MiB are kept for it', async () => {
   const { caller, room, over, isOver } = await hosting();
+  // What was taken before counts no more: with these the 60 below would be too many.
+  await Promise.all(Array.from({ length: 5 }, () => sent(room, 1, mebibyte)));
   caller.socket.pause();
   let left = 0;
   const send = (): void => {
@@ -114,9 +116,6 @@ test('a relay that takes nothing is cut off before 64 MiB are kept for it', asyn
 
 test('small messages that nobody takes count for what they cost, and not only for their bytes', async () => {
   const { caller, room, over, isOver } = await hosting();
-  // What was taken before counts no more.
-  for (let guest = 0; guest < 40_000; guest += 1) room.drop(guest);
-  await sent(room, 1, new Uint8Array(1));
   caller.socket.pause();
   // Until nothing more leaves here.
   for (const _ of Array.from({ length: 20 })) room.send(1, mebibyte, () => {});
