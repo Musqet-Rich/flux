@@ -30,15 +30,15 @@ export const inboxPlaces = (
   clock: Pick<BoxClock, 'ahead'>,
 ): InboxPlaces => {
   const board = noticeBoard();
-  const ask = askChange(connection, board);
-  const find = (id: string): SessionRow | undefined =>
-    connection.sessions.now().sessions.find(({ session }) => session === id);
+  const ask = askChange.asked(connection, board);
+  const rows = (): readonly SessionRow[] => connection.sessions.now().sessions;
+  const find = (id: string): SessionRow | undefined => rows().find(({ session }) => session === id);
   // A menu may have been open for a while, and what is put away is the session as it is now.
   const latest = (row: SessionRow): SessionRow => find(row.session) ?? row;
   return {
-    ...putAway({ ask, board, clock, latest }),
+    ...putAway({ ask, tried: askChange.tried(connection, board), board, clock, latest, rows }),
     ...deletions(ask, board, latest),
-    ...directing(askChange(connection, board, 'The Director was not changed.'), board, find),
+    ...directing(askChange.asked(connection, board, 'The Director was not changed.'), board, find),
     order: rowOrders(ask, (session) => find(session)?.stamps?.order),
     notMoved: () => {
       board.show({ text: 'Not moved. The list changed just then.', isRefusal: true });

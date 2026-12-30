@@ -2,8 +2,8 @@ import type { SessionRow } from '@flux/protocol';
 
 import type { Value } from '../connection/value-list.ts';
 import { valuesNow } from '../page/values-now.ts';
-import { canPutAway } from './can-put-away.ts';
 import { describeSession } from './describe-session.ts';
+import { mayPlace } from './may-place.ts';
 import { needsOperator } from './needs-operator.ts';
 import type { HeldPlace } from './next-hold.ts';
 import { sinceOf } from './since-of.ts';
@@ -55,7 +55,7 @@ export const findSession = (
     line,
     stands,
     box: valuesNow.boxName(values, row.owner),
-    canPutAway: canPutAway(row, judge),
+    canPutAway: mayPlace.canPutAway(row, judge),
     isForManager,
   };
 };

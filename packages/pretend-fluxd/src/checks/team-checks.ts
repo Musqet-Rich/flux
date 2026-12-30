@@ -4,6 +4,7 @@ import { commands } from '@flux/protocol';
 import type { Bench } from './bench.ts';
 import type { CheckApp } from './check-app.ts';
 import { must } from './must.ts';
+import { openAs } from './open-as.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
 
@@ -26,24 +27,6 @@ const ordered = async (app: CheckApp, bench: Bench, reportsTo: string): Promise<
   const args = { agent: bench.agent, title: 'In a team', message: { text: 'Hello' }, reportsTo };
   return app.command(bench.box, 'session.open', args);
 };
-
-// As the Director, in place of what was in force with this stamp.
-const openAs = (
-  bench: Bench,
-  { id, stamp }: { id: string; stamp: number | null },
-): Requests['command.send']['params'] => ({
-  id,
-  to: bench.box,
-  name: 'session.open',
-  args: {
-    agent: bench.agent,
-    title: 'In a team',
-    message: { text: 'Hello' },
-    asDirector: { stamp },
-  },
-  needs: ['open-director'],
-  until: Date.now() + 60_000,
-});
 
 // Gives the session, or the code of the refusal.
 const opened = async (app: CheckApp, id: string): Promise<{ session: string; code: string }> => {
@@ -176,6 +159,47 @@ export const teamChecks: readonly SharedCheck[] = [
       await app.ask('value.set', deleting(second));
       await app.ask('value.set', deleting(first));
       must(typeof (await app.row(first)).deleted === 'number', 'without one it can be deleted');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '6-director, 3.4',
+      name: 'a team is settled one by one, the Lead last, and the operator brings it back over the limit',
+      needs: 'leader',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      await lead(app);
+      const first = await opens(app, bench, 'director');
+      const [one, other] = await Promise.all([opens(app, bench, first), opens(app, bench, first)]);
+      await Promise.all([first, one, other].map(async (session) => app.rest(session, 1)));
+      const settle = async (session: string): Promise<Change> =>
+        settling(session, await app.running(session));
+      await app.ask('value.set', await settle(one));
+      const early = await refusesChange(app, await settle(first));
+      must(/\ban open Builder\b/u.test(early), `one keeps the Lead, and not ${early}`);
+      await app.ask('value.set', await settle(other));
+      await app.ask('value.set', await settle(first));
+      must((await app.row(first)).place?.place === 'settled', 'the Lead is settled last');
+      await refuses(app, bench, { under: first, as: 'no_manager' });
+      await set(app, 'team-limit', 1);
+      const back = [first, one, other].map(async (session) => {
+        const { stamps } = await app.row(session);
+        const body = { name: 'place', value: null };
+        await app.ask('value.set', {
+          kind: 'session.mark',
+          session,
+          stamp: stamps?.place ?? null,
+          body,
+        });
+        return (await app.row(session)).place ?? null;
+      });
+      must(
+        (await Promise.all(back)).every((place) => place === null),
+        'all of them are back',
+      );
+      await refuses(app, bench, { under: first, as: 'team_full' });
     },
   ),
 

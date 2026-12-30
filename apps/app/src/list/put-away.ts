@@ -2,12 +2,13 @@ import type { InboxPlace, SessionRow } from '@flux/protocol';
 
 import type { BoxClock } from '../page/box-clock.ts';
 import type { Notice, NoticeBoard } from '../page/notice-board.ts';
-import type { AskChange } from './ask-change.ts';
-import { placeHolds } from './place-holds.ts';
-import { standing } from './standing.ts';
+import type { AskChange, askChange } from './ask-change.ts';
+import type { ClosingTeam } from './closing-team.ts';
+import { closingTeam } from './closing-team.ts';
+import { placeChange } from './place-change.ts';
 import { whenText } from './when-text.ts';
 
-export interface PutAway {
+export interface PutAway extends ClosingTeam {
   settle: (row: SessionRow) => void;
   // Until a moment by this device's clock.
   snooze: (row: SessionRow, until: number) => void;
@@ -16,27 +17,16 @@ export interface PutAway {
 
 interface Needs {
   ask: AskChange;
+  tried: ReturnType<typeof askChange.tried>;
   board: NoticeBoard;
   clock: Pick<BoxClock, 'ahead'>;
   latest: (row: SessionRow) => SessionRow;
+  rows: () => readonly SessionRow[];
 }
 
-// The box adds when it was set. What does not apply is `null`, never left out.
-const placeOf = (
-  { state }: SessionRow,
-  place: InboxPlace['place'],
-  until: number | null = null,
-): InboxPlace => ({ place, until, turn: state?.turn?.id ?? null });
-
-// Settling one at work waits until its turn is over.
-const isAtWork = (row: SessionRow, now: number): boolean =>
-  ['working', 'waiting', 'moving'].includes(
-    standing(row, { now, settleAfter: 'off', leads: new Set() }),
-  );
-
-// Settles, snoozes and brings back sessions. The row moves only when the box says so.
-export const putAway = ({ ask, board, clock, latest }: Needs): PutAway => {
-  const put = async (
+const putting =
+  ({ ask, board }: Pick<Needs, 'ask' | 'board'>) =>
+  async (
     { session }: SessionRow,
     value: InboxPlace | null,
     stamp: number | null,
@@ -46,7 +36,11 @@ export const putAway = ({ ask, board, clock, latest }: Needs): PutAway => {
     if (now !== undefined) board.show(done(now));
   };
 
+// Settles, snoozes and brings back sessions. The row moves only when the box says so.
+export const putAway = ({ ask, tried, board, clock, latest, rows }: Needs): PutAway => {
+  const put = putting({ ask, board });
   const boxNow = (): number => Date.now() + clock.ahead();
+  const team = closingTeam({ tried, board, boxNow, rows });
 
   const change = (row: SessionRow, place: InboxPlace, text: string): void => {
     const done = (stamp: number): Notice => {
@@ -54,10 +48,8 @@ export const putAway = ({ ask, board, clock, latest }: Needs): PutAway => {
         text,
         undo: () => {
           board.take(notice);
-          // The box writes a new time with it, so being put away would begin again if it is over.
-          const was = { ...latest(row), place: row.place };
-          const isOver = was.place?.place !== 'normal' && !placeHolds(was, boxNow());
-          void put(row, isOver ? null : (was.place ?? null), stamp, () => ({ text: 'Undone' }));
+          const before = placeChange.placeBefore(latest(row), row.place, boxNow());
+          void put(row, before, stamp, () => ({ text: 'Undone' }));
         },
       };
       return notice;
@@ -66,19 +58,25 @@ export const putAway = ({ ask, board, clock, latest }: Needs): PutAway => {
   };
 
   return {
+    ...team,
     settle: (from) => {
       const row = latest(from);
-      const isLater = isAtWork(row, boxNow());
-      change(row, placeOf(row, 'settled'), isLater ? 'Settles when it is done' : 'Settled');
+      if (team.askTeam('settle', row)) return;
+      const isLater = placeChange.isAtWork(row, boxNow());
+      change(
+        row,
+        placeChange.placeOf(row, 'settled'),
+        isLater ? 'Settles when it is done' : 'Settled',
+      );
     },
     snooze: (from, until) => {
       const row = latest(from);
-      const place = placeOf(row, 'snoozed', until + clock.ahead());
+      const place = placeChange.placeOf(row, 'snoozed', until + clock.ahead());
       change(row, place, `Snoozed, back ${whenText(until, Date.now())}`);
     },
     bringBack: (from) => {
       const row = latest(from);
-      change(row, placeOf(row, 'normal'), 'Back in the inbox');
+      change(row, placeChange.placeOf(row, 'normal'), 'Back in the inbox');
     },
   };
 };

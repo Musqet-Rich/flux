@@ -89,6 +89,17 @@ export const brokenTeams: readonly Broken[] = [
           },
   },
   {
+    check:
+      'a team is settled one by one, the Lead last, and the operator brings it back over the limit',
+    // It brings nobody back.
+    toBox: params('value.set', (change) =>
+      JSON.stringify(change).includes('"value":null') &&
+      JSON.stringify(change).includes('"name":"place"')
+        ? { ...change, body: { name: 'place', value: { place: 'normal' } } }
+        : change,
+    ),
+  },
+  {
     check: 'the one that was the Director is like any other once another is, and keeps no Lead',
     // The first one stays it.
     toBox: () => {
