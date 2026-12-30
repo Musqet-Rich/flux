@@ -14,8 +14,6 @@ test.each<[number, When, string]>([
   [2, 'after', 'the message is given'],
   [3, 'before', 'it is noted that they go with it'],
   [3, 'after', 'it is noted that they go with it'],
-  [4, 'before', 'the first words'],
-  [4, 'after', 'the first words'],
   [6, 'after', 'the end of the turn'],
 ])('killed at write %i, %s %s: the agent reads the instructions once', async (write, when) => {
   const folder = await tempFolder();
@@ -34,6 +32,23 @@ test.each<[number, When, string]>([
 });
 
 const history = (): Promise<AgentHistory> => Promise.resolve({ read: new Set(), doubtful: true });
+
+test.each<When>(['before', 'after'])(
+  'killed %s the first words: they go again with "carry on", as the agent may have compacted since',
+  async (when) => {
+    const folder = await tempFolder();
+    await killed(folder, 4, when, ['instructions']);
+    const { agent, box, session } = await again(folder);
+    const lines = agent.read();
+    expect(lines.filter((line) => /^(?:Be brief\.|hello)$/u.test(line))).toEqual([
+      'Be brief.',
+      'hello',
+      'Be brief.',
+    ]);
+    const notes = box.bodies('note', session).filter(({ text }) => text.includes('instructions'));
+    expect(notes).toHaveLength(1);
+  },
+);
 
 test('killed, and nobody can tell if the message was read: they go with the next one', async () => {
   const folder = await tempFolder();

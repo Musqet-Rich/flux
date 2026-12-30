@@ -31,6 +31,31 @@ const compactInside: Scenario = {
   read: [A],
 };
 
+// Not the words of the real one, or each new sentence in that would need a new recording.
+const card = 'This is from Flux. It is your role in this session: MARK-card.';
+
+// The same with the card of a role, which was in front of the first message as well. The next request
+// has it once: the one from before is gone with all else that was summed up.
+const cardInside: Scenario = {
+  ...compactInside,
+  name: 'card-inside',
+  afterCompact: () => `${card}\n\nMARK-again`,
+  answerTo: ({ marks, result, summary }) => {
+    if (summary) return { say: 'a summary' };
+    const cards = marks.filter((mark) => mark === 'card').length;
+    if (marks.includes('again')) return { say: `it has ${String(cards)} card` };
+    if (marks.includes('two')) return { tool: 'Bash', input, size: 230_000 };
+    return result ? { say: 'it was not told' } : shell('echo MARK-two');
+  },
+  run: async ({ session, next }) => {
+    session.send({ id: A, text: `[From the operator]\n\n${card}\n\nMARK-one` });
+    await next('turn-ended');
+  },
+  expected: compactInside.expected.map((line) =>
+    line === 'text: it was told' ? 'text: it has 1 card' : line,
+  ),
+};
+
 // A hook of the person's own has it go on at the end of its turn, once. Stopped after that, the turn
 // is a success by what it says itself.
 const stoppedAfterHook: Scenario = {
@@ -62,4 +87,4 @@ const stoppedAfterHook: Scenario = {
   read: [A],
 };
 
-export const hookScenarios: readonly Scenario[] = [compactInside, stoppedAfterHook];
+export const hookScenarios: readonly Scenario[] = [compactInside, cardInside, stoppedAfterHook];

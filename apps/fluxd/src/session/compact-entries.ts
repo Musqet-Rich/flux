@@ -6,6 +6,7 @@ import type { Draft } from '../log/log-store.ts';
 import { afterTurn } from './after-turn.ts';
 import { compactPoint } from './compact-point.ts';
 import type { SessionLog } from './session-log.ts';
+import { standingWords } from './standing-words.ts';
 import { turnEntries } from './turn-entries.ts';
 
 // What came of compacting a context between two turns.
@@ -154,7 +155,10 @@ const wasEnded =
   'fluxd was ended while it compacted the context. The history is as it was before that, or as it is after it.';
 
 // A fluxd that is gone began it. If its size still asks for it, it is done again before the next turn.
-const cutShort = (log: SessionLog): Draft[] => [note(log, wasEnded), ...isOver(log)];
+const cutShort = (log: SessionLog): Draft[] => [
+  note(log, wasEnded),
+  log.change({ doing: 'none', ...standingWords.doubted(log) }),
+];
 
 // What is written while the context of a session is compacted (4-session-life, 3.9).
 export const compactEntries = {

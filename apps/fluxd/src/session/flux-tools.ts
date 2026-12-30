@@ -1,3 +1,5 @@
+import type { TeamRole } from '@flux/protocol';
+
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { FluxTool, ToolPlace } from './flux-tool.ts';
 import { sendFileTool } from './send-file-tool.ts';
@@ -20,5 +22,18 @@ const call = async (place: ToolPlace, name: string, input: unknown): Promise<Too
   return tool.use(place, input);
 };
 
+// What the card of a role says of them, in their order.
+const onCard = (
+  role: TeamRole,
+  of: readonly Pick<FluxTool, 'onCard' | 'leads'>[] = tools,
+): { readonly tools: readonly string[]; readonly canLead: boolean } => {
+  if (role === 'ordinary') return { tools: [], canLead: false };
+  const said = of.filter(({ onCard: words }) => words?.[role] !== undefined);
+  return {
+    tools: said.flatMap(({ onCard: words }) => words?.[role] ?? []),
+    canLead: said.some(({ leads }) => leads === true),
+  };
+};
+
 // The tools that Flux gives to the agent of every session.
-export const fluxTools = { list, call };
+export const fluxTools = { list, call, onCard };

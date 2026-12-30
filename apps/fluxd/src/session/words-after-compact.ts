@@ -1,14 +1,14 @@
 import type { InstructionsGiven } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
-import { instructionWords } from './instruction-words.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
-import { settingOf } from './setting-of.ts';
+import { standingWords } from './standing-words.ts';
+import { whatHolds } from './what-holds.ts';
 
 export interface WordsAfterCompact {
-  // What the agent gets right after it compacted, in no more than so many characters. Nothing if there
-  // is none, or it does not fit: then it goes with the next message that starts a turn.
+  // What the agent gets right after it compacted, in no more than so many characters. What does not
+  // fit goes with the next message that starts a turn. Nothing if that is all, or there is none.
   readonly give: (most: number) => string | undefined;
   // That it has them, for the write that says how large its context is now. That comes after `give`.
   readonly entries: (contextCompacted: number) => readonly Draft[];
@@ -16,52 +16,49 @@ export interface WordsAfterCompact {
   readonly written: () => void;
 }
 
-const { inPart, markOf, given, noteOf, wasRead } = instructionWords;
+const { lastOf, wasRead, afterCompact } = standingWords;
+const between = '\n\n';
 
-// The instructions for all agents, for an agent whose context was just compacted (4-session-life, 3.8).
-// If fluxd ends before they are noted, the agent has them in its history all the same. Only a text that
-// is new to it comes once more with the next message, which does no harm.
+// What holds for an agent whose context was just compacted (4-session-life, 3.8). If fluxd ends before
+// it is noted, the agent has it in its history all the same. It comes once more with the next message,
+// which does no harm.
 export const wordsAfterCompact = (
-  { log }: Pick<SessionParts, 'log'>,
+  parts: Pick<SessionParts, 'log' | 'notes'>,
   session: SessionLog,
 ): WordsAfterCompact => {
-  // `note`: for the chat, if the text is new to the agent.
-  let gave: { readonly change: InstructionsGiven; readonly note: string | null } | undefined;
+  let gave: ReturnType<typeof afterCompact>['entries'][] = [];
 
-  // They are noted with a message, by which a crash tells whether they were read. It compacts only
-  // what it has read, so that is the one of this turn, or the last that brought some.
+  // It compacts only what it has read, so that is the message of this turn, or the last that brought
+  // some.
   const readWith = (): Pick<InstructionsGiven, 'message' | 'turn'> | undefined => {
-    const { turn, instructions: last } = session.state() ?? {};
+    const { turn } = session.state() ?? {};
     const item = session.given().find((one) => one.turn === turn?.id);
     if (turn && item) return { message: item.id, turn: turn.id };
-    return last && wasRead(session, last) ? { message: last.message, turn: last.turn } : undefined;
+    const last = [lastOf(session, 'card'), lastOf(session, 'instructions')].find(
+      (one) => one !== null && wasRead(session, one),
+    );
+    return last ? { message: last.message, turn: last.turn } : undefined;
   };
 
   return {
     give: (most) => {
-      gave = undefined;
-      const wanted = settingOf(log, { sort: 'instructions' });
-      const words = wanted === null ? '' : given(wanted);
+      gave = [];
       const place = readWith();
-      // That they were taken back can wait for the next message.
-      if (words !== '' && words.length <= most && place) {
-        const now = markOf(wanted);
-        const isKnown = session.state()?.instructions?.now === now;
-        const note = isKnown ? null : noteOf(wanted);
-        gave = { change: { now, before: inPart, ...place }, note };
+      let words: string | undefined;
+      for (const one of place ? whatHolds(parts, session) : []) {
+        // That something was taken back can wait for the next message.
+        if (!place || one.text === null) continue;
+        const { words: more, entries } = afterCompact(session, one, place);
+        const longer = words === undefined ? more : `${words}${between}${more}`;
+        if (longer.length > most) continue;
+        words = longer;
+        gave.push(entries);
       }
-      return gave && words;
+      return words;
     },
-    entries: (contextCompacted) => {
-      if (!gave) return [];
-      const { change, note } = gave;
-      return [
-        ...(note === null ? [] : [session.entry('note', { text: note })]),
-        session.change({ instructions: { ...change, compacted: contextCompacted, unsure: null } }),
-      ];
-    },
+    entries: (contextCompacted) => gave.flatMap((entriesOf) => entriesOf(contextCompacted)),
     written: () => {
-      gave = undefined;
+      gave = [];
     },
   };
 };

@@ -1,5 +1,5 @@
 // @full-writes
-import { mkdirSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { expect, onTestFinished, test } from 'vitest';
 
 import type { SearchWorld } from '../test/search-world.ts';
@@ -25,6 +25,7 @@ const twoSessions = async (): Promise<{ world: SearchWorld; beside: BesideLog }>
   onTestFinished(() => beside.close());
   const tool = { turn: 't', name: 'Bash', title: '', input: 'x' };
   beside.details.started({ ...tool, session: one, id: 'a' });
+  for (const session of [one, two]) writeFileSync(beside.notes.path(session), 'x');
   return { world, beside };
 };
 
@@ -36,6 +37,10 @@ test('the words of a session leave the index before the log erases it, and no ot
   await beside.forget(one, () => true);
   expect(world.filesWith('zebrafish')).toEqual([]);
   expect(beside.details.sessions()).toEqual([]);
+  expect([one, two].map((session) => existsSync(beside.notes.path(session)))).toEqual([
+    false,
+    true,
+  ]);
   expect(world.store.erase(one)).toBe(true);
   const ask = beside.search.asker();
   // The index says that it is unfinished until it has had its first turn.
@@ -47,6 +52,7 @@ test('the words of a session that was brought back stay', async () => {
   const { world, beside } = await twoSessions();
   await beside.forget(one, () => false);
   expect(world.filesWith('zebrafish')).not.toEqual([]);
+  expect(existsSync(beside.notes.path(one))).toBe(true);
   const ask = beside.search.asker();
   await expect.poll(() => ask('zebrafish')).toMatchObject({ hits: [{ session: one }] });
 });

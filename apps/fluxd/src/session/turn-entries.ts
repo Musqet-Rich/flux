@@ -1,11 +1,11 @@
 import type { FluxItem, Message, QueueItem, SessionState, TurnHow } from '@flux/protocol';
 import { fluxItem } from '@flux/protocol';
-import { isDeepStrictEqual } from 'node:util';
 
 import type { AgentHistory, ModelUsage, TurnEnded } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
 import { folderMessage } from './folder-message.ts';
 import type { Away, SessionLog } from './session-log.ts';
+import { standingWords } from './standing-words.ts';
 import { splitText } from './split-text.ts';
 import type { Turn } from './turn.ts';
 import { turnResult } from './turn-result.ts';
@@ -257,14 +257,6 @@ const holdBack = (log: SessionLog): Draft[] => [
 
 const stopping = (log: SessionLog): Draft[] => [log.change({ doing: 'stop' }), ...holdBack(log)];
 
-// Why no turn may start, unless that is known already. `trouble`: more about it, for the person.
-const waits = (log: SessionLog, change: Partial<SessionState>, trouble?: string): Draft[] => {
-  const before = Object.entries(log.state() ?? {});
-  const known = Object.fromEntries(before.filter(([name]) => name in change));
-  if (isDeepStrictEqual(known, change)) return [];
-  return [...(trouble === undefined ? [] : [noteText(log, trouble)]), log.change(change)];
-};
-
 const titlesOf = (log: SessionLog): string =>
   (log.state()?.background ?? []).map(({ title }) => title).join(', ');
 
@@ -311,14 +303,6 @@ const lost = (log: SessionLog): Draft[] => {
   return [noteText(log, `${text} ${titles}`)];
 };
 
-// The instructions for all agents that went with a message that may not have been read. They go again:
-// twice does no harm, and without them the agent would go on as if there were none.
-const doubted = (log: SessionLog, unsure: readonly GivenMessage[]): Partial<SessionState> => {
-  const { instructions } = log.state() ?? {};
-  const isDoubted = unsure.some(({ item }) => item.id === instructions?.message);
-  return instructions && isDoubted ? { instructions: { ...instructions, unsure: true } } : {};
-};
-
 // For a turn that the agent did not close itself, once its process is gone. Its history says what
 // it had read (4-session-life, 3.2).
 const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
@@ -353,7 +337,12 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
         ? { run: 'needs_you', why: how, ...(away && asksFirst(log, away)) }
         : { run: 'finished', why: null }),
       background: null,
-      ...doubted(log, unsure),
+      // Nothing is known of the tools of a turn that another fluxd began. Its agent may have compacted
+      // once that was gone, and nobody heard of it.
+      ...standingWords.doubted(
+        log,
+        (message) => turn.tools === undefined || unsure.some(({ item }) => item.id === message),
+      ),
     }),
   ];
 };
@@ -378,7 +367,6 @@ export const turnEntries = {
   tryFull,
   holdBack,
   stopping,
-  waits,
   lost,
   carryOn,
   note: noteText,
