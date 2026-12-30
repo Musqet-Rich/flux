@@ -1987,6 +1987,72 @@
         "pullRequests.0.trouble": ["odd", 5],
         "pullRequests.0.troubleSince": [-1, "x"]
       }
+    },
+    {
+      "reader": "entry",
+      "of": "queue",
+      "good": {
+        "id": "m1",
+        "from": "flux",
+        "what": "wake",
+        "mode": "queue",
+        "status": "given",
+        "onlyToKnow": false,
+        "turn": "t1",
+        "reports": [{ "id": "r1" }],
+        "orders": [{ "id": "c1" }],
+        "message": null
+      },
+      "bad": {
+        "orders": ["c1", 5, ["c1"]],
+        "orders.0.id": ["", 5, null],
+        "what": ["", 5, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+        "onlyToKnow": ["yes", 1]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "report",
+      "good": {
+        "id": "r1",
+        "turn": "t1",
+        "kind": "stopped",
+        "needs": "manager",
+        "code": "no_report",
+        "status": "It ended without a report",
+        "next": null
+      },
+      "bad": {
+        "code": ["", 5, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.state",
+      "good": {
+        "run": "finished",
+        "doing": "none",
+        "pullRequests": [
+          {
+            "id": "example.com/team/web#12",
+            "state": "open",
+            "waits": true,
+            "wait": { "since": 5, "commit": "abc123", "check": "e2e" }
+          }
+        ]
+      },
+      "bad": {
+        "pullRequests.0.wait": ["checks", 5],
+        "pullRequests.0.wait.since": [-1, "5", null],
+        "pullRequests.0.wait.commit": ["", 5],
+        "pullRequests.0.wait.check": ["", 5]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.send",
+      "good": { "message": { "text": "Go" }, "mode": "queue", "onlyToKnow": true },
+      "bad": { "onlyToKnow": ["yes", 1] }
     }
   ]
 }

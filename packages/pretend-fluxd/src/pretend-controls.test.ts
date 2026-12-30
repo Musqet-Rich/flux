@@ -159,6 +159,7 @@ test('"go on" gives a session that rests a message of its own, and not one that 
   expect(states(app, on)).toEqual(['done']);
   expect(app.row(director).state).toMatchObject({ run: 'working', turn: { openedBy: 'carry_on' } });
   expect(app.bodies('msg.user').at(-1)).toMatchObject({ id: on, from: 'flux' });
+  expect(app.bodies('queue').at(-1)).toMatchObject({ id: on, what: 'carry_on', status: 'given' });
   expect(states(app, app.command(director, 'session.continue', {}))).toEqual(['refused']);
 });
 

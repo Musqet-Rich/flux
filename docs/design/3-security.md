@@ -271,7 +271,7 @@ All of this serves (a). So it cannot claim another session, take part in ownersh
 
 1. **Sessions never move to or from it and cannot be taken over from it,** also after its removal. An attacker may have written their history, and an agent would take it for its own past.
 2. **None of its words go into an agent's prompt by themselves.** They could steer the Director, which can command every box. A wake is built only from:
-   - fixed words: a report's kind and needs, a result's state and a code from the known list;
+   - fixed words: a report's kind and needs, a result's state, and of either a code from the known list;
    - the title and "reports to" from the **manager's own command** that opened the session. A session that no such command opened reports to nobody;
    - account names from the shared `account` entries. An unknown one is "an account".
 

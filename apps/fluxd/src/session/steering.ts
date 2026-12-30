@@ -1,3 +1,5 @@
+import { fluxItem } from '@flux/protocol';
+
 import type { AgentFeatures } from '../agent/agent.ts';
 import type { AgentProcess } from './agent-process.ts';
 import type { CurrentTurn } from './current-turn.ts';
@@ -76,7 +78,7 @@ export class Steering {
   #due(): ReturnType<SessionLog['waiting']> {
     const steers = this.waiting.due().filter(({ mode }) => mode === 'steer');
     const end = steers.findIndex(
-      ({ id, from }) => from === 'flux' || this.#parts.process.hasDropped(id),
+      (one) => fluxItem.isOfItsWork(one) || this.#parts.process.hasDropped(one.id),
     );
     return end === -1 ? steers : steers.slice(0, end);
   }

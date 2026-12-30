@@ -52,3 +52,13 @@ test('only as much of the chat is read as is needed, however long it is', () => 
   expect(left).toEqual({ turn: undefined, said: '', given: [], hasHistory: true });
   expect(count).toBe(2);
 });
+
+test('reports that were given without a text are no message, so they do not come back', () => {
+  const log = {
+    state: () => ({ doing: 'turn', turn: { id: 'b', openedBy: 'message' } }),
+    given: () => [{ id: 'hello' }, { id: 'reports', what: 'reports_read', turn: 'b' }],
+    chat: () => [said('hello', 'b')],
+  };
+  const { given } = leftOpen(log as unknown as SessionLog);
+  expect(given.map(({ item }) => item.id)).toEqual(['hello']);
+});

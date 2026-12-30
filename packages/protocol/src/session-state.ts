@@ -18,6 +18,17 @@ export interface LatestTurn {
   how?: TurnHow | null | undefined;
 }
 
+// What a session waits for with a pull request, and since when. That it is merged, closed or reviewed ends
+// a wait too.
+export interface PullRequestWait {
+  // By the clock of its owner. What was seen before that does not count.
+  since: number;
+  // The commit whose checks it is about, if the agent named one.
+  commit?: string | null | undefined;
+  // The name of a check that must be among them, if the agent named one.
+  check?: string | null | undefined;
+}
+
 export interface PullRequest {
   // `example.com/team/web#12`: how an item is found when a value is carried over.
   id: string;
@@ -26,6 +37,8 @@ export interface PullRequest {
   head?: string | null | undefined;
   // Whether the session still waits for it.
   waits: boolean;
+  // Counts only while `waits` is yes, and may be missing then too.
+  wait?: PullRequestWait | null | undefined;
   // From here on as last looked at, and missing until then. The words are somebody else's.
   title?: string | null | undefined;
   // What tests it as it stands now has come to. `null`: nothing does. `unknown`: that cannot be read,
@@ -170,6 +183,9 @@ const isPullRequest = isShape<PullRequest>({
   state: isOneOf(['open', 'merged', 'closed']),
   head: isMaybe(isName),
   waits: isBoolean,
+  wait: isMaybe(
+    isShape<PullRequestWait>({ since: isTime, commit: isMaybe(isName), check: isMaybe(isName) }),
+  ),
   title: isMaybe(isText(300)),
   checks: isMaybe(isOneOf(['running', 'passed', 'failed', 'unknown'])),
   review: isMaybe(isOneOf(['required', 'approved', 'changes'])),
