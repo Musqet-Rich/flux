@@ -8,7 +8,7 @@ import type { SharedSort } from '../page/values-now.ts';
 import { SelectRow } from './SelectRow.tsx';
 import { SettingState } from './SettingState.tsx';
 
-type Sort = Exclude<SharedSort, 'theme' | 'director' | 'model' | 'effort'>;
+type Sort = Exclude<SharedSort, 'theme' | 'director' | 'model' | 'effort' | 'name'>;
 
 interface Props<K extends Sort> {
   parts: Pick<AppParts, 'connection' | 'changes'>;

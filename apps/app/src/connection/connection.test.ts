@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { box, other } from '../../test/hand-line.ts';
 import { HandSeam } from '../../test/hand-seam.ts';
 import { Connection } from './connection.ts';
-import type { Member, MemberAction } from './seam.ts';
+import type { Member, Removal, Removed } from './seam.ts';
 import { watched } from './watched.ts';
 
 beforeEach(() => {
@@ -232,23 +232,23 @@ test('when the page is looked at again, a line that turns out dead is made anew 
   expect(seam.lines).toHaveLength(3);
 });
 
-test('passes on who is in the network and how to change that, if there is such a thing', async () => {
+test('passes on who is in the network and how to change that, if there is such a thing', () => {
   const { connection } = start();
   expect(connection.members).toBeUndefined();
-  expect(connection.changeMembers).toBeUndefined();
+  expect(connection.membership).toBeUndefined();
 
   const phone = { id: other.slice(0, 22), type: 'app', through: box, time: 5 } as const;
   const members = watched<readonly Member[]>([phone]);
-  const done: MemberAction[] = [];
-  const changeMembers = (action: MemberAction): Promise<void> => {
-    done.push(action);
+  const done: Removal[] = [];
+  const remove = (removal: Removal): void => {
+    done.push(removal);
     members.set([]);
-    return Promise.resolve();
   };
+  const membership = { self: phone.id, removed: watched<readonly Removed[]>([]), remove };
   const { open } = new HandSeam();
-  const real = new Connection({ open, members, changeMembers }, { version: '3.0.0' });
+  const real = new Connection({ open, members, membership }, { version: '3.0.0' });
   expect(real.members?.now()).toEqual([phone]);
-  await real.changeMembers?.({ do: 'remove', member: phone.id });
-  expect(done).toEqual([{ do: 'remove', member: phone.id }]);
+  real.membership?.remove({ members: [phone.id], keep: [] });
+  expect(done).toEqual([{ members: [phone.id], keep: [] }]);
   expect(real.members?.now()).toEqual([]);
 });

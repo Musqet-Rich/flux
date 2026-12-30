@@ -12,11 +12,14 @@ export type SharedSort =
   | 'theme'
   | 'director'
   | 'model'
-  | 'effort';
+  | 'effort'
+  | 'name';
 
-// By its sort, and for `model` and `effort` the agent.
-const nameOf = (sort: SharedSort, of?: string): string =>
-  settings.writeName({ sort, ...(of !== undefined && { of }) });
+// By its sort, and for `model` and `effort` the agent, or for `name` the box.
+const nameOf = (sort: SharedSort, of?: string): string => {
+  if (of === undefined) return settings.writeName({ sort });
+  return settings.writeName(sort === 'name' ? { sort, box: of } : { sort, of });
+};
 
 // A setting of the whole network as it is in force, or its default.
 const setting = <K extends SharedSort>(
@@ -31,7 +34,7 @@ const setting = <K extends SharedSort>(
 
 // As a person calls it, or else its computer. The first is known of a box that is asleep as well.
 const ownName = (values: readonly Value[], box: string): string | undefined => {
-  const name = settings.writeName({ sort: 'name', box });
+  const name = nameOf('name', box);
   const given = values.find((one) => one.kind === 'setting' && one.body.name === name);
   const chosen =
     given?.kind === 'setting' ? settings.resolve('name', given.body.value, 'full') : null;

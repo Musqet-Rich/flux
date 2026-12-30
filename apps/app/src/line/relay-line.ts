@@ -43,6 +43,8 @@ export class RelayLine implements Line {
   #gotThrough = false;
   // The records that the box of this line was given.
   readonly #told = new Set<string>();
+  // The question that shows, once it is answered, that the box has these removals.
+  #proof: { id: string; members: readonly string[] } | undefined;
   readonly #stopHearing: () => void;
 
   constructor(options: RelayLineOptions) {
@@ -148,7 +150,9 @@ export class RelayLine implements Line {
         times = { ...times, ...more };
         home.heard(times);
       },
-      frame: events.frame,
+      frame: (frame) => {
+        if (!this.#isProof(frame)) events.frame(frame);
+      },
       up: () => {
         this.#up(box.id);
       },
@@ -227,6 +231,7 @@ export class RelayLine implements Line {
     if (this.#isOver || !this.#isUp) return;
     this.#tell();
     this.#flush();
+    this.#prove();
   }
 
   #tell(): void {
@@ -234,6 +239,27 @@ export class RelayLine implements Line {
     const news = this.#options.home.words(this.#box).filter((text) => !this.#told.has(text));
     for (const text of news) this.#told.add(text);
     if (news.length > 0) this.#line?.tell(news);
+  }
+
+  // A box says nothing when it is told of a removal. But it deals with one message after the other, so
+  // once it answers something that was asked later, it has it. What is asked is of no meaning to it.
+  #prove(): void {
+    // What was asked last may have ended it.
+    if (this.#isOver) return;
+    const removed = this.#options.home.removals.now().filter(({ isKnown }) => !isKnown);
+    if (removed.length === 0) return;
+    const id = crypto.randomUUID();
+    this.#proof = { id, members: removed.map(({ member }) => member.id) };
+    const params = { pairing: crypto.randomUUID() };
+    this.#line?.send({ type: 'req', id, method: 'pairing.cancel', params });
+  }
+
+  #isProof(frame: Frame): boolean {
+    if (frame.type !== 'res' || this.#proof === undefined || frame.id !== this.#proof.id)
+      return false;
+    this.#options.home.known(this.#proof.members);
+    this.#proof = undefined;
+    return true;
   }
 
   #isUsable(box: string): boolean {
@@ -259,6 +285,7 @@ export class RelayLine implements Line {
     this.#tell();
     this.#others.ask();
     this.#flush();
+    this.#prove();
   }
 
   #over(box: string, end: WhyOver): void {
