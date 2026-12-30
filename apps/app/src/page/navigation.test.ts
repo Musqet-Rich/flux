@@ -286,3 +286,34 @@ test('a reload at a file leads to the details, as nobody knows any more which fi
   navigation(alone);
   expect(hashes(alone)).toEqual([`${at(one)}/details`]);
 });
+
+test('the search lies over what is open, and leaves no step behind when it leads on', () => {
+  const window = page();
+  const to = navigation(window);
+  to.open(one);
+  to.openSearch();
+  to.openSearch();
+  expect(to.now()).toMatchObject({ session: one, isChat: true, isSearch: true });
+  expect(hashes(window)).toEqual(['', at(one), '#/search']);
+  to.closeSearch();
+  to.closeSearch();
+  expect(hashes(window)).toEqual(['', at(one)]);
+  to.openSearch();
+  to.leaveSearch(() => {
+    to.open(two);
+  });
+  expect(to.now()).toMatchObject({ session: two, isChat: true });
+  expect(to.now().isSearch).toBeUndefined();
+  expect(hashes(window)).toEqual(['', at(two)]);
+});
+
+test('a search that was opened by its address leads on as well', () => {
+  const window = page('#/search');
+  const to = navigation(window);
+  expect(to.now().isSearch).toBe(true);
+  to.leaveSearch(() => {
+    to.openSettings('boxes');
+  });
+  expect(to.now()).toMatchObject({ isChat: false, settings: { page: 'boxes' } });
+  expect(hashes(window)).toEqual(['#/', '#/settings/boxes']);
+});

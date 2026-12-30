@@ -12,6 +12,8 @@ export interface Place {
   isFile?: true | undefined;
   // The settings window, if it is open over all that. Without a page it is at its menu.
   settings?: { page: string | undefined } | undefined;
+  // Whether the search is open over all that.
+  isSearch?: true | undefined;
 }
 
 const start = '#/session/';
@@ -19,6 +21,8 @@ const forDetails = '/details';
 const forFile = '/details/file';
 const forNew = '#/new';
 const forSettings = '#/settings';
+// What is typed there is not in it, and nowhere else.
+const forSearch = '#/search';
 
 const readSession = (hash: string): Pick<Place, 'session' | 'isDetails' | 'isFile'> => {
   const rest = hash.startsWith(start) ? hash.slice(start.length) : '';
@@ -35,17 +39,19 @@ const readSettings = (hash: string): Place['settings'] => {
   return page === undefined ? undefined : { page: page === '' ? undefined : page };
 };
 
-// The settings are over what was there before, and leave it as it is.
+// The search and the settings are over what was there before, and leave it as it is.
 const read = (hash: string, before: Place): Place => {
+  if (hash === forSearch) return { ...before, isSearch: true };
   const settings = readSettings(hash);
-  if (settings !== undefined) return { ...before, settings };
+  if (settings !== undefined) return { ...before, settings, isSearch: undefined };
   const { session, isDetails, isFile } = readSession(hash);
   const isChat = session !== undefined || hash === forNew;
-  const place = { isChat, isDetails, isFile, settings: undefined };
+  const place = { isChat, isDetails, isFile, settings: undefined, isSearch: undefined };
   return { ...place, session: isChat ? session : before.session };
 };
 
-const write = ({ session, isChat, isDetails, isFile, settings }: Place): string => {
+const write = ({ session, isChat, isDetails, isFile, settings, isSearch }: Place): string => {
+  if (isSearch === true) return forSearch;
   if (settings !== undefined) {
     return settings.page === undefined ? forSettings : `${forSettings}/${settings.page}`;
   }

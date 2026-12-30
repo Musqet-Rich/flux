@@ -4,6 +4,7 @@ import type { LogStore } from '../log/log-store.ts';
 import type { Members } from '../members/members.ts';
 import type { Holdings } from '../open-holdings.ts';
 import { inParts } from './in-parts.ts';
+import { longSettled } from './long-settled.ts';
 import { refusal as no } from './refusal.ts';
 import { sessionCost } from './session-cost.ts';
 import { sessionRows } from './session-rows.ts';
@@ -33,19 +34,16 @@ export interface ReadsFrom {
   now: () => number;
 }
 
-// For so long a session that was settled by hand stays in the list (1-log, 3.3).
-const settledFor = 30 * 24 * 60 * 60 * 1000;
-
 // For so long a deleted one can be brought back (1-log, 3.7).
 const deletedFor = 7 * 24 * 60 * 60 * 1000;
 
 const list = ({ store, now }: ReadsFrom): Answered<'sessions.list'> => {
-  const since = now() - settledFor;
-  const rows = sessionRows(store).filter(({ place, active, queued, deleted }) => {
-    if (typeof deleted === 'number') return deleted + deletedFor > now();
-    const isOld = place?.place === 'settled' && (place.at ?? Infinity) < since && active < since;
-    return !isOld || queued > 0;
-  });
+  const time = now();
+  const rows = sessionRows(store).filter((row) =>
+    typeof row.deleted === 'number'
+      ? row.deleted + deletedFor > time
+      : longSettled(row, time).unlisted !== true,
+  );
   return { parts: inParts(rows).map((sessions) => ({ sessions })) };
 };
 

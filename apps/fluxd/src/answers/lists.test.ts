@@ -174,6 +174,73 @@ test('a row has the question that its last turn ended with, for as long as it wa
   expect(asks()).toBeUndefined();
 });
 
+// A session that was settled so long ago that the list leaves it out, and an app.
+const longAgo = async () => {
+  const world = await answersWorld();
+  const { box, append, greeted, setTime } = world;
+  const session = `${box.id}-old`;
+  const body = { agent: 'claude', title: 'Old', message: { text: 'x' } };
+  const place = { place: 'settled', at: 1_000_000 };
+  append(
+    { kind: 'session.created', session, body },
+    { kind: 'session.mark', session, body: { name: 'place', value: place } },
+  );
+  setTime(1_000_001 + 30 * day);
+  const app = greeted();
+  const open = (one: string): unknown => app.parts('session.page', { session: one, seen: {} });
+  return { ...world, world, old: session, place, app, open };
+};
+
+test('who opens a session that the list leaves out is given its line, and nothing changes', async () => {
+  const { app, old, place, open, session, store } = await longAgo();
+  const before = store.last(store.log);
+  open(session);
+  expect(app.live('session')).toEqual([]);
+  open(old);
+  expect(app.live('session')).toMatchObject([{ session: old, place, unlisted: true }]);
+  // Only an app that opens it hears of it, and only the end of a chat opens it.
+  app.parts('session.page', { session: old, seen: {}, before: { log: store.log, seq: before } });
+  expect(app.live('session')).toHaveLength(1);
+  expect(store.last(store.log)).toBe(before);
+  const listed = app.parts('sessions.list', {}).flatMap(({ sessions }) => sessions);
+  expect(listed).toMatchObject([{ session }]);
+  expect(listed[0]).not.toHaveProperty('unlisted');
+});
+
+test('its line says that it is left out until something happens in it', async () => {
+  const { app, append, old } = await longAgo();
+  const lineAfter = (draft: Parameters<typeof append>[0]): unknown => {
+    append(draft);
+    return app.live('session').at(-1);
+  };
+  const title = { name: 'title', value: 'Older' } as const;
+  expect(lineAfter({ kind: 'session.mark', session: old, body: title })).toMatchObject({
+    title: 'Older',
+    unlisted: true,
+  });
+  const said = { turn: 't', text: 'x' };
+  expect(lineAfter({ kind: 'msg.agent', session: old, term: 1, body: said })).not.toHaveProperty(
+    'unlisted',
+  );
+});
+
+test('the line of one that was deleted is not sent, also if that comes while the page is sent', async () => {
+  const { app: opener, append, old, open, world } = await longAgo();
+  const slow = world.app({ isHeld: true });
+  slow.hello();
+  slow.request('sessions.list', {});
+  slow.request('session.page', { session: old, seen: {} });
+  append({ kind: 'session.deleted', session: old, body: { deleted: true } });
+  slow.left();
+  slow.left();
+  const deleted: unknown = expect.any(Number);
+  // That it was deleted is told, as of any session. Nothing says afterwards that it was not.
+  expect(slow.live('session')).toMatchObject([{ session: old, deleted }]);
+  const told = opener.live('session').length;
+  open(old);
+  expect(opener.live('session')).toHaveLength(told);
+});
+
 test('the values in force come once, and nothing of sessions or of notifications', async () => {
   const { box, session, append, greeted, setTime } = await answersWorld();
   const other = await person();

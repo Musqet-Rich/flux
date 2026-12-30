@@ -9,6 +9,7 @@ import type { Filling } from './fill-index.ts';
 import { fillIndex } from './fill-index.ts';
 import { searchFile } from './search-file.ts';
 import { SearchIndex } from './search-index.ts';
+import { takeOutSome } from './take-out-some.ts';
 
 export interface KeeperOptions {
   readonly path: string;
@@ -83,6 +84,22 @@ export class IndexKeeper {
     return this.#isWhole && this.#index !== undefined && this.#safely(() => this.#fill()) === true;
   }
 
+  // A short step towards an index without the words of this session, which the log still has. Says
+  // whether there is more to do. Throws if that cannot be done now.
+  forget(session: string): boolean {
+    if (this.#isClosed) return false;
+    try {
+      this.#room();
+      const index = this.#open();
+      const isMore = takeOutSome(this.#options.store, index, session);
+      if (isMore === undefined) this.#anew();
+      return isMore !== false || index.shrinkSome();
+    } catch (error) {
+      this.damaged(error);
+      return true;
+    }
+  }
+
   close(): void {
     this.#isClosed = true;
     this.#cancel?.();
@@ -153,13 +170,17 @@ export class IndexKeeper {
     mustHaveRoom(dirname(this.#options.path));
   }
 
+  #open(): SearchIndex {
+    if (this.#index === undefined) {
+      this.#room();
+      this.#index = new SearchIndex(this.#options.path);
+    }
+    return this.#index;
+  }
+
   #fill(): boolean {
     try {
-      if (this.#index === undefined) {
-        this.#room();
-        this.#index = new SearchIndex(this.#options.path);
-      }
-      return this.#filling.step(this.#index, () => {
+      return this.#filling.step(this.#open(), () => {
         this.#room();
       });
     } catch (error) {

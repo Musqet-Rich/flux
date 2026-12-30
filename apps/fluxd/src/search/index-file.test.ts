@@ -3,6 +3,7 @@ import { rmSync, statSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
 
+import { freeRoom } from '../../test/free-room.ts';
 import { spoil } from '../../test/spoil.ts';
 import { searchWorld, sessionOf } from '../../test/search-world.ts';
 
@@ -133,4 +134,72 @@ test('an entry that was damaged is found once it is good again', async () => {
   expect(await world.found('relay')).toEqual(['one: another relay']);
   expect(world.store.take(good)).toEqual(['taken']);
   expect(await world.found('relay')).toHaveLength(2);
+});
+
+test('a session that is forgotten leaves the index at once, and it is not made anew', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.created(two, 'x');
+  world.sayAll(
+    one,
+    Array.from({ length: 50 }, (_, at) => `zebrafish${String(at)} and more`),
+  );
+  world.say(two, 'the relay');
+  world.work();
+  const { ino } = statSync(world.path);
+  world.deleted(one);
+  world.pass(week);
+  // Nothing else of the index has had its turn.
+  await world.forget(one);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(world.store.erase(one)).toBe(true);
+  world.work();
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(statSync(world.path).ino).toBe(ino);
+});
+
+test('what the index had not read yet of one that is forgotten is not put in later', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.work();
+  world.stop();
+  world.say(one, 'zebrafish again');
+  world.start();
+  await world.forget(one);
+  world.deleted(one);
+  world.pass(week);
+  world.work();
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  // It was brought back before the log erased it.
+  world.deleted(one, false);
+  world.work();
+  expect(await world.found('zebrafish')).toHaveLength(2);
+});
+
+test('forgetting makes a damaged index anew, without that session', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.created(two, 'x');
+  world.say(two, 'the relay');
+  world.work();
+  world.deleted(one);
+  world.pass(week);
+  world.stop();
+  writeFileSync(world.path, 'x'.repeat(10_000));
+  world.start();
+  await world.forget(one);
+  world.work();
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+});
+
+test('on a full disk forgetting fails, so that the log keeps the session until it works', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.work();
+  freeRoom(1000);
+  await expect(world.forget(one)).rejects.toThrow('disk');
 });

@@ -70,6 +70,16 @@ const handNavigation = (place: Watchable<Place>): Navigation => ({
   closeSettings: () => {
     place.set({ ...place.now(), settings: undefined });
   },
+  openSearch: () => {
+    place.set({ ...place.now(), isSearch: true });
+  },
+  closeSearch: () => {
+    place.set({ ...place.now(), isSearch: undefined });
+  },
+  leaveSearch: (then) => {
+    place.set({ ...place.now(), isSearch: undefined });
+    then();
+  },
 });
 
 const fixed = <T,>(value: T): Watched<T> => ({ now: () => value, watch: () => none });

@@ -23,9 +23,12 @@ afterEach(() => {
 
 const start = (): {
   things: Thing[];
-  box: { scrollTop: number };
+  box: { scrollTop: number; readonly scrollHeight: number };
   scroll: (to: number) => void;
   press: (thing: Thing | undefined) => void;
+  // The search led to it.
+  pin: (thing: Thing | undefined) => void;
+  turnWheel: () => void;
   nearStart: () => void;
 } => {
   const heard = new Map<string, (event: unknown) => void>();
@@ -58,6 +61,12 @@ const start = (): {
     },
     press: (target) => {
       heard.get('click')?.({ target });
+    },
+    pin: (target) => {
+      heard.get('flux-sought')?.({ target });
+    },
+    turnWheel: () => {
+      heard.get('wheel')?.({});
     },
   };
 };
@@ -354,4 +363,45 @@ test('small steps up ask for older ones as well', () => {
   expect(nearStart).not.toHaveBeenCalled();
   scroll(-710);
   expect(nearStart).toHaveBeenCalledTimes(1);
+});
+
+test('a message that the search led to stays, whatever grows, until the operator scrolls', () => {
+  const { things, scroll, pin, turnWheel } = start();
+  scroll(0);
+  const [above, found, below, lower] = things.slice(3, 7) as [Thing, Thing, Thing, Thing];
+  scroll(-700);
+  pin(found);
+  const { top } = found.getBoundingClientRect();
+  // The browser tells of the scroll only after some have their real size.
+  below.height = 300;
+  scroll(-700);
+  expect(found.getBoundingClientRect().top).toBe(top);
+  grow([above, lower], 200);
+  expect(found.getBoundingClientRect().top).toBe(top);
+  turnWheel();
+  scroll(-400);
+  grow([found], 90);
+  expect(found.getBoundingClientRect().top).not.toBe(top);
+});
+
+test('scrolled out of sight in any way, it holds nothing any more', () => {
+  const { things, box, scroll, pin } = start();
+  scroll(-700);
+  pin(things[4]);
+  scroll(0);
+  grow(things.slice(-1), 90);
+  expect(box.scrollTop).toBe(0);
+});
+
+test('the browser that goes down with the start does not take a pinned message along', () => {
+  const { things, box, scroll, pin } = start();
+  grow(things.slice(0, 10), 200);
+  const found = things[5] as Thing;
+  scroll(-1750);
+  pin(found);
+  const { top } = found.getBoundingClientRect();
+  // Those above get their real size, and the box cannot be scrolled up so far any more.
+  for (const one of things.slice(0, 5)) one.height = 60;
+  scroll(-(box.scrollHeight - 100));
+  expect(found.getBoundingClientRect().top).toBe(top);
 });

@@ -62,7 +62,9 @@ export interface Requests extends BoxRequests, CostRequests {
   };
   // The newest 50, the 50 before a place, or everything new since `seen`. The app sends what it
   // has seen, and a box that holds less answers `behind`. Without `before` it also opens the session
-  // on this connection, from the moment the box gets it. An error opens nothing.
+  // on this connection, from the moment the box gets it. An error opens nothing. The row of a session
+  // that `sessions.list` leaves out, as it was settled long ago, comes after it by the topic `session`,
+  // with `unlisted`.
   'session.page': {
     params: {
       session: string;

@@ -207,3 +207,22 @@ test('a break changes nothing about a list that never came, or was refused', () 
   // Only the next try for a line is left.
   expect(vi.getTimerCount()).toBe(1);
 });
+
+test('a row that the list lacks stays over a new list, until it is in one', () => {
+  const { seam, connection } = start();
+  const titled = (): unknown[] =>
+    connection.sessions.now().sessions.map(({ title, unlisted }) => [title, unlisted]);
+  // It may come while the list is on its way: that will not have it.
+  seam.line.live('session', { ...row(other, 'Old'), unlisted: true });
+  answer(seam, row(session, 'One'));
+  expect(titled()).toEqual([
+    ['One', undefined],
+    ['Old', true],
+  ]);
+  reconnect(seam);
+  answer(seam, row(other, 'Back'), row(session, 'One'));
+  expect(titled()).toEqual([
+    ['Back', undefined],
+    ['One', undefined],
+  ]);
+});

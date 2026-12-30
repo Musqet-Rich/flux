@@ -13,6 +13,7 @@ import './styles/files.css';
 import './styles/markdown.css';
 import './styles/new.css';
 import './styles/settings.css';
+import './styles/search.css';
 import './styles/details.css';
 import './styles/terminal.css';
 import './styles/phone.css';

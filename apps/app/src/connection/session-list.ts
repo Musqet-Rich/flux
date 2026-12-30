@@ -36,7 +36,12 @@ export class SessionList {
       method: 'sessions.list',
       every: aDay,
       answered: ({ sessions }, leftOut) => {
-        this.#rows = sessions;
+        // Of a chat that is open, though its session left the list long ago.
+        const others = this.#rows.filter(
+          ({ unlisted, session: id }) =>
+            unlisted === true && !sessions.some(({ session }) => session === id),
+        );
+        this.#rows = [...sessions, ...others];
         this.#leftOut.reset(leftOut);
       },
       stands: (standing) => {
@@ -46,12 +51,14 @@ export class SessionList {
   }
 
   // A new row, or one that takes the place of what is there. One that comes while the list is asked
-  // for is older than the answer, so it is in there already. If it makes no sense, what there was
-  // stays, and counts as left out until a good one comes.
+  // for is older than the answer, so it is in there already, unless the list leaves it out. If it
+  // makes no sense, what there was stays, and counts as left out until a good one comes.
   live(data: unknown): void {
     const id = this.#leftOut.idOf(data);
-    if (id === undefined || this.keptUp.isAsked()) return;
-    if (topics.understands('session', data)) {
+    if (id === undefined) return;
+    const isRow = topics.understands('session', data);
+    if (this.keptUp.isAsked() && !(isRow && data.unlisted === true)) return;
+    if (isRow) {
       this.#rows = this.#rows.some(({ session }) => session === id)
         ? this.#rows.map((one) => (one.session === id ? data : one))
         : [...this.#rows, data];

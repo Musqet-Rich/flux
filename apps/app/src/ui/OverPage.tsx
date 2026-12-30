@@ -5,6 +5,7 @@ import type { InboxView } from '../hooks/useInbox.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { DetailsWindow } from './DetailsWindow.tsx';
+import { SearchWindow } from './SearchWindow.tsx';
 import { SettingsWindow } from './SettingsWindow.tsx';
 import { Toast } from './Toast.tsx';
 
@@ -16,7 +17,7 @@ export const OverPage = ({
   parts: AppParts;
   view: Pick<InboxView, 'found' | 'release'>;
 }): ReactElement => {
-  const { settings } = useWatched(parts.navigation);
+  const { settings, isSearch } = useWatched(parts.navigation);
   const { isShown, isBeside } = useDetails(parts);
   return (
     <>
@@ -25,6 +26,7 @@ export const OverPage = ({
         <DetailsWindow key={found.row.session} {...{ parts, found }} released={release} />
       ) : null}
       {settings === undefined ? null : <SettingsWindow {...{ parts }} page={settings.page} />}
+      {isSearch === true ? <SearchWindow parts={parts} /> : null}
     </>
   );
 };

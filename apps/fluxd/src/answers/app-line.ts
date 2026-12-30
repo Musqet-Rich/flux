@@ -31,6 +31,8 @@ export interface AppLineOptions {
   from: ReadsFrom;
   // What is under way in a session.
   soFar: (session: string) => Live[];
+  // The line of a session as it is now, if the list lacks it.
+  unlisted: (session: string) => SessionRow | undefined;
   // Whether something of this session counted late.
   isLate: (session: string) => boolean;
   // One more question waits. This line may be closed for it.
@@ -304,6 +306,8 @@ export class AppLine implements Answering {
     if (page === undefined) return;
     this.#opened.set(page.session, page.ids);
     if (page.isFresh) this.#fresh.add(page.session);
+    const row = this.#options.unlisted(page.session);
+    if (row) this.tell('session', row);
     for (const live of this.#options.soFar(page.session)) this.show(live);
     this.queue(page.session);
   }

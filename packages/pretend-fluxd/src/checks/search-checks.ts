@@ -41,6 +41,34 @@ export const searchChecks: readonly SharedCheck[] = [
   ),
 
   sharedCheck(
+    {
+      section,
+      name: 'a message given twice is found once, where it was given last',
+      needs: 'turns',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const session = await app.begin(bench.long);
+      const turn = await app.running(session);
+      // The agent has it, and as a rule not read it when the turn is stopped. Then it waits again.
+      const steer = await app.say(session, 'Zebrafish', 'steer');
+      await app.done(session, 'session.stop', { turn });
+      await app.rest(session, 1);
+      await app.say(session, 'Go on', 'steer');
+      await app.wait('the message at the agent', () => {
+        const item = app.bodies('queue', session).findLast(({ id }) => id === steer);
+        return item?.status === 'given' ? true : undefined;
+      });
+      const hits = await hitsIn(app, session, 'zebrafish');
+      const { entries } = await app.page(session);
+      const last = entries.findLast((one) => one.kind === 'msg.user' && one.body.id === steer);
+      must(last !== undefined && hits.length === 1, 'it is found, and once');
+      const isThere = hits.some(({ place: { log, seq } }) => log === last.log && seq === last.seq);
+      must(isThere, 'it leads to where the chat shows it');
+    },
+  ),
+
+  sharedCheck(
     { section, name: 'a title is found, and nothing of a session that was deleted' },
     async ({ connect }) => {
       const app = await connect();

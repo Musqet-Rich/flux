@@ -56,7 +56,7 @@ export const ChatColumn = (props: Props): ReactElement => {
   return (
     <>
       <Older shown={shown} parts={parts} />
-      <ChatHistory {...{ items, late, session, read, parts }} />
+      <ChatHistory {...{ items, late, session, read, parts }} sought={parts.sought} />
       <output className={text === undefined ? undefined : 'fact muted'}>{text}</output>
       <RunningTurn
         {...{ view, running, line }}

@@ -6,6 +6,7 @@ import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { Icon } from './Icon.tsx';
 import { LostList } from './LostList.tsx';
+import { SearchButton } from './SearchButton.tsx';
 import { SessionList } from './SessionList.tsx';
 
 interface Props {
@@ -26,7 +27,7 @@ export const InboxScreen = ({ parts, view, current, shown }: Props): ReactElemen
   return (
     <>
       <header className="bar">
-        <span className="grow" />
+        <SearchButton parts={parts} />
         <button type="button" className="btn pri" data-focus="new" onClick={navigation.openNew}>
           <Icon name="plus" />
           New
