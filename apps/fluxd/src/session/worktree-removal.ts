@@ -23,7 +23,7 @@ export interface WorktreeRemovalParts {
 // Who wants it: a person, who is told what came of it, or Flux itself, which only tells if it is done.
 export interface RemovalAsked {
   readonly command?: string;
-  // The session was deleted for good, so what is in its queue waits for nobody.
+  // The session is being erased, so what is in its queue waits for nobody, unless it was brought back.
   readonly isErased?: boolean;
   // It was settled by hand, so only what was merged counts as safe.
   readonly isSettled?: boolean;
@@ -95,6 +95,7 @@ export class WorktreeRemoval {
   #why({ isErased }: RemovalAsked): string | undefined {
     const { parts, log, isFree } = this.#its;
     if (!log.isOurs()) return 'The session is on another box.';
+    if (isErased === true && !log.isDeleted()) return 'The session was brought back.';
     return isFree() ? whyWorktreeStays.why(parts, log, isErased) : 'The agent is at work.';
   }
 

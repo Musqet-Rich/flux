@@ -16,8 +16,10 @@ export interface StepsBetweenParts {
   readonly process: AgentProcess;
   readonly choice: ModelChoice;
   readonly canCompact: boolean;
-  // Whether no turn runs, and nothing of one is left to put right.
-  readonly isFree: () => boolean;
+  // Whether what a fluxd that is gone left open was looked for.
+  readonly hasTakenUp: () => boolean;
+  // Whether no turn runs, and nothing of one is known that is still to be put right.
+  readonly isIdle: () => boolean;
   // Looks what is due. `again`: also at what was tried before.
   readonly next: (again: boolean) => void;
   readonly giveUp: (error: unknown) => void;
@@ -30,11 +32,14 @@ export interface StepsBetween {
   readonly compacting: CompactStep;
   // Whether neither they nor a turn are under way.
   readonly isResting: () => boolean;
+  // The same, and no agent is here. In a session that another box has, nothing is left to be closed here.
+  readonly isAtRest: () => boolean;
 }
 
 // What a session does between two turns, while no other may begin.
 export const stepsBetween = (its: StepsBetweenParts): StepsBetween => {
-  const { parts, log, current, process, choice, canCompact, isFree, next, giveUp, dropAgent } = its;
+  const { parts, log, current, process, choice, canCompact, isIdle, next, giveUp, dropAgent } = its;
+  const isFree = (): boolean => its.hasTakenUp() && isIdle();
   const compacting = new CompactStep({
     log,
     current,
@@ -63,6 +68,11 @@ export const stepsBetween = (its: StepsBetweenParts): StepsBetween => {
       next(log.waiting().length > 0);
     },
   });
-  const isResting = (): boolean => isFree() && !compacting.isUnderWay && !worktree.removal.underWay;
-  return { worktree, compacting, isResting };
+  const isQuiet = (): boolean => !compacting.isUnderWay && !worktree.removal.underWay;
+  const isResting = (): boolean => isFree() && isQuiet();
+  const isAtRest = (): boolean => {
+    if (process.session || process.ending || !isIdle() || !isQuiet()) return false;
+    return !log.isOurs() || (its.hasTakenUp() && (log.state()?.doing ?? 'none') === 'none');
+  };
+  return { worktree, compacting, isResting, isAtRest };
 };

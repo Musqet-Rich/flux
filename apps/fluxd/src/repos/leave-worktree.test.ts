@@ -229,17 +229,25 @@ test('what is saved or committed while its folders are looked through keeps it',
   expect(await look()).toEqual(why('is not pushed'));
 });
 
-test('the commits of a submodule keep it, also after its files were taken away', async () => {
-  const { folder, git, filled, look } = await world();
-  const add = (name: string): void => {
+// Two of them, in a commit of the worktree. Gives that one.
+const withSubmodules = ({ folder, git, filled }: World): string => {
+  for (const name of ['a', 'b']) {
     const { folder: from } = filled(`team/${name}`);
     git(folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', from, name);
-  };
-  add('a');
-  add('b');
+  }
   git(folder, 'commit', '--quiet', '-m', 'work');
-  const last = git(folder, 'rev-parse', 'HEAD');
-  expect(await look([last])).toEqual(free);
+  return git(folder, 'rev-parse', 'HEAD');
+};
+
+test('submodules with nothing of their own do not keep it', async () => {
+  const given = await world();
+  expect(await given.look([withSubmodules(given)])).toEqual(free);
+});
+
+test('the commits of a submodule keep it, also after its files were taken away', async () => {
+  const given = await world();
+  const { folder, git, look } = given;
+  const last = withSubmodules(given);
   git(join(folder, 'b'), 'commit', '--quiet', '--allow-empty', '-m', 'only here');
   git(folder, 'submodule', '--quiet', 'deinit', '--force', 'b');
   expect(await look([last])).toEqual(why('without its files'));

@@ -1,6 +1,8 @@
 import { expect, test, vi } from 'vitest';
 
+import { deletedSession } from '../test/deleted-session.ts';
 import { person, removed } from '../test/people.ts';
+import { rounds } from '../test/rounds.ts';
 import { secret, sessionsWorld } from '../test/sessions-world.ts';
 import { DiskFullError } from './log/disk-full-error.ts';
 import type { Draft, LogStore } from './log/log-store.ts';
@@ -256,4 +258,20 @@ test('once it is closed it does nothing more, and its agents are gone', async ()
   store.append([other]);
   await opened();
   expect([...results(late), ...results(later)]).toEqual([]);
+});
+
+test('a session that cannot be erased is told in words of its own', async () => {
+  const { box, store, run, opened, warnings } = await sessionsWorld();
+  const session = `${box.id}-${deletedSession.uuid(1)}`;
+  store.append([...deletedSession.entries(session, 'x'), deletedSession.mark(session, true)]);
+  const week = 7 * 24 * 60 * 60 * 1000;
+  let time = 1000 + week;
+  run({ store: { ...store, toErase: () => [session] }, now: () => time, forget: wrong });
+  await rounds();
+  time += 60 * 60 * 1000;
+  store.append([deletedSession.mark(session, true)]);
+  await vi.waitFor(() => {
+    expect(warnings).toEqual([expect.stringMatching(/^a session that was deleted 7 days ago/u)]);
+  });
+  expect(await opened()).toHaveLength(1);
 });

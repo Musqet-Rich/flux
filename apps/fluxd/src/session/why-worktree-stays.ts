@@ -18,13 +18,12 @@ const had = (log: SessionLog): WorktreeHad | undefined => {
 type Known = Pick<SessionParts, 'box' | 'log' | 'now'>;
 
 // Whether another session of this box was opened in this folder, or in one in it. It would have no
-// folder any more.
+// folder any more. One that was deleted counts for as long as it can be brought back.
 const isShared = (parts: Known, its: string, folder: string): boolean =>
   parts.log.values('session.state').some(({ session, body: { folder: at } }) => {
     if (session === undefined || session === its || typeof at !== 'string') return false;
     if (at !== folder && !at.startsWith(folder + sep)) return false;
-    const other = sessionLog(parts, session);
-    return other.isOurs() && !other.isDeleted();
+    return sessionLog(parts, session).isOurs() && !parts.log.toErase().includes(session);
   });
 
 const hasNone = 'The session has no worktree.';
@@ -45,7 +44,9 @@ const why = (
     return 'The session is about to go to another folder.';
   if (!isErased && log.queue().length > 0) return 'A message waits for the agent.';
   if (parts.hasCommand(its.folder)) return 'A command in the terminal still runs in it.';
-  return isShared(parts, log.session, its.folder) ? 'Another session works in it.' : undefined;
+  return isShared(parts, log.session, its.folder)
+    ? 'Another session works in it, or did and can still be brought back.'
+    : undefined;
 };
 
 // The last commits of its pull requests that were merged.

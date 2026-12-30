@@ -1,4 +1,5 @@
 import { writeEntries } from '../session/write-entries.ts';
+import { EraseSessions } from './erase-sessions.ts';
 import { actOnCommands } from './act-on-commands.ts';
 import { interruptedCommands } from './interrupted-commands.ts';
 import type { CommandParts } from './may-do.ts';
@@ -17,19 +18,21 @@ export interface RunningSessions {
   close: () => Promise<void>;
 }
 
+// Later, so that whoever hears of a step cannot call for the next one in the middle of it.
+const later =
+  (tell: CommandParts['live']): CommandParts['live'] =>
+  (live) => {
+    queueMicrotask(() => {
+      tell(live);
+    });
+  };
+
 // Runs the sessions of this box, and does the commands that are for them.
 export const runSessions = (given: CommandParts): RunningSessions => {
-  const parts: CommandParts = {
-    ...given,
-    // Later, so that whoever hears of a step cannot call for the next one in the middle of it.
-    live: (live) => {
-      queueMicrotask(() => {
-        given.live(live);
-      });
-    },
-  };
+  const parts = { ...given, live: later(given.live) };
   const runners = new SessionRunners(parts);
   const tidy = tidyWorktrees(parts, runners);
+  const erasing = new EraseSessions(parts, runners);
   let isClosed = false;
   let isBegun = false;
 
@@ -60,11 +63,14 @@ export const runSessions = (given: CommandParts): RunningSessions => {
       });
       runners.next();
       tidy();
+      tryIt(() => {
+        erasing.look();
+      });
     },
     renewHistories: () => runners.renewHistories(),
-    close: () => {
+    close: async () => {
       isClosed = true;
-      return runners.close();
+      await Promise.all([erasing.close(), runners.close()]);
     },
   };
 };

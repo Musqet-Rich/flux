@@ -5,16 +5,18 @@ import { accountsAtStart } from './accounts-at-start.ts';
 import { checkAgents } from './check-agents.ts';
 import type { CommandParts } from './commands/may-do.ts';
 import { runSessions } from './commands/run-sessions.ts';
-import { DiskFullError } from './log/disk-full-error.ts';
 import type { LogStore } from './log/log-store.ts';
 import type { Members } from './members/members.ts';
 import type { Repos } from './repos/open-repos.ts';
+import { troubleSentence } from './trouble-sentence.ts';
 
 export interface BoxSessionsOptions extends Pick<
   CommandParts,
   | 'agents'
   | 'signIn'
   | 'endLeftovers'
+  | 'eraseHistory'
+  | 'forget'
   | 'reposFolder'
   | 'features'
   | 'live'
@@ -51,13 +53,6 @@ const fromMember =
     );
   };
 
-// Never what an error says, as that can have in it what is in the log.
-const full = 'the disk is full. What the sessions of this box do next waits until there is room.';
-const sentenceOf = (error: unknown): string =>
-  error instanceof DiskFullError
-    ? full
-    : 'a step of a session went wrong and was not done. It is tried again within a minute.';
-
 interface Troubles {
   say: (error: unknown) => void;
   // The same log, which notices that something was written.
@@ -75,7 +70,7 @@ const troublesOf = (store: LogStore, warn: (sentence: string) => void): Troubles
   const say = (error: unknown): void => {
     hasTrouble = true;
     isWell = false;
-    const sentence = sentenceOf(error);
+    const sentence = troubleSentence(error);
     if (!said.has(sentence)) warn(sentence);
     said.add(sentence);
   };

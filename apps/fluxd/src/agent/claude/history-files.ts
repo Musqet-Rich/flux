@@ -6,6 +6,7 @@ import { HistoryUnreadableError } from '../history-unreadable-error.ts';
 import { claudeFolder } from './claude-folder.ts';
 import { deadLink } from './dead-link.ts';
 import { isMissing } from './is-missing.ts';
+import { keptBySession } from './kept-by-session.ts';
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 
@@ -53,5 +54,30 @@ const filesOf = async ({ session, ...place }: HistoryPlace): Promise<readonly st
   return paths.filter((_, at) => there[at] === true);
 };
 
+// Claude puts a history aside, whole, rather than write over it.
+const isSetAside = (name: string, session: string): boolean =>
+  name.startsWith(`${session}.jsonl.superseded-`) ||
+  (name.startsWith(`${session}.orphaned-`) && name.endsWith('.jsonl'));
+
+const setAside = async (project: string, session: string): Promise<readonly string[]> => {
+  const names = await readdir(project).catch(noneIfMissing);
+  return names.filter((name) => isSetAside(name, session)).map((name) => join(project, name));
+};
+
+// All there is of a session, as whole folders and files. What is beside a history or kept elsewhere
+// comes before it, and can be there without it. Rejects as `of` does.
+const allOf = async (place: HistoryPlace): Promise<readonly string[]> => {
+  const files = await filesOf(place);
+  if (!uuid.test(place.session)) return [];
+  const folder = claudeFolder(place);
+  const kept = await keptBySession(folder, place.session);
+  const projects = join(folder, 'projects');
+  const names = await readdir(projects).catch(noneIfMissing);
+  const inProjects = names.map((name) => join(projects, name));
+  const aside = await Promise.all(inProjects.map((path) => setAside(path, place.session)));
+  const beside = inProjects.map((path) => join(path, place.session));
+  return [...kept, ...aside.flat(), ...beside, ...files];
+};
+
 // The files a session has: its histories, and what is kept beside one of them.
-export const historyFiles = { of: filesOf, beside: sideFiles };
+export const historyFiles = { of: filesOf, beside: sideFiles, all: allOf };

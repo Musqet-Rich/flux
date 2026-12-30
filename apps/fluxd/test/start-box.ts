@@ -71,6 +71,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     reposFolder: folder,
     features: [],
     endLeftovers: () => Promise.resolve(),
+    eraseHistory: () => Promise.resolve(),
     live: keepIn(live),
     ...beside,
     trouble: keepIn(troubles),

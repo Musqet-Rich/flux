@@ -14,7 +14,7 @@ type Waiting = ReturnType<SessionLog['waiting']>;
 interface Cutting {
   readonly text?: string;
   readonly goOn?: boolean | undefined;
-  // What was in the queue when it went wrong.
+  // What was in the queue when it went wrong. At a Stop all was held, so what waits came after it.
   readonly waited?: Waiting;
 }
 
@@ -101,7 +101,8 @@ export class SessionRunner {
       process: this.#process,
       choice: this.#choice,
       canCompact,
-      isFree: () => this.#hasTakenUp && !this.#broken && !this.#isCutting && !this.#current.isBusy,
+      hasTakenUp: () => this.#hasTakenUp,
+      isIdle: () => !this.#broken && !this.#isCutting && !this.#current.isBusy,
       next: (again) => {
         this.next(again);
       },
@@ -171,6 +172,11 @@ export class SessionRunner {
   // Whether nothing is under way, so that its agent can be told to begin anew.
   isResting(): boolean {
     return !this.#isOver && this.#takeUp() && this.#between.isResting();
+  }
+
+  // Whether no agent of it is here either.
+  get isAtRest(): boolean {
+    return this.#between.isAtRest();
   }
 
   // Until the removal of its worktree is over, if one is under way.
@@ -374,7 +380,7 @@ export class SessionRunner {
   // tell, and only once the process is gone. `goOn`: what waits need not wait for the person.
   async #cut(
     how: 'cut' | 'failed' | 'stopped',
-    { text, goOn = false, waited = this.#waitedAt(how) }: Cutting = {},
+    { text, goOn = false, waited = how === 'stopped' ? [] : this.#log.waiting() }: Cutting = {},
   ): Promise<void> {
     this.#isCutting = true;
     const { turn } = this.#current;
@@ -399,11 +405,6 @@ export class SessionRunner {
       this.#broken = { waited, text: text ?? notStored };
       this.#giveUp(error);
     }
-  }
-
-  // At a Stop all was held, so whatever waits by now came after it.
-  #waitedAt(how: string): Waiting {
-    return how === 'stopped' ? [] : this.#log.waiting();
   }
 
   // A turn that went wrong is closed anyway.
