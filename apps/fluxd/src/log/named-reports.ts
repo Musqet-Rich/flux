@@ -26,19 +26,19 @@ const namesOf = (entry: KnownEntry): { id: string; upTo: boolean }[] => {
 // `given.id`: compared as TEXT, SQLite would read all reports instead of taking the index of their ids.
 const notGiven = `
   WITH given AS MATERIALIZED (
-    SELECT r.id, max(r.up_to) AS up_to FROM d_in_force AS i
-    CROSS JOIN d_reports AS r ON r.log = i.log AND r.seq = i.seq
+    SELECT r.id, max(r.part) AS part FROM d_in_force AS i
+    CROSS JOIN d_reports AS r ON r.log = i.log AND r.seq = i.seq AND r.part < 2
     WHERE i.kind = 'queue' AND i.session = ?1 GROUP BY r.id
   ),
   ends AS MATERIALIZED (
     SELECT f.session, f.term, f.stamp, f.log, f.seq FROM given
     CROSS JOIN d_in_force AS i ON i.kind = 'report' AND json_extract(i.key, '$[2]') = +given.id
     CROSS JOIN d_facts AS f ON f.log = i.log AND f.seq = i.seq
-    WHERE given.up_to = 1
+    WHERE given.part = 1
   ),
   unnamed AS MATERIALIZED (
     SELECT r.key, r.log, r.seq FROM json_each(?2) AS asked
-    CROSS JOIN d_reports AS r ON r.session = asked.value
+    CROSS JOIN d_reports AS r ON r.session = asked.value AND r.part = 0
     WHERE r.id NOT IN (SELECT id FROM given)
   )
   SELECT f.log, f.seq FROM unnamed AS r
@@ -54,10 +54,14 @@ export const namedReports = ({ sql }: LogFile): NamedReports => ({
   add: (entry, key) => {
     const of = entry.kind === 'report' ? (entry.session ?? null) : null;
     for (const { id, upTo } of namesOf(entry)) {
-      sql(
-        `INSERT INTO d_reports VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT DO UPDATE SET up_to = max(up_to, excluded.up_to)`,
-      ).run(entry.log, entry.seq, id, key, of, upTo ? 1 : 0);
+      sql('INSERT OR IGNORE INTO d_reports VALUES (?, ?, ?, ?, ?, ?)').run(
+        entry.log,
+        entry.seq,
+        id,
+        upTo ? 1 : 0,
+        key,
+        of,
+      );
     }
   },
 

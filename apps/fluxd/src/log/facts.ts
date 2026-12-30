@@ -48,8 +48,8 @@ export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   // Entries of known kinds that make no sense here, stored ones that cannot be read any more, and
   // those of them that were given up, as nobody has them.
   odd: () => { senseless: number; damaged: number; lost: number };
-  // Throws all of it away and works it out again, if another version of fluxd did it or if a box
-  // that wrote some of it was not then what it is now.
+  // Throws all of it away and works it out again, if another version of fluxd did it, if its tables are
+  // not those of this one, or if a box that wrote some of it was not then what it is now.
   bringUpToDate: (version: string) => void;
   // The same whatever was there, for a step that is already open.
   rebuild: (version: string) => void;
@@ -108,7 +108,7 @@ const judgeResults = (file: LogFile, id: string): void => {
     .sql(
       `UPDATE d_commands SET ended = EXISTS (
          SELECT 1 FROM d_about AS a JOIN d_facts USING (log, seq)
-         WHERE a.id = ?1 AND a.ended = 1 AND counts = 1
+         WHERE a.id = ?1 AND a.ended > 0 AND counts = 1
        ) WHERE id = ?1`,
     )
     .run(id);
@@ -221,8 +221,19 @@ const isMadeBy = ({ file: { sql } }: Desk, version: string): boolean =>
   sql("SELECT 1 FROM sqlite_schema WHERE name = 'd_made_by'").get() !== undefined &&
   sql('SELECT version FROM d_made_by').get()?.['version'] === version;
 
+// Two builds of one version may differ in their tables, as while a version is being made. SQLite keeps the
+// words of each as they were given.
+const hasOurTables = ({ file: { sql } }: Desk): boolean => {
+  const rows = sql(
+    'SELECT sql FROM temp.sqlite_schema UNION ALL SELECT sql FROM main.sqlite_schema',
+  ).all();
+  const there = new Set(rows.map((row) => row['sql']));
+  return factTables.split(';').every((one) => one.trim() === '' || there.has(one.trim()));
+};
+
 const isUpToDate = (desk: Desk, version: string): boolean =>
   isMadeBy(desk, version) &&
+  hasOurTables(desk) &&
   desk.file
     .sql('SELECT box, is_full FROM d_writers')
     .all()

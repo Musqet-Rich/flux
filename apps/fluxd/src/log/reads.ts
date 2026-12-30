@@ -240,7 +240,10 @@ export const reads = (
   run: Steps['run'],
 ): Reads => ({
   ...sayings(file, holding(file).last, run),
-  ...managerReads(file, run, (id) => command(file, id)),
+  ...managerReads(file, run, {
+    command: (id) => command(file, id),
+    results: (id) => results(file, id),
+  }),
   values: (kind, session) => run(() => inForce(kind, session)).filter(isOf(kind)),
   page: (asked) =>
     run(() =>
