@@ -109,4 +109,34 @@ const hooksOff = asking({
   expected: [...said, `finished [a] ${spent(3)} files=0`, 'gave 2'],
 });
 
-export const reportScenarios: readonly Scenario[] = [obeyed, ignored, stopped, beside, hooksOff];
+// Claude Code answers some orders by itself. No model is asked.
+const ownOrder: Scenario = {
+  name: 'own-order',
+  answerTo: () => ({ say: 'the end' }),
+  atEnd: () => 'MARK-report',
+  run: async ({ session, next }) => {
+    session.send({ id: A, text: '/cost' });
+    await next('turn-ended');
+  },
+  read: [A],
+  expected: [
+    ...opened,
+    [
+      'text: Estimated cost:        $0.0000',
+      'Total duration (API):  0s',
+      'Total duration (wall): 0s',
+      'Total code changes:    0 lines added, 0 lines removed',
+      'Usage:                 0 input, 0 output, 0 cache read, 0 cache write',
+    ].join('\n'),
+    'finished [a] files=0 by itself',
+  ],
+};
+
+export const reportScenarios: readonly Scenario[] = [
+  obeyed,
+  ignored,
+  stopped,
+  beside,
+  hooksOff,
+  ownOrder,
+];

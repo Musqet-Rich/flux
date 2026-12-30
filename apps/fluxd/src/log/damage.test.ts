@@ -137,6 +137,7 @@ const readAll: [string, (from: LogStore) => unknown][] = [
   ['the queue', (from) => from.queue(session)],
   ['the activity', (from) => from.activity(session)],
   ['the open commands', (from) => from.openCommands()],
+  ['the commands to a session', (from) => from.commandsTo(session)],
   ['a command', (from) => from.command('c')],
   ['its results', (from) => from.results('c')],
   ['what to erase', (from) => from.toErase()],

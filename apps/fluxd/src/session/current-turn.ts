@@ -6,11 +6,10 @@ import type {
   AgentHistory,
   AgentSession,
   AgreedSignIn,
-  BackgroundWork,
   TurnEnded,
 } from '../agent/agent.ts';
+import { HeardInTurn } from './heard-in-turn.ts';
 import { LeftRunning } from './left-running.ts';
-import { publishedEntry } from './published-entry.ts';
 import type { Away, SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
@@ -19,13 +18,6 @@ import { type Cut, type GivenMessage, turnEntries } from './turn-entries.ts';
 import { writeEntries } from './write-entries.ts';
 
 type Draft = Parameters<typeof writeEntries>[1][number];
-
-// What the agent only tells of, and nothing is done about.
-type Told = Extract<
-  AgentEvent,
-  | { kind: 'text-part' | 'text' | 'tool-started' | 'tool-ended' }
-  | { kind: 'background' | 'published' | 'answering' }
->;
 
 export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly item: QueueItem;
@@ -72,6 +64,8 @@ const stoppedTrying = `The service failed ${String(mostPaid)} turns in a row, an
 export class CurrentTurn {
   readonly #parts: SessionParts;
   readonly #leftRunning: LeftRunning;
+  // What the agent only tells of.
+  readonly heard: HeardInTurn;
   readonly #log: SessionLog;
   // Before each of its turns.
   readonly gate: SignInGate;
@@ -101,6 +95,15 @@ export class CurrentTurn {
     this.#log = log;
     this.gate = new SignInGate(parts, here, log);
     this.#leftRunning = new LeftRunning(log);
+    this.heard = new HeardInTurn({
+      parts,
+      log,
+      leftRunning: this.#leftRunning,
+      turn: () => this.#turn,
+      answering: (model) => {
+        this.answering(model);
+      },
+    });
   }
 
   get turn(): Turn | undefined {
@@ -214,13 +217,6 @@ export class CurrentTurn {
     return true;
   }
 
-  say(text: string): void {
-    const turn = this.#turn;
-    if (!turn || text === '') return;
-    this.write(turnEntries.say(this.#log, turn, text));
-    turn.finishPiece(text);
-  }
-
   // Written at once if it is another than before, and else with the end of the turn.
   answering(model: string): void {
     const turn = this.#turn;
@@ -264,14 +260,20 @@ export class CurrentTurn {
     const isLong = outSince !== undefined && this.#parts.now() - outSince >= longOut;
     // A message that the agent still holds opens a turn by itself.
     const mayCarryOn = !this.isStopping && !isEnough && read.length === this.#given.size;
+    const holdsMore = read.length < this.#given.size;
+    const goesOn =
+      holdsMore || (mayCarryOn && isOut) || waiting.some(({ status }) => status === 'waiting');
     const end = {
       read,
       waiting,
       account,
       report: this.#parts.newId(),
       isStopping: this.isStopping,
-      goesOn: !isEnough && read.length < this.#given.size,
-      state: state ?? this.#stopping?.before ?? turn.before,
+      goesOn: !isEnough && holdsMore,
+      state:
+        state ??
+        this.#stopping?.before ??
+        turn.leaves(event.isOwnOrder === true && event.how === 'finished'),
       ...((isEnough || isLong || (isOut && this.#isStuck)) && {
         state: { run: 'needs_you' } as const,
       }),
@@ -280,12 +282,9 @@ export class CurrentTurn {
     // The agent does not say it again, so it has to outlast a write that fails.
     this.#leftRunning.usage.add(account, event.usage);
     this.#leftRunning.usage.take(account, (usage) => {
-      this.write([
-        ...entries,
-        ...turnEntries.end(this.#log, turn, { ...event, usage }, end),
-        ...(isEnough ? [turnEntries.note(this.#log, stoppedTrying)] : []),
-        ...this.#stopResult(),
-      ]);
+      const drafts = turnEntries.end(this.#log, turn, { ...event, usage }, end);
+      const note = this.#say(isEnough ? stoppedTrying : undefined);
+      this.write([...entries, ...drafts, ...note, ...this.#stopResult()], goesOn);
     });
     for (const id of read) this.#given.delete(id);
     this.#isSecondTry = false;
@@ -303,7 +302,7 @@ export class CurrentTurn {
       this.#turn?.messageRead();
       if (this.#turn) return;
       // It says so late, after the end of the turn that did not name it, and opens none for it.
-      this.#open('message').closes(this.#last, this.#log.state());
+      this.#open('message').closes(this.#last);
       this.ended({ kind: 'turn-ended', how: 'finished', answered: [id], usage: [] });
       return;
     }
@@ -381,52 +380,6 @@ export class CurrentTurn {
     this.#close(turn);
   }
 
-  // What is only written down or shown, and changes nothing about what is done next.
-  hear(event: Told): void {
-    switch (event.kind) {
-      case 'text-part':
-        this.#turn?.stream(event.text);
-        return;
-      case 'text':
-        // A subagent talks to the agent and not to the person.
-        if (event.within === undefined) this.say(event.text);
-        return;
-      case 'tool-started':
-        this.#turn?.tool(event);
-        return;
-      case 'tool-ended':
-        this.#toolEnded(event);
-        return;
-      case 'background':
-        this.background(event.work);
-        return;
-      case 'published':
-        this.published(event);
-        return;
-      case 'answering':
-        this.answering(event.model);
-    }
-  }
-
-  // Also without a turn, as a subagent in the background goes on after the one it began in.
-  #toolEnded(event: Extract<AgentEvent, { kind: 'tool-ended' }>): void {
-    const { id, output, failed } = event;
-    this.#parts.details.ended({ session: this.#log.session, id, output, failed });
-    this.#turn?.tool(event);
-  }
-
-  // What the agent has left running by now.
-  background(work: readonly BackgroundWork[]): void {
-    this.#leftRunning.changed(() => {
-      this.write([this.#leftRunning.entry(work)]);
-    });
-  }
-
-  published(event: Extract<AgentEvent, { kind: 'published' }>): void {
-    const entry = publishedEntry(this.#log, event);
-    if (entry) this.write([entry]);
-  }
-
   // Its background work went with the process.
   noBackground(): void {
     if (!this.#log.state()?.background) return;
@@ -460,8 +413,9 @@ export class CurrentTurn {
     this.write([turnEntries.note(this.#log, text)]);
   }
 
-  write(drafts: readonly Draft[]): void {
-    writeEntries(this.#parts, drafts);
+  // `goesOn`: more will be done without anybody asking for it.
+  write(drafts: readonly Draft[], goesOn = false): void {
+    writeEntries(this.#parts, drafts, goesOn);
   }
 
   // It needs somebody as the service does not answer, and a turn that only begins says nothing else.
@@ -486,7 +440,9 @@ export class CurrentTurn {
   }
 
   #open(openedBy: Turn['openedBy']): Turn {
-    this.#turn = new Turn(this.#log.session, { id: this.#parts.newId(), openedBy }, this.#parts);
+    const { session, state } = this.#log;
+    const id = this.#parts.newId();
+    this.#turn = new Turn(session, { id, openedBy }, this.#parts, state());
     return this.#turn;
   }
 

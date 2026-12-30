@@ -13,6 +13,7 @@ interface Told {
   readonly saidWhenAsked: string | undefined;
   // What the agent reported of it, the last time.
   readonly report: SaidOfTurn | undefined;
+  readonly hasCompacted: boolean;
 }
 
 export interface AtEnd {
@@ -23,6 +24,8 @@ export interface AtEnd {
   readonly isStopping: boolean;
   // The agent still holds a message that it has not read, and goes on with that by itself.
   readonly goesOn: boolean;
+  // The program answered an order by itself, and the agent did nothing.
+  readonly isOwnOrder: boolean;
 }
 
 // Of a whole report, in UTF-16 units, as `length` counts (6-director, 2).
@@ -57,16 +60,26 @@ const inPlace = (turn: Told): SaidOfTurn => {
   };
 };
 
+// An order such as `/compact`.
+const compacted: SaidOfTurn = {
+  kind: 'progress',
+  needs: 'none',
+  code: 'compacted' satisfies ReportCode,
+  status: 'Its context was compacted, and nothing else was done.',
+};
+
 // The report that is written with the end of a turn, if one is. That of a turn that was stopped or lost
 // is not kept: its work was not done. A turn that failed with the question had done its work, and
 // `no_report` beside `failed` is how the log shows that.
 const atEnd = (
   turn: Told,
-  { how, isManaged, isStopping, goesOn }: AtEnd,
+  { how, isManaged, isStopping, goesOn, isOwnOrder }: AtEnd,
 ): SaidOfTurn | undefined => {
   if (!isManaged) return undefined;
   if (how === 'finished' && turn.report) return turn.report;
   if (isStopping || goesOn) return undefined;
+  // Of an order such as `/cost` there is nothing to report.
+  if (isOwnOrder && how === 'finished') return turn.hasCompacted ? compacted : undefined;
   const isOver = how === 'finished' || (how === 'failed' && turn.saidWhenAsked !== undefined);
   return isOver ? inPlace(turn) : undefined;
 };

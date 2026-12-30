@@ -164,6 +164,7 @@ export class CompactStep {
   // The agent did it by itself inside a turn.
   heard(before: number, after: number): void {
     const { log, current, setting, afterCompact } = this.#its;
+    if (current.turn) current.turn.hasCompacted = true;
     const size = { size: after, ...(this.#most !== undefined && { compactsAtMost: this.#most }) };
     current.write([
       ...compactEntries.inside(log, setting(), { before, size }),

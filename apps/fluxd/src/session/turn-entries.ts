@@ -127,10 +127,11 @@ const end = (
     isManaged: log.isManaged(),
     isStopping,
     goesOn,
+    isOwnOrder: event.isOwnOrder === true,
   });
   const { how, reason, text, run, why, stopped } = turnResult(event, turn.asks(report));
-  const by = stopped ?? turn.stoppedBy;
-  turn.stoppedBy = goesOn && !isStopping ? by : undefined;
+  const by = stopped ?? turn.endedBy;
+  turn.endedBy = goesOn && !isStopping ? by : undefined;
   const isDue = next !== undefined && by !== undefined && waiting.length === 0;
   // What waits goes on, and that work does not. One of our own that waits picks it up.
   const isLeft =

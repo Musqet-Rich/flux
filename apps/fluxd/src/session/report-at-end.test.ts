@@ -7,6 +7,7 @@ import type { TurnEnd } from '../agent/agent.ts';
 
 const report = { kind: 'done', needs: 'none', status: 'All of it.' };
 const missing = { kind: 'stopped', needs: 'none', code: 'no_report' };
+const byOperator = { kind: 'stopped', needs: 'none', code: 'stopped' };
 const error: TurnEnd = { how: 'failed', why: 'other', reason: 'made up' };
 
 const builder = (): Promise<CardWorld> => cardWorld(({ add }) => add('its lead', 'director'));
@@ -165,12 +166,17 @@ test.each([
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'question' });
 });
 
-test.each<[string, TurnEnd, object]>([
-  ['was stopped', { how: 'stopped' }, { run: 'finished', why: null }],
-  ['failed', error, { run: 'needs_you', why: 'failed' }],
+test.each<[string, TurnEnd, object, object[]]>([
+  ['was stopped by Flux gives no report', { how: 'stopped' }, { run: 'finished', why: null }, []],
+  [
+    'failed gives one, once nothing goes on by itself',
+    error,
+    { run: 'needs_you', why: 'failed' },
+    [{ code: 'failed', needs: 'manager' }],
+  ],
 ])(
-  'a turn that %s gives none, nor does a steer that it says too late that it read',
-  async (_, end, state) => {
+  'a turn that %s, with a steer that it says too late that it read',
+  async (_, end, state, last) => {
     const world = await builder();
     const { hand, box, session } = world;
     await world.begin('one');
@@ -178,9 +184,10 @@ test.each<[string, TurnEnd, object]>([
     say(world, 'Which one?');
     hand.tell({ kind: 'turn-ended', answered: [idOf(world, 0)], usage: [], ...end });
     expect(box.state(session)).toMatchObject(state);
+    expect(reports(world)).toEqual([]);
     hand.tell({ kind: 'message', id: idOf(world, -1), state: 'read' });
     expect(box.bodies('turn.ended', session)).toHaveLength(2);
-    expect(reports(world)).toEqual([]);
+    expect(reports(world)).toMatchObject(last);
     expect(box.state(session)).toMatchObject(state);
   },
 );
@@ -229,7 +236,7 @@ test.each<[string, (world: CardWorld) => unknown]>([
   ['before it is asked', reports],
   ['after it was asked', asked],
   ['after it reported', tells],
-])('a Stop %s: no question from then on, and nothing is kept', async (_, before) => {
+])('a Stop %s: no question from then on, and nothing of the agent is kept', async (_, before) => {
   const world = await builder();
   await world.begin('one');
   say(world, 'I begin.');
@@ -239,10 +246,10 @@ test.each<[string, (world: CardWorld) => unknown]>([
   await stopping;
   expect(asked(world)).toBeUndefined();
   expect(world.box.bodies('turn.ended', world.session)).toMatchObject([{ how: 'stopped' }]);
-  expect(reports(world)).toEqual([]);
+  expect(reports(world)).toMatchObject([byOperator]);
 });
 
-test('a turn that ends by itself before a Stop reaches it: only its own report counts', async () => {
+test('a turn that ends by itself before a Stop reaches it: its own report counts, or the Stop', async () => {
   const world = await builder();
   await world.begin('one');
   say(world, 'It is done.');
@@ -250,13 +257,13 @@ test('a turn that ends by itself before a Stop reaches it: only its own report c
   world.end();
   await stopping;
   expect(world.box.bodies('turn.ended', world.session)).toMatchObject([{ how: 'finished' }]);
-  expect(reports(world)).toEqual([]);
+  expect(reports(world)).toMatchObject([byOperator]);
   await world.begin('two');
   await tells(world);
   const again = stop(world, 2);
   world.end();
   await again;
-  expect(reports(world)).toMatchObject([report]);
+  expect(reports(world)).toMatchObject([byOperator, report]);
 });
 
 test('only a turn that failed with the question shows beside the failure what it had done', async () => {
@@ -265,14 +272,17 @@ test('only a turn that failed with the question shows beside the failure what it
   say(world, 'I begin.');
   await tells(world);
   ends(world, error);
-  expect(reports(world)).toEqual([]);
+  expect(reports(world)).toMatchObject([{ code: 'failed' }]);
   await world.begin('two');
   say(world, 'It is done.');
   expect(asked(world)).toBeDefined();
   ends(world, error);
   const turn = world.box.state(world.session)?.turn;
   expect(turn?.how).toBe('failed');
-  expect(reports(world)).toMatchObject([{ ...missing, status: 'It is done.', turn: turn?.id }]);
+  expect(reports(world)).toMatchObject([
+    { code: 'failed' },
+    { ...missing, status: 'It is done.', turn: turn?.id },
+  ]);
   expect(world.box.state(world.session)).toMatchObject({ run: 'needs_you', why: 'failed' });
 });
 

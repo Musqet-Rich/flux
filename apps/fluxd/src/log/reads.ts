@@ -45,6 +45,8 @@ export interface Reads extends Sayings {
   openCommands: () => Command[];
   // The first with this id, which is the one that counts.
   command: (id: string) => Command | undefined;
+  // Every command to this session that counts, the newest first, whatever came of it.
+  commandsTo: (session: string) => Command[];
   // Those that count, oldest first. Also if the command itself is not here (yet).
   results: (id: string) => Result[];
 }
@@ -101,6 +103,20 @@ const command = ({ sql }: LogFile, id: string): Command | undefined => {
      WHERE id = ? ORDER BY stamp, log, seq LIMIT 1`,
   );
   return known(first.all(id)).find(isOf('command'));
+};
+
+const commandsTo = (file: LogFile, session: string): Command[] => {
+  const all = file.sql(
+    `SELECT log, seq, text FROM d_about JOIN entries USING (log, seq)
+     WHERE session = ? AND result = 0`,
+  );
+  return known(all.all(session))
+    .filter(isOf('command'))
+    .filter(({ body, log, seq }) => {
+      const first = command(file, body.id);
+      return body.to === session && first?.log === log && first.seq === seq;
+    })
+    .toSorted((a, b) => stamps.inSession(b, a));
 };
 
 const results = ({ sql }: LogFile, id: string): Result[] => {
@@ -166,5 +182,6 @@ export const reads = (
   lastWords: (session) => run(() => lastWords(file, session)),
   openCommands: () => run(() => openCommands(file)),
   command: (id) => run(() => command(file, id)),
+  commandsTo: (session) => run(() => commandsTo(file, session)),
   results: (id) => run(() => results(file, id)),
 });
