@@ -8,7 +8,8 @@ import { useWatched } from './useWatched.ts';
 export const useSetting = <K extends SharedSort>(
   { connection, changes }: Pick<AppParts, 'connection' | 'changes'>,
   sort: K,
+  of?: string,
 ): SettingInSight<K> & { isUp: boolean } => ({
-  ...settingInSight(useWatched(connection.values), useWatched(changes.standing), sort),
+  ...settingInSight(useWatched(connection.values), useWatched(changes.standing), sort, of),
   isUp: useWatched(connection).state === 'ready',
 });

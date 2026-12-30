@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 
 import type { AppParts } from '../page/app-parts.ts';
+import { AllModelDefaults } from './AllModelDefaults.tsx';
 import { ChooseSetting } from './ChooseSetting.tsx';
 
 const daysText = (value: number | 'off' | 'forever'): string => {
@@ -12,6 +13,7 @@ const daysText = (value: number | 'off' | 'forever'): string => {
 // How all sessions go, unless something else is said for one. Only what a box goes by.
 export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
   <>
+    <AllModelDefaults {...{ parts }} />
     <ChooseSetting
       {...{ parts }}
       sort="settle-after"

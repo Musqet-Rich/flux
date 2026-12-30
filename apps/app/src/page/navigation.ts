@@ -1,5 +1,7 @@
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
+import { detailsSteps } from './details-steps.ts';
+import { oneStepBack } from './one-step-back.ts';
 import type { Place } from './place-address.ts';
 import { placeAddress } from './place-address.ts';
 import { settingsSteps } from './settings-steps.ts';
@@ -10,6 +12,9 @@ export interface Navigation extends Watched<Place> {
   openNew: () => void;
   // To the list.
   back: () => void;
+  // The details of the session that is open, and back to its chat.
+  openDetails: () => void;
+  closeDetails: () => void;
   // The settings, at their menu or at a page.
   openSettings: (page?: string) => void;
   // From a page of the settings to their menu.
@@ -30,6 +35,7 @@ const fromList = 'from the list';
 const isSame = (one: Place, other: Place): boolean =>
   one.session === other.session &&
   one.isChat === other.isChat &&
+  one.isDetails === other.isDetails &&
   (one.settings === undefined) === (other.settings === undefined) &&
   one.settings?.page === other.settings?.page;
 
@@ -56,18 +62,23 @@ export const navigation = (page: Page): Navigation => {
     look();
   };
   const goTo = (session?: string): void => {
-    const to = { session, isChat: true, settings: undefined };
+    const to = { session, isChat: true, isDetails: undefined, settings: undefined };
     // From one chat to another the list stays one step back.
     if (place.now().isChat) replace(page.history.state, to);
     else push(fromList, to);
   };
 
+  const steps = {
+    now: place.now,
+    history: page.history,
+    push,
+    replace,
+    goBack: oneStepBack(place.now, page.history),
+  };
   return {
     now: place.now,
     watch: place.watch,
-    open: (session) => {
-      goTo(session);
-    },
+    open: goTo,
     openNew: () => {
       goTo();
     },
@@ -76,6 +87,7 @@ export const navigation = (page: Page): Navigation => {
       if (page.history.state === fromList) page.history.back();
       else replace(null, { isChat: false });
     },
-    ...settingsSteps({ now: place.now, history: page.history, push, replace }),
+    ...detailsSteps(steps),
+    ...settingsSteps(steps),
   };
 };
