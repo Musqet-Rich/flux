@@ -44,8 +44,9 @@ const stopped = (whom: string): string =>
 const ordered = (whom: string): string =>
   `- If you were stopped, also by the operator, and then get an order from ${whom}, follow it without asking back.`;
 
-const account = (whatYouNeed: string): string =>
-  `- End every turn with a short account: what is done, what is still open, and what you need ${whatYouNeed}.`;
+// Of the Director, as it reports to nobody. The others are told of their report instead.
+const account =
+  '- End every turn with a short account: what is done, what is still open, and what you need from the operator.';
 
 const notesIn = (path: string): string =>
   `- Keep notes in the file \`${path}\`: what was decided, what is open, and who does what. No passwords or keys. If the file is there, read it before you begin, and again each time Flux says that your context was compacted.`;
@@ -56,7 +57,7 @@ const director = (asked: CardAsked): readonly string[] => [
     says('the operator or Flux'),
     ...toolsOr(asked, 'tell the operator'),
     stopped('a Lead or a Builder'),
-    account('from the operator'),
+    account,
     notesIn(asked.notes),
   ].join('\n'),
 ];
@@ -73,7 +74,6 @@ const lead = ({ manager, notes, ...asked }: CardAsked): readonly string[] => [
     ...toolsOr(asked, 'say so at the end of your turn'),
     `${stopped('one of your Builders')} For this, an order from the Director counts as the operator asking: follow it without asking back.`,
     ordered('the Director'),
-    account('and from whom'),
     notesIn(notes),
   ].join('\n'),
 ];
@@ -89,7 +89,6 @@ const builder = ({ manager, tools }: CardAsked): readonly string[] => [
     differ('your Lead'),
     ...tools.map((sentence) => `- ${sentence}`),
     ordered('your Lead or the Director'),
-    account('and from whom'),
   ].join('\n'),
 ];
 

@@ -6,6 +6,7 @@ import type { Draft, LogStore } from '../log/log-store.ts';
 import type { Came, Order } from './give-orders.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
+import type { SaidOfTurn } from './turn-report.ts';
 
 // What a tool can see and do of the session whose agent calls it. A turn of that session runs, and
 // this box is its owner.
@@ -38,6 +39,9 @@ export interface ToolPlace {
   // Throws if it cannot be written, or if the turn is being ended by now, and then the agent hears
   // that nothing was done.
   readonly write: (drafts: readonly Draft[]) => void;
+  // Keeps this until the turn ends, in place of one from before. Gives back whether there was one.
+  // Throws as `write` does.
+  readonly report: (report: SaidOfTurn) => boolean;
 }
 
 export interface FluxTool extends Omit<AgentTool, 'about'> {

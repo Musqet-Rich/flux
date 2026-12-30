@@ -11,7 +11,7 @@ import type {
 } from '../agent/agent.ts';
 import { LeftRunning } from './left-running.ts';
 import { publishedEntry } from './published-entry.ts';
-import type { Away, SessionLog } from './session-log.ts';
+import type { Away, CameBack, SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
 import { Turn } from './turn.ts';
@@ -35,20 +35,6 @@ export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
   readonly note?: string | undefined;
   // The orders that go in front of it.
   readonly toKnow?: readonly ToKnow[];
-}
-
-// Something was left open that is to be closed.
-export interface Broken {
-  // What was in the queue by then.
-  readonly waited: readonly QueueItem[];
-  // Why, for the person and the agent.
-  readonly text: string;
-}
-
-// The box was away.
-export interface CameBack extends Away {
-  // What waited when it came back.
-  readonly waited: readonly QueueItem[];
 }
 
 interface Left {
@@ -87,6 +73,7 @@ export class CurrentTurn {
   readonly gate: SignInGate;
   // From before the entry that opens it is written, until after the one that closes it.
   #turn: Turn | undefined;
+  #last: Turn | undefined;
   // Given, and no end of a turn has named them yet.
   readonly #given = new Map<string, GivenMessage>();
   #payer: MayGo['payer'] = {};
@@ -253,19 +240,22 @@ export class CurrentTurn {
     this.#isHeld = true;
   }
 
+  // The turn is about to end by itself. Gives back what the agent is to do first, if anything.
+  atEnd(): string | undefined {
+    return this.#turn?.atEnd([...this.#given.values()].some(({ saidRead }) => !saidRead));
+  }
+
   ended(event: TurnEnded): void {
     const turn = this.#turn;
     if (!turn) return;
     const read = event.answered.filter((id) => this.#given.has(id));
-    const { state = this.#stopping?.before, entries } = this.gate.ended(event, this.#payer);
+    const { state, entries } = this.gate.ended(event, this.#payer);
     const account = this.#payer.account ?? null;
-    const isPaidTry =
-      event.how === 'out' && event.why === 'service' && this.gate.mayCost(this.#payer);
-    const tries = isPaidTry ? this.#paidTries + 1 : 0;
+    const isOut = event.how === 'out' && event.why === 'service';
+    const tries = isOut && this.gate.mayCost(this.#payer) ? this.#paidTries + 1 : 0;
     const { attachments } = this.#parts;
     const waiting = this.#log.queue().filter((one) => attachments.hasAll(one.message?.attachments));
     const isEnough = tries >= mostPaid && waiting.length === 0;
-    const isOut = event.how === 'out' && event.why === 'service';
     const outSince = isOut ? (this.#outSince ?? this.#parts.now()) : undefined;
     const isLong = outSince !== undefined && this.#parts.now() - outSince >= longOut;
     // A message that the agent still holds opens a turn by itself.
@@ -274,7 +264,10 @@ export class CurrentTurn {
       read: turnEntries.idsOf(read.flatMap((id) => this.#given.get(id) ?? [])),
       waiting,
       account,
-      ...(state && { state }),
+      report: this.#parts.newId(),
+      isStopping: this.isStopping,
+      goesOn: !isEnough && read.length < this.#given.size,
+      state: state ?? this.#stopping?.before ?? turn.before,
       ...((isEnough || isLong || (isOut && this.#isStuck)) && {
         state: { run: 'needs_you' } as const,
       }),
@@ -301,10 +294,12 @@ export class CurrentTurn {
 
   told({ id, state }: Extract<AgentEvent, { kind: 'message' }>): void {
     const given = this.#given.get(id);
-    if (given && state === 'read') given.saidRead = true;
-    if (given && state === 'read' && !this.#turn) {
+    if (given && state === 'read') {
+      given.saidRead = true;
+      this.#turn?.messageRead();
+      if (this.#turn) return;
       // It says so late, after the end of the turn that did not name it, and opens none for it.
-      this.#open('message');
+      this.#open('message').closes(this.#last, this.#log.state());
       this.ended({ kind: 'turn-ended', how: 'finished', answered: [id], usage: [] });
       return;
     }
@@ -494,6 +489,7 @@ export class CurrentTurn {
   #close(turn: Turn): void {
     turn.over();
     this.#leftRunning.closed(turn);
+    this.#last = turn;
     this.#turn = undefined;
     this.#stopping = undefined;
   }

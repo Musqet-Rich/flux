@@ -18,6 +18,7 @@ const features = [
   'only-to-know',
   'changes',
   'worktree',
+  'open-director',
   'files',
   folderFiles.shared,
   terminalAsks.name,

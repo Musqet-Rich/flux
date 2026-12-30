@@ -34,7 +34,7 @@ export const claudeQuestions = (
   write: (message: object) => void,
   emit: (event: AgentEvent) => void,
   // The tools and the hooks of Flux, that it may ask for as well.
-  start: Pick<AgentStart, 'tools' | 'afterCompact'> = {},
+  start: Pick<AgentStart, 'tools' | 'afterCompact' | 'atEnd'> = {},
   log: (text: string) => void = () => {},
 ): ClaudeQuestions => {
   // By the id of the tool call, as that is what the person sees the question at.

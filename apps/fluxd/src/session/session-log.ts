@@ -9,6 +9,7 @@ import type {
 import { ids } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
+import { team } from '../team/team.ts';
 import { askedBefore } from './asked-before.ts';
 import { chatBack } from './chat-back.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -19,6 +20,7 @@ type OwnersKind =
   | 'msg.agent'
   | 'msg.file'
   | 'turn.ended'
+  | 'report'
   | 'note'
   | 'session.state';
 
@@ -26,6 +28,12 @@ type OwnersKind =
 export interface Away {
   // Since when. `null` if nobody can say.
   readonly since: number | null;
+}
+
+// The box was away, and is back.
+export interface CameBack extends Away {
+  // What waited when it came back.
+  readonly waited: readonly QueueItem[];
 }
 
 // One session as the log has it now.
@@ -52,6 +60,8 @@ export interface SessionLog {
   // missed the answer. Nothing if there are none.
   readonly askedIn: (turn: string) => string | undefined;
   readonly isDeleted: () => boolean;
+  // Whether it reports to somebody, also if that one is not there at the moment (6-director, 2).
+  readonly isManaged: () => boolean;
   // Whether it is to work in a worktree that it does not have. No turn may start before that, as it
   // would run in the folder that holds all the repos, or in the old one after the agent asked.
   readonly needsWorktree: () => boolean;
@@ -120,6 +130,7 @@ export const sessionLog = (
     chat: () => chatBack(log, session),
     askedIn: (turn) => askedBefore(log, session, turn),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
+    isManaged: () => ['lead', 'builder'].includes(team.roleNow(log, session)),
     needsWorktree: () => lacksWorktree(state()),
     isOurs: () => owner().box === box,
     isCurrent: () => owner().box === box && owner().term === term,

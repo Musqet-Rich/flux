@@ -20,6 +20,9 @@ export interface ScriptedOptions {
   readonly compact?: (before: number, keep: string) => Promise<number | string>;
   // The largest size at which it can compact by itself. Left out, or nothing, it does not say.
   readonly compactsAtMost?: () => number | undefined;
+  // What it does when it is asked for something as its turn is about to end. Left out, it has no way to
+  // be asked.
+  readonly whenAsked?: (words: string) => readonly Step[];
   // How long the agent takes over each stop, and what comes of it. `killed`: it did not stop, and
   // its process had to be ended. Left out, every stop works at once.
   readonly stop?: () => Promise<'stopped' | 'killed'>;

@@ -10,6 +10,24 @@ import { writeEntries } from './write-entries.ts';
 
 const notNow = { text: 'Not now: your turn is being ended.', failed: true };
 
+// What a tool sees of the box, and of the session, that is the same for every call.
+const placeIn = (
+  parts: SessionParts,
+  log: SessionLog,
+  isOver: () => boolean,
+): Omit<ToolPlace, 'reportsRead' | 'isSubagent' | 'orders' | 'write' | 'report'> => ({
+  box: parts.box,
+  log,
+  store: parts.log,
+  details: parts.details,
+  check: (wanted) => parts.repos.check(wanted),
+  newId: () => parts.newId(),
+  give: (path) =>
+    parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path, () => !isOver()),
+  agents: [...parts.agents.keys()],
+  repos: async () => (await parts.repos.list()).repos,
+});
+
 // Those of one call of a tool in this turn.
 const ordersOf =
   (
@@ -29,12 +47,13 @@ const ordersOf =
     );
 
 // The tools of Flux, for one process of the agent of a session. `mayAsk`: whether a turn runs that is
-// to go on. What it writes would else count for nothing, or come as a surprise.
+// to go on. What it writes would else count for nothing, or come as a surprise. `report`: see `ToolPlace`.
 export const toolCalls = (
   parts: SessionParts,
   log: SessionLog,
   mayAsk: () => boolean,
   reportsRead: () => Set<string>,
+  report: ToolPlace['report'] = () => false,
 ): AgentTools => ({
   get list() {
     return fluxTools.list(parts.repos.files.shared.folder, team.roleNow(parts.log, log.session));
@@ -47,27 +66,25 @@ export const toolCalls = (
       !mayAsk() || turnNow() !== turn || log.isDeleted() || !log.isCurrent();
     if (isOver()) return notNow;
     let isLate = false;
-    const write: ToolPlace['write'] = (drafts) => {
-      // The tool may have waited for something.
+    // The tool may have waited for something.
+    const mustGoOn = (): void => {
       isLate = isOver();
       if (isLate) throw new TypeError('the turn is over');
+    };
+    const write: ToolPlace['write'] = (drafts) => {
+      mustGoOn();
       writeEntries(parts, drafts);
     };
     const place: ToolPlace = {
-      box: parts.box,
-      log,
-      store: parts.log,
-      details: parts.details,
+      ...placeIn(parts, log, isOver),
       reportsRead: reportsRead(),
       isSubagent,
-      check: (wanted) => parts.repos.check(wanted),
-      newId: () => parts.newId(),
-      give: (path) =>
-        parts.repos.files.give(log.state()?.folder ?? parts.reposFolder, path, () => !isOver()),
-      agents: [...parts.agents.keys()],
-      repos: async () => (await parts.repos.list()).repos,
       orders: ordersOf({ store: parts.log, log, write }, turn, id),
       write,
+      report: (said) => {
+        mustGoOn();
+        return report(said);
+      },
     };
     try {
       return await fluxTools.call(place, name, input);

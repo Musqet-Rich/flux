@@ -33,7 +33,7 @@ export interface ClaudeSessionParts {
   readonly log: (text: string) => void;
   readonly stopWithinMs: number;
   // What it was started with.
-  readonly start: Pick<AgentStart, 'model' | 'tools' | 'afterCompact'>;
+  readonly start: Pick<AgentStart, 'model' | 'tools' | 'afterCompact' | 'atEnd'>;
   // The window that Flux set. It hides a larger one of the model.
   readonly givenWindow: number | undefined;
   readonly margin: CompactMargin;

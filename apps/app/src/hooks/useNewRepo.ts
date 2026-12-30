@@ -1,6 +1,6 @@
 import type { Repo } from '@flux/protocol';
 
-import type { Value } from '../connection/value-list.ts';
+import { boxInfo } from '../model/box-info.ts';
 import type { BoxChoice } from '../new/box-choices.ts';
 import { repoChoice } from '../new/repo-choice.ts';
 import { repoNotes } from '../new/repo-notes.ts';
@@ -27,12 +27,6 @@ export interface NewRepo {
   again: (() => void) | undefined;
 }
 
-// What a box can do beyond 3.0. Nothing if it has not said it.
-const featuresOf = (values: readonly Value[], box: string): readonly string[] | undefined =>
-  values.flatMap((one) =>
-    one.kind === 'box.info' && one.box === box ? [one.body.features ?? []] : [],
-  )[0];
-
 // The repo for a session that is not there yet, on the box that is meant.
 export const useNewRepo = (
   { connection, fresh }: Pick<AppParts, 'connection' | 'fresh'>,
@@ -42,7 +36,9 @@ export const useNewRepo = (
   // It stays what it is on every box. Without a word, a session would start in no repo.
   const choice = useWatched(fresh.repo);
   const branch = useWatched(fresh.branch);
-  const features = box && featuresOf(values, box.box);
+  const info = box && boxInfo(values, box.box);
+  // What it can do beyond 3.0. Nothing if it has not said it.
+  const features = info && (info.features ?? []);
   const isOffered = features?.includes('worktree') === true;
   const asks = isOffered && box?.isAwake === true ? box.box : undefined;
   const { repos, again } = useBoxRepos({ connection }, asks);

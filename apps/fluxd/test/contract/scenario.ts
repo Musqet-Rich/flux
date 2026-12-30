@@ -12,6 +12,7 @@ export interface Scenario {
   readonly settings?: object;
   readonly tools?: AgentStart['tools'];
   readonly afterCompact?: AgentStart['afterCompact'];
+  readonly atEnd?: AgentStart['atEnd'];
   // What the repo has that it works in, by name.
   readonly files?: Readonly<Record<string, string>>;
   // Programs that are found before those of the box, by name: each a script of the shell.

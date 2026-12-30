@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { fluxTools } from './flux-tools.ts';
+import { reportTool } from './report-tool.ts';
 import { type CardAsked, roleCard } from './role-card.ts';
 
 const notes = '/data/notes/s1.md';
@@ -25,7 +26,6 @@ test.each([
   );
   expect(text).toContain(words);
   expect(text).toContain('If several messages come at once, each has its own.');
-  expect(text).toContain('End every turn with a short account');
 });
 
 test('only managers keep notes, hear of their tools and leave alone what the operator stopped', () => {
@@ -35,6 +35,19 @@ test('only managers keep notes, hear of their tools and leave alone what the ope
     expect(text).toContain('Never have it started again on your own judgement.');
   }
   expect(card('builder', 'x')).not.toMatch(/notes|tools|judgement/u);
+});
+
+test('those that report are told of their report, and only the Director of a short account', () => {
+  const account = 'End every turn with a short account';
+  expect(card('director')).toContain(account);
+  for (const role of ['lead', 'builder'] as const) {
+    const text = roleCard.cardOf({ role, manager: 'x', notes, ...fluxTools.onCard(role) });
+    expect(text).toContain('\n- End every turn with `flux_report`.');
+    expect(text).not.toContain(account);
+  }
+  // It leads nobody with that.
+  expect(fluxTools.onCard('lead', [reportTool]).canLead).toBe(false);
+  expect(fluxTools.onCard('director').tools.join(' ')).not.toContain('flux_report');
 });
 
 test('an order still works after a stop, one level up as well', () => {

@@ -53,7 +53,12 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
             <NewRuns {...{ model, isStill }} box={place.meant.name} />
           )}
           <WhoPays id={about} lines={pays} />
-          <StartState {...{ starting, isUp }} all={place.all} withdraw={fresh.withdraw} />
+          <StartState
+            {...{ starting, isUp }}
+            all={place.all}
+            director={model.team.director}
+            withdraw={fresh.withdraw}
+          />
         </section>
       </div>
     </>

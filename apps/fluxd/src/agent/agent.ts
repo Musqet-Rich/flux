@@ -210,6 +210,9 @@ export interface AgentStart {
   // Asked each time its context was compacted, in the middle of a turn too: what it is to know from
   // there on, in no more than so many characters. An agent that has no way for this never asks.
   readonly afterCompact?: (most: number) => string | undefined;
+  // Asked each time a turn is about to end by itself: what the agent is to do before that, in the same
+  // turn. Nothing lets it end. Not after a stop or an error. An agent that has no way for this never asks.
+  readonly atEnd?: () => string | undefined;
   // Called in order, one event at a time.
   readonly onEvent: (event: AgentEvent) => void;
 }
