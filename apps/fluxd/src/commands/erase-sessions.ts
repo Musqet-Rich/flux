@@ -18,6 +18,8 @@ export class EraseSessions {
   readonly #runners: Runners;
   // Those whose worktree was looked at. One that has to stay is not tried again, however often the rest is.
   readonly #looked = new Set<string>();
+  // Those that something still went on in at the last try.
+  readonly #busy = new Set<string>();
   // Those that were due at the last look.
   #due: ReadonlySet<string> = new Set();
   #last = -Infinity;
@@ -39,7 +41,9 @@ export class EraseSessions {
     const before = waited < 0 ? new Set<string>() : this.#due;
     this.#due = new Set(log.toErase());
     // Brought back, or erased.
-    for (const session of this.#looked) if (!this.#due.has(session)) this.#looked.delete(session);
+    for (const known of [this.#looked, this.#busy]) {
+      for (const session of known) if (!this.#due.has(session)) known.delete(session);
+    }
     const left = [...this.#due].filter((session) => before.has(session));
     if (left.length === 0) return;
     this.#running = this.#all(left).finally(() => {
@@ -63,7 +67,8 @@ export class EraseSessions {
     try {
       await this.#erase(session);
     } catch (error) {
-      this.#parts.trouble(error instanceof DiskFullError ? error : new NotErasedError(error));
+      const isKnown = error instanceof DiskFullError || error instanceof NotErasedError;
+      this.#parts.trouble(isKnown ? error : new NotErasedError(error));
     }
     await this.#all(left);
   }
@@ -88,14 +93,24 @@ export class EraseSessions {
     if (!runner) return true;
     // One that was not told yet that the session is deleted ends its agent now.
     runner.next();
-    if (!runner.isAtRest) return false;
+    if (!runner.isAtRest) return this.#isBusy(session);
     if (!this.#looked.has(session)) {
       this.#looked.add(session);
       runner.removeWorktree({ isErased: true })?.after();
       await runner.removing;
     }
-    if (!this.#isDue(session) || !runner.isAtRest) return false;
+    if (!this.#isDue(session)) return false;
+    if (!runner.isAtRest) return this.#isBusy(session);
+    this.#busy.delete(session);
     await this.#runners.drop(session);
     return true;
+  }
+
+  // An agent may take a while to end. If something still goes on an hour later, it may do so for ever,
+  // and the person is told.
+  #isBusy(session: string): false {
+    if (this.#busy.has(session)) throw new NotErasedError('it does not come to rest');
+    this.#busy.add(session);
+    return false;
   }
 }

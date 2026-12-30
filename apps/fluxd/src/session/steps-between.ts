@@ -70,9 +70,13 @@ export const stepsBetween = (its: StepsBetweenParts): StepsBetween => {
   });
   const isQuiet = (): boolean => !compacting.isUnderWay && !worktree.removal.underWay;
   const isResting = (): boolean => isFree() && isQuiet();
+  // A fluxd that is gone may have been making a worktree. In a deleted session nobody goes on with that.
+  const isLeft = (): boolean =>
+    log.state()?.doing === 'worktree' && log.isDeleted() && !worktree.isUnderWay;
   const isAtRest = (): boolean => {
     if (process.session || process.ending || !isIdle() || !isQuiet()) return false;
-    return !log.isOurs() || (its.hasTakenUp() && (log.state()?.doing ?? 'none') === 'none');
+    const isDone = (log.state()?.doing ?? 'none') === 'none' || isLeft();
+    return !log.isOurs() || (its.hasTakenUp() && isDone);
   };
   return { worktree, compacting, isResting, isAtRest };
 };

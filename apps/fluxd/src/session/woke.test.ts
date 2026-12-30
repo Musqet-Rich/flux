@@ -42,6 +42,25 @@ test('after a day the turn is cut, its agent ended, and the person asked', async
   expect(given).toEqual(['hello', expect.stringContaining('was away during'), 'second']);
 });
 
+test('the turn that is cut has what it cost, and the person is asked all the same', async () => {
+  const { watched } = agentFor({
+    hello: [
+      { do: 'use', usage: { model: 'large', input: 12 } },
+      say('I begin.'),
+      { do: 'wait', until: never },
+    ],
+  });
+  const { box, sleep } = await awayWorld(watched);
+  const { session } = box.open('hello');
+  await hasBegun(box, session);
+  sleep(day + minute);
+  await box.turns(session, 1);
+  expect(box.bodies('turn.ended', session)).toMatchObject([
+    { how: 'cut', usage: [{ name: 'large', input: 12 }] },
+  ]);
+  expect(box.state(session)).toMatchObject({ ...asks, awaySince: start });
+});
+
 test('after a short sleep the turn goes on as if nothing was', async () => {
   const go = Promise.withResolvers<void>();
   const { watched, starts } = agentFor({
