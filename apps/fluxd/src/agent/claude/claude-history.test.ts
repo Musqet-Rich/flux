@@ -208,6 +208,12 @@ test('what cannot be erased is no success', async () => {
 const keptOf = (id: string): readonly string[] => [
   join('file-history', id, 'copy@v1'),
   join('session-env', id, 'hook.sh'),
+  join('tasks', id, '1.json'),
+  join('image-cache', id, '1.png'),
+  join('uploads', id, 'one.txt'),
+  join('dev-mods', id, 'one.js'),
+  join('projects', 'a', `${id}.orphaned-1-x.jsonl`),
+  join('projects', 'b', `${id}.jsonl.superseded-1`),
   join('todos', `${id}-agent-${id}.json`),
   join('debug', `${id}.txt`),
 ];
@@ -221,6 +227,8 @@ test('erasing takes all that is kept by the id of the session, and nothing else'
     join('todos', `${session}-agent-note.txt`),
     join('todos', `${session}.json`),
     join('debug', `${session}.txt.old`),
+    join('tasks', 'a-list-with-a-name', '1.json'),
+    join('projects', 'a', `${session}.jsonl.mine`),
     join('file-history', `${session}-more`, 'copy@v1'),
   ];
   const all = [...keptOf(session), ...keptOf(other), ...shared];
@@ -232,7 +240,7 @@ test('erasing takes all that is kept by the id of the session, and nothing else'
     return paths.map((path) => path.slice(accountFolder.length + 1)).toSorted();
   };
   expect(await files()).toEqual(all.toSorted());
-  // There is no history any more, and no project.
+  // There is no history any more.
   await claudeHistory.erase({ session, accountFolder, env: {} }, yes);
   expect(await files()).toEqual([...keptOf(other), ...shared].toSorted());
   expect(await readdir(join(accountFolder, 'session-env'))).toEqual([other]);
