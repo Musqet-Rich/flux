@@ -211,7 +211,7 @@ A `command.result` entry, in the log of the box that acted on it:
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `started` | begun; it touches files or processes                                                                                                                                                                                       |
 | `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no: before the command was started, or before the agent was given the order |
-| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`                                                                                                                            |
+| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`; for `session.open` also those below                                                                                       |
 | `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                                                                                                       |
 
 `until` by type: `stop`, 2 minutes. Anything else that acts on a box or worktree, 10 minutes. A manager's order, 24 hours (6-director). An update, and the operator's message (steer or queue), new session or `session.model`, 7 days; the app shows "waiting for (box)" with a cancel button.
@@ -219,6 +219,17 @@ A `command.result` entry, in the log of the box that acted on it:
 **Known limit:** once a box has taken a new session for one that is away, only the open page shows it. After a reload the app says nothing of it and cannot take it back, for up to 7 days: there is no session in the list yet, and what was written is gone from the screen. Whoever writes it again gets two sessions. Until a box has taken it, it is held by the page alone, and the app says to keep that open.
 
 **`session.open`** names the repo to work in as `repo`, in either form (4-session-life, 2.1), and optionally a `branch` of it. By its remote address the session always gets a worktree. By box and folder it starts in that folder itself, unless `worktree` is yes: then it gets a worktree too. A box that does not know that field would start in the folder, and an older one refuses an address, so whoever wants a worktree puts the feature `worktree` in `needs`. The answer comes before the worktree is made; whether that works is told by the state of the session.
+
+With `reportsTo` the session joins the team: `director` makes it a Lead, the id of a Lead makes it a Builder of that one (6-director, 2). The box that opens it checks that when it does the command, against the log, and refuses it with a code that only this has:
+
+| Code          | Why                                                                       |
+| ------------- | ------------------------------------------------------------------------- |
+| `no_manager`  | there is no Director, or the Lead is not there, was deleted or is settled |
+| `not_a_lead`  | the session it is to report to is no Lead, so nobody can report to it     |
+| `wrong_agent` | this kind of agent may not have that role                                 |
+| `team_full`   | as many are open there as the setting `team-limit` allows                 |
+
+A session can open only what reports to itself. Anything else is `not_allowed`. An app that does not know one of these codes says that it was refused.
 
 **`session.send`** carries the message and its `mode`, `steer` or `queue`. With `onlyToKnow` the agent is only to know of it, and no turn starts for it (6-director, 3.2). Its mode is then `queue`. A box that does not know that field would start a turn, so whoever sets it puts the feature `only-to-know` in `needs`.
 

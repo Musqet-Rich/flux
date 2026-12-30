@@ -45,7 +45,7 @@ const toSession = (parts: SessionParts, command: Command, runners: Runners): Out
   }
   if (name === 'session.continue') return nextCommands.goOn(sessionLog(parts, to), parts);
   if (name === 'session.send' && commands.understands(name, args)) {
-    return sendCommand(parts, sessionLog(parts, to), id, args);
+    return sendCommand(parts, sessionLog(parts, to), command, args);
   }
   if (name === 'session.model' && commands.understands(name, args)) {
     return nextCommands.choose(sessionLog(parts, to), args);

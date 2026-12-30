@@ -438,6 +438,10 @@
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":13,\"stamp\":1013,\"time\":1798000000013,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"refused\",\"code\":\"expired\"}}"
     },
     {
+      "name": "a session was not opened, as its Lead has as many as it may",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":132,\"stamp\":1132,\"time\":1798000000132,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"refused\",\"code\":\"team_full\"}}"
+    },
+    {
       "name": "future: failed for a new reason",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":14,\"stamp\":1014,\"time\":1798000000014,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"failed\",\"code\":\"too_hot\"}}"
     },

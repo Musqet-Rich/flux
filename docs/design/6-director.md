@@ -24,7 +24,9 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 **An order that came to nothing** (3.2, step 4) waits to be told in the same way, until a `given` wake names its id in `orders`. Its result can come from another box long after it was written, so no later entry can show that the manager knows of it.
 
-**Roles** follow the tree **[V2]**: the Director; Leads, which report to it; Builders, which report to a Lead; and ordinary sessions, which report to nobody. A Builder opens nothing. At most 8 Leads may be open, and 8 Builders under each. That number is a setting (4-session-life, 3.8). A settled session does not count. Pi may be a Builder only, for now (ADR 0068).
+**Roles** follow the tree **[V2]**: the Director; Leads, which report to it; Builders, which report to a Lead; and ordinary sessions, which report to nobody. A Builder opens nothing. At most 8 Leads may be open, and 8 Builders under each. That number is a setting (4-session-life, 3.8). A settled session does not count. One that comes back, by a message or because "settled" or "deleted" is taken back, counts again, and can take a team over the number: then nothing more is opened until it is under it. Pi may be a Builder only, for now (ADR 0068).
+
+A role is worked out each time and stands nowhere. A session whose kind of agent may not hold a role does not have it, whatever the setting says. A session that names a Lead stays its Builder when that Lead is settled or deleted: its reports wait, and the operator can write to it. The operator opens under any manager, a manager only under itself.
 
 **Report fields [V2].** `kind`: `progress`, `done`, `blocked`, `question`. `needs`: `none`, `manager`, `operator`. Flux itself writes a `stopped` report, with the reason, when a managed turn ends without one, and **whenever a managed session enters Needs you without one**, turn or no turn: a failed fetch, a crash loop, messages held after a takeover (it lists them, so the manager can send them again). For a sign-in that was found (5-accounts, 3.6) its `needs` is `operator`. A turn that ended `out` writes none, with one exception: when the service cannot be reached (5-accounts, 3.4), the session writes one when it first stops for that, and one when it goes to Needs you. The tries in between write none. Three turns in a row that failed for the same reason write one with needs `operator`, and no more for that until a turn finishes.
 
@@ -59,12 +61,12 @@ When a box joins the network, its own Director becomes an ordinary session, and 
 
 If two phones do this at once through boxes that cannot reach each other, one wins once the logs meet, and the other session becomes an ordinary one. Very unlikely with one operator.
 
-A session checks that it is still the Director before each turn, and the target of an order checks it again (3.2). So a replaced Director that wakes on a box that slept can give no orders. The Director's session cannot be deleted until another is chosen.
+A session checks that it is still the Director before each turn, and the target of an order checks it again (3.2). So a replaced Director that wakes on a box that slept can give no orders. The Director's session cannot be deleted until another is chosen, and cannot be settled or snoozed. The operator can also have no Director: then the Leads wait for one, and none is opened. A session that is not there, that reports to somebody, or whose kind of agent may not be the Director cannot be made it. Each of these is refused as `not_allowed`, with a text that the app shows.
 
 ### 3.2 An order to a session on any box
 
 1. The tool call makes a `command` in the log of the manager's box, naming the target session, good for 24 hours. The tool answers at once: "delivered", or "saved, (box) has been away since 14:05, it gets this when it wakes".
-2. The target's owner checks that the sender is this session's manager now, that the sender's real owner wrote the order (a late one is refused; 4-session-life, 2.4), and that it is in time. For a session on a limited member, the full box that passes the order on makes these checks.
+2. The target's owner checks that the sender is this session's manager now, or the Director if this is a Builder, that the sender's real owner wrote the order (a late one is refused; 4-session-life, 2.4), and that it is in time. For a session on a limited member, the full box that passes the order on makes these checks.
 3. It writes the queue item and the result in one go. The order runs as a turn, or steers a running one: managers steer by default, whatever the operator has set for their own sends (4-session-life, 3.3).
 4. If the order was refused, failed or not done in time, that goes into the manager's next wake, and causes one.
 
@@ -118,7 +120,7 @@ After a long absence the reports come in the same way. The wake says how many mo
 
 ### 3.4 Moving team members
 
-`flux_update` with `box` is a normal move after the current turn (4-session-life, 3.6). The Director may move its Leads and their Builders. Flux puts a row in the Director's chat, "Moved (title) from A to B". A Lead and its Builders may be on different boxes. Closing, settling and deleting a Lead are all refused while it has open Builders; the app offers to close them too. A Lead never settles by itself (4-session-life, 2.3).
+`flux_update` with `box` is a normal move after the current turn (4-session-life, 3.6). The Director may move its Leads and their Builders. Flux puts a row in the Director's chat, "Moved (title) from A to B". A Lead and its Builders may be on different boxes. Closing, settling and deleting a Lead are all refused while it has open Builders (snoozing it is not); the app offers to close them too. A Lead never settles by itself (4-session-life, 2.3).
 
 The Director cannot take over from a sleeping box, because that loses unsent work. It asks the operator.
 

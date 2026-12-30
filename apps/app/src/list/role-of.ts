@@ -1,11 +1,10 @@
-import type { SessionRow } from '@flux/protocol';
+import type { SessionRow, TeamRole } from '@flux/protocol';
+import { teamRole } from '@flux/protocol';
 
-// A session's role in the team follows from whom it reports to (6-director, 2). One that reports to
-// nobody has none.
+const words: Partial<Record<TeamRole, 'Lead' | 'Builder'>> = { lead: 'Lead', builder: 'Builder' };
+
+// What a row says of the role of a session. Nothing if it reports to nobody.
 export const roleOf = (
-  { reportsTo }: Pick<SessionRow, 'reportsTo'>,
+  row: Pick<SessionRow, 'session' | 'reportsTo'>,
   director: string | undefined,
-): 'Lead' | 'Builder' | undefined => {
-  if (typeof reportsTo !== 'string') return undefined;
-  return reportsTo === 'director' || reportsTo === director ? 'Lead' : 'Builder';
-};
+): 'Lead' | 'Builder' | undefined => words[teamRole.of(row, director)];

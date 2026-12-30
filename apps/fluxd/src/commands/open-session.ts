@@ -1,4 +1,4 @@
-import type { CommandArgs, RefusedCode, SessionState } from '@flux/protocol';
+import type { Command, CommandArgs, RefusedCode, SessionState } from '@flux/protocol';
 import { repoName } from '@flux/protocol';
 
 import { isFolder } from '../is-folder.ts';
@@ -6,6 +6,7 @@ import type { Draft } from '../log/log-store.ts';
 import { sessionLog } from '../session/session-log.ts';
 import { sessionNames } from '../session/session-names.ts';
 import type { SessionParts } from '../session/session-parts.ts';
+import { whyNotOpened } from '../team/why-not-opened.ts';
 import { messageEntries } from './message-entries.ts';
 import type { Outcome } from './outcome.ts';
 
@@ -56,11 +57,16 @@ const startOf = (
 
 // A session in the folder of the repos, in one that is named, or in a worktree of a repo
 // (4-session-life, 3.1).
-export const openSession = (parts: SessionParts, id: string, args: Asked): Outcome => {
+export const openSession = (
+  parts: SessionParts,
+  { id, by }: Pick<Command, 'id' | 'by'>,
+  args: Asked,
+): Outcome => {
   const { box, agents, newId, now } = parts;
   const { agent, title, message, repo, reportsTo } = args;
-  // A manager needs its reports.
-  if (typeof reportsTo === 'string' || !agents.has(agent)) return { refused: 'unsupported' };
+  if (!agents.has(agent)) return { refused: 'unsupported' };
+  const refused = whyNotOpened(parts.log, args, by);
+  if (refused !== undefined) return { refused };
   const start = startOf(parts, args);
   if ('refused' in start) return start;
   const session = sessionNames.of(box, newId());
@@ -68,13 +74,13 @@ export const openSession = (parts: SessionParts, id: string, args: Asked): Outco
   const created: Draft = {
     kind: 'session.created',
     session,
-    body: { agent, title, message, repo: repo ?? null, reportsTo: null },
+    body: { agent, title, message, repo: repo ?? null, reportsTo: reportsTo ?? null },
   };
   return {
     entries: [
       created,
       { kind: 'session.state', session, term: 1, body: fresh(args, start, now()) },
-      ...messageEntries(log, { id, newId }, { message, mode: 'queue' }),
+      ...messageEntries(log, { id, by, newId }, { message, mode: 'queue' }),
     ],
     answer: { session },
     session,

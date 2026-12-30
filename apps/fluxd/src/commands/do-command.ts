@@ -28,14 +28,14 @@ export const doCommand = (
   command: Command,
   { open, runners }: { open: readonly CommandEntry[]; runners: Runners },
 ): Outcome => {
-  const { id, to, name, args } = command;
+  const { to, name, args } = command;
   if (name === 'cancel' && commands.understands(name, args)) {
     return cancel(parts, args.command, to, open);
   }
   if (name === 'session.open' && commands.understands(name, args)) {
     if (!ids.isMember(to)) return { refused: 'not_possible' };
     const refused = whyNotTaken(args.message);
-    return refused === undefined ? openSession(parts, id, args) : { refused };
+    return refused === undefined ? openSession(parts, command, args) : { refused };
   }
   if (ids.isSession(to)) return sessionCommands.toSession(parts, command, runners);
   return { refused: sessionCommands.names.has(name) ? 'not_possible' : 'unsupported' };

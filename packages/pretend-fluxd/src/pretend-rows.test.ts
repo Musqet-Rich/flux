@@ -5,7 +5,7 @@ import { first, readAll, TestApp } from '../test/test-app.ts';
 import { network } from './network.ts';
 
 const guide = `${network.harbour}-guide`;
-const director = `${network.harbour}-director`;
+const quiet = `${network.workshop}-no-answer`;
 
 test('a page names the logs that hold the session, and no others', () => {
   const app = new TestApp();
@@ -39,14 +39,14 @@ test('a page has the queue as it stands beside it, but not an older page', () =>
   const before = { log, seq };
   const older = app.ask('session.page', { session: guide, seen: page.seen, before });
   expect(older).not.toHaveProperty('queue');
-  expect(app.ask('session.page', { session: director, seen: {} }).queue).toEqual([]);
+  expect(app.ask('session.page', { session: quiet, seen: {} }).queue).toEqual([]);
 
   const small = new TestApp({ partSize: 1 });
   const ids = ['A', 'B'].map((text) =>
-    small.command(director, 'session.send', { message: { text }, mode: 'queue' }),
+    small.command(quiet, 'session.send', { message: { text }, mode: 'queue' }),
   );
-  small.command(director, 'session.send', { message: { text: 'C' }, mode: 'queue' });
-  const parts = small.results('session.page', { session: director, seen: {} });
+  small.command(quiet, 'session.send', { message: { text: 'C' }, mode: 'queue' });
+  const parts = small.results('session.page', { session: quiet, seen: {} });
   expect(parts.length).toBeGreaterThan(5);
   // The first was given at once.
   expect(queueOf(parts)).toMatchObject([
@@ -57,23 +57,23 @@ test('a page has the queue as it stands beside it, but not an older page', () =>
 
 test('a row has the stamp of each value in it, and a changed row is sent whole', () => {
   const app = new TestApp();
-  expect(app.row(director)).not.toHaveProperty('stamps');
-  const mark = { kind: 'session.mark', session: director } as const;
+  expect(app.row(quiet)).not.toHaveProperty('stamps');
+  const mark = { kind: 'session.mark', session: quiet } as const;
   const one = app.ask('value.set', {
     ...mark,
     body: { name: 'title', value: 'A' },
     stamp: null,
   });
-  expect(app.row(director).stamps).toEqual({ title: one.stamp });
+  expect(app.row(quiet).stamps).toEqual({ title: one.stamp });
   // What the row gives is enough to change it again.
   const { stamp } = one;
   app.ask('value.set', { ...mark, body: { name: 'title', value: 'B' }, stamp });
-  const deleted = { kind: 'session.deleted', session: director, stamp: null } as const;
+  const deleted = { kind: 'session.deleted', session: quiet, stamp: null } as const;
   app.ask('value.set', { ...deleted, body: { deleted: true } });
   app.ask('value.set', { kind: 'setting', body: { name: 'send', value: 'queue' }, stamp: null });
   const rows = app.live('session');
   expect(rows.map(({ title }) => title)).toEqual(['A', 'B', 'B']);
-  expect(rows.at(-1)).toEqual(app.row(director));
+  expect(rows.at(-1)).toEqual(app.row(quiet));
   expect(rows.at(-1)?.stamps?.deleted).toBeTypeOf('number');
 });
 
@@ -104,7 +104,7 @@ test('a write brings one new row for each session it is about, and nothing befor
     },
     closed: vi.fn<() => void>(),
   });
-  app.command(director, 'session.send', { message: { text: 'Hello' }, mode: 'steer' });
+  app.command(quiet, 'session.send', { message: { text: 'Hello' }, mode: 'steer' });
   const rows = app.live('session').length;
   expect(rows).toBe(app.live('entries').length - 1);
   expect(heard).toEqual(['hello']);

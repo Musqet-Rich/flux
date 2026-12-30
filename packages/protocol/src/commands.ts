@@ -76,7 +76,19 @@ export interface CommandAnswers {
 }
 
 // The codes of a `refused` result in 3.0. `interrupted` belongs to `failed`.
-export type RefusedCode = 'unsupported' | 'expired' | 'cancelled' | 'not_allowed' | 'not_possible';
+export type RefusedCode =
+  | 'unsupported'
+  | 'expired'
+  | 'cancelled'
+  | 'not_allowed'
+  | 'not_possible'
+  // Only of `session.open` with `reportsTo` (6-director, 2). The session it is to report to is gone or
+  // closed, or there is no Director; that session is no Lead; as many are open under it as may be; or
+  // this kind of agent may not hold that role.
+  | 'no_manager'
+  | 'not_a_lead'
+  | 'team_full'
+  | 'wrong_agent';
 
 const minute = 60_000;
 const day = 24 * 60 * minute;

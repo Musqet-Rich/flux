@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { first, readAll, TestApp } from '../test/test-app.ts';
 import { network } from './network.ts';
 
-const director = `${network.harbour}-director`;
+const quiet = `${network.workshop}-no-answer`;
 const send = (value: string, stamp: number | null): object => ({
   kind: 'setting',
   body: { name: 'send', value },
@@ -50,7 +50,7 @@ test('fills in when a place was set by its own clock, and knows its repeat all t
   const app = new TestApp();
   const settle = {
     kind: 'session.mark',
-    session: director,
+    session: quiet,
     body: { name: 'place', value: { place: 'settled', at: 5 } },
     stamp: null,
   };
@@ -59,23 +59,23 @@ test('fills in when a place was set by its own clock, and knows its repeat all t
   app.clock.pass(1000);
   expect(app.code('value.set', settle)).toBeUndefined();
   expect(app.entries()).toHaveLength(1);
-  expect(app.row(director).place).toEqual({ place: 'settled', at });
+  expect(app.row(quiet).place).toEqual({ place: 'settled', at });
 });
 
 test('a mark shows in the list, and a deleted session says when', () => {
   const app = new TestApp();
   const mark = (body: object): void => {
-    app.parts('value.set', { kind: 'session.mark', session: director, body, stamp: null });
+    app.parts('value.set', { kind: 'session.mark', session: quiet, body, stamp: null });
   };
   mark({ name: 'title', value: 'Boss' });
   mark({ name: 'order', value: 2 });
-  mark({ name: 'seen', value: 'director-turn-2' });
-  const deleted = { kind: 'session.deleted', session: director, body: { deleted: true } };
+  mark({ name: 'seen', value: 'quiet-turn-2' });
+  const deleted = { kind: 'session.deleted', session: quiet, body: { deleted: true } };
   app.parts('value.set', { ...deleted, stamp: null });
-  expect(app.row(director)).toMatchObject({
+  expect(app.row(quiet)).toMatchObject({
     title: 'Boss',
     order: 2,
-    seen: 'director-turn-2',
+    seen: 'quiet-turn-2',
     deleted: app.clock.now(),
   });
 });
@@ -83,5 +83,23 @@ test('a mark shows in the list, and a deleted session says when', () => {
 test('refuses a value that makes no sense', () => {
   const app = new TestApp();
   expect(app.code('value.set', send('shout', null))).toBe('bad_request');
+  expect(app.entries()).toEqual([]);
+});
+
+test('what the team does not allow is refused, and says why', () => {
+  const app = new TestApp();
+  const boss = `${network.harbour}-director`;
+  const [answer] = app.parts('value.set', {
+    kind: 'session.deleted',
+    session: boss,
+    body: { deleted: true },
+    stamp: null,
+  });
+  expect(answer).toMatchObject({
+    error: {
+      code: 'not_allowed',
+      text: 'This is the Director. Choose another one before you delete it.',
+    },
+  });
   expect(app.entries()).toEqual([]);
 });

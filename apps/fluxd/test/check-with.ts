@@ -1,3 +1,5 @@
+import { teamRole } from '@flux/protocol';
+
 import { type SharedCheck, sharedChecks } from '../../../packages/pretend-fluxd/src/index.ts';
 import type { BoxOptions } from '../src/start-box.ts';
 import { appLine } from './app-line.ts';
@@ -37,8 +39,17 @@ const run = async (
   await check(bench);
 };
 
+const all = sharedChecks.filter(({ name }) => !notYet.includes(name));
+
+// With this agent. Not every kind may lead a team, and then there is no team to check.
+const allFor = (agent: string): SharedCheck[] => {
+  const mayLead = teamRole.mayHold(agent, 'director') && teamRole.mayHold(agent, 'lead');
+  return all.filter(({ needs }) => mayLead || needs !== 'leader');
+};
+
 export const checkWith = {
-  all: sharedChecks.filter(({ name }) => !notYet.includes(name)),
+  all,
+  allFor,
   notYet,
   // In ms. It writes to a real disk, which other programs may keep busy.
   atMost: 90_000,

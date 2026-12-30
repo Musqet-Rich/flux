@@ -165,7 +165,8 @@ export class PretendCommands {
 
   #open(id: string, box: string, args: CommandArgs['session.open']): Outcome {
     if (!ids.isMember(box)) return refused('not_possible');
-    const why = whyNotTaken(args.message, this.long);
+    const why =
+      whyNotTaken(args.message, this.long) ?? this.#parts.sessions.team.whyNotOpened(args);
     if (why !== undefined) return refused(why);
     const { runner } = this.#parts;
     const { agent, title, message, repo = null, reportsTo = null } = args;
