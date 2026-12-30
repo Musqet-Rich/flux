@@ -1,4 +1,5 @@
-import type { Message, QueueItem, SessionState, TurnHow } from '@flux/protocol';
+import type { FluxItem, Message, QueueItem, SessionState, TurnHow } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { AgentHistory, ModelUsage, TurnEnded } from '../agent/agent.ts';
@@ -122,7 +123,7 @@ const end = (
     next !== undefined &&
     by !== undefined &&
     !isDue &&
-    waiting.every(({ from }) => from !== 'flux');
+    waiting.every((one) => !fluxItem.isOfItsWork(one));
   const { files, fast } = event;
   return [
     log.entry('turn.ended', {
@@ -168,7 +169,7 @@ const takeOut = (log: SessionLog, item: QueueItem): Draft[] => {
 
 // After a Stop. That the agent is to carry on is not true any more.
 const stopped = (log: SessionLog, given: GivenMessage): Draft[] =>
-  given.item.from === 'flux'
+  fluxItem.isOfItsWork(given.item)
     ? takeOut(log, { ...given.item, message: given.message })
     : [takeBack(log, given, 'held')];
 
@@ -250,7 +251,7 @@ const holdBack = (log: SessionLog): Draft[] => [
   ...holdAll(log),
   ...log
     .waiting()
-    .filter(({ from }) => from === 'flux')
+    .filter((one) => fluxItem.isOfItsWork(one))
     .flatMap((item) => takeOut(log, item)),
 ];
 
@@ -293,6 +294,7 @@ const carryOn = (
   return log.entry('queue', {
     id,
     from: 'flux',
+    what: 'carry_on' satisfies FluxItem,
     mode: 'steer',
     status: isHeld ? 'held' : 'waiting',
     turn: null,
@@ -323,7 +325,7 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
   const { how, account, text, given, history, hold, away, usage } = ending;
   const next = ending.carryOn;
   const { read, unsure, unread } = sortOut(turn, given, history);
-  const ours = log.queue().filter(({ from }) => from === 'flux');
+  const ours = log.queue().filter((one) => fluxItem.isOfItsWork(one));
   return [
     log.entry('turn.ended', {
       turn: turn.id,

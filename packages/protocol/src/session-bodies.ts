@@ -6,7 +6,7 @@ import { guards } from './guards.ts';
 import { ids } from './ids.ts';
 import type { Message } from './message.ts';
 import { message } from './message.ts';
-import type { SessionState } from './session-state.ts';
+import type { SessionState, WhyCode } from './session-state.ts';
 import { sessionState } from './session-state.ts';
 import type { TurnHow } from './turn-how.ts';
 import { turnHow } from './turn-how.ts';
@@ -39,11 +39,20 @@ export interface QueueItem {
   id: string;
   // `operator`, `flux`, or `session:<id>`.
   from: string;
+  // Of one from `flux`, what it is: a `FluxItem`. Missing in those from before that was said: they are all
+  // of its work (`fluxItem`).
+  what?: string | null | undefined;
   mode: 'steer' | 'queue';
   status: 'waiting' | 'held' | 'given' | 'removed';
+  // Of an order: the agent is only to know of it. It starts no turn and goes in front of the next message
+  // that does. Its mode is `queue`.
+  onlyToKnow?: boolean | null | undefined;
   turn?: string | null | undefined;
-  // The reports this wake holds. `upTo` counts the earlier ones of the same session as well.
+  // The reports that its agent gets with it, or has read by then. `upTo`, which only a Director that is
+  // new to its Leads gets, counts the earlier ones of the same session as well.
   reports?: { id: string; upTo?: boolean | null | undefined }[] | null | undefined;
+  // Of a wake: the orders of this manager that came to nothing, by the ids of their commands.
+  orders?: { id: string }[] | null | undefined;
   // Only until it is given. Then the text is in `msg.user`.
   message?: Message | null | undefined;
 }
@@ -116,12 +125,19 @@ export interface Choices {
   options: string[];
 }
 
+// Why Flux wrote a report itself: for what the session is in Needs you, how its turn ended, or one of
+// these. A turn ended without a report, somebody stopped it, it ended by compacting, or three in a row
+// failed for the same reason.
+export type ReportCode = WhyCode | 'no_report' | 'stopped' | 'compacted' | 'failed_again';
+
 export interface Report {
   id: string;
   turn?: string | null | undefined;
   // Flux itself writes `stopped`, with the reason in `status`.
   kind: 'progress' | 'done' | 'blocked' | 'question' | 'stopped';
   needs: 'none' | 'manager' | 'operator';
+  // Only if Flux wrote it: a `ReportCode` in 3.0. A reader that meets another one goes by the rest.
+  code?: string | null | undefined;
   // Too long for an entry is refused, never cut. So are `notes`.
   status: string;
   next?: string | null | undefined;
@@ -195,8 +211,10 @@ export const sessionBodies: Bodies = {
   queue: isShape<QueueItem>({
     id: ids.isRandom,
     from: isFrom,
+    what: isMaybe(isText(64)),
     mode: isOneOf(['steer', 'queue']),
     status: isOneOf(['waiting', 'held', 'given', 'removed']),
+    onlyToKnow: isMaybe(isBoolean),
     turn: isMaybe(ids.isRandom),
     reports: isMaybe(
       isList(
@@ -206,6 +224,7 @@ export const sessionBodies: Bodies = {
         }),
       ),
     ),
+    orders: isMaybe(isList(isShape<{ id: string }>({ id: ids.isRandom }))),
     message: isMaybe(message),
   }),
   'msg.user': isShape<UserMessage>({
@@ -254,6 +273,7 @@ export const sessionBodies: Bodies = {
     turn: isMaybe(ids.isRandom),
     kind: isOneOf(['progress', 'done', 'blocked', 'question', 'stopped']),
     needs: isOneOf(['none', 'manager', 'operator']),
+    code: isMaybe(isText(64)),
     status: isWords,
     next: isMaybe(isWords),
   }),

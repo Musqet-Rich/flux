@@ -1,0 +1,25 @@
+import type { QueueItem } from './session-bodies.ts';
+
+// What an item in the queue from Flux itself is: its `what` (4-session-life, 2.1). A later 3.x may add
+// some.
+export type FluxItem =
+  // The agent is to go on where it stopped.
+  | 'carry_on'
+  // Where it works from now on, or that it got no worktree, with all that it was still to be told.
+  | 'worktree'
+  // Reports for a manager.
+  | 'wake'
+  // What became of a pull request that the session waited for.
+  | 'pull_request'
+  // It has no text and is never anything but `given`: the agent read these reports itself.
+  | 'reports_read';
+
+const ofItsWork = new Set<string>(['carry_on', 'worktree'] satisfies FluxItem[]);
+
+// Whether it is about the work that the agent was at. Such an item goes before all others, opens a turn
+// as `carry_on`, and is dropped once that work is not to go on. Flux wrote nothing else before it said
+// what an item is. One that a later 3.x added is a message like any other.
+const isOfItsWork = ({ from, what }: Pick<QueueItem, 'from' | 'what'>): boolean =>
+  from === 'flux' && ofItsWork.has(what ?? 'carry_on');
+
+export const fluxItem: { isOfItsWork: typeof isOfItsWork } = { isOfItsWork };

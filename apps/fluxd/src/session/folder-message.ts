@@ -1,4 +1,5 @@
 import type { QueueItem } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
 import type { SessionLog } from './session-log.ts';
@@ -14,7 +15,7 @@ const placeOf = (folder: string, branch: string): string =>
 // says: the system prompt in its history names the old folder. Nothing for any other message.
 const keep = (log: SessionLog, item: QueueItem, status: 'waiting' | 'held'): Draft | undefined => {
   const { folder, branch } = log.state() ?? {};
-  if (item.from !== 'flux' || typeof folder !== 'string' || typeof branch !== 'string') {
+  if (!fluxItem.isOfItsWork(item) || typeof folder !== 'string' || typeof branch !== 'string') {
     return undefined;
   }
   const place = placeOf(folder, branch);

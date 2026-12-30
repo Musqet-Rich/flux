@@ -27,8 +27,14 @@ export interface CommandArgs {
     model?: string | null | undefined;
     effort?: string | null | undefined;
   };
-  // The message gets the id of the command.
-  'session.send': { message: Message; mode: 'steer' | 'queue' };
+  // The message gets the id of the command. `onlyToKnow`: the agent is only to know of it, and no turn
+  // starts for it. A box that does not know this field would start one, so whoever writes it names the
+  // feature `only-to-know` in `needs`.
+  'session.send': {
+    message: Message;
+    mode: 'steer' | 'queue';
+    onlyToKnow?: boolean | null | undefined;
+  };
   // Names the turn it was pressed for, so that it cannot stop a later one.
   'session.stop': { turn: string };
   // "Go on?" and "Try again".
@@ -55,7 +61,8 @@ export interface CommandArgs {
   // To a session, or to a box with the folder of a worktree that a session left behind.
   'worktree.remove': { folder?: string | null | undefined };
   'box.update': Record<string, unknown>;
-  // Withdraws the command with this id.
+  // Withdraws the command with this id. If that was an order of a manager, also from the queue, as long as
+  // the agent was not given it.
   cancel: { command: string };
 }
 
@@ -64,7 +71,7 @@ export type CommandName = keyof CommandArgs;
 // The `answer` of a `done` result. The other commands have none.
 export interface CommandAnswers {
   'session.open': { session: string };
-  // Whether it came before the command it names was started.
+  // Whether it came before the command it names was started, or an order was given to the agent.
   cancel: { inTime: boolean };
 }
 
@@ -94,6 +101,7 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
   'session.send': isShape<CommandArgs['session.send']>({
     message,
     mode: isOneOf(['steer', 'queue']),
+    onlyToKnow: isMaybe(isBoolean),
   }),
   'session.stop': isShape<{ turn: string }>({ turn: ids.isRandom }),
   'session.continue': isRecord,
