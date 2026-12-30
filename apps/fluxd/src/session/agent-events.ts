@@ -87,7 +87,7 @@ export class AgentEvents {
       case 'background':
       case 'published':
       case 'answering':
-        this.#its.current.hear(event);
+        this.#its.current.heard.hear(event);
         break;
       case 'model':
     }

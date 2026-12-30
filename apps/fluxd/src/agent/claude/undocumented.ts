@@ -199,6 +199,11 @@ export const undocumented = {
   // The messages a turn answered, by the ids they were given with.
   answeredBy: (result: Message): readonly unknown[] => list(result['user_message_uuids']),
 
+  // Whether it answered an order by itself, such as `/cost` or `/compact`. By numbers, as the names of
+  // such orders change with any release.
+  askedNoModel: (result: Message): boolean =>
+    result['num_turns'] === 0 && result['duration_api_ms'] === 0,
+
   // A pull request that it opened, or opened again. Said once, right after it was done. It says the
   // same of one that it only wrote to, changed, merged or closed, which may be anybody's.
   published: ({ url, action }: Message): { address: string; again?: true } | undefined => {

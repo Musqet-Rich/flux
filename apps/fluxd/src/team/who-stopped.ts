@@ -30,31 +30,73 @@ const isStart = ({ body: { name, args } }: Command): boolean =>
   name === 'queue.now' ||
   (name === 'session.send' && fieldIn(args, 'onlyToKnow') !== true);
 
-// Who stopped a session, or had it go on since: whichever came last. It stands in no field and is worked
-// out from what was asked of the session (6-director, 3.3). Nothing if nobody did either.
+const isStop = ({ body }: Command): boolean => body.name === 'session.stop';
+
+const turnOf = ({ body }: Command): unknown => fieldIn(body.args, 'turn');
+
+type Log = Pick<LogStore, 'commandsTo' | 'queueItem' | 'results' | 'toOurs' | 'turns' | 'values'>;
+
+const wasRefused = (log: Log, { body }: Command): boolean =>
+  log.results(body.id).some((one) => one.body.state === 'refused');
+
+// Withdrawn or removed before its agent got it, so nothing came of it. But it also lets go of what was
+// held, and if its agent got one of those, the session has gone on.
+const isTakenBack = (log: Log, session: string, { body, stamp }: Command): boolean =>
+  log.queueItem(session, body.id)?.body.status === 'removed' &&
+  !log
+    .values('queue', session)
+    .some((one) => one.body.status === 'given' && one.body.from !== 'flux' && one.stamp > stamp);
+
+// Who stopped a session, or had it go on since. It stands in no field and is worked out from what was
+// asked of the session (6-director, 3.3). Nothing if nobody did either. `stopping`: a turn whose end as
+// stopped is only being written.
 //
+// The operator's Stop holds until such a start, so no manager lifts it by a Stop of its own.
 // A manager and the operator may both stop one turn. The second Stop finds nothing to stop and is
-// refused, but the operator wanted it all the same, and that counts.
+// refused. The operator's counts all the same, however that turn ended, or that manager could start it
+// again. Not if the operator has had it go on in between: then it only came late.
 export const whoStopped = (
-  log: Pick<LogStore, 'commandsTo' | 'results' | 'toOurs'>,
+  log: Log,
   session: string,
+  stopping?: string,
 ): WhoStopped | undefined => {
   const last = (did: WhoStopped['did'], command: Command): WhoStopped => ({
     did,
     by: byOf(command),
     at: log.toOurs(ids.boxOf(command.log), command.time),
   });
-  const alsoStopped = new Map<unknown, Command>();
+  const isRefused = (command: Command): boolean => wasRefused(log, command);
+  const hasGoneOn = (command: Command): boolean =>
+    isStart(command) && !isRefused(command) && !isTakenBack(log, session, command);
+  const isStopped = (turn: unknown): boolean =>
+    (stopping !== undefined && turn === stopping) ||
+    log.turns(session).some(({ body }) => body.turn === turn && body.how === 'stopped');
+  const isByManager = (turn: unknown): boolean =>
+    [...log.commandsTo(session)].some(
+      (one) => isStop(one) && byOf(one) !== operator && turnOf(one) === turn && !isRefused(one),
+    );
+  // Whether the operator had it go on after this turn was stopped, and before this Stop of it.
+  const isLate = (stop: Command): boolean => {
+    const all = [...log.commandsTo(session)];
+    const before = all.slice(all.findIndex(({ body }) => body.id === stop.body.id) + 1);
+    const first = before.findIndex(
+      (one) => isStop(one) && turnOf(one) === turnOf(stop) && !isRefused(one),
+    );
+    return before
+      .slice(0, Math.max(first, 0))
+      .some((one) => byOf(one) === operator && hasGoneOn(one));
+  };
+  const counts = (stop: Command): boolean =>
+    !isRefused(stop) ||
+    (byOf(stop) === operator &&
+      (isStopped(turnOf(stop)) || isByManager(turnOf(stop))) &&
+      !isLate(stop));
+  let byManager: WhoStopped | undefined;
   for (const command of log.commandsTo(session)) {
-    const isStop = command.body.name === 'session.stop';
-    if (!isStop && !isStart(command)) continue;
-    const turn = fieldIn(command.body.args, 'turn');
-    if (log.results(command.body.id).some(({ body }) => body.state === 'refused')) {
-      if (isStop && byOf(command) === operator) alsoStopped.set(turn, command);
-      continue;
-    }
-    if (!isStop) return last('started', command);
-    return last('stopped', alsoStopped.get(turn) ?? command);
+    if (hasGoneOn(command)) return byManager ?? last('started', command);
+    if (!isStop(command) || !counts(command)) continue;
+    if (byOf(command) === operator) return last('stopped', command);
+    byManager ??= last('stopped', command);
   }
-  return undefined;
+  return byManager;
 };

@@ -215,6 +215,26 @@ test('the oldest is first, and of two with one id only the first counts', () => 
   expect(open()).toEqual(['y', 'z']);
 });
 
+test('the commands to a session are found, the newest first, whatever came of them', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  const [one, two] = [`${me}-one`, `${me}-two`];
+  logs.give(
+    store,
+    command(a, 'first', 2000, { to: one }),
+    command(a, 'other', 2000, { to: two }),
+    command(a, 'of-the-box'),
+    command(a, 'second', 2000, { to: one }),
+    result(a, 'first'),
+  );
+  logs.give(store, command(b, 'third', 2000, { to: one }), command(b, 'first', 2000, { to: one }));
+  const found = (whose: string): string[] =>
+    [...store.commandsTo(whose)].map(({ body }) => body.id);
+  expect(found(one).toSorted()).toEqual(['first', 'second', 'third']);
+  expect(found(one).indexOf('second')).toBeLessThan(found(one).indexOf('first'));
+  expect(found(two)).toEqual(['other']);
+  expect(found(`${me}-three`)).toEqual([]);
+});
+
 test('what a limited member says of a command for others is no result', () => {
   const [a, limited] = [logs.writer('a'), logs.writer('limited')];
   logs.give(store, result(limited, 'its'));
@@ -298,4 +318,19 @@ test('the commands to a session come the newest first, by the stamps and not as 
     'second',
     'first',
   ]);
+});
+
+test('one message is found as it is now, also once it is out of the queue', () => {
+  const a = logs.writer('a');
+  const version = (id: string, status: string, of = session): string =>
+    a.text('queue', { id, from: 'operator', status, mode: 'queue' }, { session: of, term: 1 });
+  logs.give(store, version('one', 'waiting'), version('two', 'waiting'), version('one', 'removed'));
+  const statusOf = (id: string, of = session): string | undefined =>
+    store.queueItem(of, id)?.body.status;
+  expect([statusOf('one'), statusOf('two'), statusOf('three')]).toEqual([
+    'removed',
+    'waiting',
+    undefined,
+  ]);
+  expect(statusOf('one', logs.session('b'))).toBeUndefined();
 });

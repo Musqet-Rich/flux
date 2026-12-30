@@ -194,8 +194,7 @@ test('the same call twice is one order, and two calls are two', async () => {
 
 test('a manager that loses its role before the box does the order hears that it was not sent', async () => {
   const { box, team, send, under } = await orderWorld('director');
-  const web = under('web');
-  const other = team.add('other');
+  const [web, other] = [under('web'), team.add('other')];
   // It is written, and right after that somebody else is the Director.
   const unwatch = box.store.watch(() => {
     unwatch();

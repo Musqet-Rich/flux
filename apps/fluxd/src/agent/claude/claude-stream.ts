@@ -261,6 +261,7 @@ export class ClaudeStream {
         answered: turn.answered,
         usage: this.meter.take(result['modelUsage']),
         ...turn.facts(),
+        ...(undocumented.askedNoModel(result) && { isOwnOrder: true }),
         ...end,
       });
     }

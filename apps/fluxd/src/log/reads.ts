@@ -32,6 +32,8 @@ export interface Reads extends Sayings {
   // The orders of a session that are only to be known and that its agent does not have yet, the oldest
   // first. The queue has none of them, as they wait for nothing (6-director, 3.2).
   toKnow: (session: string) => OfKind<'queue'>[];
+  // The version in force of one message, whatever came of it.
+  queueItem: (session: string, id: string) => OfKind<'queue'> | undefined;
   // The end of every turn of a session, in order. Also one that came too late to count: what it used
   // was used all the same (5-accounts, 3.5).
   turns: (session: string) => TurnEnd[];
@@ -102,6 +104,16 @@ const queue = (
     .map(({ one }) => one);
 };
 
+const queueItem = ({ sql }: LogFile, session: string, id: string): OfKind<'queue'> | undefined => {
+  const body = { id, from: '', mode: 'queue', status: 'waiting' } as const;
+  const place = { type: 'entry', text: '', log: '', seq: 0, stamp: 0, time: 0 } as const;
+  const one = sql(
+    'SELECT log, seq, text FROM d_in_force JOIN entries USING (log, seq) WHERE key = ?',
+  );
+  const key = entryKinds.valueKey({ ...place, kind: 'queue', session, body });
+  return known(one.all(key ?? null)).find(isOf('queue'));
+};
+
 // Also if this box does not know its kind.
 const lastIn = ({ sql }: LogFile, session: string): Entry | undefined => {
   const chat = sql(
@@ -124,6 +136,12 @@ const command = ({ sql }: LogFile, id: string): Command | undefined => {
   return known(first.all(id)).find(isOf('command'));
 };
 
+// Whether that is the command with this id which counts.
+const isFirst = (file: LogFile, id: string, at: Record<string, SQLOutputValue>): boolean => {
+  const first = command(file, id);
+  return first?.log === at['log'] && first?.seq === at['seq'];
+};
+
 const placesTo = ({ sql }: LogFile, session: string): Record<string, SQLOutputValue>[] =>
   sql(
     `SELECT log, seq FROM d_about JOIN d_facts USING (log, seq)
@@ -135,10 +153,15 @@ const commandsTo = (file: LogFile, run: Steps['run'], session: string): Iterable
   *[Symbol.iterator](): Generator<Command> {
     for (const { log = null, seq = null } of run(() => placesTo(file, session))) {
       const read = (): Command[] => {
-        const text = file.sql('SELECT log, seq, text FROM entries WHERE log = ? AND seq = ?');
-        return known(text.all(log, seq)).filter(isOf('command'));
+        // A damaged one is out of the facts once it was met.
+        const text = file.sql(
+          'SELECT log, seq, text FROM d_facts JOIN entries USING (log, seq) WHERE log = ? AND seq = ?',
+        );
+        return known(text.all(log, seq))
+          .filter(isOf('command'))
+          .filter(({ body }) => body.to === session && isFirst(file, body.id, { log, seq }));
       };
-      yield* run(read).filter(({ body }) => body.to === session);
+      yield* run(read);
     }
   },
 });
@@ -248,6 +271,7 @@ export const reads = (
     ),
   queue: (session) => run(() => queue(file, session)),
   toKnow: (session) => run(() => queue(file, session, 'toKnow')),
+  queueItem: (session, id) => run(() => queueItem(file, session, id)),
   turns: (session) => run(() => turns(file, session)),
   activity: (session) => run(() => activity(file, toOurs, session)),
   lastWords: (session) => run(() => lastWords(file, session)),

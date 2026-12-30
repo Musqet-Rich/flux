@@ -370,6 +370,8 @@ export type TurnEnded = {
   // out when the agent does not say.
   readonly files?: number;
   readonly fast?: boolean;
+  // The program answered an order by itself, such as `/cost`, and asked no model for an answer.
+  readonly isOwnOrder?: true;
 } & TurnEnd;
 
 // `reason` is the agent's own text, to be shown. Only `why` may decide anything.
