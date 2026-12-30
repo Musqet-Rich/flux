@@ -12,6 +12,7 @@ const reasons: ReadonlyMap<string, string> = new Map([
   ['not_a_lead', 'only the Director and its Leads can have others report to them'],
   ['team_full', 'as many are open there as the limit allows'],
   ['wrong_agent', 'this kind of agent cannot have that role yet'],
+  ['newer', 'it was changed somewhere else just now'],
   ['interrupted', 'Flux stopped part-way'],
   ['closed', 'the connection was closed'],
   // It may be the app's own, from a line that broke. That one is over in about a minute.

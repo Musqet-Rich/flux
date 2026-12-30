@@ -30,7 +30,7 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 
 - **Boxes:** Harbour, which the app is connected to, and Workshop are awake. Attic laptop is asleep, so a command for its session is accepted and waits until it wakes.
 - **Sessions** in every state a screen has to show: at work, waiting for an answer, failed, held, snoozed, settled, deleted and more. One is at work from the start.
-- **A team:** the Director leads _Export rounding_ and _Docs refresh_, and between them these lead three Builders that are open. One of them, _Take new pictures_, waits for the operator. A fourth is settled and no longer counts. Who may report to whom, and how many, is judged as on a real box.
+- **A team:** the Director leads _Export rounding_ and _Docs refresh_, and between them these lead three Builders that are open. One of them, _Take new pictures_, waits for the operator. A fourth is settled and no longer counts. Who may report to whom, and how many, is judged as on a real box, and so is whether a new session may be the Director.
 - **A message** starts a turn that streams text, uses two tools and ends. A steer is read when the agent is done with the step it is at, and the queue waits. Stop first says `started`, holds the queue, and is `done` when the turn has ended.
 - **A word in the message** chooses how its turn goes: `question` ends it with a question and two choices, `fail` ends it as failed, `format` answers with one of each thing a reply can be formatted with, and `long` takes a hundred steps.
 - **Values** are changed with the stamp the app saw, and a newer one is refused with its entry. The instructions for all agents can be saved, but no agent here is given them.

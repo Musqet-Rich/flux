@@ -4,8 +4,9 @@ import { teamRole } from '@flux/protocol';
 import type { LogStore } from '../log/log-store.ts';
 import { settingOf } from '../session/setting-of.ts';
 import { team } from './team.ts';
+import { whyNotDirector } from './why-not-director.ts';
 
-type Asked = Pick<CommandArgs['session.open'], 'agent' | 'reportsTo'>;
+type Asked = Pick<CommandArgs['session.open'], 'agent' | 'reportsTo' | 'asDirector'>;
 
 const asSession = 'session:';
 
@@ -31,15 +32,26 @@ const whyNoLead = (log: LogStore, session: string): RefusedCode | undefined => {
   return team.isOpen(lead) ? undefined : 'no_manager';
 };
 
-// Why a session may not be opened under the one it is to report to, if it may not (6-director, 2).
+// The operator chose it in place of the one that they saw. A choice that was made since stands. This box
+// may not have heard yet of the one that they saw, and then it has nothing that is newer.
+const whyNotInstead = (
+  log: LogStore,
+  asked: Asked,
+  { stamp }: { stamp: number | null },
+): RefusedCode | undefined => {
+  const force = log.values('setting').find(({ body }) => body.name === 'director');
+  if (force && force.stamp > (stamp ?? -1)) return 'newer';
+  return whyNotDirector(asked) && 'wrong_agent';
+};
+
+// Why a session may not be opened as the Director, or under the one it is to report to, if it may not
+// (6-director, 2).
 // `by`: who asks, as in the command. It goes by the log as it is when the command is done, and
 // commands are done one after the other, so two that come together are both counted.
-export const whyNotOpened = (
-  log: LogStore,
-  { agent, reportsTo }: Asked,
-  by: string,
-): RefusedCode | undefined => {
+export const whyNotOpened = (log: LogStore, asked: Asked, by: string): RefusedCode | undefined => {
+  const { agent, reportsTo, asDirector } = asked;
   if (!isTheirs(log, by, reportsTo)) return 'not_allowed';
+  if (asDirector) return whyNotInstead(log, asked, asDirector);
   if (typeof reportsTo !== 'string') return undefined;
   const isLead = reportsTo === 'director';
   const why = isLead ? whyNoDirector(log) : whyNoLead(log, reportsTo);

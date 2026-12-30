@@ -14,7 +14,13 @@ const team: TeamNow = {
     { row: madeRow('Docs'), open: 8 },
   ],
 };
-const { view, asDirector } = underWhom;
+const { asDirector } = underWhom;
+const view = (
+  of: TeamNow,
+  agent: string,
+  wanted: string | null,
+  canDirect = true,
+): ReturnType<typeof underWhom.view> => underWhom.view(of, { agent, canDirect }, wanted);
 const names = (of: TeamNow, agent = 'claude'): string[] =>
   view(of, agent, null).options.map(({ name, isOff }) => (isOff === true ? `- ${name}` : name));
 
@@ -47,6 +53,13 @@ test('while nobody knows who the Director is, none can be made', () => {
   expect(names({ ...none, isKnown: false })).toEqual(['Nobody']);
 });
 
+test('a box that cannot open the Director is not asked to, and that is said', () => {
+  const { options, under, note } = view(team, 'claude', asDirector, false);
+  expect(options.map(({ name }) => name)).not.toContain('Nobody, as the Director');
+  expect(under).toBeUndefined();
+  expect(note).toBe('This box cannot open the Director, so it reports to nobody.');
+});
+
 test('the choice is what the box is asked for', () => {
   expect(view(team, 'claude', null)).toMatchObject({ value: null, under: undefined });
   expect(view(team, 'claude', 'director').under).toEqual({ reportsTo: 'director' });
@@ -55,11 +68,11 @@ test('the choice is what the box is asked for', () => {
 
 test('says what becomes of the Director there is before another is opened', () => {
   expect(view(team, 'claude', asDirector)).toMatchObject({
-    under: { asDirector: true, seen: 4 },
+    under: { asDirector: { stamp: 4 } },
     note: '“boss” becomes an ordinary session, and the Leads report to the new one.',
   });
   expect(view(none, 'claude', asDirector)).toMatchObject({
-    under: { asDirector: true, seen: null },
+    under: { asDirector: { stamp: null } },
     note: undefined,
   });
 });

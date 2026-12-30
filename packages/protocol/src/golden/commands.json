@@ -51,6 +51,66 @@
       "good": false
     },
     {
+      "name": "open the Director, in place of the one that was seen",
+      "of": "session.open",
+      "value": {
+        "agent": "claude",
+        "title": "Lead them",
+        "message": {
+          "text": "Go"
+        },
+        "asDirector": {
+          "stamp": 41
+        }
+      },
+      "good": true
+    },
+    {
+      "name": "open the Director where there was none",
+      "of": "session.open",
+      "value": {
+        "agent": "claude",
+        "title": "Lead them",
+        "message": {
+          "text": "Go"
+        },
+        "reportsTo": null,
+        "asDirector": {
+          "stamp": null
+        }
+      },
+      "good": true
+    },
+    {
+      "name": "open the Director, and have it report to somebody",
+      "of": "session.open",
+      "value": {
+        "agent": "claude",
+        "title": "Lead them",
+        "message": {
+          "text": "Go"
+        },
+        "reportsTo": "director",
+        "asDirector": {
+          "stamp": 41
+        }
+      },
+      "good": false
+    },
+    {
+      "name": "open the Director without a word of who was seen",
+      "of": "session.open",
+      "value": {
+        "agent": "claude",
+        "title": "Lead them",
+        "message": {
+          "text": "Go"
+        },
+        "asDirector": {}
+      },
+      "good": false
+    },
+    {
       "name": "send",
       "of": "session.send",
       "value": {

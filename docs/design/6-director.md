@@ -87,7 +87,7 @@ A subagent cannot give orders, as the main agent has to know what its team was t
 
 ### 3.1 Making and replacing the Director
 
-1. The operator opens a session as the Director, or picks one that reports to nobody. The box writes `setting/director`.
+1. The operator opens a session as the Director, or picks one that reports to nobody. The box writes `setting/director`. For a new session its own box does that in the same write that opens it, so its first turn has the card and the tools of the Director. If somebody else was chosen after the operator looked, nothing is opened: the text stays in the app, which says who the Director is now. A first message to a Director would make no sense to an ordinary session.
 2. Every box works out roles from that value. The former Director becomes an ordinary session, and the Leads report to the new one.
 3. The new one's first message holds the team list, the former Director's notes, each Lead's last report, and any report not yet given. It names each Lead's last report as "up to and including", so older ones are dealt with. "Up to and including" comes after all that was not yet given, and is written nowhere but here and in the case that follows.
 

@@ -1,8 +1,8 @@
 import type { Requests } from '@flux/protocol';
-import { teamRole } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
 import { team } from './team.ts';
+import { whyNotDirector } from './why-not-director.ts';
 
 type Change = Requests['value.set']['params'];
 
@@ -15,17 +15,18 @@ const doneTo = ({ kind, body }: Change): 'deleted' | 'settled' | 'snoozed' | und
   return place === 'settled' || place === 'snoozed' ? place : undefined;
 };
 
+const inWords = {
+  reports: 'This session reports to another one, so it cannot be the Director.',
+  wrong_agent: 'This kind of agent cannot be the Director yet.',
+};
+
 const whyNoDirector = (log: LogStore, session: unknown): string | undefined => {
   // Without one, the Leads wait. Anything else is no name of a session, and is refused as that.
   if (typeof session !== 'string') return undefined;
   const row = team.row(log, session);
   if (!row || !team.isThere(row)) return 'There is no such session.';
-  if (typeof row.reportsTo === 'string') {
-    return 'This session reports to another one, so it cannot be the Director.';
-  }
-  return teamRole.mayHold(row.agent, 'director')
-    ? undefined
-    : 'This kind of agent cannot be the Director yet.';
+  const why = whyNotDirector(row);
+  return why && inWords[why];
 };
 
 // Why the team does not allow a change that a person asks for, in words for that person

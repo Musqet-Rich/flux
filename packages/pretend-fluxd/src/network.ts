@@ -17,6 +17,7 @@ const features = [
   attachmentLimits.name,
   'changes',
   'worktree',
+  'open-director',
   'files',
   folderFiles.shared,
   terminalAsks.name,
