@@ -150,6 +150,9 @@ export class PretendCommands {
     if (name === 'session.model' && commands.understands(name, args)) {
       return { state: 'done', drafts: [this.#parts.runner.state(to, args)] };
     }
+    // Only from the manager of a session, and all here is from an app.
+    if (name === 'session.update' && commands.understands(name, args))
+      return refused('not_allowed');
     if (name === 'worktree.remove' && commands.understands(name, args)) return this.#remove(to);
     return this.#queue(to, name, args);
   }

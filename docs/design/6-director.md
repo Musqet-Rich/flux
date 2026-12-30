@@ -43,7 +43,7 @@ A report has at most 4,000 characters, its status and its next together. A longe
 | `flux_open`                                | Director, Lead | optional `box`; the default is the caller's own. What it takes and answers is below                                                                                                                                           |
 | `flux_send`                                | Director, Lead | also takes the id of an order to withdraw, and can say that an order is only to be known (3.2)                                                                                                                                |
 | `flux_read`                                | Director, Lead | with no target it shows what a wake would, so no text from a limited member (3.3), and also lists the boxes: awake or away since when, load, account in use. The reports it showed count as given once that turn has finished |
-| `flux_update`                              | Director, Lead | `close` replaces archive (it settles the session); `box` moves it (Director only)                                                                                                                                             |
+| `flux_update`                              | Director, Lead | `title`, `stop`, `close` and `open` (3.4). `close` replaces archive: it settles the session. `box` moves it (Director only)                                                                                                   |
 | `flux_worktree`                            | every session  | new (4-session-life, 3.5)                                                                                                                                                                                                     |
 | `flux_show`                                | every session  | new: puts a visual in its own chat (3-security, 3.7)                                                                                                                                                                          |
 | `flux_send_file`                           | every session  | new: gives the person a file from the shared files folder of the box, and copies it there if it is elsewhere (4-session-life, 2.1)                                                                                            |
@@ -161,7 +161,18 @@ After a long absence the reports come in the same way. The wake says how many mo
 
 **From a limited member** no words of its own go into a wake: 3-security, 3.5, point 2 says what may. The wake adds "text not shown, it comes from (box)".
 
-### 3.4 Moving team members
+### 3.4 Changing and moving team members
+
+**`flux_update` changes one session** of the caller's team, for the Director also a Builder of a Lead: never its own, and not from a subagent. Several things can be asked for at once, and what goes against another is refused before anything is done.
+
+- **`stop`** stops the turn that runs and what it runs, and the answer waits up to 30 seconds for that. It comes first. If the rest would be refused as things stand, nothing is stopped either.
+- **`title`, `close` and `open`** are one command, `session.update` (2-messages-versions, 2.5): all of it is done, or nothing.
+- **`close` settles the session by hand** (4-session-life, 2.3). It is refused, in words that say what to do, while a turn runs, while a message waits (also one that is held), while it asks something, waits for an account or for the service, or needs the operator or an answer in another way, and for a Lead with open Builders. **A last turn that failed or was cut does not keep it open,** and the answer then says so, unless it failed so often in a row that the operator was asked to look (`failed_again`). It then ends the agent with all that it had left running, and no pull request of it is watched any more. The worktree goes by the rules for one that is settled by hand, never if the session was brought back meanwhile, and the answer says that it went with what git ignores in it, or where it stays and why. Reports that were not given yet are still given.
+- **`open` brings back one that is closed.** It counts against the limit again, needs its manager to be open, and begins no turn. One that was deleted is only for the operator to bring back.
+
+**Who closed it** stands with the place in the inbox, as `by`. If that was the operator, `flux_read` and the answer to `flux_update` say so. A manager can still open it again, but by its card it does so only if the operator asks, as with one that the operator stopped. No answer invites it to: once such a one is open again, the answer says to give it an order only if they asked for that.
+
+If fluxd goes down after a session was closed and before the answer, it stays closed, and the next fluxd ends what is left of its agent. A manager whose turn was cut is told what it had asked for.
 
 `flux_update` with `box` is a normal move after the current turn (4-session-life, 3.6). The Director may move its Leads and their Builders. Flux puts a row in the Director's chat, "Moved (title) from A to B". A Lead and its Builders may be on different boxes. Closing, settling and deleting a Lead are all refused while it has open Builders (snoozing it is not); the app offers to close them too. A Lead never settles by itself (4-session-life, 2.3).
 

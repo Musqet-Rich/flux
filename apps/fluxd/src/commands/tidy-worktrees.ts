@@ -5,6 +5,7 @@ import { settledByHand } from '../answers/settled-by-hand.ts';
 import type { SessionParts } from '../session/session-parts.ts';
 import { settingOf } from '../session/setting-of.ts';
 import type { SessionRunners } from './session-runners.ts';
+import { whyWorktreeKept } from './why-worktree-kept.ts';
 
 interface Due {
   readonly session: string;
@@ -26,10 +27,8 @@ const withWorktree = ({ log }: SessionParts): string[] =>
 // When a session was settled by hand whose pull requests are all merged, at least one.
 const settledAt = ({ log, box }: SessionParts, session: string): number | undefined => {
   const [row] = sessionRows(log, session);
-  const all = row?.state?.pullRequests ?? [];
-  const isMerged = all.length > 0 && all.every(({ state }) => state === 'merged');
   const isHere = row?.owner === box && (row.deleted ?? null) === null;
-  return isMerged && isHere ? settledByHand(row) : undefined;
+  return isHere && whyWorktreeKept.isAllMerged(row) ? settledByHand(row) : undefined;
 };
 
 // Since when the setting says yes, or nothing if it says no. Turned on, it goes only for what is

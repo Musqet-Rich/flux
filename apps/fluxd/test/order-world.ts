@@ -1,9 +1,13 @@
 import type { ToolAnswer } from '../src/agent/agent.ts';
+import type { HandRepos } from './hand-repos.ts';
 import { openWorld, type OpenWorld, type Role } from './open-world.ts';
 import type { BoxOptions, RunningBox } from './start-box.ts';
 
 export interface OrderWorld extends Pick<OpenWorld, 'box' | 'team' | 'manager'> {
   readonly send: (input: object, id?: string, isSubagent?: boolean) => Promise<ToolAnswer>;
+  readonly update: (input: object, id?: string, isSubagent?: boolean) => Promise<ToolAnswer>;
+  readonly read: OrderWorld['send'];
+  readonly hand: HandRepos;
   // One below another, that has had nothing yet. Gives back its id.
   readonly under: (name: string, reportsTo?: string) => string;
   // The same, and it is in the middle of a turn that never ends.
@@ -21,16 +25,22 @@ export const orderWorld = async (
   role: Role = 'lead',
   options: BoxOptions = {},
 ): Promise<OrderWorld> => {
-  const { box, team, manager, starts } = await openWorld(role, options);
+  const { box, team, manager, starts, ...hand } = await openWorld(role, options);
   const own = role === 'director' ? 'director' : manager;
+  const callOf =
+    (tool: string): OrderWorld['send'] =>
+    (input, id, isSubagent = false) => {
+      const answer = starts[0]?.tools?.call(tool, input, isSubagent, id);
+      return answer ?? Promise.reject(new TypeError('it has no tools'));
+    };
   return {
     box,
     team,
     manager,
-    send: (input, id, isSubagent = false) => {
-      const answer = starts[0]?.tools?.call('flux_send', input, isSubagent, id);
-      return answer ?? Promise.reject(new TypeError('it has no tools'));
-    },
+    hand,
+    send: callOf('flux_send'),
+    update: callOf('flux_update'),
+    read: callOf('flux_read'),
     under: (name, reportsTo = own) => {
       const session = team.add(name, reportsTo);
       box.store.append([

@@ -196,6 +196,7 @@ test('settled ones are not listed, but those with reports that are new are named
   );
   const one = await read({ session: web });
   expect(one.text).toContain(`Builder "web", id ${web}, settled\n`);
+  expect(one.text).toContain('Settled by the operator: leave it unless they ask.');
   expect(one.text).toContain('Report r1, just now, new to you');
 });
 

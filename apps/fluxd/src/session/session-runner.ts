@@ -231,6 +231,18 @@ export class SessionRunner {
     return this.#between.isAtRest();
   }
 
+  // Whether it writes no more, as fluxd is ending.
+  get isOver(): boolean {
+    return this.#isOver;
+  }
+
+  // Its session is closed. Ends the agent and all that it left running, so nothing may be under way.
+  // Resolves once they are gone, and never rejects.
+  async letGo(): Promise<void> {
+    this.#dropAgent();
+    await this.#process.ending;
+  }
+
   // Until the removal of its worktree is over, if one is under way.
   get removing(): Promise<void> | undefined {
     return this.#between.worktree.removal.underWay;

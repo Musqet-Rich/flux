@@ -29,10 +29,14 @@ export interface ToolPlace {
   readonly agents: readonly string[];
   // The repos that this box knows, looked for anew.
   readonly repos: () => Promise<readonly BoxRepo[]>;
-  // Has things done as this session, each once for this call of the tool, by its place among those to the
-  // same session or box. Gives back the id of each command and what came of it, in their order. No result:
-  // it is not done yet. Throws as `write` does, and then nothing was ordered.
-  readonly orders: <K extends CommandName>(orders: readonly Order<K>[]) => Promise<Came[]>;
+  // Has things done as this session, each once for this call of the tool, by its name and its place among
+  // those to the same session or box. Gives back the id of each command and what came of it, in their
+  // order. No result: it is not done yet, `within` so many milliseconds, or a few seconds if that is left
+  // out. Throws as `write` does, and then nothing was ordered.
+  readonly orders: <K extends CommandName>(
+    orders: readonly Order<K>[],
+    within?: number,
+  ) => Promise<Came[]>;
   // Has the file at this path, from the folder that the agent works in, in the shared one. Rejects with
   // RepoError and DiskFullError.
   readonly give: (path: string) => Promise<GivenFile>;

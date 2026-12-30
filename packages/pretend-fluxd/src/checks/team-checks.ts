@@ -243,4 +243,28 @@ export const teamChecks: readonly SharedCheck[] = [
       must((await app.rows()).length === before, 'and nothing was opened');
     },
   ),
+
+  sharedCheck(
+    {
+      section: '6-director, 3.4',
+      name: 'an app does not close a session as its manager, and the box says that the operator did it',
+      needs: 'turns',
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const session = await app.begin('Hello');
+      const id = await app.command(session, 'session.update', { title: 'No', closed: true });
+      const { state, code } = await app.result(id);
+      must(state === 'refused' && code === 'not_allowed', 'it is refused as not_allowed');
+      await app.rest(session, 1);
+      const row = await app.row(session);
+      must(row.title !== 'No' && !row.place, 'nothing was changed');
+      const value = { place: 'settled', by: `${bench.box}-somebody` };
+      const body = { name: 'place', value };
+      await app.ask('value.set', { kind: 'session.mark', session, stamp: null, body });
+      const { place } = await app.row(session);
+      must(place?.place === 'settled', 'it is settled');
+      must((place.by ?? null) === null, 'and not by the one that the app named');
+    },
+  ),
 ];

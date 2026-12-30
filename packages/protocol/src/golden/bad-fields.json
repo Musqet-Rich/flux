@@ -557,7 +557,13 @@
       "of": "session.mark",
       "good": {
         "name": "place",
-        "value": { "place": "snoozed", "until": 5, "turn": "t1", "at": 5 }
+        "value": {
+          "place": "snoozed",
+          "until": 5,
+          "turn": "t1",
+          "at": 5,
+          "by": "boxA-boxA_boxA-boxA_01-s2"
+        }
       },
       "bad": {
         "name": ["title"],
@@ -565,7 +571,8 @@
         "value.place": ["odd", null],
         "value.until": [-1],
         "value.turn": ["a b"],
-        "value.at": [-1]
+        "value.at": [-1],
+        "value.by": ["operator", 5]
       }
     },
     {
@@ -922,6 +929,15 @@
       "bad": {
         "wanted": ["yes", null],
         "keep": [5]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.update",
+      "good": { "title": "Better", "closed": true },
+      "bad": {
+        "title": [5],
+        "closed": ["yes", 1]
       }
     },
     {

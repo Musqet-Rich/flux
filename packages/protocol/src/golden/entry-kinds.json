@@ -117,6 +117,11 @@
       "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"place\"]"
     },
     {
+      "name": "settled by its manager",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":131,\"stamp\":1131,\"time\":1798000000131,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"place\",\"value\":{\"place\":\"settled\",\"until\":null,\"turn\":\"t1\",\"at\":1798000000000,\"by\":\"boxA-boxA_boxA-boxA_01-s2\"}}}",
+      "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"place\"]"
+    },
+    {
       "name": "its order in the list",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":37,\"stamp\":1037,\"time\":1798000000037,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"order\",\"value\":-1.5}}",
       "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"order\"]"

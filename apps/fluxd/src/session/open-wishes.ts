@@ -2,8 +2,8 @@ import type { CommandArgs, OfferedModel, TeamRole } from '@flux/protocol';
 import { ids, teamRole, titleOf } from '@flux/protocol';
 
 import type { ToolPlace } from './flux-tool.ts';
-import { oneLine } from './one-line.ts';
 import { quotedName } from './quoted-name.ts';
+import { titleGiven } from './title-given.ts';
 
 type Input = Readonly<Record<string, unknown>>;
 type Wishes = Pick<CommandArgs['session.open'], 'agent' | 'title' | 'message' | 'model' | 'effort'>;
@@ -69,7 +69,7 @@ export const openWishes = (place: ToolPlace, role: TeamRole, input: Input): Wish
   if (why !== undefined) return why;
   return {
     agent: kind,
-    title: title === undefined ? titleOf(message) : oneLine(title).replaceAll(/\p{Cc}/gu, ' '),
+    title: title === undefined ? titleOf(message) : titleGiven(title),
     message: { text: message },
     ...(model !== undefined && { model }),
     ...(effort !== undefined && { effort }),

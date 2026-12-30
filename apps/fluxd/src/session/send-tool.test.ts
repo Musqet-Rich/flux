@@ -148,7 +148,7 @@ test('one that cannot get it does not keep it from the others, and what to do is
   expect(failed).toBe(false);
   expect(text.split('\n')).toEqual([
     `"web", id ${web}: delivered. It begins a turn with it.`,
-    `"done", id ${done}: not sent. It is settled. Open another one for the work, or ask the operator to bring it back.`,
+    `"done", id ${done}: not sent. The operator settled it, so leave it unless they ask. If they did, bring it back with flux_update and "open".`,
     `"gone", id ${gone}: not sent. It was deleted. Open another one for the work.`,
     `"odd", id ${odd}: not sent. This box has no agent of its kind now. Tell the operator.`,
   ]);

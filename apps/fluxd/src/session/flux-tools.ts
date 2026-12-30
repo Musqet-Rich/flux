@@ -7,6 +7,7 @@ import { readTool } from './read-tool.ts';
 import { reportTool } from './report-tool.ts';
 import { sendTool } from './send-tool.ts';
 import { sendFileTool } from './send-file-tool.ts';
+import { updateTool } from './update-tool.ts';
 import { worktreeTool } from './worktree-tool.ts';
 
 const tools: readonly FluxTool[] = [
@@ -15,6 +16,7 @@ const tools: readonly FluxTool[] = [
   openTool,
   sendTool,
   readTool,
+  updateTool,
   reportTool,
 ];
 

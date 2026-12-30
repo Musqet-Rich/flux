@@ -1,5 +1,6 @@
 import { sep } from 'node:path';
 
+import { team } from '../team/team.ts';
 import type { SessionLog } from './session-log.ts';
 import { sessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -26,6 +27,17 @@ const isShared = (parts: Known, its: string, folder: string): boolean =>
     return sessionLog(parts, session).isOurs() && !parts.log.toErase().includes(session);
   });
 
+interface Wanted {
+  readonly isErased?: boolean;
+  // Because it is settled by hand, and only for as long as it is.
+  readonly isSettled?: boolean;
+}
+
+const isBack = ({ log }: Known, session: string): boolean => {
+  const row = team.row(log, session);
+  return row !== undefined && team.isOpen(row);
+};
+
 const hasNone = 'The session has no worktree.';
 
 // What of the sessions keeps its worktree from going, as a sentence for the person. The queue of
@@ -33,11 +45,12 @@ const hasNone = 'The session has no worktree.';
 const why = (
   parts: Known & Pick<SessionParts, 'hasCommand'>,
   log: SessionLog,
-  isErased = false,
+  { isErased = false, isSettled = false }: Wanted = {},
 ): string | undefined => {
   const { run, doing = 'none', background, afterTurn } = log.state() ?? {};
   const its = had(log);
   if (!its) return hasNone;
+  if (isSettled && isBack(parts, log.session)) return 'The session was brought back.';
   if (doing !== 'none' || run === 'working') return 'The agent is at work.';
   if ((background ?? []).length > 0) return 'Something that the agent started still runs.';
   if (afterTurn?.worktree || afterTurn?.move)
