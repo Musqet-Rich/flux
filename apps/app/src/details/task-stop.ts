@@ -18,11 +18,15 @@ interface Where {
 
 const { argsOf, asOf, isLost, failureText } = commandFacts;
 
-const waitText = ({ state }: ListedCommand, { isUp, isAwake }: Where): string => {
+// A stop does not wait for long, or it would end something hours after anybody wanted that.
+const waitText = ({ state, made, ends }: ListedCommand, { isUp, isAwake, now }: Where): string => {
+  // The clock that is shown by may be a little behind.
+  const left = Math.max(1, Math.ceil((ends - Math.max(now, made)) / 60_000));
+  const within = `within ${String(left)} ${left === 1 ? 'minute' : 'minutes'}`;
   if (state.state === 'sending' && !isUp) {
-    return 'There is no connection. Keep this page open: it is stopped once there is one.';
+    return `There is no connection. Keep this page open: it is stopped if there is one ${within}.`;
   }
-  return isAwake === false ? 'It is stopped when its box wakes.' : 'Being stopped.';
+  return isAwake === false ? `It is stopped if its box wakes ${within}.` : 'Being stopped.';
 };
 
 // What became of a stop of something that an agent left running.

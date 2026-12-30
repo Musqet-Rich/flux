@@ -84,10 +84,10 @@ test('a box that is too old says so, and it can be tried again', () => {
   expect(one.text()).toContain('Being stopped.');
 });
 
-test('a box that sleeps stops it when it wakes', () => {
+test('a box that sleeps stops it if it wakes in time', () => {
   const one = open({}, { isAwake: false });
   one.click('Stop pnpm dev');
-  expect(one.text()).toContain('It is stopped when its box wakes.');
+  expect(one.text()).toContain('It is stopped if its box wakes within 10 minutes.');
 });
 
 test('without a connection it waits with the page', () => {
@@ -96,5 +96,7 @@ test('without a connection it waits with the page', () => {
     one.seam.line.events.closed();
   });
   one.click('Stop pnpm dev');
-  expect(one.text()).toContain('Keep this page open: it is stopped once there is one.');
+  expect(one.text()).toContain(
+    'Keep this page open: it is stopped if there is one within 10 minutes.',
+  );
 });

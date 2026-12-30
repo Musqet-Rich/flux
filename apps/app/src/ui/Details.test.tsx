@@ -63,6 +63,29 @@ test('on a phone they are over the chat with a way back, and hold the focus', ()
   expect(one.details()).toBeNull();
 });
 
+const begun = { turn: { id: 'turn-2', openedBy: 'message', ended: 5 } } as const;
+const marks = (one: DetailsPage): number => {
+  one.box(() => {
+    one.seam.line.page([], 0);
+  });
+  return one.seam.line.asked('value.set').length;
+};
+
+test('on a phone they hide the chat, so its result is read only once they are closed', () => {
+  const one = detailsPage(begun, { isPhone: true });
+  expect(marks(one)).toBe(0);
+  one.click('Back to the chat');
+  expect(one.seam.line.last('value.set').params).toMatchObject({ body: { name: 'seen' } });
+});
+
+test('made big over the chat they hide it as well', () => {
+  const one = detailsPage(begun);
+  one.click('Expand details');
+  expect(marks(one)).toBe(0);
+  one.click('Close details');
+  expect(one.seam.line.last('value.set').params).toMatchObject({ body: { name: 'seen' } });
+});
+
 test('another session has its own, and one that is gone has none', () => {
   const one = detailsPage({}, beside);
   act(() => {

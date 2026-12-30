@@ -54,6 +54,8 @@ const failureText = ({ name, state }: ListedCommand): string => {
   }
   const what = undone[name] ?? 'Something you asked for was not done';
   if (state.state === 'refused' || state.state === 'failed') return `${what}: ${why(state)}.`;
+  // It may have been done, with the answer lost.
+  if (name === 'task.stop') return `${what}, as far as is known: no answer in time.`;
   return `${what}: no answer in time.`;
 };
 

@@ -18,7 +18,9 @@ export const Screens = ({ parts, view }: { parts: AppParts; view: InboxView }): 
   const isBeside = details.isBeside && details.isShown && found !== undefined;
   // The details lie over the chat.
   const isCovered = isBeside && details.isBig;
-  const isShown = (isChat || !isPhone) && !isCovered;
+  // Over the chat they hide all of it on a phone, and elsewhere when they are big.
+  const isHidden = details.isShown && found !== undefined && (details.isBig || isPhone);
+  const isShown = (isChat || !isPhone) && !isHidden;
   const look = isBeside ? ` beside${isCovered ? ' big' : ''}` : '';
   return (
     <div className={`screens${isChat ? ' chat' : ''}${look}`}>
