@@ -15,14 +15,14 @@ const looks: Readonly<Record<Standing, string>> = {
 
 interface Props {
   standing: Standing;
-  // In a team, one that is done waits for its manager and not for the operator.
-  isMember?: boolean;
+  // In a team, one that is done or asks waits for its manager and not for the operator.
+  isForManager?: boolean;
 }
 
 // Colour only repeats what the words beside it say, so a screen reader passes over it.
-export const StandingDot = ({ standing, isMember = false }: Props): ReactElement => (
+export const StandingDot = ({ standing, isForManager = false }: Props): ReactElement => (
   <i
-    className={`dot ${isMember && standing === 'finished' ? 'off' : looks[standing]}`}
+    className={`dot ${isForManager && ['finished', 'needs_you'].includes(standing) ? 'off' : looks[standing]}`}
     aria-hidden="true"
   />
 );

@@ -3,6 +3,7 @@ import type { SessionRow } from '@flux/protocol';
 import { canPutAway } from './can-put-away.ts';
 import type { GroupName } from './group-of.ts';
 import { groupOf } from './group-of.ts';
+import { needsOperator } from './needs-operator.ts';
 import { placeKey } from './place-key.ts';
 import { sinceOf } from './since-of.ts';
 import type { Judge, Standing } from './standing.ts';
@@ -13,6 +14,8 @@ export interface InboxItem {
   standing: Standing;
   // By the operator, with its menu.
   canPutAway: boolean;
+  // It is in Needs you, and that is not for its manager to see to.
+  needsYou: boolean;
   // Below those that ask something.
   isDone: boolean;
   // Where it is among those like it.
@@ -48,14 +51,21 @@ const inOrder = (a: Placed, b: Placed): number =>
 
 const isSettled = ({ put }: Placed): boolean => put === 'settled';
 
-const item = (one: Placed, team: InboxItem[]): InboxItem => ({
+const item = (one: Placed, team: InboxItem[], hasManager = false): InboxItem => ({
   row: one.row,
   standing: one.standing,
   canPutAway: one.canPutAway,
+  needsYou: one.standing === 'needs_you' && needsOperator(one.row, hasManager),
   isDone: rank(one) === 1,
   key: one.key,
   team,
 });
+
+// By their titles, so that a team that is unfolded stays as it is while they come to stand
+// otherwise.
+const byTitle = new Intl.Collator('en', { numeric: true });
+const inTeam = ({ row: a }: Placed, { row: b }: Placed): number =>
+  byTitle.compare(a.title, b.title) || (a.session < b.session ? -1 : 1);
 
 const teamsOf = (placed: readonly Placed[], director: string | undefined): InboxItem[] => {
   const known = new Set(placed.map(({ row }) => row.session));
@@ -69,12 +79,15 @@ const teamsOf = (placed: readonly Placed[], director: string | undefined): Inbox
     else members.set(boss, [...(members.get(boss) ?? []), one]);
   }
   const shown = new Set<string>();
-  const withTeam = (one: Placed): InboxItem => {
+  const withTeam = (one: Placed, hasManager = false): InboxItem => {
     shown.add(one.row.session);
-    const team = (members.get(one.row.session) ?? []).filter(({ row }) => !shown.has(row.session));
+    const team = (members.get(one.row.session) ?? [])
+      .filter(({ row }) => !shown.has(row.session))
+      .toSorted(inTeam);
     return item(
       one,
-      team.map((member) => withTeam(member)),
+      team.map((member) => withTeam(member, true)),
+      hasManager,
     );
   };
   const items = heads.map((head) => withTeam(head));
