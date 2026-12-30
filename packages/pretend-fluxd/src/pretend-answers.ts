@@ -7,8 +7,8 @@ import type { PretendDetails } from './pretend-details.ts';
 import type { PretendFiles } from './pretend-files.ts';
 import { pretendFolders } from './pretend-folders.ts';
 import type { PretendLog } from './pretend-log.ts';
+import { pretendSearch } from './pretend-search.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
-import { pretendWorktree } from './pretend-worktree.ts';
 
 // An answer in one or more parts, or why there is none.
 export type Answered<M extends Method> = { parts: Requests[M]['result'][] } | { error: FrameError };
@@ -146,19 +146,6 @@ const cost = (
   return { parts: [{ dollars, unpriced: [...new Set(unpriced)], ...more }] };
 };
 
-const search = (
-  { log }: AnswersFrom,
-  { text }: Requests['search']['params'],
-): Answered<'search'> => {
-  const wanted = text.toLowerCase();
-  const hits = log.all().flatMap((one) => {
-    if (one.kind !== 'msg.user' && one.kind !== 'msg.agent') return [];
-    if (one.session === undefined || !one.body.text.toLowerCase().includes(wanted)) return [];
-    return [{ session: one.session, place: { log: one.log, seq: one.seq }, text: one.body.text }];
-  });
-  return { parts: [{ hits: hits.slice(-pageSize) }] };
-};
-
 // The next piece, for as long as whoever asks has not got it all.
 const detail = (
   long: LongTexts,
@@ -175,22 +162,22 @@ const detail = (
     : { parts: [piece] };
 };
 
-const worktree = (
-  { sessions }: AnswersFrom,
-  { session }: Requests['worktree.look']['params'],
-): Answered<'worktree.look'> =>
-  sessions.has(session)
-    ? { parts: [pretendWorktree(sessions, session)] }
-    : no('not_found', 'there is no such session');
-
 export const pretendAnswers: {
   list: typeof list;
   repos: typeof repos;
   values: typeof values;
   page: typeof page;
   cost: typeof cost;
-  search: typeof search;
+  search: typeof pretendSearch;
   detail: typeof detail;
   folders: typeof pretendFolders;
-  worktree: typeof worktree;
-} = { list, repos, values, page, cost, search, detail, folders: pretendFolders, worktree };
+} = {
+  list,
+  repos,
+  values,
+  page,
+  cost,
+  search: pretendSearch,
+  detail,
+  folders: pretendFolders,
+};

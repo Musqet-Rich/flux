@@ -5,6 +5,8 @@ import type { Clocks } from './clocks.ts';
 import type { Facts } from './facts.ts';
 import { holding } from './holding.ts';
 import type { LogFile } from './log-file.ts';
+import type { Sayings } from './sayings.ts';
+import { sayings } from './sayings.ts';
 import { sessionPage } from './session-page.ts';
 import type { Steps } from './steps.ts';
 import { stored } from './stored.ts';
@@ -19,7 +21,7 @@ type Command = OfKind<'command'>;
 type Result = OfKind<'command.result'>;
 type TurnEnd = OfKind<'turn.ended'>;
 
-export interface Reads {
+export interface Reads extends Sayings {
   // The versions in force, of one session or of all.
   values: <K extends EntryKind>(kind: K, session?: string) => OfKind<K>[];
   page: (asked: Page['params']) => Page['result'] | 'behind' | 'unknown_place';
@@ -154,6 +156,7 @@ export const reads = (
   toOurs: Clocks['toOurs'],
   run: Steps['run'],
 ): Reads => ({
+  ...sayings(file, holding(file).last, run),
   values: (kind, session) => run(() => inForce(kind, session)).filter(isOf(kind)),
   page: (asked) =>
     run(() => sessionPage(file, holding(file).last, (session) => queue(file, session), asked)),

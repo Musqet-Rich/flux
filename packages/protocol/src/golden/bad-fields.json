@@ -1178,9 +1178,15 @@
           {
             "session": "boxA-boxA_boxA-boxA_01-s1",
             "place": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 3 },
-            "text": "the relay"
+            "text": "the relay",
+            "found": [{ "at": 4, "length": 5 }],
+            "by": "agent",
+            "title": "Watch the relay",
+            "time": 1800000000000
           }
-        ]
+        ],
+        "unfinished": true,
+        "more": true
       },
       "bad": {
         "hits": ["x", ["x"], null],
@@ -1188,7 +1194,15 @@
         "hits.0.place": ["x", null],
         "hits.0.place.log": ["boxA-boxA_boxA-boxA_01", null],
         "hits.0.place.seq": [0, null],
-        "hits.0.text": [5, null]
+        "hits.0.text": [5, null],
+        "hits.0.found": ["x", ["x"], null],
+        "hits.0.found.0.at": [-1, null],
+        "hits.0.found.0.length": [-1, null],
+        "hits.0.by": ["odd", null],
+        "hits.0.title": [5, null],
+        "hits.0.time": [-1, null],
+        "unfinished": ["yes", null],
+        "more": ["yes", null]
       }
     },
     {

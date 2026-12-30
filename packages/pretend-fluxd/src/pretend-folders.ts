@@ -5,6 +5,7 @@ import { network } from './network.ts';
 import { pretendChanges } from './pretend-changes.ts';
 import { pretendFolderFiles } from './pretend-folder-files.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
+import { pretendWorktree } from './pretend-worktree.ts';
 
 type Answered = { parts: unknown[] } | { error: FrameError };
 
@@ -27,6 +28,11 @@ const answer = (
   }
   if (method === 'files.sent' && requests.isParams(method, params)) {
     return pretendFolderFiles.sent(sessions, params);
+  }
+  if (method === 'worktree.look' && requests.isParams(method, params)) {
+    return sessions.has(params.session)
+      ? { parts: [pretendWorktree(sessions, params.session)] }
+      : { error: { code: 'not_found', text: 'there is no such session' } };
   }
   return undefined;
 };

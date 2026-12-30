@@ -76,7 +76,15 @@ An entry **damaged** on the disk is never passed on, and to its peers the box sa
 
 A box is **caught up** with a peer when it holds, for every log, at least what that peer held when they connected.
 
-The session list, the values in force and the search index are worked out from the entries. They can be thrown away, and are rebuilt after every change of fluxd version **[assumed: seconds for 200 MB]**.
+The session list and the values in force are worked out from the entries. They can be thrown away, and are rebuilt after every change of fluxd version **[assumed: seconds for 200 MB]**.
+
+**The search index** is worked out from them too, but in a file of its own beside the log, as it may take minutes and nothing may wait for it:
+
+- In it are the titles of the sessions and what the operator and the agents said. Not in it: what tools did, what Flux itself or another session wrote, and text that was cut off and is only in the details.
+- It is a cache. If it is missing, damaged or of another version, it is made anew from the log. If it cannot be written, everything else goes on, and fluxd says so once.
+- It is filled in steps of a few milliseconds, for at most half of the time, so that no start and no turn waits for it. **[measured]** 200 MB with 222,603 entries: 36 s of work on a busy computer, 84 MB of file, and half of all steps took less than 2 ms. A search in it took 3 to 276 ms and let everything else go on at least every 10 ms.
+- It is many small tables, one for each 2 MB of text. In a single one SQLite tidies up now and then, which stopped everything for 60 to 260 ms.
+- It holds beginnings of words and where they are, not the text. **Whatever it finds is read again from the log,** and shown only if a page would show it. So a session that was deleted is not found from that moment on, whatever the index still holds. Its words are taken out of the file when its entries are erased (3.7).
 
 ### 2.5 The kinds of entry in 3.0
 

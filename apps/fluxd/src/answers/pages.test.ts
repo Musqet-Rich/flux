@@ -113,7 +113,7 @@ test('what this box cannot do is unsupported, and what makes no sense is refused
   const { greeted } = await answersWorld();
   const app = greeted();
   expect(app.refusal('later.method', {})).toBe('unsupported');
-  expect(app.refusal('search', { text: 'x' })).toBe('unsupported');
+  expect(app.refusal('pairing.open', { type: 'app' })).toBe('unsupported');
   expect(app.refusal('session.page', { session: 7 })).toBe('bad_request');
   expect(app.refusal('detail.get', { sort: 'text', id: 'x', from: 0 })).toBe('not_found');
   expect(app.parts('sessions.list', {})).toHaveLength(1);

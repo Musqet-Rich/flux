@@ -1,12 +1,13 @@
 import { entryKinds, repoName } from '@flux/protocol';
 
 import { must } from './must.ts';
+import { searchChecks } from './search-checks.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
 
 const section = '2-messages-versions, 2.4';
 
-// What the first screen lives on.
+// What the first screen lives on, and searching from it.
 export const listChecks: readonly SharedCheck[] = [
   sharedCheck(
     { section: '1-log, 3.3', name: 'the list has a line for a session, with what an app needs' },
@@ -117,4 +118,5 @@ export const listChecks: readonly SharedCheck[] = [
       );
     },
   ),
+  ...searchChecks,
 ];

@@ -252,7 +252,23 @@ const changes: Broken[] = [
   },
 ];
 
+const search: Broken[] = [
+  {
+    check: 'a message is found by its words, and leads to its place',
+    toApp: results((result) =>
+      Array.isArray(result['hits'])
+        ? { ...result, hits: result['hits'].map((hit: object) => ({ ...hit, found: [] })) }
+        : result,
+    ),
+  },
+  {
+    check: 'a title is found, and nothing of a session that was deleted',
+    toApp: results((result) => ('hits' in result ? { ...result, hits: [] } : result)),
+  },
+];
+
 export const brokenTurns: readonly Broken[] = [
+  ...search,
   ...turns,
   ...queue,
   ...steers,

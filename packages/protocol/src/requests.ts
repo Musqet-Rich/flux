@@ -13,6 +13,8 @@ import { folderFiles } from './folder-files.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
+import type { SearchHit } from './search-hit.ts';
+import { searchHit } from './search-hit.ts';
 import type { SessionRow } from './session-row.ts';
 import { sessionRow } from './session-row.ts';
 
@@ -82,9 +84,21 @@ export interface Requests extends BoxRequests, CostRequests {
   // The app has closed the session, and gets no more `queue`, `stream` and `tool` of it on this
   // connection. It counts for a page that is still being answered too. One that is not open is fine.
   'session.leave': { params: { session: string }; result: Record<string, unknown> };
+  // Titles, and what the operator and the agents said, the newest first. All words of `text` have to
+  // be in it (`searchText`), and it is never anything but words. Sessions that were deleted are not in
+  // it. It takes a moment, as `box.repos` does. If the same app asks again meanwhile, the question
+  // before is refused as `overtaken`. A hit that makes no sense is left out like a row of
+  // `sessions.list`.
+  //
+  // `unfinished`: some messages are not searched yet, as the box still reads them or its disk is
+  // full, so there may be more later. `more`: there are more than these, so more words help.
   search: {
     params: { text: string };
-    result: { hits: { session: string; place: Place; text: string }[] };
+    result: {
+      hits: SearchHit[];
+      unfinished?: boolean | undefined;
+      more?: boolean | undefined;
+    };
   };
   // The repos in the folder of this box that holds them, each once. `cut`: there may be more, as
   // looking took too long. It takes a moment, so the answers to later questions may come before it.
@@ -328,13 +342,9 @@ const results: Half<'result'> = {
   }),
   'session.leave': isRecord,
   search: isShape<Requests['search']['result']>({
-    hits: isList(
-      isShape<{ session: string; place: Place; text: string }>({
-        session: ids.isSession,
-        place: isPlace,
-        text: isString,
-      }),
-    ),
+    hits: isList(searchHit),
+    unfinished: isOptional(isBoolean),
+    more: isOptional(isBoolean),
   }),
   'box.repos': isShape<Requests['box.repos']['result']>({
     repos: isList(isBoxRepo),
@@ -395,6 +405,7 @@ const rowsOf = new Map<Method, { field: string; isRow: (row: unknown) => boolean
   ['sessions.list', { field: 'sessions', isRow: sessionRow }],
   ['values.list', { field: 'boxes', isRow: boxPresence }],
   ['box.repos', { field: 'repos', isRow: isBoxRepo }],
+  ['search', { field: 'hits', isRow: searchHit }],
   ['diff.list', { field: 'files', isRow: changedFiles.isFile }],
   ['files.list', { field: 'files', isRow: folderFiles.isFile }],
   ['files.sent', { field: 'files', isRow: folderFiles.isSent }],

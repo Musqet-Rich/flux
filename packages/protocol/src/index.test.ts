@@ -39,6 +39,8 @@ test('exports exactly the public names', () => {
     'repoName',
     'requests',
     'roomPath',
+    'searchPiece',
+    'searchText',
     'settings',
     'signIn',
     'stamps',
