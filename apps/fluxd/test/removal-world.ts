@@ -52,6 +52,7 @@ const partsWith = (
   details: { started: () => {}, ended: () => {}, over: () => {} },
   attachments: {
     path: () => '',
+    content: () => Buffer.from(''),
     hasAll: () => true,
     at: () => 0,
     take: () => true,

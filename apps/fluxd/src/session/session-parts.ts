@@ -44,7 +44,7 @@ export interface SessionParts {
   // The files that came with messages, and those that agents gave the person.
   readonly attachments: Pick<
     Attachments,
-    'path' | 'hasAll' | 'at' | 'take' | 'watch' | 'keep' | 'drop'
+    'path' | 'content' | 'hasAll' | 'at' | 'take' | 'watch' | 'keep' | 'drop'
   >;
   // Something could not be written, so it was not done either. For the person at this box.
   readonly trouble: (error: unknown) => void;

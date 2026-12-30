@@ -3,7 +3,9 @@ import type { PathBytes } from '../changes/path-text.ts';
 import { pathText } from '../changes/path-text.ts';
 import { lookOnly } from '../repos/look-only.ts';
 import type { Git } from '../repos/open-git.ts';
+import { RepoError } from '../repos/repo-error.ts';
 import type { Ran } from '../repos/run-program.ts';
+import { ownRepo } from './own-repo.ts';
 
 export interface NamesIn {
   // Of the session.
@@ -28,8 +30,19 @@ const startOf = ({ folder, parts }: NamesIn): { cwd: string; depth: number; befo
   };
 };
 
+// Nobody can say then what is left out, and a repo is where the sign-ins of a project are.
+const cannotTell = (): RepoError =>
+  new RepoError(
+    'git cannot read the repo of this folder, so Flux cannot tell what it leaves out, and shows nothing of it.',
+  );
+
+// How many folders the repo that git finds is above. Nothing if it finds none, or not its files.
+const upTo = ({ how, output }: Ran): number | undefined =>
+  how === 'done' ? output.split('../').length - 1 : undefined;
+
 // Those that git ignores there, by the rules of whatever repo the folder is in. None in no repo. One
-// that git knows is not ignored, whatever the rules say. Rejects with RepoError.
+// that git knows is not ignored, whatever the rules say. Rejects with RepoError, also if there is a
+// repo that git does not take for one.
 export const ignoredNames = async (
   git: Git,
   asked: NamesIn,
@@ -44,15 +57,25 @@ export const ignoredNames = async (
       input,
     });
   const input = asked.names.map((name) => `${before}${name}\0`).join('');
-  const ran = await run(cwd, ['check-ignore', '-z', '--stdin'], input);
+  const [ran, top, own] = await Promise.all([
+    run(cwd, ['check-ignore', '-z', '--stdin'], input),
+    run(cwd, ['rev-parse', '--show-cdup']),
+    ownRepo(asked.folder, asked.parts),
+  ]);
+  const isNoRepo = ran.how === 'missing' || (ran.how === 'failed' && noRepo.test(ran.said));
+  if (isNoRepo && own === undefined) return new Set();
+  if (isNoRepo) throw cannotTell();
   // Its code is 1 if it ignores none.
-  const isNone = ran.how === 'failed' && (ran.code === 1 || noRepo.test(ran.said));
-  if (isNone || ran.how === 'missing') return new Set();
-  mustBeDone(ran);
+  if (!(ran.how === 'failed' && ran.code === 1)) mustBeDone(ran);
+  const up = upTo(top);
+  if (own !== undefined && up !== depth - own) {
+    if (top.how === 'late') mustBeDone(top);
+    throw cannotTell();
+  }
+  if (ran.how !== 'done') return new Set();
   // A repo above the folder of the session may ignore all of it, as one for the settings in a home
   // folder does. That is not about what is in here.
-  const up = await run(cwd, ['rev-parse', '--show-cdup']);
-  if (up.output.split('../').length - 1 > depth) {
+  if ((up ?? 0) > depth) {
     const all = await run(asked.folder, ['check-ignore', '--quiet', '--', '.']);
     if (all.how === 'done') return new Set();
   }
