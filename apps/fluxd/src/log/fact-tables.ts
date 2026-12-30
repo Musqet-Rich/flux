@@ -9,13 +9,19 @@
 // - `message`: one of the messages that a page is so many of.
 // - `command`: of a result that a limited member gave, the command.
 // - `waits`: 1 for a message that waits in the queue or is held, 2 for one that is only to be known.
-// - `session` in `d_reports`: of the report itself, and NULL for an item of a queue that names it as given.
-// - `up_to`: the earlier ones of its session are given with it.
-// - `ended`: of a result, any but `started`; of a command, that it has such a one that counts.
+// - `session` in `d_reports`: of the report itself, or the manager that an order is of. NULL for an item
+//   of a queue that names a report as given.
+// - `part`: 0 for a report and for an item that names it, 1 if the earlier ones of its session are given with
+//   it. 2 for an order that its manager gave, and 3 for one that an item given to that manager names.
+// - `ended`: of a result, 0 for `started`, 1 for `done`, and 2 if it came to nothing; of a command, 1 if it
+//   has one that is not `started` and counts.
 //
 // SQLite keeps these words as they are, and its list of tables has to fit on the first page of the file.
 // If it does not, it moves to any other page, and a log with that one damaged cannot be read at all. So
 // they are written without the line breaks, and without `NOT NULL` where the primary key says it already.
+//
+// A log is worked out anew if these words are not the ones it was made with. So whoever changes only what a
+// column means has to change its words too, such as its name.
 export const factTables = `
   CREATE TABLE d_facts (
     log TEXT, seq INTEGER, stamp INTEGER NOT NULL, term INTEGER NOT NULL,
@@ -53,10 +59,10 @@ export const factTables = `
   CREATE INDEX d_about_id ON d_about (id);
   CREATE INDEX d_about_session ON d_about (session) WHERE session IS NOT NULL;
   CREATE TABLE d_reports (
-    log TEXT, seq INTEGER, id TEXT, key TEXT, session TEXT, up_to INTEGER NOT NULL,
-    PRIMARY KEY (log, seq, id)
+    log TEXT, seq INTEGER, id TEXT, part INTEGER, key TEXT, session TEXT,
+    PRIMARY KEY (log, seq, id, part)
   ) STRICT, WITHOUT ROWID;
-  CREATE INDEX d_reports_session ON d_reports (session, id, key);
+  CREATE INDEX d_reports_session ON d_reports (session, part, id, key);
   CREATE TABLE d_damaged (
     log TEXT, seq INTEGER, PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;

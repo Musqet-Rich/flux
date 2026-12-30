@@ -2,13 +2,15 @@ import type { KnownEntry } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { LogFile } from './log-file.ts';
+import { namedOrders } from './named-orders.ts';
 import { namedReports } from './named-reports.ts';
 import type { Place } from './place.ts';
 
 export type { Place };
 
 // Which commands and results are about a session. They are not of it, and a message or a title in
-// one has to go with it all the same (1-log, 3.7). It also keeps which reports an entry names.
+// one has to go with it all the same (1-log, 3.7). It also keeps which reports and orders an
+// entry names.
 export interface About {
   // `key`: the value that the entry is a version of.
   add: (entry: KnownEntry, key: string | null) => void;
@@ -34,6 +36,9 @@ const sessionOf = (entry: KnownEntry): string | null => {
   return entry.kind === 'command.result' ? textIn(entry.body.answer, 'session') : null;
 };
 
+// See `ended` in `factTables`.
+const endOf = { started: 0, done: 1, refused: 2, failed: 2 } as const;
+
 const commandsAbout = ({ sql }: LogFile): About => ({
   add: (entry) => {
     if (entry.kind !== 'command' && entry.kind !== 'command.result') return;
@@ -44,7 +49,7 @@ const commandsAbout = ({ sql }: LogFile): About => ({
       entry.body.id,
       sessionOf(entry),
       isResult ? 1 : 0,
-      entry.kind === 'command.result' && entry.body.state !== 'started' ? 1 : 0,
+      entry.kind === 'command.result' ? endOf[entry.body.state] : 0,
     );
   },
 
@@ -71,11 +76,13 @@ const commandsAbout = ({ sql }: LogFile): About => ({
 export const about = (file: LogFile): About => {
   const commands = commandsAbout(file);
   const reports = namedReports(file);
+  const orders = namedOrders(file);
   return {
     ...commands,
     add: (entry, key) => {
       commands.add(entry, key);
       reports.add(entry, key);
+      orders.add(entry);
     },
     forget: (place) => {
       reports.forget(place);
