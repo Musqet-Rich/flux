@@ -50,6 +50,16 @@ test('a page is not asked here for its queue, as the guard does not know the que
   expect(requests.isResult('session.page', { ...page, queue: null })).toBe(false);
 });
 
+test('what goes beside a page is exact entries, and an older box says nothing of it', () => {
+  const page = { entries: [], seen: {}, older: false, queue: [] };
+  expect(requests.isResult('session.page', { ...page, beside: ['{}'] })).toBe(true);
+  expect(requests.isResult('session.page', { ...page, beside: ['{}'], besideCut: true })).toBe(
+    true,
+  );
+  expect(requests.isResult('session.page', { ...page, beside: [{}] })).toBe(false);
+  expect(requests.isResult('session.page', { ...page, besideCut: 'yes' })).toBe(false);
+});
+
 const row = {
   session: 'boxA-boxA_boxA-boxA_01-s1',
   agent: 'claude',

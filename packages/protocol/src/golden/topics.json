@@ -161,6 +161,40 @@
       "good": true
     },
     {
+      "name": "a session whose last report needs somebody",
+      "of": "session",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "agent": "claude",
+        "title": "Fix it",
+        "reportsTo": "director",
+        "owner": "boxA-boxA_boxA-boxA_01",
+        "term": 1,
+        "queued": 0,
+        "active": 5,
+        "reportNeeds": "operator",
+        "reportKind": "done",
+        "reportStatus": "The fix is ready to ship."
+      },
+      "good": true
+    },
+    {
+      "name": "a session whose box does not say what the report is",
+      "of": "session",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "agent": "claude",
+        "title": "Fix it",
+        "reportsTo": "director",
+        "owner": "boxA-boxA_boxA-boxA_01",
+        "term": 1,
+        "queued": 0,
+        "active": 5,
+        "reportNeeds": "operator"
+      },
+      "good": true
+    },
+    {
       "name": "a session without its owner",
       "of": "session",
       "value": {

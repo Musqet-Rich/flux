@@ -92,7 +92,23 @@ export interface Requests extends BoxRequests, CostRequests {
     // given the question. `entries` stays one unbroken stretch, whose first is where the page before
     // begins: a waiting message inside it is in both, and one outside it only in `queue`. In parts,
     // both lists go on where the last part stopped.
-    result: { entries: string[]; seen: Held; older: boolean; queue?: string[] | undefined };
+    // `beside`: exact entries that are not of this session, or not of this page, and that its chat needs:
+    // the reports of other sessions that the wakes in it name, the `queue` entry of a message in it from
+    // Flux or a session, if that is on the page before, and each `session.stop`, `session.continue` and
+    // `queue.now` to this session from its stretch of time, with its results. They are in no order, one
+    // may come again with another page, and none counts for `seen` or as the first entry. An app that is
+    // connected gets the same by the topic `entries`: the reports once more, right before the wake.
+    // A report that is not here any more is left out. It has room of its own, 512 KB, so it takes nothing
+    // from `entries`. `besideCut`: that was not enough, and what is left out are the oldest, reports
+    // before the rest. Missing from an older box.
+    result: {
+      entries: string[];
+      seen: Held;
+      older: boolean;
+      queue?: string[] | undefined;
+      beside?: string[] | undefined;
+      besideCut?: boolean | undefined;
+    };
   };
   // The app has closed the session, and gets no more `queue`, `stream` and `tool` of it on this
   // connection. It counts for a page that is still being answered too. One that is not open is fine.
@@ -363,6 +379,8 @@ const results: Half<'result'> = {
     seen: isHeld,
     older: isBoolean,
     queue: isOptional(isTexts),
+    beside: isOptional(isTexts),
+    besideCut: isOptional(isBoolean),
   }),
   'session.leave': isRecord,
   search: isShape<Requests['search']['result']>({

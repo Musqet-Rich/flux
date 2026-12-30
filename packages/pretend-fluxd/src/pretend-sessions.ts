@@ -1,6 +1,7 @@
 import type {
   KnownEntry,
   QueueItem,
+  Report,
   RowStamps,
   SentRow,
   SessionRow,
@@ -9,10 +10,21 @@ import type {
 import { ids } from '@flux/protocol';
 
 import { freshState } from './fresh-state.ts';
+import type { PageGiven } from './pretend-beside.ts';
+import { pretendBeside } from './pretend-beside.ts';
 import type { PretendLog } from './pretend-log.ts';
 import { PretendTeam } from './pretend-team.ts';
 
 type QueueEntry = Extract<KnownEntry, { kind: 'queue' }>;
+
+type OfReport = Pick<SessionRow, 'reportNeeds' | 'reportKind' | 'reportStatus'>;
+
+// As one line of at most 200 letters.
+const inRow = ({ needs, kind, status }: Report): OfReport => {
+  const line = status.replaceAll(/\s+/gu, ' ').trim();
+  const reportStatus = line.length > 200 ? `${line.slice(0, 199)}…` : line;
+  return { reportNeeds: needs, reportKind: kind, reportStatus };
+};
 
 // What follows from the entries about sessions (1-log, 2.4; 4-session-life, 2.4). Worked out anew
 // each time, as there are few.
@@ -80,6 +92,16 @@ export class PretendSessions {
       );
   }
 
+  // What the chat needs beside this page of it.
+  beside(page: PageGiven): string[] {
+    return pretendBeside.ofPage(this.#log, page);
+  }
+
+  // New entries as every app is told of them.
+  live(entries: readonly string[]): string[] {
+    return pretendBeside.live(this.#log, entries);
+  }
+
   // Those that have not been given or removed.
   waiting(session: string): QueueEntry[] {
     return this.queueEntries(session).filter(
@@ -95,12 +117,12 @@ export class PretendSessions {
   }
 
   // Of the report on the last turn, as a real box says it.
-  #reportNeeds({ session, state }: SessionRow): string | undefined {
+  #reportNow({ session, state }: SessionRow): Report | undefined {
     if (state?.run !== 'needs_you') return undefined;
     const last = this.#log.ofSession(session).findLast((one) => one.kind === 'report');
     if (last?.kind !== 'report') return undefined;
-    const { turn, needs } = last.body;
-    return typeof turn === 'string' && turn !== state.turn?.id ? undefined : needs;
+    const { turn } = last.body;
+    return typeof turn === 'string' && turn !== state.turn?.id ? undefined : last.body;
   }
 
   rows(): SessionRow[] {
@@ -140,8 +162,8 @@ export class PretendSessions {
     }
     const asks = row.state?.why === 'question' ? this.#question(session) : undefined;
     if (asks !== undefined) row.asks = asks;
-    const needs = typeof reportsTo === 'string' ? this.#reportNeeds(row) : undefined;
-    if (needs !== undefined) row.reportNeeds = needs;
+    const report = typeof reportsTo === 'string' ? this.#reportNow(row) : undefined;
+    if (report) Object.assign(row, inRow(report));
     if (Object.keys(stamps).length > 0) row.stamps = stamps;
     return [row];
   }

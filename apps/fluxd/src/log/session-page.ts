@@ -1,6 +1,8 @@
-import type { Requests } from '@flux/protocol';
+import type { Entry, Requests } from '@flux/protocol';
 import { stamps } from '@flux/protocol';
 
+import type { Commands } from './beside.ts';
+import { beside } from './beside.ts';
 import type { LogFile } from './log-file.ts';
 import { stored } from './stored.ts';
 
@@ -12,6 +14,8 @@ type Page = Requests['session.page']['result'];
 // messages, all that the chat shows between them, and the values whose version in force was written
 // among them. Versions that were replaced are left out. The entries of a page are in the order of
 // the session, oldest first.
+//
+// What the chat needs of other sessions goes beside it (`beside.ts`), in room of its own.
 //
 // `until`: the page goes back to that entry, if it is further back and fits.
 // `behind`: this box holds less than the app has seen, and what it would give has gaps.
@@ -66,7 +70,15 @@ const logsOf = ({ file, session }: Desk): string[] => {
 const heldNow = (desk: Desk): Page['seen'] =>
   Object.fromEntries(logsOf(desk).map((log) => [log, desk.lastOf(log)]));
 
-const sinceSeen = (desk: Desk, seen: Page['seen']): Page => {
+// The entries of a page, and which commands go with it.
+interface Stretch {
+  entries: Entry[];
+  older: boolean;
+  commands: Commands;
+}
+
+// Nothing if it is more than a page.
+const sinceSeen = (desk: Desk, seen: Page['seen']): Stretch | undefined => {
   const { file, session } = desk;
   const places = logsOf(desk).map((log): [string, number] => [log, seen[log] ?? 0]);
   const messages = places.map(([log, last]) =>
@@ -79,10 +91,7 @@ const sinceSeen = (desk: Desk, seen: Page['seen']): Page => {
         .get(session, log, last, pageLength + 1)?.['n'],
     ),
   );
-  // More than a page: the app drops what it has and loads the end.
-  if (messages.reduce((sum, one) => sum + one, 0) > pageLength) {
-    return { entries: [], seen, older: true };
-  }
+  if (messages.reduce((sum, one) => sum + one, 0) > pageLength) return undefined;
   const isNew = `FROM d_facts AS f JOIN entries USING (log, seq)
     WHERE session = ? AND log = ? AND seq > ? AND (chat = 1 OR ${isInForce})`;
   const sizes = places.map(([log, last]) =>
@@ -90,16 +99,15 @@ const sinceSeen = (desk: Desk, seen: Page['seen']): Page => {
       file.sql(`SELECT total(octet_length(text)) AS n ${isNew}`).get(session, log, last)?.['n'],
     ),
   );
-  if (sizes.reduce((sum, one) => sum + one, 0) > mostText)
-    return { entries: [], seen, older: true };
+  if (sizes.reduce((sum, one) => sum + one, 0) > mostText) return undefined;
   const entries = places
     .flatMap(([log, last]) =>
       file.sql(`SELECT term, stamp, log, seq, text ${isNew}`).all(session, log, last),
     )
-    .map((row) => ({ at: toStamped(row), text: stored.sound(row).text }))
+    .map((row) => ({ at: toStamped(row), one: stored.sound(row) }))
     .toSorted((a, b) => stamps.inSession(a.at, b.at))
-    .map(({ text }) => text);
-  return { entries, seen: heldNow(desk), older: false };
+    .map(({ one }) => one);
+  return { entries, older: false, commands: { from: 0, below: Number.MAX_SAFE_INTEGER, seen } };
 };
 
 const range = `f.session = ? AND (f.term, f.stamp, f.log, f.seq) >= (?, ?, ?, ?)
@@ -154,21 +162,50 @@ const beginning = ({ file, session }: Desk, bound: Bound, until: Bound | undefin
   return messages.get(session, ...until, 1) === undefined ? start : until;
 };
 
-const pageBefore = (desk: Desk, bound: Bound, until?: Bound): Omit<Page, 'seen'> => {
+const pageBefore = (desk: Desk, bound: Bound, until?: Bound): Stretch => {
   const { file, session } = desk;
   const from = beginning(desk, bound, until);
   const cut = fitting(file, session, from, bound);
   const within = [session, ...(cut ?? from), ...bound] as const;
-  const entries = file
+  const rows = file
     .sql(
       `SELECT log, seq, text FROM (${placesIn}) JOIN entries USING (log, seq)
        ORDER BY term, stamp, log, seq`,
     )
     .all(...within, ...within);
+  const entries = rows.map((row) => stored.sound(row));
+  const older = from !== start || cut !== undefined;
+  // Where this page begins the one before it ends, so between them they have every command once.
+  const [, first] = bound;
   return {
-    entries: entries.map((row) => stored.sound(row).text),
-    older: from !== start || cut !== undefined,
+    entries,
+    older,
+    commands: { from: older ? (entries[0]?.stamp ?? first) : 0, below: first, seen: {} },
   };
+};
+
+const toPage = ({ file, session }: Desk, found: Stretch, seen: Page['seen']): Page => {
+  const { texts, cut } = beside.ofPage(file, session, found.entries, found.commands);
+  return {
+    entries: found.entries.map(({ text }) => text),
+    seen,
+    older: found.older,
+    beside: texts,
+    ...(cut && { besideCut: true }),
+  };
+};
+
+// More than a page of new ones: the app drops what it has and loads the end.
+const tooMany = (seen: Page['seen']): Page => ({ entries: [], seen, older: true, beside: [] });
+
+const newestOf = (
+  desk: Desk,
+  seen: Page['seen'],
+  back: Bound | undefined,
+  newer: boolean,
+): Page => {
+  const found = newer ? sinceSeen(desk, seen) : pageBefore(desk, end, back);
+  return found ? toPage(desk, found, heldNow(desk)) : tooMany(seen);
 };
 
 export const sessionPage = (
@@ -181,14 +218,12 @@ export const sessionPage = (
   if (Object.entries(seen).some(([log, last]) => lastOf(log) < last)) return 'behind';
   const back = until && placeOf(desk, until);
   if (before === undefined) {
-    const page = newer
-      ? sinceSeen(desk, seen)
-      : { ...pageBefore(desk, end, back), seen: heldNow(desk) };
+    const page = newestOf(desk, seen, back, newer);
     // However old they are, as they may lie before the page.
     return { ...page, queue: queueOf(session).map(({ text }) => text) };
   }
   const place = placeOf(desk, before);
   if (place === undefined) return 'unknown_place';
   // With an older page the app has seen no more of the new entries than it had before.
-  return { ...pageBefore(desk, place, back), seen };
+  return toPage(desk, pageBefore(desk, place, back), seen);
 };

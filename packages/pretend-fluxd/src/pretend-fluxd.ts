@@ -116,7 +116,7 @@ class Box {
   // The entries, and the new row of each session they are about.
   #toAll(entries: string[], about: readonly string[]): void {
     const rows = about.flatMap((session) => this.#sessions.row(session));
-    this.apps.toAll('entries', { entries });
+    this.apps.toAll('entries', { entries: this.#sessions.live(entries) });
     for (const row of rows) this.apps.toAll('session', row);
   }
 
