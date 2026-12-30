@@ -53,7 +53,13 @@ const handNavigation = (place: Watchable<Place>): Navigation => ({
     place.set({ ...place.now(), isDetails: true });
   },
   closeDetails: () => {
-    place.set({ ...place.now(), isDetails: undefined });
+    place.set({ ...place.now(), isDetails: undefined, isFile: undefined });
+  },
+  openFile: () => {
+    place.set({ ...place.now(), isFile: true });
+  },
+  closeFile: () => {
+    place.set({ ...place.now(), isFile: undefined });
   },
   openSettings: (page) => {
     place.set({ ...place.now(), settings: { page } });
