@@ -106,6 +106,23 @@ test('a session that comes back after its words were taken out is found again', 
   expect(await world.found('relay')).toEqual(['one: the relay']);
 });
 
+test('an index that is made anew does not keep the words of sessions that are to be erased', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'zebrafish');
+  world.deleted(one);
+  world.created(two, 'x');
+  world.say(two, 'the relay');
+  world.deleted(two);
+  world.pass(week);
+  world.work();
+  expect(world.filesWith('zebrafish')).toEqual([]);
+  world.deleted(two, false);
+  world.work();
+  expect(await world.found('relay')).toEqual(['two: the relay']);
+  expect(world.filesWith('zebrafish')).toEqual([]);
+});
+
 test('an entry that was damaged is found once it is good again', async () => {
   const world = await searchWorld();
   world.created(one, 'x');

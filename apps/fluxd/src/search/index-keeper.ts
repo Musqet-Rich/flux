@@ -72,7 +72,8 @@ export class IndexKeeper {
     return this.#index;
   }
 
-  // Whether all that was in the log at some moment since the start is in the index.
+  // Whether all that was in the log at some moment since the start is in the index, and nothing kept
+  // it from following since.
   get isWhole(): boolean {
     return this.#isWhole;
   }
@@ -147,10 +148,24 @@ export class IndexKeeper {
     }
   }
 
-  #fill(): boolean {
+  // Only what is to be written needs room, so an index that lacks nothing stays whole on a full disk.
+  #room(): void {
     mustHaveRoom(dirname(this.#options.path));
-    this.#index ??= new SearchIndex(this.#options.path);
-    return this.#filling.step(this.#index);
+  }
+
+  #fill(): boolean {
+    try {
+      if (this.#index === undefined) {
+        this.#room();
+        this.#index = new SearchIndex(this.#options.path);
+      }
+      return this.#filling.step(this.#index, () => {
+        this.#room();
+      });
+    } catch (error) {
+      this.#isWhole = false;
+      throw error;
+    }
   }
 
   #step(): boolean {
@@ -161,6 +176,7 @@ export class IndexKeeper {
       this.#cleaning = cleanIndex(this.#options.store);
     }
     if (this.#cleaning === undefined || this.#index === undefined) return false;
+    this.#room();
     const cleaned = this.#cleaning.step(this.#index);
     if (cleaned === 'anew') this.#anew();
     if (cleaned !== 'more') this.#cleaning = undefined;
@@ -173,6 +189,8 @@ export class IndexKeeper {
     this.#index = undefined;
     this.#isWhole = false;
     this.#cleaning = undefined;
+    // Words that were taken out come back with the others, until the log has erased them.
+    this.#isCleaningDue = true;
     searchFile.remove(path);
     this.#filling = fillIndex(store);
   }

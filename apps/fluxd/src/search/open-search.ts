@@ -31,9 +31,19 @@ const inTurns = (isOver: () => boolean): (() => Promise<void>) => {
   };
 };
 
-const catchUp = async (keeper: IndexKeeper, turn: () => Promise<void>): Promise<void> => {
+// Of about 16 KB of text each. Enough for what was said a moment ago. A whole log that came from
+// another box may take minutes, and nobody waits for that.
+const mostSteps = 50;
+
+// Says whether the index has all of the log now.
+const catchUp = async (
+  keeper: IndexKeeper,
+  turn: () => Promise<void>,
+  left = mostSteps,
+): Promise<boolean> => {
   await turn();
-  if (keeper.catchUp()) await catchUp(keeper, turn);
+  if (!keeper.catchUp()) return keeper.isWhole;
+  return left > 1 && catchUp(keeper, turn, left - 1);
 };
 
 const answer = async (
@@ -41,14 +51,14 @@ const answer = async (
   words: readonly string[],
   turn: () => Promise<void>,
 ): Promise<Answer | { error: FrameError }> => {
-  await catchUp(keeper, turn);
+  const isAll = await catchUp(keeper, turn);
   const { index } = keeper;
   if (index === undefined) return no('failed', 'this box cannot search at the moment');
   try {
     const { hits, isMore } = await findMessages({ index, store }, words, turn);
     return {
       hits,
-      ...(!keeper.isWhole && { unfinished: true }),
+      ...(!(isAll && keeper.isWhole) && { unfinished: true }),
       ...(isMore && { more: true }),
     };
   } catch (error) {

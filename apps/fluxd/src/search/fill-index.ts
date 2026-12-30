@@ -8,7 +8,8 @@ type Log = Pick<LogStore, 'held' | 'last' | 'saidAfter' | 'saidAt'>;
 export interface Filling {
   // Something was written since.
   changed: (change: Change) => void;
-  step: (index: SearchIndex) => boolean;
+  // `room` throws if nothing can be written now.
+  step: (index: SearchIndex, room: () => void) => boolean;
 }
 
 // So often what was written is moved out of the side file.
@@ -30,8 +31,9 @@ export const fillIndex = (store: Log): Filling => {
       for (const log of change.logs) logs.add(log);
       mended.push(...change.mended);
     },
-    step: (index) => {
+    step: (index, room) => {
       if (mended.length > 0) {
+        room();
         addMended(index);
         return true;
       }
@@ -42,6 +44,7 @@ export const fillIndex = (store: Log): Filling => {
         logs.delete(log);
         return true;
       }
+      room();
       index.add(log, store.saidAfter(log, done));
       steps += 1;
       if (steps % settleEvery === 0) index.settle();
