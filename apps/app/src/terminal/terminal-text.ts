@@ -42,13 +42,15 @@ interface Around {
   name: string;
   // Whether a box can be reached at all.
   isReady: boolean;
+  // It is the terminal of the box and not of a session.
+  isOfBox?: boolean;
 }
 
 // Why nothing can be typed now, if so.
 const off = (
   { why }: Pick<TerminalView, 'why'>,
   owner: SessionRow['owner'],
-  { boxes, values, name, isReady }: Around,
+  { boxes, values, name, isReady, isOfBox = false }: Around,
 ): string | undefined => {
   if (!isReady) return 'No box can be reached now.';
   if (boxes.find(({ box }) => box === owner)?.awake === false || why === 'away') {
@@ -58,7 +60,11 @@ const off = (
   const lacks =
     info?.kind === 'box.info' && !info.body.features.some((one) => one === terminalAsks.name);
   if (lacks || why === 'unsupported') return `${name} has an older Flux, without a terminal.`;
-  if (why === 'no_folder') return 'The folder of this session is not there now.';
+  if (why === 'no_folder') {
+    return isOfBox
+      ? `The folder where ${name} keeps its repos is not there now.`
+      : 'The folder of this session is not there now.';
+  }
   if (why === 'not_found') return `${name} does not know this session.`;
   return undefined;
 };

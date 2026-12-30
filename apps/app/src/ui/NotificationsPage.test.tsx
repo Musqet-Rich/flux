@@ -111,3 +111,9 @@ test('everything can be muted for a while, and a time that is over is none', () 
   choosers.choose(one.page, 'Mute everything', 'Not muted');
   expect(choosers.now(one.page, 'Mute everything')).toBe('Not muted');
 });
+
+test('from and until the same time is said to be never quiet', () => {
+  const same = 'Both are the same time, so it is never quiet.';
+  expect(text(opened({ quiet }))).not.toContain(same);
+  expect(text(opened({ quiet: { ...quiet, to: quiet.from } }))).toContain(same);
+});

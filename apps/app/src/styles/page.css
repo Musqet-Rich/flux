@@ -14,6 +14,10 @@
   background: var(--danger);
   color: var(--dangerfg);
 }
+/* In the list it is below the bar, which has kept clear of the notch. */
+.left .banner {
+  padding-top: 6px;
+}
 .banner .btn {
   background: transparent;
   border-color: currentColor;

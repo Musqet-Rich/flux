@@ -10,7 +10,7 @@ const isAsked = (): boolean =>
 test('the browser asks before the page goes only while a file is on its way', async () => {
   const { promise, resolve } = Promise.withResolvers<{ has: number }>();
   const uploads = new Uploads(() => promise);
-  askBeforeLeaving(window, uploads);
+  askBeforeLeaving(window, [uploads]);
   expect(isAsked()).toBe(false);
   uploads.send([{ id: 'a', blob: new Blob(['abc']) }]);
   expect(isAsked()).toBe(true);

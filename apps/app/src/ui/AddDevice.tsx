@@ -8,7 +8,7 @@ import type { AppParts } from '../page/app-parts.ts';
 import { LetInStep } from './LetInStep.tsx';
 
 interface Props {
-  parts: Pick<AppParts, 'connection' | 'clock'>;
+  parts: Pick<AppParts, 'connection' | 'clock' | 'questions'>;
   view: MembersView;
 }
 
@@ -23,7 +23,7 @@ const closeNames = {
 // Letting in a new device, from its link to its yes (3-security, 3.1). One at a time, and it
 // ends when the page is left.
 export const AddDevice = ({ parts, view }: Props): ReactElement => {
-  const letIn = useLetIn(parts.connection);
+  const letIn = useLetIn(parts);
   const state = useWatched(letIn);
   const place = useRef<HTMLElement>(null);
   const canOpen = state.is === 'none' || state.is === 'ended';

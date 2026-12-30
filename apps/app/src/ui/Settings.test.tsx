@@ -173,3 +173,51 @@ test('what a normal send does can be chosen', () => {
   expect(choosers.now(one.page, 'What a normal send does')).toBe('Queue');
   expect(text(one)).toContain('A message already sent stays as it was.');
 });
+
+test('removing merged worktrees is on, says what goes with them, and can be turned off', () => {
+  const one = openPage([], { settings: { page: 'defaults' } });
+  const [tick] = one.page.querySelectorAll<HTMLInputElement>('dialog input[type="checkbox"]');
+  expect(tick?.closest('label')?.textContent).toBe('Remove merged worktrees');
+  expect(tick?.checked).toBe(true);
+  expect(text(one)).toContain('Ignored files in it, such as .env, are deleted too.');
+  act(() => {
+    tick?.click();
+  });
+  expect(tick?.checked).toBe(false);
+  const name = 'remove-merged-worktrees';
+  expect(lastSet(one)).toMatchObject({ body: { name, value: false } });
+});
+
+test('"Saved." is gone when the settings are opened again, and the value stays', async () => {
+  const one = openPage([], { settings: { page: 'defaults' } });
+  choosers.choose(one.page, settle, 'Never');
+  one.box(() => {
+    one.seam.line.answer(one.seam.line.last('value.set'), { stamp: 5 });
+  });
+  await one.settled();
+  // Another page is not the end of it.
+  one.click('Appearance');
+  one.click('Defaults');
+  expect(text(one)).toContain('Saved.');
+  one.click('Close settings');
+  one.click('Settings');
+  one.click('Defaults');
+  expect(text(one)).not.toContain('Saved.');
+  expect(choosers.now(one.page, settle)).toBe('Never');
+  // The next change goes over the one that was saved.
+  choosers.choose(one.page, settle, '1 day');
+  expect(lastSet(one)).toMatchObject({ body: { value: 1 }, stamp: 5 });
+});
+
+test('a change that is refused after the settings were closed is still told', async () => {
+  const one = openPage([], { settings: { page: 'defaults' } });
+  choosers.choose(one.page, settle, 'Never');
+  one.click('Close settings');
+  one.box(() => {
+    one.seam.line.refuse(one.seam.line.last('value.set'), 'newer');
+  });
+  await one.settled();
+  one.click('Settings');
+  one.click('Defaults');
+  expect(text(one)).toContain('Not saved: it was changed somewhere else just now.');
+});
