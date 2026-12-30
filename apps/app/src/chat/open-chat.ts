@@ -1,3 +1,5 @@
+import type { Place as LogPlace } from '@flux/protocol';
+
 import type { Connection } from '../connection/connection.ts';
 import type { SessionFeed, SessionView } from '../connection/live-session.ts';
 import type { Watched } from '../connection/watched.ts';
@@ -10,7 +12,8 @@ export interface OpenChat {
 }
 
 export interface Chat extends Watched<OpenChat | null> {
-  loadOlder: () => void;
+  // `until`: a message further back that is wanted.
+  loadOlder: (until?: LogPlace) => void;
 }
 
 // Follows the session that is open, and leaves it when another is opened. Not tied to a screen, so
@@ -48,8 +51,8 @@ export const openChat = (
   return {
     now: open.now,
     watch: open.watch,
-    loadOlder: () => {
-      feed?.loadOlder();
+    loadOlder: (until) => {
+      feed?.loadOlder(until);
     },
   };
 };

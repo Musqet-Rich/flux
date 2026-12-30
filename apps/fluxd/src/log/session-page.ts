@@ -5,6 +5,7 @@ import type { LogFile } from './log-file.ts';
 import { stored } from './stored.ts';
 
 type Asked = Requests['session.page']['params'];
+type Place = NonNullable<Asked['before']>;
 type Page = Requests['session.page']['result'];
 
 // A session as the app loads it: its end first, then further back (1-log, 3.3). A page is so many
@@ -12,6 +13,7 @@ type Page = Requests['session.page']['result'];
 // among them. Versions that were replaced are left out. The entries of a page are in the order of
 // the session, oldest first.
 //
+// `until`: the page goes back to that entry, if it is further back and fits.
 // `behind`: this box holds less than the app has seen, and what it would give has gaps.
 // `unknown_place`: there is nothing at `before`, so nothing can be before it.
 
@@ -41,6 +43,8 @@ const toBound = (row: Record<string, unknown>): Bound => {
   const { term, stamp, log, seq } = toStamped(row);
   return [term, stamp, log, seq];
 };
+
+const toPlaced = ([term, stamp, log, seq]: Bound): Stamped => ({ term, stamp, log, seq });
 
 interface Desk {
   file: LogFile;
@@ -124,16 +128,35 @@ const fitting = (file: LogFile, session: string, from: Bound, to: Bound): Bound 
   return undefined;
 };
 
-const pageBefore = ({ file, session }: Desk, bound: Bound): Omit<Page, 'seen'> => {
-  const rows = file
-    .sql(
-      `SELECT term, stamp, log, seq FROM d_facts
-       WHERE session = ? AND message = 1 AND (term, stamp, log, seq) < (?, ?, ?, ?)
-       ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT ?`,
-    )
-    .all(session, ...bound, pageLength + 1);
+const placeOf = ({ file, session }: Desk, { log, seq }: Place): Bound | undefined => {
+  const row = file
+    .sql('SELECT term, stamp, log, seq FROM d_facts WHERE log = ? AND seq = ? AND session = ?')
+    .get(log, seq, session);
+  return row && toBound(row);
+};
+
+const isBefore = (one: Bound, other: Bound): boolean =>
+  stamps.inSession(toPlaced(one), toPlaced(other)) < 0;
+
+// Where a page begins, by its messages. `start` if there is no message before that. `until`: it goes
+// back to that one if it is further.
+const beginning = ({ file, session }: Desk, bound: Bound, until: Bound | undefined): Bound => {
+  const messages = file.sql(
+    `SELECT term, stamp, log, seq FROM d_facts
+     WHERE session = ? AND message = 1 AND (term, stamp, log, seq) < (?, ?, ?, ?)
+     ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT ?`,
+  );
+  const rows = messages.all(session, ...bound, pageLength + 1);
   const oldest = rows.length > pageLength ? rows.at(-2) : undefined;
-  const from = oldest === undefined ? start : toBound(oldest);
+  if (oldest === undefined) return start;
+  const from = toBound(oldest);
+  if (until === undefined || !isBefore(until, from)) return from;
+  return messages.get(session, ...until, 1) === undefined ? start : until;
+};
+
+const pageBefore = (desk: Desk, bound: Bound, until?: Bound): Omit<Page, 'seen'> => {
+  const { file, session } = desk;
+  const from = beginning(desk, bound, until);
   const cut = fitting(file, session, from, bound);
   const within = [session, ...(cut ?? from), ...bound] as const;
   const entries = file
@@ -144,7 +167,7 @@ const pageBefore = ({ file, session }: Desk, bound: Bound): Omit<Page, 'seen'> =
     .all(...within, ...within);
   return {
     entries: entries.map((row) => stored.sound(row).text),
-    older: oldest !== undefined || cut !== undefined,
+    older: from !== start || cut !== undefined,
   };
 };
 
@@ -152,19 +175,20 @@ export const sessionPage = (
   file: LogFile,
   lastOf: (log: string) => number,
   queueOf: (session: string) => { text: string }[],
-  { session, seen, before, newer = false }: Asked,
+  { session, seen, before, until, newer = false }: Asked,
 ): Page | 'behind' | 'unknown_place' => {
   const desk: Desk = { file, session, lastOf };
   if (Object.entries(seen).some(([log, last]) => lastOf(log) < last)) return 'behind';
+  const back = until && placeOf(desk, until);
   if (before === undefined) {
-    const page = newer ? sinceSeen(desk, seen) : { ...pageBefore(desk, end), seen: heldNow(desk) };
+    const page = newer
+      ? sinceSeen(desk, seen)
+      : { ...pageBefore(desk, end, back), seen: heldNow(desk) };
     // However old they are, as they may lie before the page.
     return { ...page, queue: queueOf(session).map(({ text }) => text) };
   }
-  const row = file
-    .sql('SELECT term, stamp, log, seq FROM d_facts WHERE log = ? AND seq = ? AND session = ?')
-    .get(before.log, before.seq, session);
-  if (row === undefined) return 'unknown_place';
+  const place = placeOf(desk, before);
+  if (place === undefined) return 'unknown_place';
   // With an older page the app has seen no more of the new entries than it had before.
-  return { ...pageBefore(desk, toBound(row)), seen };
+  return { ...pageBefore(desk, place, back), seen };
 };

@@ -70,11 +70,17 @@ export interface Requests extends BoxRequests, CostRequests {
   // on this connection, from the moment the box gets it. An error opens nothing. The row of a session
   // that `sessions.list` leaves out, as it was settled long ago, comes after it by the topic `session`,
   // with `unlisted`.
+  //
+  // `until`: an entry further back that the app is after. The page then goes back to it at once, if
+  // that is more than 50, but never over the size of a page, so the app looks whether it has it and
+  // asks on. One that is not in the session changes nothing, and a box of an earlier 3.0 does not
+  // know the field. With `newer` it means nothing.
   'session.page': {
     params: {
       session: string;
       seen: Held;
       before?: Place | undefined;
+      until?: Place | undefined;
       newer?: boolean | undefined;
     };
     // `older`: there are more than these, either way. With `newer` there is then more than a page of
@@ -296,6 +302,7 @@ const params: Half<'params'> = {
     session: ids.isSession,
     seen: isHeld,
     before: isOptional(isPlace),
+    until: isOptional(isPlace),
     newer: isOptional(isBoolean),
   }),
   'session.leave': isShape<{ session: string }>({ session: ids.isSession }),

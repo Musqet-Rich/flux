@@ -160,6 +160,10 @@ const pages: Broken[] = [
     ),
   },
   {
+    check: 'a page goes back to an old message that an app is after',
+    toBox: params('session.page', ({ until: _until, ...rest }) => rest),
+  },
+  {
     check: 'after a break an app gets exactly what it has missed',
     toBox: params('session.page', (rest) => ({ ...rest, newer: false })),
   },
