@@ -122,7 +122,7 @@ const otherAccount = ({ picked, using, all }: BoxAccounts, name: string): WhyWai
   );
   const meant = expected === undefined ? 'the account of this box' : fullName(expected);
   return {
-    text: `Claude Code on ${name} is not signed in to ${meant}, but to another account, so nothing is sent.${isAlike ? ' It has the same name, as when one person is in two organisations.' : ''} ${others.length === 0 ? 'Sign' : 'Pick one here, or sign'} in to ${meant} there, in a terminal:`,
+    text: `Claude Code on ${name} is not signed in to ${meant}, but to another account, so nothing is sent.${isAlike ? ' It has the same name, as when one person is in two organisations.' : ''} ${others.length === 0 ? 'Sign' : 'Pick one here, or sign'} in to ${meant} on that computer itself, in its own terminal:`,
     command: 'claude auth login',
     accounts: others,
     goOn: lookAgain,

@@ -1,4 +1,4 @@
-import type { Frame, Requests, Topic, TopicData } from '@flux/protocol';
+import type { Frame, Requests, TerminalRequests, Topic, TopicData } from '@flux/protocol';
 import { entryKinds, rcFormat, topics } from '@flux/protocol';
 
 import { Asker } from './asker.ts';
@@ -35,7 +35,7 @@ export interface ConnectionOptions {
   version: string;
 }
 
-type Read = 'search' | 'session.cost' | 'box.repos';
+type Read = 'search' | 'session.cost' | 'box.repos' | keyof TerminalRequests;
 type Once = 'pairing.open' | 'pairing.answer' | 'pairing.cancel';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 
@@ -106,7 +106,8 @@ export class Connection implements Watched<LineState> {
     this.#commander.dismiss(id);
   };
 
-  // Reads something. Asked again by itself if the line breaks. Fails with an `AskError`.
+  // Reads something. Asked again by itself if the line breaks, but for a command at the terminal.
+  // Fails with an `AskError`.
   readonly ask = <M extends Read>(
     method: M,
     params: Requests[M]['params'],

@@ -24,7 +24,7 @@ export const InviteLink = ({ link, until }: Props): ReactElement => (
     <QrCode text={link} label="Code with the link, for the camera" />
     <code className="link">{link}</code>
     <div className="acts">
-      <CopyButton label="Copy link" text={link} />
+      <CopyButton of={link} read={() => link} label="Copy link" />
       <ShareButton text={link} />
     </div>
     <p className="small muted">

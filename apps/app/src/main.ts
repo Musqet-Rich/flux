@@ -14,6 +14,7 @@ import './styles/markdown.css';
 import './styles/new.css';
 import './styles/settings.css';
 import './styles/details.css';
+import './styles/terminal.css';
 import './styles/phone.css';
 import { PageGuard } from './ui/PageGuard.tsx';
 

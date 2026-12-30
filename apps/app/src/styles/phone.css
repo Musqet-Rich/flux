@@ -40,7 +40,8 @@
 }
 /* The browser of an iPhone zooms in on a field whose text is smaller than this. */
 @media (pointer: coarse) {
-  .field {
+  .field,
+  .tin input {
     font-size: max(16px, 1em);
   }
 }

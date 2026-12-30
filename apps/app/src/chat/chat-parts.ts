@@ -2,6 +2,8 @@ import type { Connection } from '../connection/connection.ts';
 import type { FileParts } from '../files/file-parts.ts';
 import { fileParts } from '../files/file-parts.ts';
 import type { Navigation } from '../page/navigation.ts';
+import type { Terminals } from '../terminal/terminals.ts';
+import { terminals } from '../terminal/terminals.ts';
 import type { BoxAnswers } from './box-answers.ts';
 import { boxAnswers } from './box-answers.ts';
 import type { ChatActions } from './chat-actions.ts';
@@ -23,6 +25,8 @@ export interface ChatParts extends FileParts {
   actions: ChatActions;
   // What the operator says about the accounts of a box.
   answers: BoxAnswers;
+  // What was typed and said at the terminals beside the chats.
+  terminals: Terminals;
 }
 
 // What a chat has besides its screen: all of it lives as long as the page.
@@ -39,5 +43,6 @@ export const chatParts = (connection: Connection, navigation: Navigation): ChatP
     deliveries: sent,
     actions: chatActions(connection, written, sent, files.attached),
     answers: boxAnswers(connection),
+    terminals: terminals(connection),
   };
 };

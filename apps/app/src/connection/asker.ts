@@ -26,6 +26,8 @@ interface Open {
   frame: Frame;
   insist: boolean;
   once: boolean;
+  // One of `onlyOnce`.
+  isCommand: boolean;
   sent: (() => void) | undefined;
   parts: unknown[];
   timer?: ReturnType<typeof setTimeout> | undefined;
@@ -39,6 +41,9 @@ const isTooBig = (frame: Frame): boolean =>
 
 const closed = (): AskError => AskError.own('closed', 'the connection was closed');
 const away = (): AskError => AskError.own('away', 'there is no line to a box');
+
+// What must never be done twice. Once it may have gone out, only the operator can say "again".
+const onlyOnce: ReadonlySet<Method> = new Set<Method>(['terminal.run']);
 
 // Every question that has no answer yet.
 export class Asker {
@@ -81,6 +86,7 @@ export class Asker {
       frame,
       insist,
       once,
+      isCommand: onlyOnce.has(method),
       sent,
       parts: [],
       finish: (parts) => {
@@ -145,10 +151,11 @@ export class Asker {
   lost(): void {
     this.#send = undefined;
     for (const { timer } of this.#open.values()) clearTimeout(timer);
-    const over = [...this.#open].filter(([, { once }]) => once);
-    for (const [id, { fail }] of over) {
+    const over = [...this.#open].filter(([, { once, isCommand }]) => once || isCommand);
+    for (const [id, { once, fail }] of over) {
       this.#open.delete(id);
-      fail(away());
+      // A command may have arrived, so it is no `away`.
+      fail(once ? away() : AskError.own('no_answer', 'the line broke before the box had answered'));
     }
   }
 

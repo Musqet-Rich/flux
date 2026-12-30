@@ -7,7 +7,7 @@ export const CodeBlock = ({ language, text }: { language: string; text: string }
   <div className="cb">
     <div className="small muted">
       <span className="ell">{language === '' ? 'text' : language}</span>
-      <CopyButton label="Copy code" text={text} />
+      <CopyButton of={text} read={() => text} label="Copy code" />
     </div>
     {/* Reached with the keys, as it scrolls to the side. */}
     {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
