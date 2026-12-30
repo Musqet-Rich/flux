@@ -40,6 +40,33 @@ test('a fluxd that dies while it compacts leaves a session that goes on', async 
   expect(now.state(session)).toMatchObject({ run: 'finished', why: null });
 });
 
+test('its agent gets the instructions again, as nobody heard whether it still finished that', async () => {
+  const got: string[] = [];
+  const one = scriptedAgent(
+    (messages) => {
+      got.push(...messages.map(({ text }) => text));
+      return [];
+    },
+    { compact: () => never },
+  );
+  const before = await runningBox(one);
+  before.store.append([{ kind: 'setting', body: { name: 'instructions', value: 'Be brief.' } }]);
+  const { session } = before.open('one');
+  await before.turns(session, 1);
+  before.command('session.compact', { wanted: true }, { to: session });
+  await before.until(() => before.state(session)?.doing === 'compact');
+  await before.sessions.close();
+  const now = await runningBox(one, { in: before.folder });
+  now.send(session, 'two');
+  await now.turns(session, 2);
+  now.send(session, 'three');
+  await now.turns(session, 3);
+  expect(got.map((text) => text.includes('Be brief.'))).toEqual([true, true, false]);
+  // The chat says it once, as nothing new was given.
+  const notes = now.bodies('note', session).filter(({ text }) => text.includes('instructions'));
+  expect(notes).toHaveLength(1);
+});
+
 test('one that was asked for is not done again, as nobody knows how far it came', async () => {
   const one = agent(() => never);
   const before = await runningBox(one);

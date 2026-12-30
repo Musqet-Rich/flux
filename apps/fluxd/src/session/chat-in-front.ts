@@ -5,6 +5,8 @@ import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 
 type Store = SessionParts['attachments'];
+// Who sent a message, if the agent is in a team.
+type NameOf = (from: string) => string | undefined;
 
 // In characters. The latest is given in full until it comes to this much, then only the beginning
 // of each, and what is before that is left out. An agent has room for several times as much.
@@ -17,13 +19,15 @@ interface Line {
   readonly text: string;
 }
 
-const lineOf = ({ kind, body }: KnownEntry, store: Store): Line | undefined => {
+const lineOf = ({ kind, body }: KnownEntry, store: Store, nameOf?: NameOf): Line | undefined => {
   if (kind === 'msg.agent') return { who: 'You', text: body.text };
   if (kind === 'note') return { who: 'Flux', text: body.text };
   if (kind !== 'msg.user') return undefined;
   const files = body.attachments ?? [];
   const text =
     files.length === 0 ? body.text : `${body.text}\nWith files:\n${whereFilesAre(files, store)}`;
+  const name = nameOf?.(body.from);
+  if (name !== undefined) return { who: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, text };
   if (body.from === 'operator') return { who: 'The person', text };
   return { who: body.from === 'flux' ? 'Flux' : 'Another session', text };
 };
@@ -33,7 +37,12 @@ const shorten = (text: string): string =>
 
 // The chat so far, the oldest first, without the messages that the agent still gets or that the
 // person removed. Nothing if no agent has had a message yet.
-const chatOf = (store: Store, log: SessionLog, next: string): readonly string[] | undefined => {
+const chatOf = (
+  store: Store,
+  log: SessionLog,
+  next: string,
+  nameOf: NameOf | undefined,
+): readonly string[] | undefined => {
   const left = new Set([next, ...log.queue().map(({ id }) => id), ...log.removed()]);
   const unsure = new Set<string>();
   const lines: string[] = [];
@@ -49,7 +58,7 @@ const chatOf = (store: Store, log: SessionLog, next: string): readonly string[] 
     // The context was cleared here, and what is before it is not to be known any more.
     if (entry.kind === 'note' && typeof entry.body.history === 'string') break;
     const isMessage = entry.kind === 'msg.user';
-    const line = isMessage && left.has(entry.body.id) ? undefined : lineOf(entry, store);
+    const line = isMessage && left.has(entry.body.id) ? undefined : lineOf(entry, store, nameOf);
     if (!line) continue;
     // Given twice, it was not read the first time.
     if (isMessage) left.add(entry.body.id);
@@ -68,8 +77,9 @@ export const chatInFront = (
   { attachments }: Pick<SessionParts, 'attachments'>,
   log: SessionLog,
   { id, text }: { readonly id: string; readonly text: string },
+  nameOf?: NameOf,
 ): string => {
-  const chat = chatOf(attachments, log, id);
+  const chat = chatOf(attachments, log, id, nameOf);
   if (!chat) return text;
   return [
     'This is from Flux. You have worked in this session before, but your own history of it is gone. This is the chat so far, from the log of Flux. Whatever you had left running has ended. If a message may not have been acted on, look what was done before you do anything about it.',

@@ -118,6 +118,11 @@ export interface InstructionsGiven {
   unsure?: boolean | null | undefined;
 }
 
+// The same of the card that says what a session is in a team (6-director, 3.1). `role`: what it said that it is.
+export interface CardGiven extends InstructionsGiven {
+  role?: string | null | undefined;
+}
+
 export interface SessionState {
   run: 'working' | 'waiting_for_account' | 'needs_you' | 'finished';
   // When it entered `run`. A snoozed session shows again if this is Needs you and later than the
@@ -166,6 +171,8 @@ export interface SessionState {
   // answers, so it can be another one than was chosen.
   answered?: { turn: string; model: string } | null | undefined;
   instructions?: InstructionsGiven | null | undefined;
+  // Missing in a session that never had a role.
+  card?: CardGiven | null | undefined;
 }
 
 const { isShape, isOneOf, isMaybe, isList, isText, isBoolean } = guards;
@@ -192,6 +199,15 @@ const isPullRequest = isShape<PullRequest>({
   trouble: isMaybe(isOneOf(['no_program', 'signed_out', 'refused', 'no_answer'])),
   troubleSince: isMaybe(isTime),
 });
+
+const given = {
+  now: isMaybe(ids.isRandom),
+  before: isMaybe(ids.isRandom),
+  message: ids.isRandom,
+  turn: ids.isRandom,
+  compacted: isMaybe(isCount),
+  unsure: isMaybe(isBoolean),
+};
 
 const isAfterTurn = isShape<NonNullable<SessionState['afterTurn']>>({
   move: isMaybe(isShape<{ box: string }>({ box: ids.isMember })),
@@ -238,14 +254,6 @@ export const sessionState: Guard<SessionState> = isShape<SessionState>({
   answered: isMaybe(
     isShape<{ turn: string; model: string }>({ turn: ids.isRandom, model: isName }),
   ),
-  instructions: isMaybe(
-    isShape<InstructionsGiven>({
-      now: isMaybe(ids.isRandom),
-      before: isMaybe(ids.isRandom),
-      message: ids.isRandom,
-      turn: ids.isRandom,
-      compacted: isMaybe(isCount),
-      unsure: isMaybe(isBoolean),
-    }),
-  ),
+  instructions: isMaybe(isShape<InstructionsGiven>(given)),
+  card: isMaybe(isShape<CardGiven>({ ...given, role: isMaybe(isName) })),
 });
