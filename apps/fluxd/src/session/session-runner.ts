@@ -1,5 +1,4 @@
-import type { AgentEvent } from '../agent/agent.ts';
-import { EntryRefusedError } from '../log/entry-refused-error.ts';
+import { AgentEvents } from './agent-events.ts';
 import { AgentProcess } from './agent-process.ts';
 import { type Broken, type CameBack, CurrentTurn } from './current-turn.ts';
 import { ModelChoice } from './model-choice.ts';
@@ -19,7 +18,6 @@ interface Cutting {
 const notStored = 'Something of this session could not be stored, so the agent was ended.';
 const wasEnded = 'fluxd was ended during this turn, and the agent with it.';
 const wasAway = 'This computer was away during this turn, so the agent was ended.';
-const noPermission = 'Nobody can be asked for permission here. Ask in the chat, and end your turn.';
 
 // Runs one session: each step is written down, then done, then its result is written
 // (4-session-life, 3.2). Every write and every event is dealt with in one go, so no two steps of
@@ -32,6 +30,7 @@ export class SessionRunner {
   readonly #choice: ModelChoice;
   readonly #start: TurnStart;
   readonly #between: StepsBetween;
+  readonly #events: AgentEvents;
   // From when a turn goes wrong until it is closed in the log.
   #isCutting = false;
   // Something was left open, by a write that failed or by a fluxd that is gone. Set until that is
@@ -54,7 +53,7 @@ export class SessionRunner {
     this.#current = new CurrentTurn(parts, here, this.#log);
     this.#process = new AgentProcess(parts, here, this.#log, {
       hear: (event) => {
-        this.#hear(event);
+        this.#events.hear(event);
       },
       mayAsk: () => this.#canStop(),
     });
@@ -84,6 +83,29 @@ export class SessionRunner {
       },
       fail: (text, goOn) => this.#cut('failed', { text, goOn }),
       stopped: () => this.#cut('stopped'),
+    });
+    this.#events = this.#hearing();
+  }
+
+  #hearing(): AgentEvents {
+    return new AgentEvents({
+      parts: this.#parts,
+      current: this.#current,
+      process: this.#process,
+      choice: this.#choice,
+      compacting: this.#between.compacting,
+      steer: () => this.#start.steer(),
+      halt: () => this.#halt(),
+      cut: (how, text) => this.#cut(how, { text }),
+      next: () => {
+        this.next();
+      },
+      giveUp: (error) => {
+        this.#giveUp(error);
+      },
+      alsoWait: (other) => {
+        this.#alsoWait(other);
+      },
     });
   }
 
@@ -304,80 +326,6 @@ export class SessionRunner {
     this.#alsoWait(this.#cut('cut', { text: 'The agent goes on in its own worktree.' }));
   }
 
-  #hear(event: AgentEvent): void {
-    try {
-      this.#deal(event);
-    } catch (error) {
-      // No later try can mend what the log refuses. What was written before it stands.
-      if (this.#current.turn && error instanceof EntryRefusedError) {
-        this.#parts.trouble(error);
-        this.#alsoWait(this.#cut('failed', { text: error.message }));
-      } else {
-        this.#giveUp(error);
-      }
-    }
-  }
-
-  #deal(event: AgentEvent): void {
-    const { compacting } = this.#between;
-    switch (event.kind) {
-      case 'permission-asked':
-        // It is started so that it never asks. If it does, no answer would leave it waiting.
-        this.#process.session?.answer(event.id, { allow: false, reason: noPermission });
-        return;
-      case 'turn-opened':
-        // What came since the last one ended goes into it, unless it is to be stopped.
-        this.#alsoWait(this.#current.opened(event.by) ? this.#halt() : this.#start.steer());
-        return;
-      case 'turn-ended':
-        this.#turnEnded(event);
-        return;
-      case 'message':
-        this.#current.told(event);
-        // Between turns it may have been the last that the agent held.
-        if (event.state !== 'waiting' && !this.#current.isBusy) this.next();
-        return;
-      case 'compacted':
-        // Whoever asked for it writes what came of it.
-        if (!compacting.isUnderWay) compacting.heard(event.before, event.after);
-        this.#choice.mayFit();
-        this.next();
-        return;
-      case 'exited':
-        this.#exited(event.reason);
-        return;
-      case 'text-part':
-      case 'text':
-      case 'tool-started':
-      case 'tool-ended':
-      case 'background':
-      case 'published':
-      case 'answering':
-        this.#current.hear(event);
-        break;
-      case 'model':
-    }
-  }
-
-  #turnEnded(event: Extract<AgentEvent, { kind: 'turn-ended' }>): void {
-    this.#current.ended(event);
-    this.#process.turnEnded();
-    this.#choice.mayFit();
-    this.#between.compacting.noteSize();
-    this.next();
-  }
-
-  // The process is gone and nobody asked for it.
-  #exited(reason: string): void {
-    const { isBusy, isStopping } = this.#current;
-    if (!isBusy) {
-      this.#current.noBackground();
-      return;
-    }
-    const text = isStopping ? 'The agent did not stop, so all it had started was ended.' : reason;
-    this.#alsoWait(this.#cut(isStopping ? 'stopped' : 'cut', { text }));
-  }
-
   // Closes a turn that the agent does not close itself. What it has read only its history can
   // tell, and only once the process is gone. `goOn`: what waits need not wait for the person.
   async #cut(
@@ -437,7 +385,7 @@ export class SessionRunner {
     if (this.#process.session !== session || this.#current.turn !== turn) return;
     // It never opened that turn.
     if (this.#current.holdsMessages) await this.#cut('stopped');
-    else this.#hear({ kind: 'turn-ended', how: 'stopped', answered: [], usage: [] });
+    else this.#events.hear({ kind: 'turn-ended', how: 'stopped', answered: [], usage: [] });
   }
 
   // A deleted session is stopped, and does not go on by itself if it is brought back (1-log, 3.7).
