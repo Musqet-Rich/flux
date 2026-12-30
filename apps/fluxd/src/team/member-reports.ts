@@ -1,13 +1,22 @@
-import type { SessionRow } from '@flux/protocol';
+import type { Report, SessionRow } from '@flux/protocol';
+import { ids } from '@flux/protocol';
 
 import { timeAgo } from '../time-ago.ts';
 import type { Part } from './fit-parts.ts';
 import type { Reader } from './reader.ts';
-import { reportsOf, type TeamReport } from './reports-of.ts';
+import { type ReportEntry, reportsOf } from './reports-of.ts';
 import { setApart } from './set-apart.ts';
-import { team } from './team.ts';
 
 const whom = { none: 'nobody', manager: 'its manager', operator: 'the operator' };
+
+interface TeamReport {
+  readonly id: string;
+  readonly body: Report;
+  // By the clock of this box.
+  readonly at: number;
+  // Whether its manager had it already, or is not to be given it.
+  readonly isGiven: boolean;
+}
 
 export interface ReportPart extends Part {
   readonly session: string;
@@ -32,17 +41,18 @@ const rankOf = ({ body: { kind, needs }, isGiven }: TeamReport): number => {
 };
 
 // The reports of a session that are to be shown: all that are new to the manager, or else the last one.
-// Of a session that reports to somebody else it is the last, and it is not this manager's to be given.
-export const memberReports = (reader: Reader, { session, reportsTo }: SessionRow): ReportPart[] => {
-  const { log, manager, named } = reader;
-  const isOwn = reportsTo === team.nameFor(log, manager);
-  const all = reportsOf.of(log, session, isOwn ? named : 'all');
-  const isNews = all.filter(({ isGiven }) => !isGiven);
-  return (isNews.length > 0 ? isNews : all.slice(-1)).map((report) => ({
-    session,
-    report,
-    text: words(reader, report),
-    rank: rankOf(report),
-    at: report.at,
-  }));
+// None is new of a session that reports to somebody else, as it is not this manager's to be given.
+export const memberReports = (
+  reader: Reader,
+  { session }: Pick<SessionRow, 'session'>,
+): ReportPart[] => {
+  const { log, news } = reader;
+  const toShow = (all: readonly ReportEntry[], isGiven: boolean): ReportPart[] =>
+    all.map(({ body, log: from, time }) => {
+      const at = log.toOurs(ids.boxOf(from), time);
+      const report = { id: body.id, body, at, isGiven };
+      return { session, report, text: words(reader, report), rank: rankOf(report), at };
+    });
+  const isNew = news.get(session) ?? [];
+  return isNew.length > 0 ? toShow(isNew, false) : toShow(reportsOf(log, session).slice(-1), true);
 };
