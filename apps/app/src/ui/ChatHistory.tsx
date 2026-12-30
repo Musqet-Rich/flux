@@ -3,40 +3,42 @@ import { memo } from 'react';
 
 import type { ChatItem } from '../chat/chat-items.ts';
 import { commandFacts } from '../chat/command-facts.ts';
+import type { ReadFile } from '../files/file-parts.ts';
 import type { ReadWhole } from '../hooks/useWholeText.ts';
 import { ChatMessage } from './ChatMessage.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 
 interface OneProps {
   item: ChatItem;
+  session: string;
   read: ReadWhole;
+  readFile: ReadFile;
   // It was to be withdrawn, and could not be any more.
   isLate: boolean;
 }
 
-const Drawn = ({ item, read, isLate }: OneProps): ReactElement => (
+const Drawn = ({ item, isLate, ...rest }: OneProps): ReactElement => (
   <div className="item">
     <ItemGuard of={item} instead={<p className="fact muted">This message cannot be shown.</p>}>
-      <ChatMessage item={item} read={read} />
+      <ChatMessage item={item} {...rest} />
       {isLate ? <output className="small muted">{commandFacts.tooLate}</output> : null}
     </ItemGuard>
   </div>
 );
 const One = memo(Drawn);
 
-interface Props {
+interface Props extends Omit<OneProps, 'item' | 'isLate'> {
   items: readonly ChatItem[];
   late: ReadonlySet<string>;
-  read: ReadWhole;
 }
 
-const All = ({ items, late, read }: Props): ReactElement => (
+const All = ({ items, late, ...rest }: Props): ReactElement => (
   <>
     {items.map((item) => (
       <One
         key={item.key}
         item={item}
-        read={read}
+        {...rest}
         isLate={item.kind === 'said' && late.has(item.id)}
       />
     ))}

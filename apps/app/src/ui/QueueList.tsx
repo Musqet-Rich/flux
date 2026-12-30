@@ -5,9 +5,10 @@ import type { ChatActions } from '../chat/chat-actions.ts';
 import { commandFacts } from '../chat/command-facts.ts';
 import type { Outbox } from '../chat/outbox.ts';
 import { ItemGuard } from './ItemGuard.tsx';
+import type { WaitingFilesProps } from './WaitingFiles.tsx';
 import { WaitingMessage } from './WaitingMessage.tsx';
 
-interface OneProps {
+interface OneProps extends Omit<WaitingFilesProps, 'files'> {
   session: string;
   item: QueueItem;
   out: Pick<Outbox, 'isAsked'>;
@@ -20,21 +21,16 @@ interface Props extends Omit<OneProps, 'item'> {
   queue: readonly QueueItem[];
 }
 
-const textOf = ({ message }: QueueItem): string => {
-  const names = (message?.attachments ?? []).map(({ name }) => name);
-  const files = names.length === 0 ? [] : [`Attached: ${names.join(', ')}`];
-  return [message?.text ?? '', ...files].filter((one) => one !== '').join('\n');
-};
-
 const noteOf = ({ status, mode, from }: QueueItem): string => {
   const who = from === 'operator' ? '' : ` From ${from === 'flux' ? 'Flux' : 'another session'}.`;
   if (status === 'held') return `Held until you write or send it.${who}`;
   return `${mode === 'steer' ? 'Read as soon as it can be.' : 'Waits for its turn.'}${who}`;
 };
 
-const Waiting = ({ session, item, out, late, actions }: OneProps): ReactElement => (
+const Waiting = ({ session, item, out, late, actions, parts, box }: OneProps): ReactElement => (
   <WaitingMessage
-    text={textOf(item)}
+    text={item.message?.text ?? ''}
+    files={{ files: item.message?.attachments ?? [], parts, box }}
     note={late.has(item.id) ? `${commandFacts.tooLate} ${noteOf(item)}` : noteOf(item)}
   >
     {out.isAsked(item.id) ? null : (

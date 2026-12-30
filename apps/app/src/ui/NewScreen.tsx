@@ -11,7 +11,7 @@ import { StartState } from './StartState.tsx';
 import { WhoPays } from './WhoPays.tsx';
 
 interface Props {
-  parts: Pick<AppParts, 'connection' | 'fresh' | 'isTouch' | 'navigation'>;
+  parts: Pick<AppParts, 'attached' | 'connection' | 'fresh' | 'isTouch' | 'navigation'>;
   now: number;
 }
 
@@ -39,6 +39,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
             {...{ field, isStill, isTouch, about }}
             hint="What do you want done?"
             draft={fresh.draft}
+            attach={{ parts, place: '', box: place.meant?.box }}
             action="Start"
             send={() => {
               start();

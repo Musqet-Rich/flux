@@ -34,13 +34,19 @@ const waiting = (id: string): QueueItem => ({
 test('a message that cannot be drawn leaves the others', () => {
   const items = [answer('one'), broken(answer('two'), 'words'), answer('three')];
   const page = mount(
-    <ChatHistory items={items} late={none} read={vi.fn<() => Promise<never>>()} />,
+    <ChatHistory
+      items={items}
+      late={none}
+      session="s"
+      read={vi.fn<() => Promise<never>>()}
+      readFile={vi.fn<() => Promise<never>>()}
+    />,
   );
   expect(page.textContent).toMatch(/one.*This message cannot be shown\..*three/u);
 });
 
 test('a message of the queue that cannot be drawn leaves the others', () => {
-  const { actions } = drawPage([]).parts;
+  const { parts } = drawPage([]);
   const queue = [broken(waiting('one'), 'message'), waiting('two')];
   const page = mount(
     <QueueList
@@ -48,7 +54,9 @@ test('a message of the queue that cannot be drawn leaves the others', () => {
       queue={queue}
       late={none}
       out={{ isAsked: () => false }}
-      actions={actions}
+      actions={parts.actions}
+      parts={parts}
+      box="b"
     />,
   );
   expect(page.querySelectorAll('li')[0]?.textContent).toBe('This message cannot be shown.');

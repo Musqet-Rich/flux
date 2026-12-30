@@ -1,3 +1,5 @@
+import type { Attachment } from '@flux/protocol';
+
 import type { ListedCommand } from '../connection/commander.ts';
 import { commandFacts } from './command-facts.ts';
 import type { DeliveriesView } from './deliveries.ts';
@@ -8,10 +10,13 @@ const { asOf, isLost, sendNote, failureText, argsOf, tooLate } = commandFacts;
 export interface Send {
   id: string;
   text: string;
+  files: readonly Attachment[];
   // How it stands.
   note: string;
   // `open`: on its way, or taken by a box and not in the chat yet. `lost`: it was not sent, or nobody can say.
   state: 'open' | 'lost';
+  // It is `lost`, and nobody can say whether its box has it.
+  mayHaveCome: boolean;
   // While nobody has acted on it, it can be withdrawn.
   canWithdraw: boolean;
 }
@@ -56,8 +61,10 @@ export const outbox = (
         {
           id,
           text: args.message.text,
+          files: args.message.attachments ?? [],
           note: withdrawn.has(id) ? 'Being withdrawn' : note,
           state: isLost(state) ? 'lost' : 'open',
+          mayHaveCome: state.state === 'no_answer',
           canWithdraw: waits && !withdrawn.has(id),
         },
       ];

@@ -42,10 +42,10 @@ const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement |
 // All that scrolls in a chat, from the oldest to what has not been read yet.
 export const ChatColumn = (props: Props): ReactElement => {
   const { parts, shown, found, released, read, send, toBox } = props;
-  const { actions } = parts;
+  const { actions, readFile } = parts;
   const { view, text, items, running, out, late, choices } = shown;
   const { row, line } = found;
-  const { session } = row;
+  const { session, owner: box } = row;
   const turn = running?.stops;
   // Until the messages are here the list knows it, or the chat would say what is not true.
   const isLoaded = view.state === 'ready' || view.state === 'catching_up';
@@ -53,7 +53,7 @@ export const ChatColumn = (props: Props): ReactElement => {
   return (
     <>
       <Older shown={shown} parts={parts} />
-      <ChatHistory {...{ items, late, read }} />
+      <ChatHistory {...{ items, late, session, read, readFile }} />
       <output className={text === undefined ? undefined : 'fact muted'}>{text}</output>
       <RunningTurn
         {...{ view, running, line }}
@@ -80,9 +80,9 @@ export const ChatColumn = (props: Props): ReactElement => {
         </fieldset>
       )}
       {view.queue.length === 0 ? null : (
-        <QueueList {...{ session, out, late, actions }} queue={view.queue} />
+        <QueueList {...{ session, out, late, actions, parts, box }} queue={view.queue} />
       )}
-      <SendList {...{ session, out, actions, toBox }} />
+      <SendList {...{ session, out, actions, toBox, parts, box }} />
       <ChatEnd {...{ parts, found, released, hasQueue }} />
     </>
   );

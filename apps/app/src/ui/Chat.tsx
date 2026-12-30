@@ -57,6 +57,7 @@ export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): Reac
       <MessageBox
         hint="Message"
         draft={drafts.of(session)}
+        attach={{ parts, place: session, box: row.owner }}
         isTouch={isTouch}
         field={field}
         send={send}

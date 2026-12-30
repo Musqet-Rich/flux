@@ -1,5 +1,6 @@
 // The whole page as it is first drawn, on a box played by hand. Not a test itself.
 import type { SessionRow } from '@flux/protocol';
+import { attachmentLimits } from '@flux/protocol';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { Connection } from '../src/connection/connection.ts';
@@ -23,6 +24,8 @@ interface Options {
   settings?: Place['settings'];
   // The list that the box does not give by itself.
   leaves?: string;
+  // What the box can do.
+  features?: string[];
 }
 
 const none = (): undefined => undefined;
@@ -50,6 +53,7 @@ export const drawPage = (
     lastMode = null,
     settings,
     leaves = 'sessions.list',
+    features = [attachmentLimits.name],
   }: Options = {},
 ): DrawnPage => {
   const seam = new HandSeam();
@@ -85,7 +89,7 @@ export const drawPage = (
     lastMode: { now: () => lastMode, set: none },
     look: plainLook(),
   });
-  seam.line.hello();
+  seam.line.hello({ features });
   seam.line.answer(seam.line.last('sessions.list'), { sessions });
   return { seam, parts, draw: () => renderToStaticMarkup(<App parts={parts} />) };
 };
