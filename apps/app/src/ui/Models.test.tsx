@@ -285,3 +285,37 @@ test('what becomes of a change is in an element that has it read out', () => {
   choose(one.page, 'Model', 'Middle');
   expect(said?.textContent).toBe('Being changed on Harbour.');
 });
+
+test('between the end of a change and the new row of its session the choice stays', () => {
+  const one = details();
+  const done = (seq: number): void => {
+    const { id } = lastSent(one) as { id: string };
+    one.box(() => {
+      one.seam.line.entries(result(seq, { id, state: 'done', code: null }));
+    });
+  };
+  choose(one.page, 'Model', 'Middle');
+  done(50);
+  expect(now(one.page, 'Model')).toBe('Middle');
+  expect(text(one)).not.toContain('Being changed');
+  choose(one.page, 'Effort', 'Low');
+  done(51);
+  expect(now(one.page, 'Model')).toBe('Middle');
+  expect(now(one.page, 'Effort')).toBe('Low');
+  // From here on the row says it, whatever it says.
+  one.box(() => {
+    one.seam.line.live('session', madeRow('one', { state: madeState({ model: 'small' }) }));
+  });
+  expect(now(one.page, 'Model')).toBe('Small');
+});
+
+test('a change that was refused is not taken for the choice once another is made', () => {
+  const one = details();
+  choose(one.page, 'Model', 'Middle');
+  const { id } = lastSent(one) as { id: string };
+  one.box(() => {
+    one.seam.line.entries(result(50, { id, state: 'refused', code: 'unsupported' }));
+  });
+  choose(one.page, 'Effort', 'Low');
+  expect(now(one.page, 'Model')).toBe('Default: Large');
+});

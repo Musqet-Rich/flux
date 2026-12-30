@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { useId } from 'react';
+import { useEffect, useId } from 'react';
 
 import { useSettingsFocus } from '../hooks/useSettingsFocus.ts';
 import { useWatched } from '../hooks/useWatched.ts';
@@ -17,7 +17,8 @@ interface Props {
 
 // The settings, over everything else: a menu and a page beside it, or on a phone one of the two.
 export const SettingsWindow = ({ parts, page }: Props): ReactElement => {
-  const { navigation } = parts;
+  const { changes, navigation } = parts;
+  useEffect(() => changes.closed, [changes]);
   const isPhone = useWatched(parts.isPhone);
   const element = useWindow('[data-focus="settings"]');
   const titleId = useId();

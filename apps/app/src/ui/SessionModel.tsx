@@ -8,7 +8,7 @@ import { Notes } from './Notes.tsx';
 import { SelectRow } from './SelectRow.tsx';
 
 interface Props {
-  parts: Pick<AppParts, 'actions' | 'clock' | 'connection'>;
+  parts: Pick<AppParts, 'actions' | 'clock' | 'connection' | 'lastChosen'>;
   found: FoundSession;
 }
 

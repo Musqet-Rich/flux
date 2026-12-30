@@ -2,6 +2,7 @@ import type { Notifications } from '@flux/protocol';
 import type { ReactElement } from 'react';
 
 import { CheckRow } from './CheckRow.tsx';
+import { QuietTimes } from './QuietTimes.tsx';
 
 type Quiet = NonNullable<Notifications['quiet']>;
 
@@ -10,11 +11,6 @@ interface Props {
   isOff: boolean;
   pick: (quiet: Quiet | null) => void;
 }
-
-const ends = [
-  { end: 'from', label: 'Quiet from' },
-  { end: 'to', label: 'Quiet until' },
-] as const;
 
 // When no notification comes, by the clock of one place. It is the same for every device, so the
 // place is said if this device is somewhere else.
@@ -34,22 +30,7 @@ export const QuietHours = ({ quiet, isOff, pick }: Props): ReactElement => {
       />
       {quiet ? (
         <div className="setting">
-          {ends.map(({ end, label }) => (
-            <label key={end} className="set">
-              <span>{label}</span>
-              <input
-                type="time"
-                required
-                value={quiet[end]}
-                disabled={isOff}
-                onChange={({ target: { value } }) => {
-                  // Nothing, while it is being typed.
-                  if (value !== '') pick({ ...quiet, [end]: value });
-                }}
-              />
-            </label>
-          ))}
-          <p className="small muted">By the clock in {quiet.zone}.</p>
+          <QuietTimes {...{ quiet, isOff, pick }} />
           {quiet.zone === here ? null : (
             <button
               type="button"
