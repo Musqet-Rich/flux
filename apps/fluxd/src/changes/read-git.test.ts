@@ -54,6 +54,10 @@ test('a name that is not UTF-8 is written out, and found again by that', () => {
   expect(pathText.text(bytes)).toBe(named);
   expect(pathText.patterns(named)).toEqual([String.raw`:(glob)n\\xE9/\\xFF a`, ':(glob)n?/? a']);
   expect(pathText.pattern(bytes)).toBe(':(glob)n?/? a');
+  expect(pathText.bytes(named)).toBe(bytes);
+  expect(pathText.bytes('café')).toBeUndefined();
+  // Written out, this one would not have been.
+  expect(pathText.bytes(String.raw`caf\xC3\xA9`)).toBeUndefined();
   expect(pathText.text('caf\u00C3\u00A9')).toBe('café');
   expect(pathText.pattern('caf\u00C3\u00A9[1]')).toBe(String.raw`:(glob)café\[1]`);
 });

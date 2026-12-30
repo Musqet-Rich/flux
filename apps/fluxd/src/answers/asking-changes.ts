@@ -1,26 +1,11 @@
-import type { FrameError, Requests } from '@flux/protocol';
+import type { Requests } from '@flux/protocol';
 
-import { RepoError } from '../repos/repo-error.ts';
+import { folderOf } from './folder-of.ts';
 import { inParts } from './in-parts.ts';
 import type { Methods, ReadsFrom } from './reading.ts';
-import { refusal as no } from './refusal.ts';
-import { whereIs } from './where-is.ts';
+import { whyRefused } from './why-refused.ts';
 
 type From = Pick<ReadsFrom, 'repos' | 'self' | 'store' | 'members'>;
-
-// Its text is only what Flux says itself, with nothing of the repo in it.
-const why = (error: unknown): { error: FrameError } => {
-  if (error instanceof RepoError) return no(error.code, error.message);
-  throw error;
-};
-
-const folderOf = (from: From, session: string): string | { error: FrameError } => {
-  const where = whereIs(from, session);
-  if (where === 'away') return no('away', 'the box of this session cannot be reached now');
-  if (where === 'nowhere') return no('not_found', 'there is no such session');
-  const folder = from.store.values('session.state', session)[0]?.body.folder;
-  return folder ?? no('no_folder', 'this session has no folder yet');
-};
 
 const cutOr = (isCut: boolean): { cut?: true } => (isCut ? { cut: true } : {});
 
@@ -48,11 +33,11 @@ export const askingChanges = (from: From): Methods => {
   return {
     'diff.list': ({ session }) => {
       const folder = folderOf(from, session);
-      return typeof folder === 'string' ? { later: list(folder).catch(why) } : folder;
+      return typeof folder === 'string' ? { later: list(folder).catch(whyRefused) } : folder;
     },
     'diff.file': (asked) => {
       const folder = folderOf(from, asked.session);
-      return typeof folder === 'string' ? { later: show(folder, asked).catch(why) } : folder;
+      return typeof folder === 'string' ? { later: show(folder, asked).catch(whyRefused) } : folder;
     },
   };
 };

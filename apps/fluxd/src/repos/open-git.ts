@@ -4,7 +4,7 @@ import { findProgram } from '../find-program.ts';
 import { type Ran, runProgram, type RunOptions } from './run-program.ts';
 
 export interface GitRun extends Partial<
-  Pick<RunOptions, 'within' | 'quietFor' | 'enough' | 'isBytes'>
+  Pick<RunOptions, 'within' | 'quietFor' | 'enough' | 'isBytes' | 'input'>
 > {
   // More for its environment.
   readonly mark?: Readonly<Record<string, string>>;

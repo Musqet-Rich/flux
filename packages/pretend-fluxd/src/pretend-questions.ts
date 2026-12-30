@@ -65,7 +65,7 @@ export class PretendQuestions {
   // One that is not for this box is passed on, if the other can be reached.
   #away(to: string | undefined, method: string, params: unknown): Answered | undefined {
     const { sessions, presence } = this.#parts;
-    if (to === undefined) return pretendAnswers.changes.away(sessions, method, params);
+    if (to === undefined) return pretendAnswers.folders.away(sessions, method, params);
     const box = sessions.has(to) ? sessions.owner(to).box : to;
     if (!presence.has(box)) return no('not_found', 'nobody here knows that box or session');
     return presence.isAwake(box)
@@ -93,19 +93,13 @@ export class PretendQuestions {
     if (method === 'search' && requests.isParams(method, params)) {
       return pretendAnswers.search(from, params);
     }
-    if (method === 'diff.list' && requests.isParams(method, params)) {
-      return pretendAnswers.changes.list(sessions, params);
-    }
-    if (method === 'diff.file' && requests.isParams(method, params)) {
-      return pretendAnswers.changes.file(sessions, params);
-    }
     if (method === 'session.page' && requests.isParams(method, params)) {
       return pretendAnswers.page(from, params);
     }
     if (method === 'session.cost' && requests.isParams(method, params)) {
       return pretendAnswers.cost(from, params);
     }
-    return undefined;
+    return pretendAnswers.folders.answer(sessions, method, params);
   }
 
   #write({ line, opened }: Asking, method: string, params: unknown): Answered {

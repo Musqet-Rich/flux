@@ -17,6 +17,7 @@ test('exports exactly the public names', () => {
     'entry',
     'entryKinds',
     'features',
+    'folderFiles',
     'guestFrame',
     'handshake',
     'handshakeHello',

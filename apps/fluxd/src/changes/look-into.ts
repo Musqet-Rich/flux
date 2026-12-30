@@ -1,5 +1,5 @@
-import { stat } from 'node:fs/promises';
-
+import { lookOnly } from '../repos/look-only.ts';
+import { mustBeThere } from '../repos/must-be-there.ts';
 import type { Git } from '../repos/open-git.ts';
 import { RepoError } from '../repos/repo-error.ts';
 import type { Ran } from '../repos/run-program.ts';
@@ -29,22 +29,8 @@ export interface LookOptions {
   readonly within: number;
 }
 
-// The folder may be inside a repo. git may not go anywhere for what is not here, nor wait for a lock
-// or take one that the agent needs.
-const alone = {
-  GIT_CEILING_DIRECTORIES: '',
-  GIT_ALLOW_PROTOCOL: '',
-  GIT_NO_LAZY_FETCH: '1',
-};
 // The last keeps the sign of an empty line.
-const quiet = ['--no-optional-locks', '--no-pager', '-c', 'diff.suppressBlankEmpty=false'];
-
-const mustBeThere = async (folder: string): Promise<void> => {
-  const found = await stat(folder).catch(() => null);
-  if (found?.isDirectory() !== true) {
-    throw new RepoError('The folder of this session is no longer on the box.', 'no_folder');
-  }
-};
+const quiet = [...lookOnly.args, '-c', 'diff.suppressBlankEmpty=false'];
 
 // A repo can say that its files are somewhere else. Then this folder has none of them.
 const mustBeInRepo = (ran: Ran): void => {
@@ -72,7 +58,7 @@ export const lookInto = async (git: Git, { folder, isOwn, within }: LookOptions)
     (args, enough) =>
       git.run(folder, [...quiet, ...settings, ...args], {
         within: Math.max(until - Date.now(), 1),
-        mark: alone,
+        mark: lookOnly.mark,
         isBytes: true,
         ...(enough !== undefined && { enough }),
       });
