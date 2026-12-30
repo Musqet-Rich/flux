@@ -231,7 +231,7 @@ With `reportsTo` the session joins the team: `director` makes it a Lead, the id 
 
 A session can open only what reports to itself. Anything else is `not_allowed`. An app that does not know one of these codes says that it was refused.
 
-**`session.send`** carries the message and its `mode`, `steer` or `queue`. With `onlyToKnow` the agent is only to know of it, and no turn starts for it (6-director, 3.2). Its mode is then `queue`. A box that does not know that field would start a turn, so whoever sets it puts the feature `only-to-know` in `needs`.
+**`session.send`** carries the message and its `mode`, `steer` or `queue`. With `onlyToKnow` the agent is only to know of it, and no turn starts for it (6-director, 3.2). Its mode is then `queue`. A box that does not know that field would start a turn, so whoever sets it puts the feature `only-to-know` in `needs`. With `sentTo` it says to how many sessions the same order went; a box that does not know it leaves it out.
 
 **`cancel`** withdraws the command that it names. If that is an order, it also leaves the queue, as long as the agent was not given it. A session can name only an order to a session whose manager it is now (6-director, 3.2). Anything else is `not_allowed`.
 

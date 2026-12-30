@@ -280,12 +280,12 @@ const carryOn = (
   const { turn } = log.state() ?? {};
   // Of one that ended in order the agent knows what it did. At a Stop it may lack the last answer.
   const isDoubted = isGone || ['cut', 'failed', 'stopped'].includes(turn?.how ?? '');
-  const opened = turn && isDoubted ? log.openedIn(turn.id) : undefined;
+  const asked = turn && isDoubted ? log.askedIn(turn.id) : undefined;
   const text = [
     'This is from Flux.',
     why,
     ...(titles === '' ? [] : [`What you had left running has ended with it: ${titles}.`]),
-    ...(opened === undefined ? [] : [opened]),
+    ...(asked === undefined ? [] : [asked]),
     'A command that was running may or may not have taken effect, so look before you run it again.',
     folderMessage.goOn,
   ].join(' ');
