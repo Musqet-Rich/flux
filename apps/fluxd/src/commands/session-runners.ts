@@ -6,6 +6,7 @@ import { type Away, type SessionLog, sessionLog } from '../session/session-log.t
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { sayNoAgent } from '../session/say-no-agent.ts';
+import { isToEnd } from './is-to-end.ts';
 import { keepTrying } from './keep-trying.ts';
 
 // Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
@@ -122,9 +123,11 @@ export class SessionRunners {
     this.#takingUp.again();
     this.#poking.again();
     this.#freeing.again();
-    for (const runner of this.#runners.values()) {
+    for (const [session, runner] of this.#runners) {
       try {
         runner.next();
+        // What waits goes first, so that a new message keeps the agent.
+        if (isToEnd(this.#parts, session, runner)) void runner.letGo();
       } catch (error) {
         // The others are not to wait for it: one of them may have to be ended.
         this.#parts.trouble(error);

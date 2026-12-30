@@ -136,6 +136,7 @@ export class PretendQuestions {
       if (changed.written !== undefined) {
         toAll([changed.written], params.session);
         if (params.kind === 'session.deleted') runner.deleted(params.session ?? '');
+        if (params.kind === 'session.mark') runner.settled(params.session ?? '');
       }
       return { parts: [{ stamp: changed.stamp }] };
     }

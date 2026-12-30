@@ -38,8 +38,17 @@ test('a question without an answer and what still runs in the background are sai
   const asks = row({ run: 'needs_you', why: 'question' });
   expect(whatBecomes('settle', asks, from)).toBe('It asks something that has no answer yet.');
   const runs = row({ background: [{ id: 'one', title: 'npm test', since: noon }] });
-  expect(whatBecomes('settle', runs, from)).toBe('What it left running goes on.');
+  expect(whatBecomes('settle', runs, from)).toBe('What it left running is stopped.');
   expect(whatBecomes('delete', runs, from)).toBe('What it left running is stopped.');
+});
+
+test('what it left running goes on if a message opens the session again, and not if that is held', () => {
+  const background = [{ id: 'one', title: 'npm test', since: noon }];
+  const waits = row({ background }, { queued: 1 });
+  expect(whatBecomes('settle', waits, from)).toContain('What it left running goes on.');
+  expect(whatBecomes('delete', waits, from)).toContain('What it left running is stopped.');
+  const held = row({ background, run: 'needs_you', why: 'held' }, { queued: 1 });
+  expect(whatBecomes('settle', held, from)).toContain('What it left running is stopped.');
 });
 
 const pull = (state: 'merged' | 'open') =>

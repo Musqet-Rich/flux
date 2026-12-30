@@ -24,12 +24,6 @@ const turnText = (how: Closing, row: SessionRow, now: number): string | undefine
   return 'It is at work, and settles when that is done. If it needs somebody then, it stays open.';
 };
 
-// Settling leaves it alone, and with the agent it ends.
-const backgroundText = (how: Closing, { state }: SessionRow): string | undefined => {
-  if ((state?.background ?? []).length === 0) return undefined;
-  return how === 'delete' ? 'What it left running is stopped.' : 'What it left running goes on.';
-};
-
 const questionText = ({ state }: SessionRow): string | undefined =>
   state?.run === 'needs_you' && state.why === 'question'
     ? 'It asks something that has no answer yet.'
@@ -38,6 +32,14 @@ const questionText = ({ state }: SessionRow): string | undefined =>
 // After a Stop, or where the person is to look first, what waits is held until somebody writes.
 const isHeld = ({ state }: SessionRow): boolean =>
   state?.turn?.how === 'stopped' || ['held', 'away', 'cut'].includes(state?.why ?? '');
+
+// Settling ends the agent and all this, as deleting does. But a message that is still given to it opens the
+// session again, and then its agent stays.
+const backgroundText = (how: Closing, row: SessionRow): string | undefined => {
+  if ((row.state?.background ?? []).length === 0) return undefined;
+  const isKept = how === 'settle' && row.queued > 0 && !isHeld(row);
+  return isKept ? 'What it left running goes on.' : 'What it left running is stopped.';
+};
 
 const waitingText = (how: Closing, row: SessionRow): string | undefined => {
   const { queued } = row;
