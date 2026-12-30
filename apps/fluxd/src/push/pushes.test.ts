@@ -9,7 +9,6 @@ import { tempFolder } from '../../test/temp-folder.ts';
 import { pushes, type Pushes } from './pushes.ts';
 
 interface World extends Pick<DeskIn, 'begin' | 'state' | 'store' | 'box'> {
-  phone: string;
   service: PushService;
   browser: PretendBrowser;
   said: string[];
@@ -45,7 +44,7 @@ const world = async (): Promise<World> => {
       },
       pushParts: toService(service.port),
     });
-  return { service, browser, said, start, begin, state, store, box, phone: phone.id };
+  return { service, browser, said, start, begin, state, store, box };
 };
 
 test('hears of a session from the log, and tells of it', async () => {
@@ -90,14 +89,16 @@ test('ends soon though a push service does not answer, and nothing holds up the 
   expect(service.got).toHaveLength(1);
 });
 
-test('makes the key anew as soon as a member is removed, with nothing else going on', async () => {
-  const { start, store, box, phone } = await world();
+test('makes the key anew as soon as a full box is removed, with nothing else going on', async () => {
+  const { start, store, box } = await world();
+  const lost = await person();
+  await box.members.add({ key: lost.key, type: 'full', name: undefined });
   const { close } = start();
   onTestFinished(close);
   const keyNow = (): string | undefined => store.values('push.key')[0]?.body.public;
   const before = keyNow();
   await setImmediate();
-  box.members.remove(phone);
+  box.members.remove(lost.id);
   await setImmediate();
   await setImmediate();
   expect(keyNow()).not.toBe(before);

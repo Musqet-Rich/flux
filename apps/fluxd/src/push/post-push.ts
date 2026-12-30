@@ -15,7 +15,10 @@ export interface PushPost {
 // - `gone`: nobody gets anything there any more.
 // - `later`: it may work then; `after` is how many milliseconds the service asks for.
 // - `refused`: it will not work later either.
-export type PushOutcome = { came: 'sent' | 'gone' | 'refused' } | { came: 'later'; after?: number };
+// - `unreached`: nothing got out, as with no internet. The service cannot have it.
+export type PushOutcome =
+  | { came: 'sent' | 'gone' | 'refused' | 'unreached' }
+  | { came: 'later'; after?: number };
 
 type Found = (error: Error | null, addresses: LookupAddress[]) => void;
 
@@ -33,6 +36,8 @@ export interface PostParts {
 // that neither says what it is about.
 const keptFor = 12 * 60 * 60;
 const patience = 10_000;
+// The name leads to no address on the open internet.
+const nowhere = 'EACCES';
 
 const outcomeOf = ({ statusCode = 0, headers }: IncomingMessage): PushOutcome => {
   if (statusCode >= 200 && statusCode < 300) return { came: 'sent' };
@@ -52,7 +57,7 @@ const safeLookup =
       const good = error ? [] : publicAddress.among(addresses);
       const [first] = good;
       if (first === undefined) {
-        found(error ?? Object.assign(new TypeError('no public address'), { code: 'EACCES' }), []);
+        found(error ?? Object.assign(new TypeError('no public address'), { code: nowhere }), []);
       } else if (options.all === true) found(null, good);
       else found(null, first.address, first.family);
     });
@@ -89,9 +94,14 @@ export const postPush = (
       answer.destroy();
     },
   );
+  // All of it has left, which it does only once the connection is there and is safe.
+  let hasLeft = false;
+  asked.on('finish', () => {
+    hasLeft = true;
+  });
   // Also for what goes wrong after the answer.
-  asked.on('error', () => {
-    resolve({ came: 'later' });
+  asked.on('error', (error: NodeJS.ErrnoException) => {
+    resolve({ came: hasLeft || error.code === nowhere ? 'later' : 'unreached' });
   });
   // Some ends come with neither an answer nor an error, such as a 101. Without this it would be waited
   // for without end, and fluxd could not stop.

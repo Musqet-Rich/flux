@@ -7,7 +7,7 @@ import { pushKeys } from './push-keys.ts';
 import type { PushTargets } from './push-targets.ts';
 
 export interface PushSenderOptions {
-  file: Pick<PushFile, 'begin' | 'again' | 'over'>;
+  file: Pick<PushFile, 'begin' | 'again' | 'missed' | 'over'>;
   targets: PushTargets;
   // Never rejects.
   post: (post: PushPost) => Promise<PushOutcome>;
@@ -15,7 +15,7 @@ export interface PushSenderOptions {
 }
 
 export interface PushSender {
-  // Tries it once, or gives it up after a few tries.
+  // Tries it once, or gives it up after a few tries that got to the service.
   start: (one: Send, notice: PushNotice) => void;
   // Until all that is being sent now has an answer.
   idle: () => Promise<void>;
@@ -26,8 +26,19 @@ const minute = 60_000;
 const oneTry = minute;
 const afterTry = [minute / 2, 2 * minute, 8 * minute];
 const longestWait = 60 * minute;
+// With no way to the service: soon at first, as most of that is short, and then as seldom as this.
+const [soonest, seldom] = [minute / 2, 8 * minute];
+const mostUnreached = 12 * 60 * minute;
 // Each message is as large as every other, whatever it says.
 const size = 2048;
+
+const settleUnreached = (file: PushSenderOptions['file'], one: Send, now: number): void => {
+  // The clock may have been set back since.
+  const first = Math.min(one.unreached ?? now, now);
+  const lasted = now - first;
+  if (lasted >= mostUnreached) file.over(one);
+  else file.missed(one, now + Math.min(Math.max(lasted, soonest), seldom), first);
+};
 
 // A later thing about the session may have taken the place of this one meanwhile, and then nothing
 // here finds it.
@@ -37,6 +48,10 @@ const settle = (
   endpoint: string,
   outcome: PushOutcome,
 ): void => {
+  if (outcome.came === 'unreached') {
+    settleUnreached(file, one, now());
+    return;
+  }
   const wait = afterTry[one.tries];
   if (outcome.came !== 'later' || wait === undefined) file.over(one);
   else file.again(one, now() + Math.min(Math.max(wait, outcome.after ?? 0), longestWait));

@@ -7,7 +7,7 @@ const tables = `
     session TEXT PRIMARY KEY, since INTEGER NOT NULL, due INTEGER, reason TEXT NOT NULL) STRICT;
   CREATE TABLE IF NOT EXISTS sends (
     session TEXT NOT NULL, app TEXT NOT NULL, since INTEGER NOT NULL, tries INTEGER NOT NULL,
-    due INTEGER NOT NULL, PRIMARY KEY (session, app)) STRICT;
+    due INTEGER NOT NULL, unreached INTEGER, PRIMARY KEY (session, app)) STRICT;
   CREATE TABLE IF NOT EXISTS removed (id TEXT PRIMARY KEY) STRICT;`;
 
 // It survives a kill of fluxd without waiting for the drive at each write. A power cut may take the

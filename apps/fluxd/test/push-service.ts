@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { createServer, request } from 'node:http';
+import type { Server } from 'node:net';
 import { buffer } from 'node:stream/consumers';
 import { onTestFinished } from 'vitest';
 
@@ -35,6 +36,12 @@ export const toService = (port: number): Required<PostParts> => ({
   },
 });
 
+export const portOf = (server: Server): number => {
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new TypeError('it has no port');
+  return address.port;
+};
+
 const created = (answer: ServerResponse): void => {
   answer.writeHead(201).end();
 };
@@ -59,10 +66,8 @@ export const pushService = async (): Promise<PushService> => {
     server.close();
     server.closeAllConnections();
   });
-  const address = server.address();
-  if (address === null || typeof address === 'string') throw new TypeError('it has no port');
   return {
-    port: address.port,
+    port: portOf(server),
     got,
     until: (count) => until(() => got.length >= count),
     answer: (how) => {

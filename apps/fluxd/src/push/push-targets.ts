@@ -23,7 +23,8 @@ export interface PushTargets {
   set: (app: string, goal: Goal | null) => void;
   // The push service says that nobody gets anything there any more.
   gone: (app: string, endpoint: string) => void;
-  // Makes the key anew if a member was removed since (3-security, 3.3 step 5).
+  // Makes the key anew if a full box was removed since (3-security, 3.3 step 5). Nobody else ever
+  // had it.
   renew: () => void;
 }
 
@@ -60,7 +61,9 @@ export const pushTargets = ({ store, members, file }: PushTargetsOptions): PushT
       const known = file.removed();
       const fresh = members
         .all()
-        .filter(({ id, standing }) => standing === 'removed' && !known.has(id))
+        .filter(
+          ({ id, type, standing }) => type === 'full' && standing === 'removed' && !known.has(id),
+        )
         .map(({ id }) => id);
       if (fresh.length === 0) return;
       // The key first. If this is cut off in between, it is made anew once more, which harms less

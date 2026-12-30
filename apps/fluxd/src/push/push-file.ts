@@ -16,8 +16,11 @@ export interface Noticed {
 export interface Send extends Noticed {
   // To whom.
   app: string;
-  // How often it was tried, with the try that `begin` was called for.
+  // How often it was tried, with the try that `begin` was called for. One that did not reach the
+  // service does not count.
   tries: number;
+  // When a try first did not reach the service.
+  unreached: number | null;
 }
 
 export interface PushFile {
@@ -35,10 +38,12 @@ export interface PushFile {
   // Counts a try before it is made. If fluxd is killed during it, it is due again `due`.
   begin: (one: Send, due: number) => void;
   again: (one: Send, due: number) => void;
+  // The try did not get to the service. `since`: the first time that this was so.
+  missed: (one: Send, due: number, since: number) => void;
   over: (one: Send) => void;
   // When the next of all these is due.
   next: () => number | undefined;
-  // The removed members the push key was made anew for.
+  // The removed full boxes the push key was made anew for.
   removed: () => Set<string>;
   addRemoved: (ids: readonly string[]) => void;
   close: () => void;
@@ -89,20 +94,29 @@ const judging = (db: DatabaseSync): Judging => ({
   settle: (one, apps, due) => {
     inOneStep(db, () => {
       setDue(db, one, null);
-      const add = db.prepare('INSERT OR REPLACE INTO sends VALUES (?, ?, ?, 0, ?)');
+      const add = db.prepare('INSERT OR REPLACE INTO sends VALUES (?, ?, ?, 0, ?, NULL)');
       for (const app of apps) add.run(one.session, app, one.since, due);
     });
   },
 });
 
-const sending = (db: DatabaseSync): Pick<PushFile, 'toSend' | 'begin' | 'again' | 'over'> => ({
+const sending = (
+  db: DatabaseSync,
+): Pick<PushFile, 'toSend' | 'begin' | 'again' | 'missed' | 'over'> => ({
   toSend: (now) =>
     db
-      .prepare(`SELECT session, app, since, tries FROM sends WHERE ${isDue}`)
+      .prepare(`SELECT session, app, since, tries, unreached FROM sends WHERE ${isDue}`)
       .all(now, longest)
       .map((row) => {
+        const { app, tries, unreached } = row;
         const { session, since } = noticedIn(row);
-        return { session, since, app: String(row['app']), tries: Number(row['tries']) };
+        return {
+          session,
+          since,
+          app: String(app),
+          tries: Number(tries),
+          unreached: typeof unreached === 'number' ? unreached : null,
+        };
       }),
   begin: ({ session, since, app }, due) => {
     db.prepare(`UPDATE sends SET tries = tries + 1, due = ? WHERE ${at} AND app = ?`).run(
@@ -114,6 +128,16 @@ const sending = (db: DatabaseSync): Pick<PushFile, 'toSend' | 'begin' | 'again' 
   },
   again: ({ session, since, app }, due) => {
     db.prepare(`UPDATE sends SET due = ? WHERE ${at} AND app = ?`).run(due, session, since, app);
+  },
+  missed: ({ session, since, app, tries }, due, first) => {
+    db.prepare(`UPDATE sends SET tries = ?, due = ?, unreached = ? WHERE ${at} AND app = ?`).run(
+      tries,
+      due,
+      first,
+      session,
+      since,
+      app,
+    );
   },
   over: ({ session, since, app }) => {
     db.prepare(`DELETE FROM sends WHERE ${at} AND app = ?`).run(session, since, app);

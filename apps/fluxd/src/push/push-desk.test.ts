@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 
 import { TURN } from '../../test/desk-in.ts';
-import { pushWorld } from '../../test/push-world.ts';
+import { person } from '../../test/people.ts';
+import { type PushWorld, pushWorld } from '../../test/push-world.ts';
 
 const minute = 60_000;
 const needsYou = { run: 'needs_you', why: 'question' } as const;
@@ -162,24 +163,43 @@ test('an address that is gone is taken off the list, and one that signed up anew
   expect([...targets.goals().keys()]).toEqual([phone.id]);
 });
 
-test('after a member is removed there is a new key, and only who signs up with it is told', async () => {
+const add = async (world: PushWorld, type: 'full' | 'limited'): Promise<string> => {
+  const { id, key } = await person();
+  await world.at().box.members.add({ key, type, name: undefined });
+  return id;
+};
+
+test('after a full box is removed there is a new key, and only who signs up with it is told', async () => {
   const world = await pushWorld();
-  const [stays, lost] = [await world.phone(), await world.phone()];
+  const [stays, waits] = [await world.phone(), await world.phone()];
   const { targets, box } = world.at();
   const before = targets.key();
-  box.members.remove(lost.id);
+  box.members.remove(await add(world, 'full'));
   await world.round();
   const after = targets.key();
   expect(after?.public).not.toBe(before?.public);
   expect([...targets.goals()]).toEqual([]);
   world.signUp(stays);
+  world.at().state(world.at().begin('One'), needsYou);
+  await world.round();
+  expect([world.got(stays).length, world.got(waits).length]).toEqual([1, 0]);
+  await world.restart();
+  await world.round();
+  expect(world.at().targets.key()).toEqual(after);
+});
+
+test('after a phone or a limited box is removed the others are told as before, and it is not', async () => {
+  const world = await pushWorld();
+  const [stays, lost] = [await world.phone(), await world.phone()];
+  const { targets, box } = world.at();
+  const before = targets.key();
+  box.members.remove([lost.id, await add(world, 'limited')]);
+  await world.round();
+  expect(targets.key()).toEqual(before);
   world.signUp(lost);
   world.at().state(world.at().begin('One'), needsYou);
   await world.round();
   expect([world.got(stays).length, world.got(lost).length]).toEqual([1, 0]);
-  await world.restart();
-  await world.round();
-  expect(world.at().targets.key()).toEqual(after);
 });
 
 test('a restart sends nothing twice, and does what was still to do', async () => {
@@ -219,7 +239,8 @@ test('is given up as well if fluxd was killed during each try', async () => {
   const { file, desk } = world.at();
   desk.see();
   file.settle(one, [app], world.now());
-  for (let tries = 0; tries < 4; tries += 1) file.begin({ ...one, app, tries }, world.now());
+  for (let tries = 0; tries < 4; tries += 1)
+    file.begin({ ...one, app, tries, unreached: null }, world.now());
   await world.round();
   expect(world.posts).toEqual([]);
   expect(file.next()).toBeUndefined();

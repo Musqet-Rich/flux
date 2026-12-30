@@ -1,8 +1,11 @@
+import { once } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import { request } from 'node:http';
+import { request as secureRequest } from 'node:https';
+import { createServer } from 'node:net';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-import { pushService, toService } from '../../test/push-service.ts';
+import { portOf, pushService, toService } from '../../test/push-service.ts';
 import type { PostParts } from './post-push.ts';
 import { postPush } from './post-push.ts';
 
@@ -55,6 +58,17 @@ test.each([
   service.answer(answer);
   expect(await postPush(one, never, toService(service.port))).toEqual(outcome);
   expect(service.got).toHaveLength(1);
+});
+
+test('a service that is not there was not reached', async () => {
+  // Nothing listens on a port that was just given back.
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = portOf(server);
+  server.close();
+  await once(server, 'close');
+  expect(await postPush(one, never, toService(port))).toEqual({ came: 'unreached' });
 });
 
 test('follows no redirect', async () => {
@@ -144,13 +158,33 @@ test('a name that leads to this computer gets nothing', async () => {
   expect(service.got).toHaveLength(1);
 });
 
-test('a name that leads nowhere is tried again later', async () => {
+test('one that took the connection but made it not safe was not reached', async () => {
+  const server = createServer((socket) => {
+    socket.end('no TLS here');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  onTestFinished(() => {
+    server.close();
+  });
+  const outcome = postPush(one, never, {
+    request: (url, options, answered) =>
+      secureRequest(
+        url,
+        { ...options, lookup: undefined, host: '127.0.0.1', port: portOf(server) },
+        answered,
+      ),
+  });
+  expect(await outcome).toEqual({ came: 'unreached' });
+});
+
+test('a service that nothing gets to was not reached', async () => {
   const outcome = postPush(one, never, {
     lookup: (_name, _options, found) => {
       found(new TypeError('no such name'), []);
     },
   });
-  expect(await outcome).toEqual({ came: 'later' });
+  expect(await outcome).toEqual({ came: 'unreached' });
 });
 
 test('an address on this computer is not even asked', async () => {

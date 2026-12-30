@@ -27,8 +27,8 @@ test('goes from noticed to judged to sent, each when it is due', async () => {
   file.settle(one, ['a', 'b'], 200);
   expect(file.toJudge(200)).toEqual([]);
   const [first, second] = [
-    { ...one, app: 'a', tries: 0 },
-    { ...one, app: 'b', tries: 0 },
+    { ...one, app: 'a', tries: 0, unreached: null },
+    { ...one, app: 'b', tries: 0, unreached: null },
   ];
   expect(file.toSend(200)).toEqual([first, second]);
   file.begin(first, 300);
@@ -37,6 +37,13 @@ test('goes from noticed to judged to sent, each when it is due', async () => {
   expect(file.toSend(300)).toEqual([{ ...first, tries: 1 }]);
   file.again(first, 400);
   expect(file.next()).toBe(400);
+  // A try that did not get there does not count.
+  file.begin({ ...first, tries: 1 }, 500);
+  file.missed({ ...first, tries: 1 }, 600, 450);
+  expect([file.toSend(599), file.toSend(600)]).toEqual([
+    [],
+    [{ ...first, tries: 1, unreached: 450 }],
+  ]);
   file.over(first);
   expect(file.next()).toBeUndefined();
   expect(file.reason('one')).toBe('why');
@@ -50,7 +57,7 @@ test('what comes later takes the place of all that was under way', async () => {
   file.notice(later, 200, 'why');
   expect(file.toSend(200)).toEqual([]);
   // The end of a try for the earlier one finds nothing.
-  file.again({ ...one, app: 'a', tries: 1 }, 100);
+  file.again({ ...one, app: 'a', tries: 1, unreached: null }, 100);
   file.wait(one, 100);
   expect(file.toJudge(200)).toEqual([later]);
 });
