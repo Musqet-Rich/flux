@@ -228,6 +228,24 @@ test('another version of fluxd works everything out again, the same one does not
   expect(() => logs.table(world.folder, 'd_from_later')).toThrow('no such table');
 });
 
+test('so does another build of the same version, if its tables were others', () => {
+  const store = world.open();
+  store.append([send('queue')]);
+  store.close();
+  inFile((db) => {
+    db.exec('DELETE FROM d_in_force; ALTER TABLE d_reports RENAME COLUMN part TO up_to');
+  });
+  const next = world.open();
+  expect(next.values('setting')).toMatchObject([{ body: { value: 'queue' } }]);
+  expect(next.ordersNotTold(logs.session('a'))).toEqual([]);
+  next.close();
+  // And not again at the next start.
+  inFile((db) => {
+    db.exec('DELETE FROM d_in_force');
+  });
+  expect(world.open().values('setting')).toEqual([]);
+});
+
 test('after going back, a later one’s table for searching is thrown away whole', () => {
   world.open().close();
   inFile((db) => {

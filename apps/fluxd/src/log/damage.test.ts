@@ -139,6 +139,8 @@ const readAll: [string, (from: LogStore) => unknown][] = [
   ['the activity', (from) => from.activity(session)],
   ['the open commands', (from) => from.openCommands()],
   ['the commands to a session', (from) => [...from.commandsTo(session)]],
+  ['the newest of a kind', (from) => [...from.newest('report', session)]],
+  ['a report', (from) => from.report('r')],
   ['the reports not given', (from) => [...from.reportsNotGiven('m', [session]).all()]],
   ['a command', (from) => from.command('c')],
   ['its results', (from) => from.results('c')],

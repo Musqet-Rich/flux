@@ -48,15 +48,21 @@ const isOrdered = (log: LogStore, { read, unsure }: Read): boolean =>
     return name === 'session.send' && record(args)['onlyToKnow'] !== true;
   });
 
-// Whether a turn that fails for this reason now is the third in a row, or one more after such a third,
-// since a turn finished. One that was lost to an account, was stopped or was cut neither counts nor
-// ends the row, and nor does one that had done its work when it failed.
-const inRow = (before: readonly Before[], reason: string | null): Exclude<Row, 'again'> => {
-  const reasons = [reason];
+// Why the turns failed since one finished, the last one first. One that was lost to an account, was
+// stopped or was cut neither counts nor ends the row, and nor does one that had done its work when it
+// failed.
+const reasonsIn = (before: readonly Before[]): (string | null)[] => {
+  const reasons = [];
   for (const { turn, code } of before) {
     if (turn.how === 'finished') break;
     if (turn.how === 'failed' && code !== 'no_report') reasons.push(turn.reason ?? null);
   }
+  return reasons;
+};
+
+// Whether a turn that fails for this reason now is the third in a row, or one more after such a third.
+const inRow = (before: readonly Before[], reason: string | null): Exclude<Row, 'again'> => {
+  const reasons = [reason, ...reasonsIn(before)];
   const isThird = (at: number): boolean =>
     reasons.length >= at + most && reasons.slice(at, at + most).every((one) => one === reason);
   if (reasons.some((_, at) => at > 0 && isThird(at))) return 'more';
@@ -100,6 +106,12 @@ const wasOut = (log: LogStore, session: string): boolean => {
   return last?.how === 'out' && last.reason === 'service';
 };
 
+// Whether its last turns failed for the same reason, so many in a row that the next one would as well.
+const keepsFailing = (log: LogStore, session: string): boolean => {
+  const last = reasonsIn(ofItsWork(log, session)).slice(0, most);
+  return last.length === most && last.every((one) => one === last[0]);
+};
+
 // Of these turns and reports, the last ones of a session, the report on the last turn that was of its
 // work. Both the newest first.
 const reported = (turns: readonly TurnEnded[], reports: readonly Report[]): Report | undefined => {
@@ -112,4 +124,4 @@ const reported = (turns: readonly TurnEnded[], reports: readonly Report[]): Repo
   return work && of(work);
 };
 
-export const turnsBefore = { failed, untold, wasOut, reported };
+export const turnsBefore = { failed, untold, wasOut, keepsFailing, reported };
