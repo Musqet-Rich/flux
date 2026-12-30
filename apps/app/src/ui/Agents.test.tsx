@@ -101,11 +101,46 @@ test('who pays is said of the one that is chosen, and not of Claude Code for ano
   expect(said(one)).toContain('It is not known who pays for other. It uses what was set up in it');
 });
 
+const plan: [string, object][] = [
+  ['account', { id: 'plan', name: 'Work plan', type: 'subscription' }],
+  ['setting', { name: `box/${home}/current`, value: 'plan' }],
+];
+const pays = ({ page }: OpenPage): string | undefined => page.querySelector('.pays')?.textContent;
+
+test('a box that has none says so while More is closed, and names nobody who pays', () => {
+  const one = withAgents();
+  one.says(...plan);
+  expect(one.button('More').getAttribute('aria-expanded')).toBe('false');
+  expect(pays(one)).toBe(
+    'Harbour has no coding tool that Flux can run, so a session waits until it does.',
+  );
+  expect(said(one)).not.toContain('Work plan');
+  // Another one is there, so it starts with that and says so.
+  one.says(['box.info', madeInfo('Harbour', [other])]);
+  expect(said(one)).toContain('Harbour does not have Claude Code, so it starts with other.');
+  expect(pays(one)).toContain('It is not known who pays for other.');
+  one.says(['box.info', madeInfo('Harbour', [good])]);
+  expect(pays(one)).toBe('Uses the subscription Work plan.');
+});
+
+test('a box that has none is not said to start with another than the one picked', () => {
+  const one = withAgents(good, other);
+  choosers.choose(one.page, 'Coding tool', 'other 7.0.0');
+  one.says(['box.info', madeInfo('Harbour', [good])]);
+  expect(said(one)).toContain('so it starts with Claude Code');
+  one.says(['box.info', madeInfo('Harbour', [])]);
+  expect(said(one)).not.toContain('it starts with');
+  expect(pays(one)).toContain('Harbour has no coding tool that Flux can run');
+});
+
 test('a box that has none, or has not said it, is told as such', () => {
-  expect(said(withAgents())).toContain('Harbour has none that Flux can run');
+  expect(said(withAgents())).toContain('Harbour has none that Flux can run.');
   const silent = newScreen();
   silent.says(['box.info', madeInfo('Harbour')]);
+  silent.says(...plan);
   expect(said(silent)).toContain('Harbour has not said yet which ones it has.');
+  // It may well have one, so who pays is said.
+  expect(pays(silent)).toBe('Uses the subscription Work plan.');
 });
 
 const secret = 'zebra';

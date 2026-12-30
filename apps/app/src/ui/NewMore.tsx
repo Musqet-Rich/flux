@@ -53,9 +53,9 @@ export const NewMore = ({ agent, box, isStill }: Props): ReactElement => {
         )}
         {here === undefined ? (
           <p className="note">
-            {agent.all === undefined
-              ? `${box} has not said yet which ones it has.`
-              : `${box} has none that Flux can run, so a session waits until it does.`}
+            {agent.hasNone
+              ? `${box} has none that Flux can run.`
+              : `${box} has not said yet which ones it has.`}
           </p>
         ) : (
           <AgentStanding agent={here} info={info} />

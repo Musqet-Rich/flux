@@ -19,6 +19,6 @@ export const PageTop = ({
   <>
     <Banner banner={banner} tryNow={connection.tryNow} />
     {banner?.takesLink && takeLink ? <LinkField take={takeLink} /> : null}
-    <MemberQuestions questions={questions} tryNow={connection.tryNow} />
+    <MemberQuestions questions={questions} values={connection.values} tryNow={connection.tryNow} />
   </>
 );

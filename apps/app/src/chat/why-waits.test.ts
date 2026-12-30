@@ -94,6 +94,19 @@ test.each([
   expect(said?.goOn).toBe(goOn);
 });
 
+test('of an agent that cannot be used it is said what helps, whichever it is', () => {
+  const state = madeState({ run: 'needs_you', why: 'unusable_agent' });
+  for (const [agent, name] of [
+    ['claude', 'Claude Code'],
+    ['pi', 'Pi'],
+  ] as const) {
+    const said = whyWaits(madeRow('one', { state, agent }), boxValues(), noon);
+    expect(said?.text).toContain(`${name} on `);
+    expect(said?.text).toContain('or update it if it is too old. Then tap "Look again"');
+    expect(said?.goOn).toBe('Look again');
+  }
+});
+
 test('a state without a reason says so too', () => {
   expect(waits({ run: 'waiting_for_account', why: null })?.text).toContain('waits for an account');
 });

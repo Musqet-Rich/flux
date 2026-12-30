@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { boxValues, watchedValues } from '../../test/box-values.ts';
 import { mount } from '../../test/mount.ts';
 import type { ScriptedBox } from '../../test/scripted-box.ts';
 import { add, person, remove } from '../../test/scripted-box.ts';
@@ -32,8 +33,11 @@ const show = (...first: Question[]) => {
     questions.set(questions.now().slice(1));
   });
   const tryNow = vi.fn<() => void>();
-  const page = mount(<MemberQuestions questions={{ ...questions, answer }} tryNow={tryNow} />);
-  return { page, answer, tryNow, questions };
+  const values = watchedValues();
+  const page = mount(
+    <MemberQuestions questions={{ ...questions, answer }} values={values} tryNow={tryNow} />,
+  );
+  return { page, answer, tryNow, questions, values };
 };
 const toldTo = ({ calls }: ScriptedBox): string[] =>
   calls.all.flatMap(({ got }) =>
@@ -143,6 +147,24 @@ test('a member that renames itself all the time can still be answered', () => {
   expect(answer.mock.calls).toEqual([[{ is: 'keep', member: kitchen.id }]]);
 });
 
+test('a name that the operator gives meanwhile changes the words, and not who is meant', () => {
+  const { page, answer, values } = show(isNamed);
+  vi.advanceTimersByTime(500);
+  down(page, 'No, I do not trust Attic: remove it');
+  act(() => {
+    const name = { name: `box/${attic.id}/name`, value: 'Barn' };
+    values.set({ state: 'ready', values: boxValues(['setting', name]) });
+  });
+  expect(page.textContent).toContain(
+    'Attic (in Flux: Barn) says that you removed Kitchen. Did you?',
+  );
+  tapNow(page, 'No, I do not trust Attic (in Flux: Barn): remove it');
+  expect(page.textContent).toContain('Remove Attic (in Flux: Barn) for good?');
+  expect(page.textContent).toContain(`Its id: ${attic.id}`);
+  click(page, 'Yes, remove it');
+  expect(answer.mock.calls).toEqual([[{ is: 'remove', member: attic.id }]]);
+});
+
 test('another box that names the member makes it another question', () => {
   const { page, answer, questions } = show(isNamed);
   vi.advanceTimersByTime(500);
@@ -195,7 +217,8 @@ test('one that is named can be removed, or the one that names it, and not simply
 });
 
 test('a page over a pretend box asks nothing', () => {
-  const page = mount(<MemberQuestions questions={undefined} tryNow={() => {}} />);
+  const values = watchedValues();
+  const page = mount(<MemberQuestions questions={undefined} values={values} tryNow={() => {}} />);
   expect(page.querySelector('aside')?.textContent).toBe('');
 });
 
@@ -215,7 +238,8 @@ test('the whole app asks about a member that a box tells of, and tells the box t
   click(page, 'Keep');
   await vi.waitFor(() => {
     act(() => {});
-    expect(page.textContent).toContain(`New member: ${gone.id}`);
+    expect(page.textContent).toContain(`New member: No name (${gone.id.slice(0, 6)})`);
+    expect(page.textContent).toContain(`Its id: ${gone.id}`);
   });
   click(page, 'Remove');
   click(page, 'Yes, remove it');

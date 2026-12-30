@@ -13,7 +13,9 @@ export interface NewAgent {
   info: BoxInfo | undefined;
   // The id of the one it starts with.
   meant: string;
-  // What was chosen for another box, and is not here.
+  // The box has said what it has, and that is nothing Flux can run.
+  hasNone: boolean;
+  // What was chosen for another box, and is not here. Not said if there is nothing to start with.
   lost: string | undefined;
   pick: (agent: string) => void;
 }
@@ -31,14 +33,16 @@ export const useNewAgent = (
   const all = info?.agents ?? undefined;
   const ids = all?.map(({ id }) => id) ?? [];
   const meant = [wanted, usual].find((id) => ids.includes(id)) ?? ids[0] ?? usual;
+  const hasNone = all !== undefined && !ids.includes(meant);
   const { agentName } = modelText;
   const lacks = all ? 'does not have' : 'has not said that it has';
   return {
     all,
     info,
     meant,
+    hasNone,
     lost:
-      box !== undefined && meant !== wanted
+      box !== undefined && meant !== wanted && !hasNone
         ? `${box.name} ${lacks} ${agentName(wanted)}, so it starts with ${agentName(meant)}.`
         : undefined,
     pick: (agent) => {

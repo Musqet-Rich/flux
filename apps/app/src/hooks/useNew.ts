@@ -33,6 +33,14 @@ const waiting: ReturnType<typeof whoPaysNew> = [
   { text: 'Waiting for your box to say who pays.', costs: false },
 ];
 
+// In place of who pays, as nothing there could cost anything yet.
+const noneText = (box: string): ReturnType<typeof whoPaysNew> => [
+  {
+    text: `${box} has no coding tool that Flux can run, so a session waits until it does.`,
+    costs: false,
+  },
+];
+
 // What the screen for a new session shows.
 export const useNew = (
   { connection, fresh }: Pick<AppParts, 'connection' | 'fresh'>,
@@ -59,6 +67,10 @@ export const useNew = (
   // Without all that the box has said, nobody can see who pays.
   const isKnown = state === 'ready' || state === 'catching_up';
   const box = isKnown ? meant?.box : undefined;
+  const paysAt = (one: string): ReturnType<typeof whoPaysNew> =>
+    model.tool.hasNone
+      ? noneText(meant?.name ?? one)
+      : whoPaysNew(model.tool.meant, boxAccounts(values, one), now);
   return {
     all,
     meant,
@@ -66,7 +78,7 @@ export const useNew = (
     repo,
     wrong,
     model,
-    pays: box === undefined ? waiting : whoPaysNew(model.tool.meant, boxAccounts(values, box), now),
+    pays: box === undefined ? waiting : paysAt(box),
     starting,
     isStill: starting.is === 'sent' && starting.state !== 'no_answer',
     isUp,
