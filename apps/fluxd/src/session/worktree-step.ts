@@ -66,10 +66,13 @@ export class WorktreeStep {
     );
   }
 
-  // Whether the agent has to go to another folder before it does anything else.
+  // Whether an agent that still holds a message has to go to another folder before it reads that.
+  // However its last turn ended: it would not wait for the person. Only a Stop takes the message from it.
   get isAwaited(): boolean {
     const { log } = this.#its;
-    return isWorktreeDue(log, false) && log.isOurs();
+    const { doing, turn } = log.state() ?? {};
+    const mayRead = turn?.how !== 'stopped' || log.waiting().length > 0;
+    return log.needsWorktree() && doing === 'none' && mayRead && log.isOurs();
   }
 
   // Tells the agent that what it had left running goes with it.

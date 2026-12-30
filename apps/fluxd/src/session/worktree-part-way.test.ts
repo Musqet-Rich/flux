@@ -201,6 +201,27 @@ test.each<[string, Step, string, string]>([
   expect(oursIn(box, session)[0]).toContain(words);
 });
 
+const noService = { how: 'out', why: 'service', reason: 'no answer' } as const;
+test.each<[string, Step]>([
+  ['a question', say('Which colour?')],
+  ['a failure', { do: 'end-turn', as: failure }],
+  ['a service that failed', { do: 'end-turn', as: noService }],
+])('after %s a steer that was not read is not read in the old folder either', async (_, last) => {
+  const go = Promise.withResolvers<void>();
+  const steps: Step[] = [ask, say('asked'), { do: 'wait', until: go.promise }, last];
+  const { box, asked, made, starts } = await worktreeWorld(steps);
+  const { session } = box.open('go');
+  await box.until(() => box.bodies('msg.agent', session).length > 0);
+  box.send(session, 'steer', 'steer');
+  go.resolve();
+  await box.until(() => asked.length === 1);
+  expect(readIn(box, session).flat()).not.toContain('steer');
+  made(PLACE);
+  await box.until(() => readIn(box, session).flat().includes('steer'));
+  expect(readIn(box, session).flat()).toEqual(['go', oursIn(box, session)[0], 'steer']);
+  expect(starts.map(({ folder }) => folder)).toEqual([box.folder, PLACE]);
+});
+
 test('what it left running after it asked is ended, and both the agent and the person hear so', async () => {
   const id = '00000000-0000-4000-8000-000000000007';
   const { box, asked, made } = await worktreeWorld([
@@ -217,6 +238,26 @@ test('what it left running after it asked is ended, and both the agent and the p
   expect(texts[0]).toContain('What you had left running was ended when you got your worktree');
   expect(texts[0]).toMatch(/Now carry on where you stopped\.$/u);
   expect(box.bodies('note', session)[0]?.text).toContain('what it had left running');
+});
+
+test('what it left running is told as well if it had a steer that it has not read', async () => {
+  const id = '00000000-0000-4000-8000-000000000007';
+  const go = Promise.withResolvers<void>();
+  const { box, asked, made } = await worktreeWorld([
+    ask,
+    { do: 'background', id, until: never, reply: [] },
+    say('asked'),
+    { do: 'wait', until: go.promise },
+  ]);
+  const { session } = box.open('go');
+  await box.until(() => box.bodies('msg.agent', session).length > 0);
+  box.send(session, 'steer', 'steer');
+  go.resolve();
+  await box.until(() => asked.length === 1);
+  made(PLACE);
+  await box.until(() => readIn(box, session).flat().includes('steer'));
+  expect(oursIn(box, session)).toHaveLength(1);
+  expect(oursIn(box, session)[0]).toContain(`ended when you got your worktree: ${id}.`);
 });
 
 test('if none can be made it does not go on in the old folder, and "Try again" tries again', async () => {

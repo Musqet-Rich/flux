@@ -68,6 +68,7 @@ test.each([
   ['a branch that reads as an option', { repo: REPO, branch: '--hunter2' }, 'The branch could not'],
   ['a branch that is no text', { repo: REPO, branch: 7 }, 'The branch could not be read'],
   ['an empty branch', { repo: REPO, branch: '' }, 'The branch could not be read'],
+  ['a branch of two lines', { repo: REPO, branch: 'a\nhunter2' }, 'The branch could not be read'],
   ['no fields', 'hunter2', 'The input has to be an object'],
   ['a list', ['hunter2'], 'The input has to be an object'],
 ])('it refuses %s, and does not repeat it', async (_, input, words) => {
