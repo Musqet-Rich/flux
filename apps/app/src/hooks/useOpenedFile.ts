@@ -19,7 +19,8 @@ export interface OpenedFile extends Got {
   again: () => void;
   // Adds the next part.
   more: () => void;
-  // All of it, or nothing if that cannot be had. The same function for as long as it is the same file.
+  // All of it, or nothing if that cannot be had. What is shown stays as it is: a page with 20 MB of text
+  // in it would stand still. The same function for as long as it is the same file.
   whole: () => Promise<Blob | undefined>;
 }
 
@@ -61,8 +62,15 @@ const useDoing = (): Doing => {
 export const useOpenedFile = (read: ReadPart, when?: string): OpenedFile => {
   const { got, here, take } = useDoing();
   const asked = useRef(when);
+  // As it was when all of it was asked for.
+  const all = useRef<SoFar | undefined>(undefined);
   const again = useCallback(
-    () => take(async () => ({ said: await fileSoFar.start(read), isOld: false })),
+    () =>
+      take(async () => {
+        const said = await fileSoFar.start(read);
+        all.current = undefined;
+        return { said, isOld: false };
+      }),
     [read, take],
   );
   useEffect(() => {
@@ -77,10 +85,13 @@ export const useOpenedFile = (read: ReadPart, when?: string): OpenedFile => {
   const whole = useCallback(async () => {
     const { current: file } = here;
     if (file !== undefined) {
-      await take(async () => ({ said: await fileSoFar.all(read, file), isOld: false }));
+      await take(async () => {
+        const now = await fileSoFar.all(read, all.current ?? file);
+        all.current = now;
+        return fileSoFar.isStill(file, now) ? {} : { isOld: true };
+      });
     }
-    const { current: all } = here;
-    return all?.has === all?.size && all ? new Blob([...all.parts]) : undefined;
+    return all.current && new Blob([...all.current.parts]);
   }, [read, here, take]);
   return {
     ...got,

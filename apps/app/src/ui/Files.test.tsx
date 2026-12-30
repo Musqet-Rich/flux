@@ -141,6 +141,52 @@ test('a long file comes a part at a time, and says how much is here', async () =
   expect(one.text()).not.toContain('The first');
 });
 
+test('Save gets all of a long file, and shows no more of it than before', async () => {
+  const one = await atFiles();
+  await press(one, 'a.txt');
+  await answers(one, 'files.read', part('one ', 7));
+  const make = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:made');
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
+  one.click('Save');
+  expect(asked(one, 'files.read')).toEqual({ session, path: 'a.txt', from: 4 });
+  await answers(one, 'files.read', part('two', 7));
+  expect(make.mock.calls[0]?.[0]).toMatchObject({ size: 7 });
+  expect(lines(one)).toBe('one ');
+  expect(one.text()).toContain('The first 4 bytes of 7 bytes.');
+  // Once more it is all here.
+  const before = one.seam.line.asked('files.read').length;
+  one.click('Save');
+  await one.settled();
+  expect(click).toHaveBeenCalledTimes(2);
+  expect(one.seam.line.asked('files.read')).toHaveLength(before);
+});
+
+test('a picture is shown once all of it is here', async () => {
+  const make = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:made');
+  vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+  const one = await atFiles([{ ...report, name: 'chart.png' }]);
+  await press(one, 'f1');
+  await answers(one, 'detail.get', part('\u0089PNG\r\n\u001A\n', 10));
+  expect(one.details()?.querySelector('img')).toBeNull();
+  await answers(one, 'detail.get', part('ab', 10));
+  expect(one.details()?.querySelector('img')?.getAttribute('src')).toBe('blob:made');
+  expect(make.mock.calls).toMatchObject([[{ type: 'image/png', size: 10 }]]);
+});
+
+test('Save of a file that has changed gives the newest, and says that what is shown is older', async () => {
+  const one = await atFiles();
+  await press(one, 'a.txt');
+  await answers(one, 'files.read', part('one ', 7));
+  const make = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:made');
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
+  one.click('Save');
+  await answers(one, 'files.read', part('new', 9, 'v2'));
+  await answers(one, 'files.read', part('all of it', 9, 'v2'));
+  expect(make.mock.calls[0]?.[0]).toMatchObject({ size: 9 });
+  expect(lines(one)).toBe('one ');
+  expect(one.text()).toContain('This file has changed since you opened it.');
+});
+
 test('a file that changes while it is read stays, and the newest is a press away', async () => {
   const one = await atFiles();
   await press(one, 'a.txt');

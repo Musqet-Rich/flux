@@ -19,8 +19,10 @@ export interface SoFar {
 // How often one that changes on the way is started again.
 const restarts = 3;
 
-const isStill = (file: SoFar, { size, version }: Answer): boolean =>
-  file.size === size && file.version === version;
+const isStill = (
+  file: SoFar,
+  { size, version }: Pick<SoFar, 'size'> & Partial<Pick<SoFar, 'version'>>,
+): boolean => file.size === size && file.version === version;
 
 const senseless = (text: string): AskError => AskError.own('bad_answer', text);
 
@@ -62,4 +64,5 @@ export const fileSoFar: {
   more: typeof more;
   all: typeof all;
   isSame: typeof isSame;
-} = { start, more, all, isSame };
+  isStill: typeof isStill;
+} = { start, more, all, isSame, isStill };
