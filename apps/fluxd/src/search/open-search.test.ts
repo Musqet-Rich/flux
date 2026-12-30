@@ -68,6 +68,21 @@ test('a title that was replaced is not found, and a session is called by its new
   expect(await world.ask('words')).toMatchObject({ hits: [{ title: 'The new name' }] });
 });
 
+test('a message that the agent was given twice is found once, as it was given last', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.given(one, 'm', 't1', 'the old relay');
+  world.given(one, 'other', 't1', 'another relay');
+  world.work();
+  expect(await world.found('relay')).toHaveLength(2);
+  // It is in the queue now, and not in the chat.
+  world.back(one, 'm', 'the new relay');
+  expect(await world.found('relay')).toEqual(['one: another relay']);
+  world.given(one, 'm', 't2', 'the new relay');
+  expect(await world.found('relay')).toEqual(['one: the new relay', 'one: another relay']);
+  expect(await world.found('old')).toEqual([]);
+});
+
 test('a deleted session is out at once, and back if it is brought back', async () => {
   const world = await searchWorld();
   world.created(one, 'x');

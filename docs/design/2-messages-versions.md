@@ -164,7 +164,8 @@ A page or part is at most 256 KB, one at a time per log or file, so chat is neve
 
 - All words that were typed have to be in the same message or title. A word is found where one begins with it. Capitals and accents do not matter. Chinese, Japanese, Thai and a few others have no spaces, so what is typed in them is found anywhere.
 - It is never anything but words: no sign in it means "or", "not" or "near".
-- `unfinished`: the box still reads older messages, so later there may be more. `more`: there are more than these, so more words help. Without either, that is all.
+- A message that came back to the queue after the agent had it is found only where it was given last, as in the chat. So a hit always leads to something that the chat shows.
+- `unfinished`: some messages are not searched yet, as the box still reads them or its disk is full, so later there may be more. `more`: there are more than these, so more words help. Without either, that is all.
 - `overtaken`: the same app has asked for something else since. The box works on one question of an app at a time, the last one.
 - Which messages can be found is in 1-log, 2.4. A box looks in its own copy of the log only, which is that of all boxes once it is caught up.
 

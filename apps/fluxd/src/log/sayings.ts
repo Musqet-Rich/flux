@@ -1,4 +1,4 @@
-import type { KnownEntry } from '@flux/protocol';
+import type { Entry, KnownEntry } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
 import type { Place } from './about.ts';
@@ -32,7 +32,8 @@ export interface Sayings {
   // Nothing if there are no words at this place, or no longer.
   saidAt: (place: Place) => Said | undefined;
   // The same for one that a page of its session shows, or that says what a session is called now.
-  // Nothing also for what a limited member had no business to write.
+  // Nothing also for what a limited member had no business to write, and for a message that came back
+  // to the queue after the agent had it: the chat shows it only where it was given last.
   shownAt: (place: Place) => Said | undefined;
 }
 
@@ -49,9 +50,9 @@ const wordsOf = (one: KnownEntry): Pick<Said, 'by' | 'text'> | undefined => {
   return { by: 'title', text: one.body.value ?? '' };
 };
 
-const read = (row: Record<string, unknown>): Said | undefined => {
-  const one = stored.sound(row);
-  if (!entryKinds.understands(one) || one.session === undefined) return undefined;
+const read = (one: Entry | undefined): Said | undefined => {
+  if (one === undefined || !entryKinds.understands(one) || one.session === undefined)
+    return undefined;
   const words = wordsOf(one);
   if (words === undefined || words.text === '') return undefined;
   const { log, seq, session, stamp, time } = one;
@@ -67,7 +68,7 @@ const saidAfter = ({ sql }: LogFile, last: number, log: string, seq: number): Sa
   let size = 0;
   const rows = sql(`${from} AND f.log = ? AND f.seq > ? AND f.seq <= ? ORDER BY f.seq`);
   for (const row of rows.iterate(log, seq, end)) {
-    const one = read(row);
+    const one = read(stored.sound(row));
     if (one === undefined) continue;
     said.push(one);
     size += one.text.length;
@@ -80,18 +81,40 @@ const saidAfter = ({ sql }: LogFile, last: number, log: string, seq: number): Sa
 const shown = `${from} AND f.log = ? AND f.seq = ? AND f.session IS NOT NULL AND (chat = 1 OR EXISTS
   (SELECT 1 FROM d_in_force AS v WHERE v.key = f.key AND v.log = f.log AND v.seq = f.seq))`;
 
+// Whether the agent has this message from another turn by now, or not any more. The entry of the
+// queue says in which it was given last.
+const isGivenElsewhere = ({ sql }: LogFile, one: Entry): boolean => {
+  if (!entryKinds.understands(one) || one.kind !== 'msg.user') return false;
+  const { id, from: by, turn } = one.body;
+  const any: KnownEntry = {
+    ...one,
+    kind: 'queue',
+    body: { id, from: by, mode: 'queue', status: 'given' },
+  };
+  const row = sql(
+    'SELECT log, seq, text FROM d_in_force JOIN entries USING (log, seq) WHERE key = ?',
+  ).get(entryKinds.valueKey(any) ?? '');
+  const last = row && stored.sound(row);
+  if (last === undefined || !entryKinds.understands(last) || last.kind !== 'queue') return false;
+  return last.body.status !== 'given' || last.body.turn !== turn;
+};
+
 export const sayings = (
   file: LogFile,
   last: (log: string) => number,
   run: Steps['run'],
 ): Sayings => {
-  const one = (text: string, { log, seq }: Place): Said | undefined => {
+  const one = (text: string, { log, seq }: Place): Entry | undefined => {
     const row = file.sql(text).get(log, seq);
-    return row && read(row);
+    return row && stored.sound(row);
   };
   return {
     saidAfter: (log, seq) => run(() => saidAfter(file, last(log), log, seq)),
-    saidAt: (place) => run(() => one(`${from} AND f.log = ? AND f.seq = ?`, place)),
-    shownAt: (place) => run(() => one(shown, place)),
+    saidAt: (place) => run(() => read(one(`${from} AND f.log = ? AND f.seq = ?`, place))),
+    shownAt: (place) =>
+      run(() => {
+        const entry = one(shown, place);
+        return entry && isGivenElsewhere(file, entry) ? undefined : read(entry);
+      }),
   };
 };

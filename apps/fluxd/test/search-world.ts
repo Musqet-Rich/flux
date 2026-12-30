@@ -23,6 +23,9 @@ export interface SearchWorld {
   readonly say: (session: string, text: string, by?: 'operator' | 'agent' | 'flux') => void;
   // Many at once, which is one write.
   readonly sayAll: (session: string, texts: readonly string[]) => void;
+  // The agent is given a message in a turn, or it goes back to the queue.
+  readonly given: (session: string, id: string, turn: string, text: string) => void;
+  readonly back: (session: string, id: string, text: string) => void;
   readonly deleted: (session: string, isDeleted?: boolean) => void;
   // Opens the search anew, as a fluxd does that starts.
   readonly start: () => void;
@@ -69,7 +72,7 @@ const byHand = (): { later: Later; work: SearchWorld['work'] } => {
 
 const writes = (
   store: LogStore,
-): Pick<SearchWorld, 'created' | 'renamed' | 'say' | 'sayAll' | 'deleted'> => {
+): Pick<SearchWorld, 'created' | 'renamed' | 'say' | 'sayAll' | 'given' | 'back' | 'deleted'> => {
   let count = 0;
   const nextId = (): string => `m${String((count += 1))}`;
   return {
@@ -88,6 +91,17 @@ const writes = (
     sayAll: (session, texts) => {
       const bodies = texts.map((text) => ({ turn: 't1', text }));
       store.append(bodies.map((body) => ({ kind: 'msg.agent', session, term: 1, body })));
+    },
+    given: (session, id, turn, text) => {
+      const item = { id, from: 'operator', mode: 'queue', status: 'given', turn } as const;
+      store.append([
+        { kind: 'queue', session, term: 1, body: item },
+        { kind: 'msg.user', session, term: 1, body: { id, from: 'operator', turn, text } },
+      ]);
+    },
+    back: (session, id, text) => {
+      const item = { id, from: 'operator', mode: 'steer', status: 'waiting' } as const;
+      store.append([{ kind: 'queue', session, term: 1, body: { ...item, message: { text } } }]);
     },
     deleted: (session, isDeleted = true) => {
       store.append([{ kind: 'session.deleted', session, body: { deleted: isDeleted } }]);

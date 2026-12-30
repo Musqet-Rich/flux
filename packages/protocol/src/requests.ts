@@ -90,8 +90,8 @@ export interface Requests extends BoxRequests, CostRequests {
   // before is refused as `overtaken`. A hit that makes no sense is left out like a row of
   // `sessions.list`.
   //
-  // `unfinished`: the box still reads older messages, so there may be more later. `more`: there are
-  // more than these, so the app says that more words help.
+  // `unfinished`: some messages are not searched yet, as the box still reads them or its disk is
+  // full, so there may be more later. `more`: there are more than these, so more words help.
   search: {
     params: { text: string };
     result: {
