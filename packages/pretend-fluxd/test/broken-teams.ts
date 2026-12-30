@@ -36,4 +36,33 @@ export const brokenTeams: readonly Broken[] = [
         : change,
     ),
   },
+  {
+    check: 'the Director is not deleted or settled, nor a Lead while it has open Builders',
+    // It counts wrong.
+    toApp: () => (message) =>
+      message.error === undefined
+        ? message
+        : {
+            ...message,
+            error: {
+              ...message.error,
+              text: String(message.error.text).replace(/has 2 open/u, 'has 3 open'),
+            },
+          },
+  },
+  {
+    check: 'the one that was the Director is like any other once another is, and keeps no Lead',
+    // The first one stays it.
+    toBox: () => {
+      let first: unknown;
+      return (message) => {
+        const body = message.params?.['body'];
+        if (message.method !== 'value.set' || !JSON.stringify(body).includes('"director"')) {
+          return message;
+        }
+        first ??= body;
+        return { ...message, params: { ...message.params, body: first } };
+      };
+    },
+  },
 ];

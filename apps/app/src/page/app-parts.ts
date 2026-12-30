@@ -39,6 +39,7 @@ export const appParts = (
   const clock = boxClock(connection);
   const changed = changeParts(connection);
   const chat = chatParts(connection, screen.navigation);
+  const places = inboxPlaces(connection, clock);
   followTheme(connection, changed.changes, screen.look);
   return {
     ...screen,
@@ -46,9 +47,14 @@ export const appParts = (
     trouble,
     questions,
     clock,
-    places: inboxPlaces(connection, clock),
+    places,
     ...chat,
-    fresh: newSession({ connection, attached: chat.attached, ...screen }),
+    fresh: newSession({
+      connection,
+      attached: chat.attached,
+      direct: places.direct,
+      ...screen,
+    }),
     ...changed,
     ...deviceParts(connection, { lastMode, push, isVisible: screen.isVisible }),
   };

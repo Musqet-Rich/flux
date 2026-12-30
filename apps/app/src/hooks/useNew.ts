@@ -83,7 +83,8 @@ export const useNew = (
     isStill: starting.is === 'sent' && starting.state !== 'no_answer',
     isUp,
     start: () => {
-      if (box !== undefined && wrong === undefined) fresh.start(box, model.choice, repo.repo);
+      if (box === undefined || wrong !== undefined) return;
+      fresh.start(box, model.choice, { repo: repo.repo, under: model.team.under });
     },
   };
 };

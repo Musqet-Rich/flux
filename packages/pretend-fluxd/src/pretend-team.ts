@@ -100,8 +100,10 @@ export class PretendTeam {
         : 'The Director cannot be settled or snoozed.';
     }
     const isClosing = isDeleting || isSettling;
-    return role === 'lead' && isClosing && this.#openUnder(row.session).length > 0
-      ? 'This Lead still has open Builders. Settle or delete those first.'
-      : undefined;
+    const count = role === 'lead' && isClosing ? this.#openUnder(row.session).length : 0;
+    if (count === 0) return undefined;
+    return count === 1
+      ? 'This Lead still has an open Builder. Settle or delete that one first.'
+      : `This Lead still has ${String(count)} open Builders. Settle or delete those first.`;
   }
 }

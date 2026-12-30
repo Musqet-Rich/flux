@@ -87,6 +87,12 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.kv .go {
+  max-width: 100%;
+  font-weight: 600;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
 .kv .note {
   margin: 0;
 }

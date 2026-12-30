@@ -15,6 +15,7 @@ export type SharedSort =
   | 'theme'
   | 'notifications'
   | 'director'
+  | 'team-limit'
   | 'model'
   | 'effort'
   | 'instructions'
@@ -35,6 +36,12 @@ const setting = <K extends SharedSort>(
   const name = nameOf(sort, of);
   const found = values.find((one) => one.kind === 'setting' && one.body.name === name);
   return settings.resolve(sort, found?.kind === 'setting' ? found.body.value : undefined, 'full');
+};
+
+// Of the entry that is in force, if there is one.
+const stamp = (values: readonly Value[], sort: SharedSort, of?: string): number | null => {
+  const name = nameOf(sort, of);
+  return values.find((one) => one.kind === 'setting' && one.body.name === name)?.stamp ?? null;
 };
 
 // As a person calls it, or else its computer. The first is known of a box that is asleep as well.
@@ -66,11 +73,13 @@ const director = ({ values, state }: ValuesView): string | null | undefined =>
 
 export const valuesNow: {
   setting: typeof setting;
+  stamp: typeof stamp;
   nameOf: typeof nameOf;
   director: typeof director;
   boxName: typeof boxName;
 } = {
   setting,
+  stamp,
   nameOf,
   director,
   boxName,

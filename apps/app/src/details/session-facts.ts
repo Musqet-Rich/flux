@@ -8,6 +8,8 @@ export interface Fact {
   // Missing if it is not known. Then the whole line is left out.
   value: string | undefined;
   isCode?: boolean;
+  // Opens what it names.
+  go?: () => void;
 }
 
 const repoText = (repo: Repo): string | undefined => repo.remote ?? repo.folder ?? undefined;
