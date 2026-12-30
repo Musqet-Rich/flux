@@ -57,7 +57,7 @@ export { relayMessage } from './relay-message.ts';
 export type { RepoAddress } from './repo-name.ts';
 export { repoName } from './repo-name.ts';
 export { roomPath } from './room-path.ts';
-export type { BoxRepo, Method, Requests, Spent } from './requests.ts';
+export type { BoxRepo, LeftFolder, Method, Requests, Spent } from './requests.ts';
 export { requests } from './requests.ts';
 export type { SearchHit } from './search-hit.ts';
 export { searchPiece } from './search-piece.ts';

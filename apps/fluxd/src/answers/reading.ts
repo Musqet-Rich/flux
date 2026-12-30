@@ -27,7 +27,7 @@ export interface ReadsFrom {
   members: Members;
   details: Pick<Holdings['details'], 'piece'>;
   attachments: Pick<Holdings['attachments'], 'piece' | 'put'>;
-  repos: Pick<Holdings['repos'], 'list' | 'changes' | 'change' | 'files' | 'leaving'>;
+  repos: Pick<Holdings['repos'], 'list' | 'changes' | 'change' | 'files' | 'leaving' | 'standing'>;
   // Whether a command of the terminal still runs in this folder.
   hasCommand: (folder: string) => boolean;
   search: Pick<Holdings['search'], 'asker'>;

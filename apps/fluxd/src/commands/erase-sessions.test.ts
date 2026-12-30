@@ -191,6 +191,59 @@ test('while its agent is still at work it is stopped first, and erased an hour l
   expect(holds(session)).toBe(false);
 });
 
+test('one whose agent does not end is told of from the second hour on, and erased once it is gone', async () => {
+  const gone = Promise.withResolvers<void>();
+  const hand = handAgent({ stop: () => Promise.resolve(), end: () => gone.promise });
+  const { box, add, pass, passWeek, holds } = await world({}, hand.agent);
+  const { session, id } = box.open('hello');
+  await hand.gave(1);
+  hand.tell({ kind: 'turn-opened', by: 'message' }, ended([id]));
+  box.store.append([sample.mark(session, true)]);
+  add(two, 'other');
+  await passWeek();
+  expect(box.troubles).toEqual([]);
+  // It holds up no other.
+  expect([holds(session), holds(two)]).toEqual([true, false]);
+  await pass(hour);
+  await pass(hour);
+  expect(box.troubles).toEqual([expect.any(NotErasedError), expect.any(NotErasedError)]);
+  gone.resolve();
+  await rounds();
+  await pass(hour);
+  expect(holds(session)).toBe(false);
+  expect(box.troubles).toHaveLength(2);
+});
+
+test('one that was deleted while its worktree was made, by a fluxd that is gone, is erased', async () => {
+  const hands = handRepos();
+  const { box, add, passWeek, holds } = await world({ repos: hands.repos });
+  add(one, 'second');
+  const repo = { remote: 'example.invalid/team/web' };
+  const state = { run: 'working', doing: 'worktree', repo } as const;
+  box.store.append([{ kind: 'session.state', session: one, term: 1, body: state }]);
+  await passWeek();
+  expect(holds(one)).toBe(false);
+  expect(hands.asked).toEqual([]);
+  expect(box.troubles).toEqual([]);
+});
+
+test('one whose worktree is still being made is not erased before that is over', async () => {
+  const hands = handRepos();
+  const { box, add, pass, passWeek, holds } = await world({ repos: hands.repos });
+  const { session } = box.open('hello', { repo: { remote: 'example.invalid/team/web' } });
+  await box.until(() => hands.asked.length > 0);
+  box.store.append([sample.mark(session, true)]);
+  await passWeek();
+  // It holds up no other.
+  add(two, 'other');
+  await passWeek();
+  expect([holds(session), holds(two)]).toEqual([true, false]);
+  hands.failed();
+  await rounds();
+  await pass(hour);
+  expect(holds(session)).toBe(false);
+});
+
 test('its worktree goes with it', async () => {
   const hands = handRepos();
   const its = await world({ repos: hands.repos });

@@ -32,6 +32,11 @@ export interface Spent {
   dollars: number;
 }
 
+export interface LeftFolder {
+  path: string;
+  since: number;
+}
+
 export interface BoxRepo {
   // What `session.open` takes.
   repo: Repo;
@@ -110,6 +115,10 @@ export interface Requests extends BoxRequests, CostRequests {
     params: Record<string, unknown>;
     result: { repos: BoxRepo[]; cut?: boolean | undefined };
   };
+  // The worktrees on this box that no session of it works in any more, and that Flux does not remove
+  // by itself. `since`: when the session was deleted or went to another box, or else when something
+  // was last put right into the folder or taken out of it. It takes a moment, as `box.repos` does.
+  'box.left': { params: Record<string, unknown>; result: { folders: LeftFolder[] } };
   // What the session has changed in its folder, by path. Asked with `to`, as only the box that has the
   // session has the folder. It takes a moment, as `box.repos` does. A box that has it lists the
   // feature `changes`.
@@ -252,6 +261,8 @@ const isLogs = isShape<{ logs: Held }>({ logs: isHeld });
 
 const isBoxRepo = isShape<BoxRepo>({ repo: isRepo, folder: isFolder, branch: isMaybe(isName) });
 
+const isLeftFolder = isShape<LeftFolder>({ path: isFolder, since: isTime });
+
 const isMonth = guards.isMatch(/^\d{4}-(?:0[1-9]|1[0-2])$/u);
 
 type Half<H extends 'params' | 'result'> = { [M in Method]: Guard<Requests[M][H]> };
@@ -282,6 +293,7 @@ const params: Half<'params'> = {
   'session.leave': isShape<{ session: string }>({ session: ids.isSession }),
   search: isShape<{ text: string }>({ text: isText(1000) }),
   'box.repos': isRecord,
+  'box.left': isRecord,
   'diff.list': isShape<Requests['diff.list']['params']>({ session: ids.isSession }),
   'diff.file': isShape<Requests['diff.file']['params']>({
     session: ids.isSession,
@@ -352,6 +364,7 @@ const results: Half<'result'> = {
     repos: isList(isBoxRepo),
     cut: isOptional(isBoolean),
   }),
+  'box.left': isShape<Requests['box.left']['result']>({ folders: isList(isLeftFolder) }),
   'diff.list': isShape<Requests['diff.list']['result']>({
     since: isOptional(isName),
     files: isList(changedFiles.isFile),
@@ -407,6 +420,7 @@ const rowsOf = new Map<Method, { field: string; isRow: (row: unknown) => boolean
   ['sessions.list', { field: 'sessions', isRow: sessionRow }],
   ['values.list', { field: 'boxes', isRow: boxPresence }],
   ['box.repos', { field: 'repos', isRow: isBoxRepo }],
+  ['box.left', { field: 'folders', isRow: isLeftFolder }],
   ['search', { field: 'hits', isRow: searchHit }],
   ['diff.list', { field: 'files', isRow: changedFiles.isFile }],
   ['files.list', { field: 'files', isRow: folderFiles.isFile }],

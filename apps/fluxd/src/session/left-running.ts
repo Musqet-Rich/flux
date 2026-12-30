@@ -3,13 +3,16 @@ import type { Draft } from '../log/log-store.ts';
 import { backgroundEntry } from './background-entry.ts';
 import type { SessionLog } from './session-log.ts';
 import type { Turn } from './turn.ts';
+import { UsageLeft } from './usage-left.ts';
 
 // From the end of the work until the agent opens a turn about it, in milliseconds. That mostly comes
 // at once, and not at all if somebody stopped the work.
 const patience = 10_000;
 
-// What the agent of a session has left running, and whether it has heard that this is over.
+// What the agent of a session has left running, whether it has heard that this is over, and what it used
+// that is in no turn yet.
 export class LeftRunning {
+  readonly usage = new UsageLeft();
   readonly #log: SessionLog;
   // When some of it was over last, until the agent has heard of it.
   #over: number | undefined;

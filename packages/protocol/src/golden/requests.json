@@ -488,6 +488,14 @@
       }
     },
     {
+      "name": "the folders that are left on a box",
+      "method": "box.left",
+      "params": {},
+      "result": {
+        "folders": [{ "path": "/data/worktrees/s1-1", "since": 1700000000000 }]
+      }
+    },
+    {
       "name": "what a session has cost",
       "method": "session.cost",
       "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },

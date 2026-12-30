@@ -26,8 +26,9 @@ const repoOf = (box: string, given: unknown): Repo | undefined => {
   if (isAbsolute(text)) {
     return text.length > 4096 ? undefined : { box, folder: text, remote: null };
   }
-  const address = repoName.read(text);
-  const remote = repoName.isName(text) ? text : address && repoName.write(address);
+  // A name is one without its beginning, and may be that of a page of the repo.
+  const address = repoName.read(repoName.isName(text) ? `https://${text}` : text);
+  const remote = address && repoName.write(address);
   return remote === undefined ? undefined : { remote, box: null, folder: null };
 };
 

@@ -234,6 +234,7 @@ export class TurnStart {
     if (!isSame || !current.mayGoOn(agreed)) return 'taken back';
     const started = await process.start(agreed);
     if (!started) return undefined;
+    current.startedFor(how.payer.account);
     this.#hasChanged = false;
     this.#parts.started(started);
     if (started.isLost) current.write(turnEntries.lostHistory(log));

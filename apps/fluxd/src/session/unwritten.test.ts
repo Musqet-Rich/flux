@@ -19,7 +19,8 @@ test('an agent whose answer cannot be written is ended, and the session goes on 
   const box = await runningBox(agent.watched, { around: disk.around });
   const { session, id } = box.open('hello');
   await box.until(() => box.troubles.length > 0);
-  expect(agent.running()).toBe(0);
+  // It is asked first what the turn used.
+  await box.until(() => agent.running() === 0);
   expect(box.state(session)?.doing).toBe('turn');
   // Still full: it is tried again, and nothing else is given.
   box.sessions.look();

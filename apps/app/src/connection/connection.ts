@@ -41,6 +41,7 @@ type Read =
   | 'box.repos'
   | 'push.key'
   | 'push.target'
+  | 'box.left'
   | 'diff.list'
   | 'diff.file'
   | 'files.list'

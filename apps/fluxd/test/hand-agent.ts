@@ -33,7 +33,7 @@ export const handAgent = (more: Partial<AgentSession> = {}): HandAgent => {
         setEffort: nothing,
         compact: nothing,
         contextSize: nothing,
-        takeUsage: nothing,
+        takeUsage: () => Promise.resolve([]),
         stopBackground: nothing,
         end: () => Promise.resolve(),
         ...more,

@@ -4,12 +4,13 @@ import { askingChanges } from './asking-changes.ts';
 import { askingFiles } from './asking-files.ts';
 import { askingSearch } from './asking-search.ts';
 import { inParts } from './in-parts.ts';
+import { leftFolders } from './left-folders.ts';
 import type { Methods, ReadsFrom } from './reading.ts';
 import { refusal as no } from './refusal.ts';
 
 // What takes a moment to answer: the repos of this box, for an app that is to open a session in one,
 // what the sessions have in their folders and have changed there, what would go with the worktree of
-// one, for an app that is to remove it, and searching.
+// one, for an app that is to remove it, the worktrees that are left, and searching.
 export const askingRepos = (from: ReadsFrom): Methods => ({
   ...askingChanges(from),
   ...askingFiles(from),
@@ -17,6 +18,11 @@ export const askingRepos = (from: ReadsFrom): Methods => ({
   'box.repos': () => ({
     later: from.repos.list().then(({ repos: all, cut }) => ({
       parts: inParts(all).map((part) => (cut === true ? { repos: part, cut } : { repos: part })),
+    })),
+  }),
+  'box.left': () => ({
+    later: leftFolders(from).then((all) => ({
+      parts: inParts(all).map((folders) => ({ folders })),
     })),
   }),
   'worktree.look': ({ session }) => {

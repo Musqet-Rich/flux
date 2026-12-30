@@ -47,6 +47,8 @@ export interface ProcessHooks {
   readonly hear: (event: AgentEvent) => void;
   // Whether a turn runs that is to go on, so that the agent may use the tools of Flux.
   readonly mayAsk: () => boolean;
+  // It is about to be ended. Nothing if that need not wait. Never rejects.
+  readonly leaving: (session: AgentSession) => Promise<void> | undefined;
 }
 
 // The one process that the agent of a session has at a time.
@@ -219,6 +221,8 @@ export class AgentProcess {
 
   #leave(session: AgentSession): Promise<void> {
     return this.tidyUp(async () => {
+      const leaving = this.#hooks.leaving(session);
+      if (leaving) await leaving;
       this.#isGone = await hasEnded(session);
     });
   }
