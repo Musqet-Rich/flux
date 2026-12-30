@@ -35,14 +35,15 @@ const ordersOf =
     turn: string | undefined,
     call: string,
   ): ToolPlace['orders'] =>
-  (orders) =>
+  (orders, within) =>
     giveOrders(
-      from,
+      { ...from, ...(within !== undefined && { within }) },
       orders.map((one, at) => {
-        // One call may take back several orders to one session.
-        const before = orders.slice(0, at).filter(({ to }) => to === one.to).length;
-        const which = before === 0 ? [] : [String(before)];
-        return { ...one, id: idOfCall(from.log.session, turn ?? '', call, one.to, ...which) };
+        const { to, name } = one;
+        // One call may take back several orders to one session, and it may stop one before it closes it.
+        const before = orders.slice(0, at).filter((other) => other.to === to).length;
+        const which = before === 0 ? [name] : [name, String(before)];
+        return { ...one, id: idOfCall(from.log.session, turn ?? '', call, to, ...which) };
       }),
     );
 

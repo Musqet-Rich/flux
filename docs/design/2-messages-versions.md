@@ -207,12 +207,12 @@ A `command` entry, in the log of the box that accepted it:
 
 A `command.result` entry, in the log of the box that acted on it:
 
-| State     | Meaning                                                                                                                                                                                                                        |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `started` | begun; it touches files or processes                                                                                                                                                                                           |
-| `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no: before the command was started, or before the agent was given the order     |
-| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`; `only_to_know` for a steer or a "Send now" of what is only to be known (6-director, 3.2); for `session.open` also those below |
-| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                                                                                                           |
+| State     | Meaning                                                                                                                                                                                                                                             |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `started` | begun; it touches files or processes                                                                                                                                                                                                                |
+| `done`    | finished, with any answer: for `session.open` the id of the new session, `{session}`; for a cancel whether it came in time, `{inTime}`, yes or no: before the command was started, or before the agent was given the order                          |
+| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`; `only_to_know` for a steer or a "Send now" of what is only to be known (6-director, 3.2); for `session.open` and `session.update` also those below |
+| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself                                                                                                                                |
 
 `until` by type: `stop`, 2 minutes. Anything else that acts on a box or worktree, 10 minutes. A manager's order, 24 hours (6-director). An update, and the operator's message (steer or queue), new session or `session.model`, 7 days; the app shows "waiting for (box)" with a cancel button.
 
@@ -238,6 +238,15 @@ With `asDirector`, as `{stamp}`, the session is the Director from its beginning,
 **`cancel`** withdraws the command that it names. If that is an order, it also leaves the queue, as long as the agent was not given it. A session can name only an order to a session whose manager it is now (6-director, 3.2). Anything else is `not_allowed`.
 
 **`session.model`** changes the model or effort of an open session. It carries `model` and `effort`, each optional; `null` goes back to the default. The model holds from the next request, the effort from the next turn (4-session-life, 3.8). It waits as long as a message does, 24 hours from a manager, so it never runs out before one sent with it.
+
+**`session.update`** is what a manager changes of a session in its team (6-director, 3.4): `title`, and `closed`, yes to settle it by hand and no to bring it back, each optional. All of it is done or nothing. An app gets `not_allowed`, as it has `value.set`, by which it hears if somebody else was first. The box that has the session does it, since closing also ends the agent there. The first result, `started`, comes in one write with the change, and `done` once the agent is gone and its worktree was looked at. The answer then has `worktree`: whether it was `removed`, and `why` not, or `null` if there was none. Beside `team_full` and `no_manager` it is refused with codes that only this has:
+
+| Code             | Why                                                                                                            |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `in_turn`        | a turn runs, or something else that has to be over first                                                       |
+| `messages_wait`  | a message waits for it or is held                                                                              |
+| `needs_somebody` | it is in Needs you for more than a last turn that failed or was cut, or waits for an account (6-director, 3.4) |
+| `has_builders`   | it is a Lead with open Builders                                                                                |
 
 **`session.compact`** asks for the context to be compacted after the turn that runs, or at once if none does (4-session-life, 3.9). `wanted` is yes, or no to take it back while it waits, and `keep` is an optional text of up to 2,000 characters on what the summary must hold on to. The result says `done` once it is noted; what came of it is a note in the chat. It is refused as `not_possible` before the first turn, while it is under way, and if there is nothing to take back.
 

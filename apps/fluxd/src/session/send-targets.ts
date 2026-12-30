@@ -1,6 +1,7 @@
 import type { SessionRow } from '@flux/protocol';
 
 import { team } from '../team/team.ts';
+import { whoSettled } from '../team/who-settled.ts';
 import { whoStopped } from '../team/who-stopped.ts';
 import type { ToolPlace } from './flux-tool.ts';
 import { quotedName } from './quoted-name.ts';
@@ -38,8 +39,11 @@ const nameOf = (row: SessionRow): string =>
 // Why a session of the team gets no order, in words that say what to do.
 const whyNot = ({ agents }: ToolPlace, row: SessionRow): string | undefined => {
   if (!team.isThere(row)) return 'It was deleted. Open another one for the work.';
+  if (whoSettled(row) === 'operator') {
+    return 'The operator settled it, so leave it unless they ask. If they did, bring it back with flux_update and "open".';
+  }
   if (!team.isOpen(row)) {
-    return 'It is settled. Open another one for the work, or ask the operator to bring it back.';
+    return 'It is settled. Bring it back with flux_update and "open", or open another one for the work.';
   }
   return agents.includes(row.agent)
     ? undefined

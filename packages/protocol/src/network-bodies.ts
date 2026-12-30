@@ -78,6 +78,9 @@ export interface InboxPlace {
   // When it was set, by the clock of the box that writes the entry. That box fills it in, and
   // does not trust a time from an app: a fast phone would hide a Needs you that comes just after.
   at?: number | null | undefined;
+  // The manager that set it, by the id of its session. `null`, or not there: the operator. The box fills
+  // it in, whatever an app says.
+  by?: string | null | undefined;
 }
 
 export type SessionMark =
@@ -152,6 +155,7 @@ const isMarkPlace = isShape<InboxPlace>({
   until: isMaybe(isTime),
   turn: isMaybe(ids.isRandom),
   at: isMaybe(isTime),
+  by: isMaybe(ids.isSession),
 });
 
 const isMark: Guard<SessionMark> = (value): value is SessionMark => {

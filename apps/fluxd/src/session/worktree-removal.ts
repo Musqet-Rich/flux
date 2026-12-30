@@ -25,8 +25,10 @@ export interface RemovalAsked {
   readonly command?: string;
   // The session is being erased, so what is in its queue waits for nobody, unless it was brought back.
   readonly isErased?: boolean;
-  // It was settled by hand, so only what was merged counts as safe.
+  // It was settled by hand, so only what was merged counts as safe, and only for as long as it is settled.
   readonly isSettled?: boolean;
+  // Hears why it stays, or nothing if it is gone.
+  readonly told?: (why: string | undefined) => void;
 }
 
 const resultOf = ({ command }: RemovalAsked, isDone: boolean): Draft[] =>
@@ -92,11 +94,11 @@ export class WorktreeRemoval {
     await this.#running;
   }
 
-  #why({ isErased }: RemovalAsked): string | undefined {
+  #why(asked: RemovalAsked): string | undefined {
     const { parts, log, isFree } = this.#its;
     if (!log.isOurs()) return 'The session is on another box.';
-    if (isErased === true && !log.isDeleted()) return 'The session was brought back.';
-    return isFree() ? whyWorktreeStays.why(parts, log, isErased) : 'The agent is at work.';
+    if (asked.isErased === true && !log.isDeleted()) return 'The session was brought back.';
+    return isFree() ? whyWorktreeStays.why(parts, log, asked) : 'The agent is at work.';
   }
 
   async #remove(asked: RemovalAsked): Promise<void> {
@@ -104,8 +106,10 @@ export class WorktreeRemoval {
     try {
       const why = await this.#try(asked);
       if (why !== undefined && !this.#isOver) this.#stays(asked, why);
+      asked.told?.(why);
     } catch (error) {
       parts.trouble(error);
+      asked.told?.('This box could not remove it.');
     }
     this.#running = undefined;
     over();

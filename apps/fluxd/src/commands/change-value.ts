@@ -50,12 +50,15 @@ const nameOf = (kind: Change['kind'], body: unknown): unknown =>
   fieldOf(body, kind === 'account' ? 'id' : 'name');
 
 // The time of a place in the inbox is by the clock of this box, whatever the app says
-// (4-session-life, 2.3).
-const withTime = ({ kind, body }: Change, at: unknown): Change['body'] => {
+// (4-session-life, 2.3). So is who put it there: with an app that is the operator, also if the manager
+// did it before. `before`: the one in force.
+const filledIn = ({ kind, body }: Change, at: unknown, before: unknown): Change['body'] => {
   const { name, value } = body;
-  return kind === 'session.mark' && name === 'place' && isRecord(value)
-    ? { ...body, value: { ...value, at } }
-    : body;
+  if (kind !== 'session.mark' || name !== 'place' || !isRecord(value)) return body;
+  const isNamed = [value, fieldOf(before, 'value')].some(
+    (one) => (fieldOf(one, 'by') ?? null) !== null,
+  );
+  return { ...body, value: { ...value, at, ...(isNamed && { by: null }) } };
 };
 
 // What this box makes of a change somebody asks for with `value.set`, before it is written. `by`:
@@ -77,11 +80,11 @@ export const changeValue = (
   if (force === undefined || force.stamp === stamp) {
     const text = whyNotChanged(log, change);
     return text === undefined
-      ? { body: withTime(change, now()) }
+      ? { body: filledIn(change, now(), force?.body) }
       : { refused: 'not_allowed', text };
   }
   const at = fieldOf(fieldOf(force.body, 'value'), 'at');
-  const wanted = carryOver.intoChanged(force.body, withTime(change, at));
+  const wanted = carryOver.intoChanged(force.body, filledIn(change, at, force.body));
   const isRepeat = force.stamp > (stamp ?? -1) && isDeepStrictEqual(wanted, force.body);
   return isRepeat ? { stamp: force.stamp } : { refused: 'newer', entry: force.text };
 };

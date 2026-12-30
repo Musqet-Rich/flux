@@ -53,6 +53,20 @@ test('the time of a place in the inbox is by the clock of this box', async () =>
   });
 });
 
+test('with an app it is the operator who put it there, also if its manager did it before', async () => {
+  const parts = await withAccounts();
+  const change = { ...mark('place', { place: 'normal', by: DIRECTOR }), session: `${BOX}-3` };
+  const theirs = { name: 'place', value: { place: 'normal', at: 1000, by: null } };
+  expect(changeValue(parts, change, APP)).toEqual({ body: theirs });
+  const value = { place: 'settled', at: 900, by: `${BOX}-1` };
+  parts.log.append([{ kind: 'session.mark', session: `${BOX}-3`, body: { name: 'place', value } }]);
+  const [stamp = null] = parts.log.values('session.mark', `${BOX}-3`).map((one) => one.stamp);
+  const again = { ...change, body: { name: 'place', value: { place: 'normal' } } };
+  expect(changeValue(parts, { ...again, stamp }, APP)).toEqual({
+    body: theirs,
+  });
+});
+
 test.each([
   ['a place that is taken away', mark('place', null)],
   ['another mark', mark('title', 'A title')],

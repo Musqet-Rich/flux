@@ -311,6 +311,31 @@
       "of": "session.send",
       "value": { "message": { "text": "Go" }, "mode": "steer", "sentTo": 3 },
       "good": true
+    },
+    {
+      "name": "a manager closes a session and names it",
+      "of": "session.update",
+      "value": {
+        "title": "Done: the totals",
+        "closed": true
+      },
+      "good": true
+    },
+    {
+      "name": "a manager brings one back",
+      "of": "session.update",
+      "value": {
+        "closed": false
+      },
+      "good": true
+    },
+    {
+      "name": "an update that closes in words",
+      "of": "session.update",
+      "value": {
+        "closed": "yes"
+      },
+      "good": false
     }
   ]
 }

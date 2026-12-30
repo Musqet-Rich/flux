@@ -2,6 +2,7 @@ import type { CommandResult, SessionRow } from '@flux/protocol';
 
 import { team } from '../team/team.ts';
 import type { ToolPlace } from './flux-tool.ts';
+import { isForOperator } from './is-for-operator.ts';
 import { sendTargets } from './send-targets.ts';
 
 // `to know`: it is only to be known, and starts nothing.
@@ -25,15 +26,6 @@ const othersFirst = (count: number): string => {
   return count === 1 ? ' One other message goes first.' : ` ${String(count)} others go first.`;
 };
 
-// Until the operator has put this right it gets nothing, whatever is sent to it.
-const forOperator = new Set<unknown>([
-  'sign_in',
-  'other_account',
-  'no_answer',
-  'no_agent',
-  'unusable_agent',
-]);
-
 const inTurn = 'It reads it in the turn that runs, or right after that.';
 const begins = 'It begins a turn with it.';
 // With these its agent has it as good as now, so there is no time left to withdraw it.
@@ -41,7 +33,7 @@ const atOnce = new Set([inTurn, begins]);
 
 // When its agent gets it. `ahead`: how many wait before it.
 const whenRead = (state: State, mode: Mode, ahead: number): string => {
-  if (state?.run === 'needs_you' && forOperator.has(state.why)) {
+  if (isForOperator({ state })) {
     return 'It gets it only once the operator has put its account or its agent right. Tell the operator.';
   }
   if (state?.why === 'service') {
