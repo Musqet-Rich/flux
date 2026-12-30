@@ -10,7 +10,14 @@ import { SettingState } from './SettingState.tsx';
 
 type Sort = Exclude<
   SharedSort,
-  'theme' | 'notifications' | 'director' | 'model' | 'effort' | 'instructions' | 'name'
+  | 'theme'
+  | 'notifications'
+  | 'remove-merged-worktrees'
+  | 'director'
+  | 'model'
+  | 'effort'
+  | 'instructions'
+  | 'name'
 >;
 
 interface Props<K extends Sort> {

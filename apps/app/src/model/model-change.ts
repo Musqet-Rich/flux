@@ -1,4 +1,4 @@
-import type { SessionRow } from '@flux/protocol';
+import type { CommandArgs, SessionRow } from '@flux/protocol';
 
 import { commandFacts } from '../chat/command-facts.ts';
 import type { ListedCommand } from '../connection/commander.ts';
@@ -20,6 +20,8 @@ interface Where {
   isAwake: boolean;
   isUp: boolean;
   now: number;
+  // What the box has taken and this row does not say yet.
+  taken: CommandArgs['session.model'];
 }
 
 const textOf = (one: ListedCommand, { box, isAwake, isUp }: Where): string => {
@@ -44,7 +46,7 @@ export const modelChange = (
     .filter((one) => !isLost(one.state))
     .map((one) => argsOf(one, 'session.model') ?? {});
   const chosen = { model: state?.model ?? null, effort: state?.effort ?? null };
-  for (const { model, effort } of asked) {
+  for (const { model, effort } of [where.taken, ...asked]) {
     if (model !== undefined) chosen.model = model;
     if (effort !== undefined) chosen.effort = effort;
   }

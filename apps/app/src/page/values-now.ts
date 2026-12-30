@@ -11,6 +11,7 @@ export type SharedSort =
   | 'settle-after'
   | 'keep-details'
   | 'compact-at'
+  | 'remove-merged-worktrees'
   | 'theme'
   | 'notifications'
   | 'director'

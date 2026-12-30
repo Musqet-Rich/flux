@@ -153,3 +153,19 @@ test('one that was deleted and may come back keeps it', async () => {
   await pass();
   expect(looked).toEqual([]);
 });
+
+test('turned on again it goes for what is settled from then on, not for what was settled before', async () => {
+  const { box, add, settle, pass, looked, found } = await world();
+  const body = { name: 'remove-merged-worktrees', value: false };
+  box.store.append([{ kind: 'setting', body }]);
+  settle(add('a', [merged(1)]));
+  const later = add('b', [merged(2)]);
+  await pass();
+  box.store.append([{ kind: 'setting', body: { ...body, value: null } }]);
+  await pass();
+  expect(looked).toEqual([]);
+  settle(later);
+  await pass();
+  expect(looked.map(({ session }) => session)).toEqual(['b']);
+  found('It has changes.');
+});

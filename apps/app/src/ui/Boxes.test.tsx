@@ -7,6 +7,7 @@ import { openPage } from '../../test/OpenPage.tsx';
 import { choosers } from '../../test/choosers.ts';
 import type { HandNetwork } from '../../test/hand-network.ts';
 import { four, handNetwork, member, people } from '../../test/hand-network.ts';
+import { madeInfo } from '../../test/made-offers.ts';
 import { madeValue } from '../../test/made-value.ts';
 
 const { workshop, harbour, phone, tablet } = people;
@@ -230,4 +231,61 @@ test('with a pretend box there is nobody to add or remove', () => {
   one.click('Devices');
   expect(text(one)).toContain('This is a demo');
   expect(() => one.button('Add a device')).toThrow('no button');
+});
+
+test('a removal that no box knows of yet is said in the list as well, with the way to it', () => {
+  const network = handNetwork();
+  const one = openPage([], { network });
+  expect(one.page.textContent).not.toContain('Removal not confirmed yet');
+  one.box(() => {
+    network.removed.set([
+      { member: { id: tablet, name: 'Tablet' }, isKnown: false },
+      { member: { id: harbour, name: 'Harbour' }, isKnown: true },
+    ]);
+  });
+  expect(one.page.textContent).toContain('Removal not confirmed yet: Tablet.');
+  one.click('More about it');
+  expect(one.parts.navigation.now().settings).toEqual({ page: 'devices' });
+  expect(text(one)).toContain('Open Flux here with a connection until this says Removed.');
+  one.box(() => {
+    network.removed.set([{ member: { id: tablet, name: 'Tablet' }, isKnown: true }]);
+  });
+  expect(one.page.textContent).not.toContain('Removal not confirmed yet');
+});
+
+test('a box without its folder for repos says so, and speaks of no session', async () => {
+  const one = begin();
+  one.click('Open terminal');
+  one.box(() => {
+    one.seam.line.refuse(one.seam.line.last('terminal.where'), 'no_folder');
+  });
+  await one.settled();
+  expect(text(one)).toContain('The folder where Workshop keeps its repos is not there now.');
+  expect(text(one)).not.toContain('this session');
+});
+
+test('the terminal of a box runs there and not in a session, and what it said is kept', async () => {
+  const one = begin();
+  one.box(() => {
+    one.seam.line.entries(
+      madeValue(1, 'box.info', { ...madeInfo('Workshop'), features: ['terminal'] }),
+    );
+  });
+  expect(one.seam.line.asked('terminal.where')).toEqual([]);
+  one.click('Open terminal');
+  const where = one.seam.line.last('terminal.where');
+  expect([where.to, where.params]).toEqual([workshop, {}]);
+  one.box(() => {
+    one.seam.line.answer(where, { folder: '~' });
+  });
+  await one.settled();
+  write(one, '.box-terminal input', 'uptime');
+  one.click('Run');
+  const run = one.seam.line.last('terminal.run');
+  expect(run.to).toBe(workshop);
+  expect(run.params).toEqual({ id: expect.any(String) as string, command: 'uptime' });
+  one.click('Close terminal');
+  expect(one.page.querySelector('.box-terminal .terminal')).toBeNull();
+  one.click('Open terminal');
+  expect(text(one)).toContain('Workshop:~$ uptime');
 });

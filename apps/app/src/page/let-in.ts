@@ -16,7 +16,8 @@ export type LetInState =
   | { is: 'open'; link: string; until: number }
   // `isAnswered`: with yes. After a no it ends.
   | { is: 'asks'; question: LetInQuestion; isAnswered: boolean }
-  | { is: 'joined'; member: string }
+  // `isMeant`: it is the one whose digits the operator has just compared.
+  | { is: 'joined'; member: string; isMeant: boolean }
   // `why`: a code of the box, or of the question that failed. `mayBeIn`: nothing was heard after a yes.
   | { is: 'ended'; why: string; mayBeIn: boolean };
 
@@ -108,8 +109,14 @@ export class LetIn implements Watched<LetInState> {
   #heard(news: News): void {
     if (news.state === 'asks') {
       this.#state.set({ is: 'asks', question: news.question, isAnswered: false });
-    } else if (news.state === 'joined') this.#over({ is: 'joined', member: news.member });
+    } else if (news.state === 'joined') this.#joined(news.member);
     else this.#end(news.why);
+  }
+
+  #joined(member: string): void {
+    const state = this.#state.now();
+    const isMeant = state.is === 'asks' && state.isAnswered && state.question.member === member;
+    this.#over({ is: 'joined', member, isMeant });
   }
 
   #end(why: string): void {

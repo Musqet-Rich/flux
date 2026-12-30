@@ -4,6 +4,7 @@ import { modelChange } from '../model/model-change.ts';
 import type { ModelOptions } from '../model/model-options.ts';
 import { modelOptions } from '../model/model-options.ts';
 import { modelText } from '../model/model-text.ts';
+import { notInRow } from '../model/not-in-row.ts';
 import { offeredModels } from '../model/offered-models.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { useWatched } from './useWatched.ts';
@@ -21,18 +22,19 @@ export interface SessionModelView {
 
 // The model and effort of an open session, as they are now.
 export const useSessionModel = (
-  { clock, connection }: Pick<AppParts, 'clock' | 'connection'>,
+  { clock, connection, lastChosen }: Pick<AppParts, 'clock' | 'connection' | 'lastChosen'>,
   { row, box: name }: FoundSession,
 ): SessionModelView => {
   const { values } = useWatched(connection.values);
   const { boxes } = useWatched(connection.boxes);
   const commands = useWatched(connection.commands);
+  const taken = notInRow(useWatched(lastChosen), row);
   const isUp = useWatched(connection).state === 'ready';
   const now = useWatched(clock) - clock.ahead();
   const box = name ?? 'Its box';
   const offered = offeredModels.on(values, row.owner, row.agent);
   const isAwake = boxes.some((one) => one.box === row.owner && one.awake);
-  const change = modelChange(row, commands, { box, isAwake, isUp, now });
+  const change = modelChange(row, commands, { box, isAwake, isUp, now, taken });
   const full = row.state?.answered?.model;
   return {
     box,

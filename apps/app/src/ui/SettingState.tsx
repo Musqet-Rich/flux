@@ -16,7 +16,7 @@ const textOf = ({ change, isKnown, isUp, instead }: Props): string | undefined =
   if (!isKnown) return 'You can change this once a box has been reached.';
   if (instead !== undefined) return instead;
   if (change === undefined) return undefined;
-  if (change.is === 'saved') return 'Saved.';
+  if (change.is === 'saved') return change.isOld ? undefined : 'Saved.';
   if (change.is === 'sent') {
     return isUp
       ? 'Saving.'
