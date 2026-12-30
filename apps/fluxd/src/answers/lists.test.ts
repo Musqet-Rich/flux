@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import { answersWorld } from '../../test/answers-world.ts';
 import { person } from '../../test/people.ts';
+import type { Draft } from '../log/log-store.ts';
 import { logs } from '../log/test/logs.ts';
 
 const day = 24 * 60 * 60 * 1000;
@@ -128,6 +129,49 @@ test('what was settled by hand leaves the list after 30 days, unless something h
   });
   setTime(1_000_001 + 30 * day);
   expect(listed()).toEqual([busy, late, normal, waits].toSorted());
+});
+
+test('a deleted one is in the list for as long as it can be brought back', async () => {
+  const { session, append, greeted, setTime } = await answersWorld();
+  // It was settled long before.
+  const place = { place: 'settled', at: 1_000_000 };
+  append({ kind: 'session.mark', session, body: { name: 'place', value: place } });
+  setTime(40 * day);
+  append({ kind: 'session.deleted', session, body: { deleted: true } });
+  const app = greeted();
+  const listed = (): number => app.parts('sessions.list', {}).flatMap((one) => one.sessions).length;
+  setTime(47 * day - 1);
+  expect(listed()).toBe(1);
+  setTime(47 * day);
+  expect(listed()).toBe(0);
+});
+
+test('a row has the question that its last turn ended with, for as long as it waits', async () => {
+  const { session, append, greeted } = await answersWorld();
+  const app = greeted();
+  const asks = (): unknown =>
+    app.parts('sessions.list', {}).flatMap(({ sessions }) => sessions)[0]?.asks;
+  const says = (text: string): Draft => ({
+    kind: 'msg.agent',
+    session,
+    term: 1,
+    body: { turn: 't', text },
+  });
+  const stands = (run: string, why: string | null): Draft => ({
+    kind: 'session.state',
+    session,
+    term: 1,
+    body: { run, doing: 'none', why },
+  });
+  append(says('Is this the one? It is.'), says('Done. Shall I push it?'));
+  expect(asks()).toBeUndefined();
+  append(stands('needs_you', 'question'));
+  expect(asks()).toBe('Shall I push it?');
+  append(stands('needs_you', 'failed'));
+  expect(asks()).toBeUndefined();
+  // A card with buttons, and no question in the words.
+  append(says('Choose one.'), stands('needs_you', 'question'));
+  expect(asks()).toBeUndefined();
 });
 
 test('the values in force come once, and nothing of sessions or of notifications', async () => {

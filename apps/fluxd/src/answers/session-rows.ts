@@ -2,8 +2,9 @@ import type { KnownEntry, RowStamps, SessionRow } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
+import { questionIn } from './question-in.ts';
 
-type Log = Pick<LogStore, 'values' | 'activity' | 'toOurs'>;
+type Log = Pick<LogStore, 'values' | 'activity' | 'lastWords' | 'toOurs'>;
 type Of<K extends KnownEntry['kind']> = Extract<KnownEntry, { kind: K }>;
 
 // What the operator did with a session. Each takes the place of what stood in the row.
@@ -35,6 +36,8 @@ export const sessionRows = (log: Log, only?: string): SessionRow[] => {
     const [taken] = owners.get(session) ?? [];
     const [deletion] = deletions.get(session) ?? [];
     const { queued, active = time } = log.activity(session);
+    const state = states.get(session)?.[0]?.body ?? null;
+    const asks = state?.why === 'question' ? questionIn(log.lastWords(session) ?? '') : undefined;
     const row: SessionRow = {
       session,
       agent: body.agent,
@@ -43,13 +46,14 @@ export const sessionRows = (log: Log, only?: string): SessionRow[] => {
       reportsTo: body.reportsTo,
       owner: taken?.body.box ?? ids.boxOf(session),
       term: taken?.term ?? 1,
-      state: states.get(session)?.[0]?.body ?? null,
+      state,
       queued,
       active,
       deleted:
         deletion?.body.deleted === true
           ? Math.max(0, log.toOurs(ids.boxOf(deletion.log), deletion.time))
           : null,
+      ...(asks !== undefined && { asks }),
       stamps: deletion === undefined ? {} : { deleted: deletion.stamp },
     };
     return [marked(row, marks.get(session) ?? [])];

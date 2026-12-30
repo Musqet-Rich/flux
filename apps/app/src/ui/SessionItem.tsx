@@ -4,6 +4,7 @@ import { describeSession } from '../list/describe-session.ts';
 import type { InboxItem } from '../list/inbox.ts';
 import { roleOf } from '../list/role-of.ts';
 import { timeAgo } from '../list/time-ago.ts';
+import type { DropMark } from '../page/drop-mark.ts';
 import { Icon } from './Icon.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 import { StandingDot } from './StandingDot.tsx';
@@ -12,6 +13,8 @@ import { Team } from './Team.tsx';
 export interface ListActions {
   open: (session: string) => void;
   menu: (item: InboxItem, button: HTMLElement) => void;
+  // By one: up is -1, and down 1.
+  move: (session: string, by: number) => void;
 }
 
 interface Props {
@@ -21,9 +24,16 @@ interface Props {
   current: string | undefined;
   director: string | undefined;
   actions: ListActions;
+  // Where a row that is dragged would go.
+  mark?: DropMark | null | undefined;
   // Whether it is shown inside the team of another.
   isMember?: boolean;
 }
+
+const steps: ReadonlyMap<string, number> = new Map([
+  ['ArrowUp', -1],
+  ['ArrowDown', 1],
+]);
 
 const Row = (props: Props): ReactElement => {
   const { item, now, current, director, actions, isMember = false } = props;
@@ -42,6 +52,12 @@ const Row = (props: Props): ReactElement => {
         onClick={() => {
           actions.open(row.session);
         }}
+        onKeyDown={(event) => {
+          const by = steps.get(event.key);
+          if (by === undefined || !event.altKey) return;
+          event.preventDefault();
+          actions.move(row.session, by);
+        }}
       >
         <span className="t">
           <StandingDot standing={standing} isMember={isMember} />
@@ -58,7 +74,7 @@ const Row = (props: Props): ReactElement => {
         <button
           type="button"
           className="ico"
-          aria-label={`Snooze or settle ${title}`}
+          aria-label={`More for ${title}`}
           onClick={({ currentTarget }) => {
             actions.menu(item, currentTarget);
           }}
@@ -72,9 +88,14 @@ const Row = (props: Props): ReactElement => {
 
 // One session in the list, with its team below it.
 export const SessionItem = (props: Props): ReactElement => {
-  const { item, isMember = false, ...rest } = props;
+  const { item, isMember = false, mark, ...rest } = props;
+  const { row } = item;
   return (
-    <li>
+    <li
+      data-session={row.session}
+      data-drop={mark?.beside === row.session ? mark.side : undefined}
+      data-dragged={mark?.session === row.session ? true : undefined}
+    >
       <ItemGuard of={item} instead={<p className="empty">This session cannot be shown.</p>}>
         <Row {...props} />
       </ItemGuard>

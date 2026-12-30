@@ -42,6 +42,25 @@ export const listChecks: readonly SharedCheck[] = [
   ),
 
   sharedCheck(
+    {
+      section: '1-log, 3.3',
+      name: 'the line of a session that asks has its question, until it is answered',
+    },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('Any question?');
+      await app.rest(session, 1);
+      const { state, asks } = await app.row(session);
+      must(state?.why === 'question', 'it waits for an answer');
+      must(typeof asks === 'string' && /^[^\n]{1,199}\?$/u.test(asks), 'its line has the question');
+      await app.say(session, 'Go on');
+      await app.rest(session, 2);
+      const later = await app.row(session);
+      must((later.asks ?? undefined) === undefined, 'it asks no more');
+    },
+  ),
+
+  sharedCheck(
     { section, name: 'the values in force come once each, and nothing about sessions or push' },
     async ({ connect }) => {
       const app = await connect();

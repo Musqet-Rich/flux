@@ -174,3 +174,35 @@ test('undo looks at the session again: it may have come to need someone since', 
   places.notices.now()[0]?.undo?.();
   expect(asked(seam)).toMatchObject({ stamp: 8, body: { value: null } });
 });
+
+test('deletes with the stamp in force, says so, and undoes it with the new one', async () => {
+  const one = withNewer({ stamps: { deleted: 6 } });
+  const { seam, places } = one;
+  places.remove(madeRow('one'));
+  const change = { kind: 'session.deleted', session: idOf('one') };
+  expect(asked(seam)).toEqual({ ...change, body: { deleted: true }, stamp: 6 });
+  expect(places.notices.now()).toEqual([]);
+  await settle(one, () => {
+    seam.line.answer(seam.line.last('value.set'), { stamp: 8 });
+  });
+  expect(places.notices.now()[0]?.text).toBe('Deleted');
+  places.notices.now()[0]?.undo?.();
+  expect(asked(seam)).toEqual({ ...change, body: { deleted: false }, stamp: 8 });
+  await settle(one, () => {
+    seam.line.answer(seam.line.last('value.set'), { stamp: 9 });
+  });
+  expect(places.notices.now()).toEqual([{ text: 'Brought back' }]);
+});
+
+test('brings back what was deleted, and says nothing good if the box refuses', async () => {
+  const one = withNewer({ deleted: noon, stamps: { deleted: 6 } });
+  const { seam, places } = one;
+  places.restore(madeRow('one'));
+  expect(asked(seam)).toMatchObject({ body: { deleted: false }, stamp: 6 });
+  await settle(one, () => {
+    seam.line.refuse(seam.line.last('value.set'), 'newer');
+  });
+  expect(places.notices.now().map(({ text }) => text)).toEqual([
+    'Not changed. It was changed somewhere else just now.',
+  ]);
+});

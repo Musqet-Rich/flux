@@ -3,6 +3,7 @@ import type { SessionRow } from '@flux/protocol';
 import { canPutAway } from './can-put-away.ts';
 import type { GroupName } from './group-of.ts';
 import { groupOf } from './group-of.ts';
+import { placeKey } from './place-key.ts';
 import { sinceOf } from './since-of.ts';
 import type { Judge, Standing } from './standing.ts';
 import { standing } from './standing.ts';
@@ -12,6 +13,10 @@ export interface InboxItem {
   standing: Standing;
   // By the operator, with its menu.
   canPutAway: boolean;
+  // Below those that ask something.
+  isDone: boolean;
+  // Where it is among those like it.
+  key: number;
   // Those that report to it, each with its own.
   team: readonly InboxItem[];
 }
@@ -29,24 +34,17 @@ interface Placed {
   standing: Standing;
   // Where it is put, which differs for the one that is held.
   put: Standing;
-  since: number;
+  key: number;
   canPutAway: boolean;
 }
 
 const rank = ({ put }: Placed): number => (put === 'finished' ? 1 : 0);
 
-// Those that ask something before those that are done, then as the operator has put them, then the
-// newest first. By when it came to stand so and not by the last thing in it, or the rows of
-// sessions at work would keep changing places.
-const inOrder = (a: Placed, b: Placed): number => {
-  const byHand = (a.row.order ?? Infinity) - (b.row.order ?? Infinity);
-  return (
-    rank(a) - rank(b) ||
-    (Number.isNaN(byHand) ? 0 : byHand) ||
-    b.since - a.since ||
-    (a.row.session < b.row.session ? -1 : 1)
-  );
-};
+// Those that ask something before those that are done, then the newest first, or as the operator has
+// put them. By when it came to stand so and not by the last thing in it, or the rows of sessions at
+// work would keep changing places.
+const inOrder = (a: Placed, b: Placed): number =>
+  rank(a) - rank(b) || a.key - b.key || (a.row.session < b.row.session ? -1 : 1);
 
 const isSettled = ({ put }: Placed): boolean => put === 'settled';
 
@@ -54,6 +52,8 @@ const item = (one: Placed, team: InboxItem[]): InboxItem => ({
   row: one.row,
   standing: one.standing,
   canPutAway: one.canPutAway,
+  isDone: rank(one) === 1,
+  key: one.key,
   team,
 });
 
@@ -93,11 +93,11 @@ export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): I
         row,
         standing: now,
         put: now,
-        since: sinceOf(row),
+        key: placeKey(row, sinceOf(row)),
         canPutAway: canPutAway(row, options),
       };
       return hold?.session === row.session
-        ? { ...own, put: hold.standing, since: hold.since }
+        ? { ...own, put: hold.standing, key: placeKey(row, hold.since) }
         : own;
     })
     .toSorted(inOrder);

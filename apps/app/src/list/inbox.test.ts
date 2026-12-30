@@ -46,16 +46,19 @@ const at = (since: number): Partial<SessionRow> => ({
   state: madeState({ run: 'working', since }),
 });
 
-test('goes by the operator first, then by who came to stand so last', () => {
+test('goes by who came to stand so last, or by where the operator put it since', () => {
   const rows = [
     // The newest thing happened here, but it has been at work for longest.
     madeRow('a', { ...at(1), active: noon }),
     madeRow('b', { ...at(3), active: 1 }),
-    madeRow('second', { ...at(0), order: 2 }),
-    madeRow('first', { ...at(0), order: -1 }),
+    // Between those two, and above all.
+    madeRow('second', { ...at(0), order: -2, stamps: { order: 5 } }),
+    madeRow('first', { ...at(0), order: -9, stamps: { order: 5 } }),
+    // It was put on top before, and has come to stand so anew.
+    madeRow('last', { ...at(0.5), order: -99, stamps: { order: 0 } }),
   ];
-  expect(show(rows)).toEqual({ working: 'first second b a' });
-  expect(show(rows.toReversed())).toEqual({ working: 'first second b a' });
+  expect(show(rows)).toEqual({ working: 'first b second a last' });
+  expect(show(rows.toReversed())).toEqual({ working: 'first b second a last' });
   // With nothing between them the order is still the same each time.
   const same = [madeRow('x', at(1)), madeRow('y', at(1))];
   expect(show(same)).toEqual({ working: 'x y' });
@@ -94,7 +97,11 @@ test('loses nobody who reports to someone unknown, to itself or in a circle', ()
   ];
   expect(show(rows)).toEqual({ needs: 'lost self x(y)' });
   // One whose manager we do not know keeps its place in the order, and does not go to the end.
-  const orphan = madeRow('orphan', { reportsTo: idOf('nobody'), order: 1 });
+  const orphan = madeRow('orphan', {
+    reportsTo: idOf('nobody'),
+    order: -noon * 2,
+    stamps: { order: noon * 2 },
+  });
   expect(show([madeRow('plain'), orphan])).toEqual({ needs: 'orphan plain' });
 });
 

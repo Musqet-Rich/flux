@@ -1,28 +1,12 @@
 import type { Repo, SessionRow } from '@flux/protocol';
 
+import { shortReasons } from '../chat/short-reasons.ts';
 import type { Standing } from './standing.ts';
 import { whenText } from './when-text.ts';
 
 // By code. A map, as a box may send any text and an object answers to `constructor`.
 const words = (all: Record<string, string>): ReadonlyMap<string, string> =>
   new Map(Object.entries(all));
-
-const reasons = words({
-  question: 'Has a question for you',
-  failed: 'Its last turn failed',
-  cut: 'Its work was cut off',
-  worktree_failed: 'Its worktree could not be made',
-  held: 'Messages wait for you to send them',
-  away: 'Its work was cut off while its box was away',
-  context_full: 'Its context is full',
-  sign_in: 'Found another sign-in and needs your answer',
-  other_account: 'Its box is signed in to another account',
-  no_answer: 'Claude Code does not say which account it uses',
-  service: 'The service cannot be reached',
-  no_account: 'No account can be used now',
-  no_agent: 'Its box has nothing that can run its agent',
-  unusable_agent: 'Claude Code on its box cannot be used',
-});
 
 const doings = words({
   compact: 'Making room in its context',
@@ -42,10 +26,11 @@ const repoName = (repo: Repo | null | undefined): string | undefined => {
   return lastPart(typeof repo.remote === 'string' ? repo.remote : (repo.folder ?? ''));
 };
 
-const mainWords = ({ state, place }: SessionRow, standing: Standing, now: number): string => {
+const mainWords = ({ state, place, asks }: SessionRow, standing: Standing, now: number): string => {
   const doing = doings.get(state?.doing ?? '');
   // A code from a later version is not one we have words for.
-  const reason = reasons.get(state?.why ?? '');
+  const reason = shortReasons.get(state?.why ?? '');
+  const question = state?.why === 'question' ? asks?.trim() : '';
   switch (standing) {
     case 'starting':
       return 'Waiting for its box';
@@ -60,7 +45,7 @@ const mainWords = ({ state, place }: SessionRow, standing: Standing, now: number
     case 'settled':
       return 'Settled';
     case 'needs_you':
-      return doing ?? reason ?? 'Needs you';
+      return doing ?? (question === '' ? undefined : question) ?? reason ?? 'Needs you';
     case 'finished':
       return doing ?? ends.get(state?.turn?.how ?? '') ?? 'Finished';
     default:

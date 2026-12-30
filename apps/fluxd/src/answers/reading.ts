@@ -33,9 +33,13 @@ export interface ReadsFrom {
 // For so long a session that was settled by hand stays in the list (1-log, 3.3).
 const settledFor = 30 * 24 * 60 * 60 * 1000;
 
+// For so long a deleted one can be brought back (1-log, 3.7).
+const deletedFor = 7 * 24 * 60 * 60 * 1000;
+
 const list = ({ store, now }: ReadsFrom): Answered<'sessions.list'> => {
   const since = now() - settledFor;
-  const rows = sessionRows(store).filter(({ place, active, queued }) => {
+  const rows = sessionRows(store).filter(({ place, active, queued, deleted }) => {
+    if (typeof deleted === 'number') return deleted + deletedFor > now();
     const isOld = place?.place === 'settled' && (place.at ?? Infinity) < since && active < since;
     return !isOld || queued > 0;
   });

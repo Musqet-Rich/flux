@@ -49,6 +49,10 @@ const lists: Broken[] = [
     toApp: rows((row) => ({ ...row, deleted: null })),
   },
   {
+    check: 'the line of a session that asks has its question, until it is answered',
+    toApp: rows((row) => ({ ...row, asks: 'Is this the one?' })),
+  },
+  {
     check: 'the values in force come once each, and nothing about sessions or push',
     toApp: entries((all) => [...all, ...all]),
   },
