@@ -1,7 +1,8 @@
-import type { KnownEntry, RowStamps, SessionRow, SessionState } from '@flux/protocol';
+import type { KnownEntry, Report, RowStamps, SessionRow, SessionState } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
+import { oneRow } from './one-row.ts';
 import { questionIn } from './question-in.ts';
 
 type Log = Pick<LogStore, 'values' | 'activity' | 'lastWords' | 'lastReport' | 'toOurs'>;
@@ -24,12 +25,12 @@ const marked = (row: SessionRow, marks: readonly Of<'session.mark'>[]): SessionR
 const bySession = <T extends KnownEntry>(entries: readonly T[]): Map<string | undefined, T[]> =>
   Map.groupBy(entries, ({ session }) => session);
 
-// Whom the report on the last turn needs. One on an earlier turn says nothing of now.
-const reportNeeds = (log: Log, session: string, state: SessionState | null): string | undefined => {
+// The report on the last turn. One on an earlier turn says nothing of now.
+const reportNow = (log: Log, session: string, state: SessionState | null): Report | undefined => {
   if (state?.run !== 'needs_you') return undefined;
   const last = log.lastReport(session);
   const isOld = typeof last?.turn === 'string' && last.turn !== state.turn?.id;
-  return isOld ? undefined : last?.needs;
+  return isOld ? undefined : last;
 };
 
 // The lines of the session list as they are now (1-log, 3.3), worked out from what is in force: of
@@ -46,7 +47,7 @@ export const sessionRows = (log: Log, only?: string): SessionRow[] => {
     const { queued, active = time } = log.activity(session);
     const state = states.get(session)?.[0]?.body ?? null;
     const asks = state?.why === 'question' ? questionIn(log.lastWords(session) ?? '') : undefined;
-    const needs = typeof body.reportsTo === 'string' ? reportNeeds(log, session, state) : undefined;
+    const report = typeof body.reportsTo === 'string' ? reportNow(log, session, state) : undefined;
     const row: SessionRow = {
       session,
       agent: body.agent,
@@ -63,7 +64,11 @@ export const sessionRows = (log: Log, only?: string): SessionRow[] => {
           ? Math.max(0, log.toOurs(ids.boxOf(deletion.log), deletion.time))
           : null,
       ...(asks !== undefined && { asks }),
-      ...(needs !== undefined && { reportNeeds: needs }),
+      ...(report && {
+        reportNeeds: report.needs,
+        reportKind: report.kind,
+        reportStatus: oneRow.cut(oneRow.flat(report.status)),
+      }),
       stamps: deletion === undefined ? {} : { deleted: deletion.stamp },
     };
     return [marked(row, marks.get(session) ?? [])];

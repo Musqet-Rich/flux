@@ -173,6 +173,10 @@ const pages: Broken[] = [
     toBox: params('session.page', (rest) => ({ ...rest, seen: {} })),
   },
   {
+    check: 'who stopped a session and had it go on comes with its page, as it came live',
+    toApp: results((result) => ({ ...result, beside: undefined })),
+  },
+  {
     check: 'a page of a session that is not there is not found',
     toBox: params('session.page', (rest) => ({ ...rest, session: `${network.harbour}-guide` })),
   },

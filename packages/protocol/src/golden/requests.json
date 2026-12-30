@@ -422,6 +422,34 @@
       }
     },
     {
+      "name": "the end of a session, with what its chat needs of others",
+      "method": "session.page",
+      "params": { "session": "boxA-boxA_boxA-boxA_01-s1", "seen": {} },
+      "result": {
+        "entries": ["{\"log\":\"x\"}"],
+        "seen": { "boxA-boxA_boxA-boxA_01.run1": 5 },
+        "older": false,
+        "queue": [],
+        "beside": ["{\"log\":\"y\"}", "{\"log\":\"z\"}"]
+      }
+    },
+    {
+      "name": "older messages, and not all that their chat needs of others",
+      "method": "session.page",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "seen": { "boxA-boxA_boxA-boxA_01.run1": 5 },
+        "before": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 3 }
+      },
+      "result": {
+        "entries": [],
+        "seen": { "boxA-boxA_boxA-boxA_01.run1": 5 },
+        "older": true,
+        "beside": [],
+        "besideCut": true
+      }
+    },
+    {
       "name": "leaving a session",
       "method": "session.leave",
       "params": {

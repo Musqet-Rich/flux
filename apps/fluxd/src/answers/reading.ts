@@ -60,23 +60,24 @@ const page = (
   if (found === 'unknown_place') return no('not_found', 'there is no such entry');
   const { queue } = found;
   // As if there were more new ones than a page holds: the app drops what it has and loads the end.
-  const { entries, seen, older } =
+  const { entries, seen, older, beside, besideCut } =
     params.newer === true && isIncomplete(params.session)
-      ? { entries: [], seen: params.seen, older: true }
+      ? { entries: [], seen: params.seen, older: true, beside: [], besideCut: undefined }
       : found;
-  // The two share the size of a part.
-  const all = [
-    ...(queue ?? []).map((text) => ({ text, waits: true })),
-    ...entries.map((text) => ({ text, waits: false })),
-  ];
-  const textsOf = (part: typeof all, waits: boolean): string[] =>
-    part.filter((one) => one.waits === waits).map(({ text }) => text);
+  // The three share the size of a part.
+  const all = Object.entries({ queue, beside, entries }).flatMap(([of, texts = []]) =>
+    texts.map((text) => ({ text, of })),
+  );
+  const textsOf = (part: typeof all, of: string): string[] =>
+    part.filter((one) => one.of === of).map(({ text }) => text);
   return {
     parts: inParts(all).map((part) => ({
-      entries: textsOf(part, false),
+      entries: textsOf(part, 'entries'),
       seen,
       older,
-      queue: queue && textsOf(part, true),
+      queue: queue && textsOf(part, 'queue'),
+      beside: textsOf(part, 'beside'),
+      besideCut,
     })),
   };
 };

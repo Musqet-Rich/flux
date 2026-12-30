@@ -128,7 +128,7 @@ test('it is told to do so until it has, and not again on that line', async () =>
   store.take(good);
   const here = greeted();
   const newer = { session, seen, newer: true };
-  const again = { entries: [], seen, older: true, queue: [] };
+  const again = { entries: [], seen, older: true, queue: [], beside: [] };
   // The first answer may be lost to the app, as when it gave up waiting for it.
   expect(here.parts('session.page', newer)).toEqual([again]);
   expect(here.parts('session.page', newer)).toEqual([again]);

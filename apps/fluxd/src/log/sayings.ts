@@ -2,6 +2,7 @@ import type { Entry, KnownEntry } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
 import type { Place } from './about.ts';
+import { itemKey } from './item-key.ts';
 import type { LogFile } from './log-file.ts';
 import type { Steps } from './steps.ts';
 import { stored } from './stored.ts';
@@ -85,18 +86,12 @@ const shown = `${from} AND f.log = ? AND f.seq = ? AND f.session IS NOT NULL AND
 // queue says in which it was given last.
 const isGivenElsewhere = ({ sql }: LogFile, one: Entry): boolean => {
   if (!entryKinds.understands(one) || one.kind !== 'msg.user') return false;
-  const { id, from: by, turn } = one.body;
-  const any: KnownEntry = {
-    ...one,
-    kind: 'queue',
-    body: { id, from: by, mode: 'queue', status: 'given' },
-  };
   const row = sql(
     'SELECT log, seq, text FROM d_in_force JOIN entries USING (log, seq) WHERE key = ?',
-  ).get(entryKinds.valueKey(any) ?? '');
+  ).get(itemKey(one));
   const last = row && stored.sound(row);
   if (last === undefined || !entryKinds.understands(last) || last.kind !== 'queue') return false;
-  return last.body.status !== 'given' || last.body.turn !== turn;
+  return last.body.status !== 'given' || last.body.turn !== one.body.turn;
 };
 
 export const sayings = (

@@ -50,11 +50,31 @@ test('a report on an earlier turn says nothing of now, and one on no turn counts
   expect(row(lead).reportNeeds).toBe('manager');
 });
 
+test('with it goes what the report is and says, on one line, and both go when it goes', async () => {
+  const world = await start();
+  const { row, lead, log } = world;
+  const says = (id: string, status: string): void => {
+    const body = { id, turn: 'one', kind: 'done', needs: 'operator', status } as const;
+    log.append([{ kind: 'report', session: lead, term: 1, body }]);
+  };
+  says('first', 'Ready.\n\n  To ship\u202E?');
+  stands(world, lead, 'needs_you', 'one');
+  expect(row(lead)).toMatchObject({ reportKind: 'done', reportStatus: 'Ready. To ship ?' });
+  says('second', 'a'.repeat(200));
+  expect(row(lead).reportStatus).toBe('a'.repeat(200));
+  says('third', `${'a'.repeat(198)}👍 and more`);
+  expect(row(lead).reportStatus).toBe(`${'a'.repeat(198)}…`);
+  stands(world, lead, 'working', 'two');
+  expect(row(lead)).not.toHaveProperty('reportKind');
+  expect(row(lead)).not.toHaveProperty('reportStatus');
+});
+
 test('a session that reports to nobody has none', async () => {
   const world = await start();
   reports(world, world.free, 'operator', 'one');
   stands(world, world.free, 'needs_you', 'one');
   expect(world.row(world.free)).not.toHaveProperty('reportNeeds');
+  expect(world.row(world.free)).not.toHaveProperty('reportStatus');
 });
 
 test('a report that comes by itself brings the row anew, before the state and after it', async () => {
