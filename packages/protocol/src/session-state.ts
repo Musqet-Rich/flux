@@ -28,11 +28,14 @@ export interface PullRequest {
   waits: boolean;
   // From here on as last looked at, and missing until then. The words are somebody else's.
   title?: string | null | undefined;
-  // What tests it as it stands now has come to. `null`: nothing does.
-  checks?: 'running' | 'passed' | 'failed' | null | undefined;
+  // What tests it as it stands now has come to. `null`: nothing does. `unknown`: that cannot be read,
+  // as with a sign-in that may see the pull request and not its tests.
+  checks?: 'running' | 'passed' | 'failed' | 'unknown' | null | undefined;
   review?: 'required' | 'approved' | 'changes' | null | undefined;
   // Why its owner cannot look at it now, so that the rest may be out of date.
   trouble?: PullRequestTrouble | null | undefined;
+  // Since when, by the clock of its owner. The rest is as old as that.
+  troubleSince?: number | null | undefined;
 }
 
 // Its box lacks the program that asks (`no_program`) or is not signed in with it, that sign-in cannot
@@ -122,9 +125,10 @@ const isPullRequest = isShape<PullRequest>({
   head: isMaybe(isName),
   waits: isBoolean,
   title: isMaybe(isText(300)),
-  checks: isMaybe(isOneOf(['running', 'passed', 'failed'])),
+  checks: isMaybe(isOneOf(['running', 'passed', 'failed', 'unknown'])),
   review: isMaybe(isOneOf(['required', 'approved', 'changes'])),
   trouble: isMaybe(isOneOf(['no_program', 'signed_out', 'refused', 'no_answer'])),
+  troubleSince: isMaybe(isTime),
 });
 
 const isAfterTurn = isShape<NonNullable<SessionState['afterTurn']>>({

@@ -1,7 +1,6 @@
 import type { PullRequest, PullRequestTrouble } from '@flux/protocol';
 
 import type { Github, NoAnswer } from './open-github.ts';
-import type { GithubAnswer } from './pull-request-answer.ts';
 import { pullRequestId } from './pull-request-id.ts';
 import { watchedSessions } from './watched-sessions.ts';
 import { type WriteSeenParts, writeSeen } from './write-seen.ts';
@@ -35,11 +34,11 @@ const troubleOf = (why: NoAnswer, failures: number): PullRequestTrouble | undefi
   return failures >= often ? 'no_answer' : undefined;
 };
 
-const changeBy = (answer: GithubAnswer, id: string): Change | undefined => {
-  const seen = answer.seen.get(id);
-  if (seen) return { ...seen, trouble: null };
-  return answer.refused.has(id) ? { trouble: 'refused' } : undefined;
-};
+// One trouble can follow another. What was last seen is as old as the first of them.
+const inTrouble = (trouble: PullRequestTrouble, since: number, before: PullRequest): Change => ({
+  trouble,
+  troubleSince: (before.trouble ? before.troubleSince : undefined) ?? since,
+});
 
 // Each once, also if two sessions have it.
 const openOnes = (parts: PullRequestWatchParts, withRefused: boolean): string[] => {
@@ -56,6 +55,7 @@ class PullRequestWatch {
   #isOver = false;
   #running: Promise<void> | undefined;
   #failures = 0;
+  #failingSince: number | undefined;
   // Not before these times. Those that GitHub refused are asked for less often.
   #next = 0;
   #nextRefused = 0;
@@ -102,16 +102,24 @@ class PullRequestWatch {
       return;
     }
     this.#failures = 0;
-    writeSeen(this.#parts, some, (id) => changeBy(answer, id));
+    this.#failingSince = undefined;
+    const at = this.#parts.now();
+    writeSeen(this.#parts, some, (id, before) => {
+      const seen = answer.seen.get(id);
+      if (seen) return { ...seen, trouble: null, troubleSince: null };
+      return answer.refused.has(id) ? inTrouble('refused', at, before) : undefined;
+    });
     if (answer.left && answer.left.questions < spared) this.#next = answer.left.until + 1000;
     else await this.#ask(ids.slice(atOnce));
   }
 
   #failed(why: NoAnswer, ids: readonly string[]): void {
     this.#failures += 1;
-    this.#next = this.#parts.now() + waitAfter(why, this.#failures);
+    const at = this.#parts.now();
+    const since = (this.#failingSince ??= at);
+    this.#next = at + waitAfter(why, this.#failures);
     const trouble = troubleOf(why, this.#failures);
-    if (trouble) writeSeen(this.#parts, ids, () => ({ trouble }));
+    if (trouble) writeSeen(this.#parts, ids, (_, before) => inTrouble(trouble, since, before));
   }
 }
 

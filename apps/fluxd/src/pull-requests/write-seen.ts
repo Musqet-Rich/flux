@@ -21,11 +21,11 @@ export interface WriteSeenParts extends Pick<SessionParts, 'box' | 'live' | 'now
 export const writeSeen = (
   parts: WriteSeenParts,
   ids: readonly string[],
-  changeOf: (id: string) => Partial<PullRequest> | undefined,
+  changeOf: (id: string, before: PullRequest) => Partial<PullRequest> | undefined,
 ): void => {
   const changed = (one: PullRequest): PullRequest => {
     const id = ids.find((asked) => pullRequestId.isSame(asked, one.id));
-    return one.state === 'open' && id !== undefined ? { ...one, ...changeOf(id) } : one;
+    return one.state === 'open' && id !== undefined ? { ...one, ...changeOf(id, one) } : one;
   };
   for (const { session, pullRequests: before } of watchedSessions(parts.log, parts.box)) {
     const pullRequests = before.map((one) => changed(one));

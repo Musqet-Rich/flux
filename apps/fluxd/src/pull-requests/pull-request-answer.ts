@@ -60,7 +60,8 @@ const reviewOf = (one: Readonly<Record<string, unknown>>): Seen['review'] => {
   return all.has('approved') ? 'approved' : null;
 };
 
-const seenIn = (value: unknown): Seen | undefined => {
+// `isHidden`: something of its tests could not be read.
+const seenIn = (value: unknown, isHidden: boolean): Seen | undefined => {
   const one = record(record(value)['pullRequest']);
   const state = states.get(one['state']);
   if (state === undefined) return undefined;
@@ -68,7 +69,7 @@ const seenIn = (value: unknown): Seen | undefined => {
     state,
     head: nameOr(one['headRefOid'], 300),
     title: nameOr(one['title'], 300),
-    checks: checksOf(one),
+    checks: checksOf(one) ?? (isHidden ? 'unknown' : null),
     review: reviewOf(one),
   };
 };
@@ -95,17 +96,18 @@ export const pullRequestAnswer = (
   }
   const data = record(whole['data']);
   if (Object.keys(data).length === 0) return undefined;
-  const no = new Set(
-    list(whole['errors'])
-      .map((error) => record(error))
-      .filter(({ type }) => refusals.has(type))
-      .map(({ path }) => list(path)[0]),
+  const errors = list(whole['errors'])
+    .map((error) => record(error))
+    .map(({ type, path }) => ({ type, path: list(path) }));
+  const no = new Set(errors.filter(({ type }) => refusals.has(type)).map(({ path }) => path[0]));
+  const hidden = new Set(
+    errors.filter(({ path }) => path.includes('statusCheckRollup')).map(({ path }) => path[0]),
   );
   const seen = new Map<string, Seen>();
   const refused = new Set<string>();
   for (const [at, id] of ids.entries()) {
     const name = `p${String(at)}`;
-    const found = seenIn(data[name]);
+    const found = seenIn(data[name], hidden.has(name));
     if (found) seen.set(id, found);
     else if (no.has(name)) refused.add(id);
   }

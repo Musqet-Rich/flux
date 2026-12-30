@@ -1,3 +1,4 @@
+// @full-writes
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import { besideLog } from '../test/beside-log.ts';

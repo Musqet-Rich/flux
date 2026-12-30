@@ -88,6 +88,20 @@ test('its tests are those of its last commit', () => {
   expect(seen(checks('SUCCESS', ['SUCCESS'], 'before'))?.checks).toBe('running');
 });
 
+// What is told of the tests of one with this, if something went wrong as well.
+const told = (more: object, error: object): Seen['checks'] =>
+  answer({ p0: { pullRequest: { ...plain, ...more } } }, [error]).seen.get(one)?.checks;
+
+test('tests that may not be read are not taken for none', () => {
+  const hidden = { type: 'FORBIDDEN', path: ['p0', 'pullRequest', 'statusCheckRollup'] };
+  const deep = { ...hidden, path: [...hidden.path, 'contexts'] };
+  expect(told({}, hidden)).toBe('unknown');
+  expect(told(checks('SUCCESS', []), deep)).toBe('unknown');
+  expect(told(checks('FAILURE', []), deep)).toBe('failed');
+  expect(told({}, { ...hidden, path: ['p0', 'pullRequest', 'reviews'] })).toBeNull();
+  expect(told({}, { ...hidden, path: ['p1', 'pullRequest', 'statusCheckRollup'] })).toBeNull();
+});
+
 test('with all of its tests skipped nothing was tested', () => {
   expect(seen(checks('SUCCESS', ['SKIPPED', 'SKIPPED']))?.checks).toBeNull();
   expect(seen(checks('SUCCESS', ['SKIPPED', 'SUCCESS']))?.checks).toBe('passed');

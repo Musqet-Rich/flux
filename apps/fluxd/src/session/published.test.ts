@@ -1,3 +1,4 @@
+import type { PullRequest } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { BOX } from '../../test/box-log.ts';
@@ -69,4 +70,21 @@ test('a session keeps the latest 50', async () => {
   const kept = box.state(session)?.pullRequests?.map((one) => one.id);
   expect(kept).toHaveLength(50);
   expect([kept?.[0], kept?.[49]]).toEqual([`${id}2`, `${id}51`]);
+});
+
+test('over 50, those that are not open any more go first', async () => {
+  const { box, session, hand } = await working();
+  const log = sessionLog({ box: BOX, log: box.store, now: () => 1000 }, session);
+  const all = Array.from({ length: 50 }, (_, at): PullRequest => ({
+    id: `${id}${String(at)}`,
+    state: 'open',
+    waits: false,
+  }));
+  const merged: PullRequest = { id: `${id}7`, state: 'merged', waits: false };
+  box.store.append([log.change({ pullRequests: all.with(7, merged) })]);
+  hand.tell(published(`${address}50`), published(`${address}51`));
+  const kept = box.state(session)?.pullRequests?.map((one) => one.id);
+  expect(kept).toHaveLength(50);
+  expect(kept).not.toContain(`${id}7`);
+  expect([kept?.[0], kept?.[49]]).toEqual([`${id}1`, `${id}51`]);
 });

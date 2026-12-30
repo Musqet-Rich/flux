@@ -83,7 +83,7 @@
     },
     {
       "name": "its pull requests, as last looked at",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":25,\"stamp\":1025,\"time\":1798000000025,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":1798000000000,\"how\":\"finished\"},\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":false,\"title\":\"Fix the clock\",\"checks\":\"passed\",\"review\":\"changes\",\"trouble\":null},{\"id\":\"example.com/team/web#13\",\"state\":\"open\",\"head\":null,\"waits\":false,\"trouble\":\"signed_out\"}]}}",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":25,\"stamp\":1025,\"time\":1798000000025,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":1798000000000,\"how\":\"finished\"},\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":false,\"title\":\"Fix the clock\",\"checks\":\"passed\",\"review\":\"changes\",\"trouble\":null},{\"id\":\"example.com/team/web#13\",\"state\":\"open\",\"head\":null,\"waits\":false,\"checks\":\"unknown\",\"trouble\":\"signed_out\",\"troubleSince\":1798000000000}]}}",
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     },
     {
