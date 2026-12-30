@@ -1,5 +1,5 @@
 import type { Repo } from '@flux/protocol';
-import { repoName } from '@flux/protocol';
+import { branchName, repoName } from '@flux/protocol';
 import { isAbsolute } from 'node:path';
 
 import type { ToolAnswer } from '../agent/agent.ts';
@@ -30,9 +30,9 @@ const repoOf = (box: string, given: unknown): Repo | undefined => {
   return remote === undefined ? undefined : { remote, box: null, folder: null };
 };
 
+// By the same rule as one that an app names. An address in this field gets nowhere.
 const isBranch = (branch: unknown): branch is string | null | undefined =>
-  (branch ?? null) === null ||
-  (typeof branch === 'string' && /^(?!-)[^\s\p{C}~^:?*[\\]{1,300}$/u.test(branch));
+  (branch ?? null) === null || branchName.isName(branch);
 
 const whyNot = ({ log }: ToolPlace): string | undefined => {
   const { background, branch } = log.state() ?? {};
