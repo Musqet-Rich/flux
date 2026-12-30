@@ -1,0 +1,89 @@
+import { expect, onTestFinished, test, vi } from 'vitest';
+
+import { deskIn, type DeskIn } from '../../test/desk-in.ts';
+import { person } from '../../test/people.ts';
+import { pretendBrowser, type PretendBrowser } from '../../test/pretend-browser.ts';
+import { pushService, type PushService, toService } from '../../test/push-service.ts';
+import { tempFolder } from '../../test/temp-folder.ts';
+import { pushes, type Pushes } from './pushes.ts';
+
+interface World extends Pick<DeskIn, 'begin' | 'state' | 'store'> {
+  service: PushService;
+  browser: PretendBrowser;
+  said: string[];
+  start: () => Pushes;
+}
+
+const post = (): Promise<never> => Promise.reject(new TypeError('not this one'));
+
+// A clock that goes on by itself with each look at it, so that nothing has to be waited for.
+const world = async (): Promise<World> => {
+  let time = Date.UTC(2026, 0, 15, 12);
+  const now = (): number => {
+    time += 3000;
+    return time;
+  };
+  const [service, folder] = [await pushService(), await tempFolder()];
+  const [phone, browser, said] = [await person(), pretendBrowser(), new Array<string>()];
+  const { box, store, targets, begin, state, close } = await deskIn(folder, { now, post });
+  onTestFinished(close);
+  await box.members.add({ key: phone.key, type: 'app', name: undefined });
+  targets.makeKey();
+  const { p256dh, auth } = browser;
+  targets.set(phone.id, { endpoint: 'https://push.example.net/one', p256dh, auth });
+  const start = (): Pushes =>
+    pushes({
+      folder,
+      self: box.id,
+      store,
+      members: box.members,
+      now,
+      warn: (sentence) => {
+        said.push(sentence);
+      },
+      pushParts: toService(service.port),
+    });
+  return { service, browser, said, start, begin, state, store };
+};
+
+test('hears of a session from the log, and tells of it', async () => {
+  const { service, browser, said, start, begin, state } = await world();
+  const { close } = start();
+  const session = begin('A title');
+  state(session, { run: 'needs_you', why: 'question' });
+  await service.until(1);
+  await close();
+  expect(service.got.map(({ body }) => browser.read(body).session)).toEqual([session]);
+  expect(said).toEqual([]);
+});
+
+test('also of what came while it did not run', async () => {
+  const { service, browser, start, begin, state } = await world();
+  const session = begin('A title');
+  state(session, { run: 'needs_you' });
+  const { close } = start();
+  await service.until(1);
+  await close();
+  expect(service.got.map(({ body }) => browser.read(body).session)).toEqual([session]);
+});
+
+test('ends soon though a push service does not answer, and nothing holds up the log', async () => {
+  const { service, start, begin, state, store } = await world();
+  service.answer(() => {});
+  const { close } = start();
+  const session = begin('A title');
+  state(session, { run: 'needs_you' });
+  await service.until(1);
+  state(session, { run: 'working' });
+  expect(store.values('session.state', session)[0]?.body.run).toBe('working');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const closed = close();
+  await vi.advanceTimersByTimeAsync(2000);
+  await closed;
+  // What comes after the end is nothing to it.
+  state(session, { run: 'needs_you' });
+  expect(service.got).toHaveLength(1);
+});

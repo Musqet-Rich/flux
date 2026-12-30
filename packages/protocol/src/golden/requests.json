@@ -431,6 +431,37 @@
         "repos": [],
         "cut": true
       }
+    },
+    {
+      "name": "the push key, for an app that gets no notifications",
+      "method": "push.key",
+      "params": {},
+      "result": { "key": "a-key", "endpoint": null }
+    },
+    {
+      "name": "the push key, for an app that is signed up",
+      "method": "push.key",
+      "params": {},
+      "result": { "key": "a-key", "endpoint": "https://push.example.com/x" }
+    },
+    {
+      "name": "signing up for notifications",
+      "method": "push.target",
+      "params": {
+        "target": {
+          "key": "a-key",
+          "endpoint": "https://push.example.com/x",
+          "p256dh": "a-key",
+          "auth": "a-key"
+        }
+      },
+      "result": {}
+    },
+    {
+      "name": "signing off again",
+      "method": "push.target",
+      "params": { "target": null },
+      "result": {}
     }
   ]
 }
