@@ -28,6 +28,14 @@ test.each([
   ['it ignores none', { how: 'failed', code: 1 }],
   ['there is no repo', { how: 'failed', code: 128, said: 'fatal: not a git repository (or any' }],
   [
+    'the repo above is gone, in the words of a newer git',
+    {
+      how: 'failed',
+      code: 128,
+      said: 'fatal: gitfile does not point to a valid repository: /.git',
+    },
+  ],
+  [
     'the repo has its files elsewhere',
     { how: 'failed', code: 128, said: 'must be run in a work tree' },
   ],

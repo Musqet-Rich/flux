@@ -4,6 +4,7 @@ import { pathText } from '../changes/path-text.ts';
 import { lookOnly } from '../repos/look-only.ts';
 import type { Git } from '../repos/open-git.ts';
 import type { Ran } from '../repos/run-program.ts';
+import { saysNoRepo } from '../repos/says-no-repo.ts';
 import { cannotTell } from './cannot-tell.ts';
 import { ownRepo } from './own-repo.ts';
 
@@ -15,7 +16,7 @@ export interface NamesIn {
   readonly names: readonly PathBytes[];
 }
 
-const noRepo = /not a git repository|must be run in a work tree/iu;
+const noFiles = /must be run in a work tree/iu;
 // It only warns of a list of names that it cannot read, and goes on as if there was none. One that is
 // a link it never follows, so that is no fault of the disk.
 const noRules = /unable to access '.*': (?!too many levels of symbolic links)/iu;
@@ -59,7 +60,9 @@ export const ignoredNames = async (
     run(cwd, ['rev-parse', '--show-cdup']),
     ownRepo(asked.folder, asked.parts),
   ]);
-  const isNoRepo = ran.how === 'missing' || (ran.how === 'failed' && noRepo.test(ran.said));
+  const isNoRepo =
+    ran.how === 'missing' ||
+    (ran.how === 'failed' && (saysNoRepo(ran.said) || noFiles.test(ran.said)));
   if (isNoRepo && own === undefined) return new Set();
   if (isNoRepo || noRules.test(ran.said)) throw cannotTell();
   // Its code is 1 if it ignores none.
