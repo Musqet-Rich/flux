@@ -8,12 +8,14 @@ import { noticeBoard } from '../page/notice-board.ts';
 import { askChange } from './ask-change.ts';
 import type { Deletions } from './deletions.ts';
 import { deletions } from './deletions.ts';
+import type { Directing } from './directing.ts';
+import { directing } from './directing.ts';
 import type { PutAway } from './put-away.ts';
 import { putAway } from './put-away.ts';
 import type { RowOrders } from './row-orders.ts';
 import { rowOrders } from './row-orders.ts';
 
-export interface InboxPlaces extends PutAway, Deletions {
+export interface InboxPlaces extends PutAway, Deletions, Directing {
   order: RowOrders;
   // Says why a row that was dragged is where it was.
   notMoved: () => void;
@@ -36,6 +38,7 @@ export const inboxPlaces = (
   return {
     ...putAway({ ask, board, clock, latest }),
     ...deletions(ask, board, latest),
+    ...directing(askChange(connection, board, 'The Director was not changed.'), board, find),
     order: rowOrders(ask, (session) => find(session)?.stamps?.order),
     notMoved: () => {
       board.show({ text: 'Not moved. The list changed just then.', isRefusal: true });

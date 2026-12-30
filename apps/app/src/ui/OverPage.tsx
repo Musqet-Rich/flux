@@ -23,10 +23,11 @@ export const OverPage = ({
   useDropGuard();
   return (
     <>
-      <Toast places={parts.places} />
       {isShown && !isBeside && found !== undefined ? (
         <DetailsWindow key={found.row.session} {...{ parts, found }} released={release} />
-      ) : null}
+      ) : (
+        <Toast places={parts.places} />
+      )}
       {settings === undefined ? null : <SettingsWindow {...{ parts }} page={settings.page} />}
       {isSearch === true ? <SearchWindow parts={parts} /> : null}
     </>
