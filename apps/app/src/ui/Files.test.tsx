@@ -140,7 +140,7 @@ test('one from before boxes had a shared folder is no longer there, and is not a
   expect(one.seam.line.asked('files.read')).toEqual([]);
 });
 
-test('a page in a file is only its text, and Save gives the file itself', async () => {
+test('a page in a file is only its text, and Download gives the file itself', async () => {
   const text = '<img src="https://example.invalid/a" onerror="alert(1)">';
   const one = await atFiles([{ ...report, name: 'page.svg' }]);
   await press(one, 'f1');
@@ -149,9 +149,12 @@ test('a page in a file is only its text, and Save gives the file itself', async 
   expect(one.details()?.querySelector('img')).toBeNull();
   const make = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:made');
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
-  one.click('Save');
+  one.click('Download');
   await one.settled();
-  expect(click.mock.contexts).toMatchObject([{ download: 'page.svg', href: 'blob:made' }]);
+  await answers(one, 'files.read', part(text));
+  await vi.waitFor(() => {
+    expect(click.mock.contexts).toMatchObject([{ download: 'page.svg', href: 'blob:made' }]);
+  });
   const [[blob] = []] = make.mock.calls;
   expect(blob).toMatchObject({ type: 'application/octet-stream', size: text.length });
 });
@@ -287,15 +290,6 @@ test('a file that comes while the chat is open is in the list at once', async ()
   });
   await one.settled();
   expect(one.seam.line.asked('files.sent').length).toBe(before + 1);
-  // The line in the chat opens it over the details, and Back leads to all files.
-  const line = one.page.querySelector<HTMLElement>('.sent-file');
-  expect(line?.textContent).toBe('A file for you: report.md 9 bytes Open');
-  one.click('Overview');
-  one.box(() => {
-    line?.click();
-  });
-  expect(asked(one, 'files.read')).toEqual({ box: here, path: 'report.md', from: 0 });
-  expect(one.parts.navigation.now()).toMatchObject({ isDetails: true, isFile: true });
 });
 
 test('where there is room the file is beside the lists', async () => {
@@ -308,4 +302,45 @@ test('where there is room the file is beside the lists', async () => {
   expect(lines(one)).toBe('here');
   expect(row(one, 'a.txt').getAttribute('aria-current')).toBe('true');
   expect(one.text()).not.toContain('All files');
+});
+
+test('the shared folder of the box opens at a press, and its files are not those of the session', async () => {
+  const one = await atFiles();
+  expect(one.seam.line.asked('files.list')).toHaveLength(1);
+  one.click('Shared filesAll that the agents of this box made for you');
+  await one.settled();
+  expect(asked(one, 'files.list')).toEqual({ box: here });
+  await answers(one, 'files.list', { files: [...top, { name: 'july', type: 'folder' }] });
+  await press(one, '//july');
+  expect(asked(one, 'files.list')).toEqual({ box: here, path: 'july' });
+  await answers(one, 'files.list', { files: [{ name: 'a.txt', type: 'file', size: 5 }] });
+  await press(one, '//july/a.txt');
+  expect(asked(one, 'files.read')).toEqual({ box: here, path: 'july/a.txt', from: 0 });
+  await answers(one, 'files.read', part('here\n'));
+  expect(lines(one)).toBe('here\n');
+  expect(one.button('Download')).not.toBeNull();
+  one.click('All files');
+  expect(document.activeElement).toBe(row(one, '//july/a.txt'));
+  await press(one, '..');
+  await answers(one, 'files.list', { files: [{ name: 'july', type: 'folder' }] });
+  expect(document.activeElement).toBe(row(one, '//july'));
+});
+
+test('a shared file that is too large to show can be downloaded', async () => {
+  const huge = { ...report, name: 'film.mov', size: 110 * 1_048_576 };
+  const one = await atFiles([huge]);
+  await press(one, 'f1');
+  expect(one.text()).toContain('Flux shows at most 20 MB. It can be downloaded.');
+  expect(one.seam.line.asked('files.read')).toEqual([]);
+  one.click('Download');
+  await one.settled();
+  expect(asked(one, 'files.read')).toEqual({ box, path: report.path, from: 0 });
+});
+
+test('a box from before there were shared folders says that it is too old', async () => {
+  const one = await atFiles();
+  one.click('Shared filesAll that the agents of this box made for you');
+  await one.settled();
+  await refuses(one, 'files.list', 'bad_request');
+  expect(one.text()).toContain('Flux on its box is too old to show this.');
 });

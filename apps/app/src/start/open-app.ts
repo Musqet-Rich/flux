@@ -1,6 +1,7 @@
 import { Connection } from '../connection/connection.ts';
 import type { Seam } from '../connection/seam.ts';
 import { askBeforeLeaving } from '../files/ask-before-leaving.ts';
+import { privateFiles } from '../files/private-files.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { appParts } from '../page/app-parts.ts';
 import { fluxVersion } from '../page/flux-version.ts';
@@ -11,6 +12,8 @@ import { onItsWay } from './on-its-way.ts';
 // for notifications, as none could ever come (3-security, 3.9).
 export const openApp = (page: Window): ((seam: Seam, isPretend?: boolean) => AppParts) => {
   const { push, ...screen } = screenOf(page);
+  // Nobody waits for it: what a page before this one left takes only room.
+  void privateFiles.clear();
   return (seam, isPretend = false) => {
     const browser = isPretend ? { ...push.browser, may: () => 'pretend' as const } : push.browser;
     const parts = appParts(

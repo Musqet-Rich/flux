@@ -19,6 +19,8 @@ export interface TakingFrom {
   readonly temps: readonly string[];
   // How long git may take, in milliseconds.
   readonly within: number;
+  // Whether anybody still waits for it.
+  readonly isWanted?: (() => boolean) | undefined;
 }
 
 const isIn = (path: string, folder: string): boolean => path.startsWith(folder + sep);

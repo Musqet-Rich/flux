@@ -13,7 +13,7 @@ import { NewerFile } from './NewerFile.tsx';
 import { ReadingState } from './ReadingState.tsx';
 
 export interface FileProps {
-  parts: Pick<AppParts, 'connection'>;
+  parts: Pick<AppParts, 'connection' | 'downloads'>;
   session: string;
   file: NamedFile;
   // Another one if it may have changed since.
@@ -59,7 +59,12 @@ export const FileBody = (props: Props): ReactElement => {
   const { said, isOld, again, whole } = reading;
   const isChanged =
     said !== undefined && shared?.version !== undefined && said.version !== shared.version;
+  // One in a shared folder has a button of its own above, which takes a file of any size.
   const save = async (): Promise<void> => {
+    if (shared !== undefined) {
+      parts.downloads.start({ ...shared, name, size: file.size });
+      return;
+    }
     const blob = await whole();
     if (blob) saveFile(blob, name);
   };
@@ -75,7 +80,9 @@ export const FileBody = (props: Props): ReactElement => {
               : filesText.gone
           }
         >
-          {said === undefined ? null : <Save reading={reading} save={() => void save()} />}
+          {said === undefined || shared !== undefined ? null : (
+            <Save reading={reading} save={() => void save()} />
+          )}
         </ReadingState>
         {isChanged ? <p className="muted">{filesText.changed}</p> : null}
         <output>

@@ -23,7 +23,7 @@ const mustBeFile = (stats: BigIntStats): void => {
 
 // One that is in the shared folder already is only pointed at.
 const give = async (
-  { shared }: TakingFrom,
+  { shared, isWanted }: TakingFrom,
   { where, named }: Place,
   { file, given }: { file: FileHandle; given: string },
 ): Promise<GivenFile> => {
@@ -34,7 +34,7 @@ const give = async (
     const size = Number(stats.size);
     return { name: basename(named), path: named, size, version: versionOf(stats), undo: nothing };
   }
-  const copied = await copyIn(shared, file, basename(given));
+  const copied = await copyIn(shared, file, basename(given), isWanted);
   if (!copied) throw why.changed();
   return copied;
 };

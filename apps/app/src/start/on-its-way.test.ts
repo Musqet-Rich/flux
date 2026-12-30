@@ -55,3 +55,14 @@ test('a message that no box has yet holds the page, as the next page knows nothi
   seam.line.answer(sent, {});
   expect(isAsked()).toBe(false);
 });
+
+test('a download holds the page until it is over, as it ends with the page', () => {
+  const { parts } = drawPage([]);
+  askBeforeLeaving(window, onItsWay(parts));
+  expect(isAsked()).toBe(false);
+  const film = { box: 'box-1', path: 'film.mov', name: 'film.mov' };
+  parts.downloads.start(film);
+  expect(isAsked()).toBe(true);
+  parts.downloads.stop(film);
+  expect(isAsked()).toBe(false);
+});
