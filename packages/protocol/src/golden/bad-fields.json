@@ -1066,6 +1066,24 @@
       }
     },
     {
+      "reader": "params",
+      "of": "worktree.look",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "worktree.look",
+      "good": { "why": "It is in use.", "ignored": [".env"], "count": 1 },
+      "bad": {
+        "why": [5],
+        "ignored": [".env", [5], null],
+        "count": [-1, null]
+      }
+    },
+    {
       "reader": "result",
       "of": "values.list",
       "good": {

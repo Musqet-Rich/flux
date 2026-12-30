@@ -15,6 +15,9 @@ export interface Navigation extends Watched<Place> {
   // The details of the session that is open, and back to its chat.
   openDetails: () => void;
   closeDetails: () => void;
+  // From what a tab of the details shows to one file, and back. Only where they are over the chat.
+  openFile: () => void;
+  closeFile: () => void;
   // The settings, at their menu or at a page.
   openSettings: (page?: string) => void;
   // From a page of the settings to their menu.
@@ -31,11 +34,13 @@ export interface Page {
 
 // What a step says of the one before it.
 const fromList = 'from the list';
+const nothingOver = { isDetails: undefined, isFile: undefined, settings: undefined };
 
 const isSame = (one: Place, other: Place): boolean =>
   one.session === other.session &&
   one.isChat === other.isChat &&
   one.isDetails === other.isDetails &&
+  one.isFile === other.isFile &&
   (one.settings === undefined) === (other.settings === undefined) &&
   one.settings?.page === other.settings?.page;
 
@@ -62,7 +67,7 @@ export const navigation = (page: Page): Navigation => {
     look();
   };
   const goTo = (session?: string): void => {
-    const to = { session, isChat: true, isDetails: undefined, settings: undefined };
+    const to = { session, isChat: true, ...nothingOver };
     // From one chat to another the list stays one step back.
     if (place.now().isChat) replace(page.history.state, to);
     else push(fromList, to);

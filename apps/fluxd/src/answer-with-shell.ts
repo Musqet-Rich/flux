@@ -1,11 +1,11 @@
 import type { AnswerAndPushOptions, AnsweredAndPushed } from './answer-and-push.ts';
 import { answerAndPush } from './answer-and-push.ts';
-import type { ShellDeskOptions } from './shell/shell-desk.ts';
+import type { ShellDesk, ShellDeskOptions } from './shell/shell-desk.ts';
 import { shellDesk } from './shell/shell-desk.ts';
 
-export type AnswerWithShellOptions = AnswerAndPushOptions & ShellDeskOptions;
+export type AnswerWithShellOptions = Omit<AnswerAndPushOptions, 'hasCommand'> & ShellDeskOptions;
 
-export interface AnsweredWithShell extends AnsweredAndPushed {
+export interface AnsweredWithShell extends AnsweredAndPushed, Pick<ShellDesk, 'hasCommand'> {
   // Ends those that still run.
   endCommands: () => void;
 }
@@ -15,13 +15,14 @@ export const answerWithShell = ({
   pairs,
   ...options
 }: AnswerWithShellOptions): AnsweredWithShell => {
-  const { asks, close: endCommands } = shellDesk(options);
+  const { asks, hasCommand, close: endCommands } = shellDesk(options);
   const answered = answerAndPush({
     ...options,
+    hasCommand,
     pairs: (line) => {
       const { methods, gone } = pairs(line);
       return { methods: { ...methods, ...asks(line.id) }, gone };
     },
   });
-  return { ...answered, endCommands };
+  return { ...answered, hasCommand, endCommands };
 };

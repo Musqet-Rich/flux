@@ -8,6 +8,7 @@ import type { PretendFiles } from './pretend-files.ts';
 import { pretendFolders } from './pretend-folders.ts';
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
+import { pretendWorktree } from './pretend-worktree.ts';
 
 // An answer in one or more parts, or why there is none.
 export type Answered<M extends Method> = { parts: Requests[M]['result'][] } | { error: FrameError };
@@ -174,6 +175,14 @@ const detail = (
     : { parts: [piece] };
 };
 
+const worktree = (
+  { sessions }: AnswersFrom,
+  { session }: Requests['worktree.look']['params'],
+): Answered<'worktree.look'> =>
+  sessions.has(session)
+    ? { parts: [pretendWorktree(sessions, session)] }
+    : no('not_found', 'there is no such session');
+
 export const pretendAnswers: {
   list: typeof list;
   repos: typeof repos;
@@ -183,4 +192,5 @@ export const pretendAnswers: {
   search: typeof search;
   detail: typeof detail;
   folders: typeof pretendFolders;
-} = { list, repos, values, page, cost, search, detail, folders: pretendFolders };
+  worktree: typeof worktree;
+} = { list, repos, values, page, cost, search, detail, folders: pretendFolders, worktree };

@@ -126,6 +126,22 @@ test('an app has one command at a time at each place', async () => {
   expect(await ask(world, 'terminal.run', { id: 'b', command: 'true' })).toEqual({});
 });
 
+test('a folder has a command as long as one runs in it, or in a folder in it', async () => {
+  const world = await deskWorld();
+  const { session, home, desk, laptop } = world;
+  const web = join(home, 'web');
+  await mkdir(join(web, 'part'), { recursive: true });
+  const has = () =>
+    [web, join(web, 'part'), join(home, 'we'), home].map((one) => desk.hasCommand(one));
+  expect(has()).toEqual([false, false, false, false]);
+  inFolder(world, join(web, 'part'));
+  await ask(world, 'terminal.run', { id: 'a', session, command: 'sleep 1000' }, laptop);
+  expect(has()).toEqual([true, true, false, true]);
+  await ask(world, 'terminal.stop', { id: 'a' }, laptop);
+  await whole(world, 'a', laptop);
+  expect(has()).toEqual([false, false, false, false]);
+});
+
 test('nobody reads or stops the command of another app', async () => {
   const world = await deskWorld();
   await ask(world, 'terminal.run', { id: 'a', command: 'echo mine' });

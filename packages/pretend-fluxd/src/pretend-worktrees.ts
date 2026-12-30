@@ -3,8 +3,11 @@ import type { Repo, SessionState } from '@flux/protocol';
 import type { Clock } from './clocks.ts';
 import { madeUpRepos } from './made-up-repos.ts';
 import type { Draft } from './pretend-log.ts';
+import type { PretendSessions } from './pretend-sessions.ts';
+import { pretendWorktree } from './pretend-worktree.ts';
 
 interface WorktreeParts {
+  sessions: PretendSessions;
   clock: Clock;
   // Milliseconds that one takes.
   pace: number;
@@ -43,6 +46,18 @@ export class PretendWorktrees {
   // What is written when the session is opened, or tried again.
   begun(session: string, more: Partial<SessionState> = {}): Draft {
     return this.#parts.state(session, { ...underWay, ...more });
+  }
+
+  // What is written when somebody wants it removed.
+  removed(session: string): { isRemoved: boolean; drafts: Draft[] } {
+    const { sessions, state, note } = this.#parts;
+    const { why } = pretendWorktree(sessions, session);
+    return why === null
+      ? {
+          isRemoved: true,
+          drafts: [note(session, 'The worktree was removed.'), state(session, { folder: null })],
+        }
+      : { isRemoved: false, drafts: [note(session, `The worktree was not removed. ${why}`)] };
   }
 
   // Makes it, a while after that was written.

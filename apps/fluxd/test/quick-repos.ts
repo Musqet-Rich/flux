@@ -1,7 +1,10 @@
-import type { Repos } from '../src/repos/open-repos.ts';
+import type { SessionParts } from '../src/session/session-parts.ts';
 
 // Every worktree that is asked for is there at once, in this folder.
-export const quickRepos = (folder: string): Pick<Repos, 'worktree' | 'check'> => ({
+export const quickRepos = (folder: string): SessionParts['repos'] => ({
   check: () => Promise.resolve(),
+  leaving: () => Promise.resolve({ why: 'It is in use.' }),
+  isGone: () => false,
+  finish: () => Promise.resolve(),
   worktree: ({ repo }) => Promise.resolve({ folder, repo, branch: 'flux-1', text: 'It is made.' }),
 });

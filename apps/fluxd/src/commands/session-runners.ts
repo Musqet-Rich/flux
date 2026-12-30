@@ -6,6 +6,7 @@ import { sessionNames } from '../session/session-names.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { sayNoAgent } from '../session/say-no-agent.ts';
+import { finishRemovals } from '../session/finish-removals.ts';
 import { keepTrying } from './keep-trying.ts';
 
 // Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
@@ -57,6 +58,15 @@ export class SessionRunners {
     return this.#runners.get(session);
   }
 
+  // Nothing if this box has no agent that can run it.
+  made(session: string): SessionRunner | undefined {
+    const here = this.#agentOf(session);
+    if (here === undefined || this.#isClosed) return undefined;
+    const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
+    this.#runners.set(session, runner);
+    return runner;
+  }
+
   // Somebody wants this one to go on.
   poke(session: string): void {
     this.#poking.now(session);
@@ -69,6 +79,8 @@ export class SessionRunners {
 
   // Those that the last fluxd left open are closed, and what waited goes on.
   takeUp(): void {
+    // First, as one whose folder is not in its place would get a new one.
+    finishRemovals(this.#parts);
     for (const session of this.#sessions()) this.#takingUp.now(session);
   }
 
@@ -128,15 +140,13 @@ export class SessionRunners {
   }
 
   #run(session: string, step: (runner: SessionRunner) => void = next): void {
-    const here = this.#agentOf(session);
-    if (here === undefined) {
-      this.#endLeftovers(session);
-      sayNoAgent(this.#parts, session);
+    const runner = this.made(session);
+    if (runner) {
+      step(runner);
       return;
     }
-    const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session);
-    this.#runners.set(session, runner);
-    step(runner);
+    this.#endLeftovers(session);
+    sayNoAgent(this.#parts, session);
   }
 
   // An agent that still runs would work on where nobody hears or can stop it. Ending it takes no

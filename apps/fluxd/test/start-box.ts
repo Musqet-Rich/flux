@@ -28,6 +28,23 @@ export interface BoxOptions extends Partial<CommandParts> {
   readonly around?: (store: Box['store']) => Box['store'];
 }
 
+// The same, and it rings once a worktree is asked for.
+const ringing = (repos: CommandParts['repos'], ring: () => void): CommandParts['repos'] => ({
+  check: (wanted) => repos.check(wanted),
+  leaving: (wanted) => {
+    const looking = repos.leaving(wanted);
+    ring();
+    return looking;
+  },
+  isGone: (folder) => repos.isGone(folder),
+  finish: (isNamed) => repos.finish(isNamed),
+  worktree: (wanted) => {
+    const making = repos.worktree(wanted);
+    ring();
+    return making;
+  },
+});
+
 // A box with a real log in this folder, and this agent under the name `claude`. Whoever starts it
 // also closes it and its store.
 export const startBox = (agent: Agent, folder: string, options: BoxOptions = {}): RunningBox => {
@@ -60,14 +77,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     newId,
     isFromMember: () => true,
     ...parts,
-    repos: {
-      check: (wanted) => repos.check(wanted),
-      worktree: (wanted) => {
-        const making = repos.worktree(wanted);
-        ring();
-        return making;
-      },
-    },
+    repos: ringing(repos, ring),
   });
   const box = {
     folder,

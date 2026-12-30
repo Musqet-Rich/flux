@@ -27,13 +27,15 @@ export interface SessionParts {
   readonly signIn: () => SignInHere;
   // Where the agent of a session without a repo starts.
   readonly reposFolder: string;
-  // Makes the folder of a session that works in a repo.
-  readonly repos: Pick<Repos, 'worktree' | 'check'>;
+  // Makes the folder of a session that works in a repo, and removes it.
+  readonly repos: Pick<Repos, 'worktree' | 'check' | 'leaving' | 'isGone' | 'finish'>;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
   // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects
   // if that cannot be said.
   readonly endLeftovers: (session: string) => Promise<void>;
+  // Whether a command that the operator typed still runs in this folder, or in one in it.
+  readonly hasCommand: (folder: string) => boolean;
   // Must never be called back from inside a step: `runSessions` sees to that.
   readonly live: (live: Live) => void;
   // What stays of the tools once they were shown. Never throws.
