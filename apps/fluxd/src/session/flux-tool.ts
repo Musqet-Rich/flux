@@ -1,9 +1,9 @@
-import type { BoxRepo, CommandName, CommandResult, TeamRole } from '@flux/protocol';
+import type { BoxRepo, CommandName, TeamRole } from '@flux/protocol';
 
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { GivenFile } from '../files/copy-in.ts';
 import type { Draft, LogStore } from '../log/log-store.ts';
-import type { Order } from './give-order.ts';
+import type { Came, Order } from './give-orders.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 
@@ -28,9 +28,10 @@ export interface ToolPlace {
   readonly agents: readonly string[];
   // The repos that this box knows, looked for anew.
   readonly repos: () => Promise<readonly BoxRepo[]>;
-  // Has something done as this session, once for this call of the tool. A call orders one thing. Nothing
-  // if it is not done yet. Throws as `write` does.
-  readonly order: <K extends CommandName>(order: Order<K>) => Promise<CommandResult | undefined>;
+  // Has things done as this session, each once for this call of the tool: a call orders one thing of each
+  // session or box. Gives back the id of each command and what came of it, in their order. No result: it
+  // is not done yet. Throws as `write` does, and then nothing was ordered.
+  readonly orders: <K extends CommandName>(orders: readonly Order<K>[]) => Promise<Came[]>;
   // Has the file at this path, from the folder that the agent works in, in the shared one. Rejects with
   // RepoError and DiskFullError.
   readonly give: (path: string) => Promise<GivenFile>;

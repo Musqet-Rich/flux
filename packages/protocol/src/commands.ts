@@ -29,11 +29,13 @@ export interface CommandArgs {
   };
   // The message gets the id of the command. `onlyToKnow`: the agent is only to know of it, and no turn
   // starts for it. A box that does not know this field would start one, so whoever writes it names the
-  // feature `only-to-know` in `needs`.
+  // feature `only-to-know` in `needs`. `sentTo`: to how many sessions the sender gave it, if that is more
+  // than this one. A box that does not know it leaves it out.
   'session.send': {
     message: Message;
     mode: 'steer' | 'queue';
     onlyToKnow?: boolean | null | undefined;
+    sentTo?: number | null | undefined;
   };
   // Names the turn it was pressed for, so that it cannot stop a later one.
   'session.stop': { turn: string };
@@ -94,7 +96,7 @@ const minute = 60_000;
 const day = 24 * 60 * minute;
 
 const { isShape, isOneOf, isMaybe, isEither, isBoolean, isRecord, isText, isWhole } = guards;
-const { isName, isFolder, isWords, isRepo } = fields;
+const { isCount, isName, isFolder, isWords, isRepo } = fields;
 
 const isMessageId = isShape<{ message: string }>({ message: ids.isRandom });
 
@@ -114,6 +116,7 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
     message,
     mode: isOneOf(['steer', 'queue']),
     onlyToKnow: isMaybe(isBoolean),
+    sentTo: isMaybe(isCount),
   }),
   'session.stop': isShape<{ turn: string }>({ turn: ids.isRandom }),
   'session.continue': isRecord,

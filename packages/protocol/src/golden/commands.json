@@ -245,6 +245,12 @@
       "of": "session.send",
       "value": { "message": { "text": "Go" }, "mode": "steer", "onlyToKnow": null },
       "good": true
+    },
+    {
+      "name": "send, and say to how many it goes",
+      "of": "session.send",
+      "value": { "message": { "text": "Go" }, "mode": "steer", "sentTo": 3 },
+      "good": true
     }
   ]
 }

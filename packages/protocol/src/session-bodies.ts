@@ -47,6 +47,9 @@ export interface QueueItem {
   // Of an order: the agent is only to know of it. It starts no turn and goes in front of the next message
   // that does. Its mode is `queue`.
   onlyToKnow?: boolean | null | undefined;
+  // Of an order: to how many sessions it was given, if to more than this one. Its agent is told, so that
+  // it does not pass it on.
+  sentTo?: number | null | undefined;
   turn?: string | null | undefined;
   // The reports that its agent gets with it, or has read by then. `upTo`, which only a Director that is
   // new to its Leads gets, counts the earlier ones of the same session as well.
@@ -215,6 +218,7 @@ export const sessionBodies: Bodies = {
     mode: isOneOf(['steer', 'queue']),
     status: isOneOf(['waiting', 'held', 'given', 'removed']),
     onlyToKnow: isMaybe(isBoolean),
+    sentTo: isMaybe(isCount),
     turn: isMaybe(ids.isRandom),
     reports: isMaybe(
       isList(

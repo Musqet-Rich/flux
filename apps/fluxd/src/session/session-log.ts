@@ -9,8 +9,8 @@ import type {
 import { ids } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
+import { askedBefore } from './asked-before.ts';
 import { chatBack } from './chat-back.ts';
-import { openedBefore } from './opened-before.ts';
 import type { SessionParts } from './session-parts.ts';
 
 type OwnersKind =
@@ -43,9 +43,9 @@ export interface SessionLog {
   readonly removed: () => string[];
   // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
   readonly chat: () => Iterable<KnownEntry>;
-  // What the agent is to hear of the sessions that it opened in this turn, its last one, if it may have
+  // What the agent is to hear of the sessions that it opened and the orders that it gave in this turn, its last one, if it may have
   // missed the answer. Nothing if there are none.
-  readonly openedIn: (turn: string) => string | undefined;
+  readonly askedIn: (turn: string) => string | undefined;
   readonly isDeleted: () => boolean;
   // Whether it is to work in a worktree that it does not have. No turn may start before that, as it
   // would run in the folder that holds all the repos, or in the old one after the agent asked.
@@ -103,7 +103,7 @@ export const sessionLog = (
         .filter(({ body }) => body.status === 'removed')
         .map(({ body }) => body.id),
     chat: () => chatBack(log, session),
-    openedIn: (turn) => openedBefore(log, session, turn),
+    askedIn: (turn) => askedBefore(log, session, turn),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     needsWorktree: () => lacksWorktree(state()),
     isOurs: () => owner().box === box,

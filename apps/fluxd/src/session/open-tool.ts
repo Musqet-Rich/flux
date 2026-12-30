@@ -9,6 +9,7 @@ import { type OpenPlace, openPlace } from './open-place.ts';
 import { openWishes } from './open-wishes.ts';
 import { quotedName } from './quoted-name.ts';
 import { settingOf } from './setting-of.ts';
+import { tooLong } from './too-long.ts';
 
 // Whom a manager opens.
 interface Under {
@@ -26,8 +27,6 @@ const notYours =
   'Only the main agent can open a session, as it is the one that the session reports to. Tell it what you would have opened.';
 const notManager =
   'Only the Director and its Leads open sessions, and this session is neither. Do the work yourself, or say what else is needed at the end of your turn.';
-const tooLong =
-  'The message is too long. Put the long part into a file, and name the full path of that file in the message.';
 
 const underOf = ({ store, log: { session } }: ToolPlace): Under | undefined => {
   const role = team.roleNow(store, session);
@@ -98,13 +97,16 @@ const use: FluxTool['use'] = async (place, input) => {
   if ('refused' in where) return refuse(where.refused);
   const { reportsTo } = under;
   try {
-    const result = await place.order({
-      to: place.box,
-      name: 'session.open',
-      args: { ...wishes, ...where.args, reportsTo },
-      needs: where.needs,
-    });
-    return answerFor(place, under, { title: wishes.title, text: where.text, result });
+    const [came] = await place.orders([
+      {
+        to: place.box,
+        name: 'session.open',
+        args: { ...wishes, ...where.args, reportsTo },
+        needs: where.needs,
+      },
+    ]);
+    const { title } = wishes;
+    return answerFor(place, under, { title, text: where.text, result: came?.result });
   } catch (error) {
     if (error instanceof EntryRefusedError) return refuse(tooLong);
     throw error;
