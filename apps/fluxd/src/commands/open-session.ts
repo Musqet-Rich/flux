@@ -56,7 +56,7 @@ const startOf = (
 };
 
 // A session in the folder of the repos, in one that is named, or in a worktree of a repo
-// (4-session-life, 3.1).
+// (4-session-life, 3.1). One that is to be the Director is it in the same write, so before its first turn.
 export const openSession = (
   parts: SessionParts,
   { id, by }: Pick<Command, 'id' | 'by'>,
@@ -76,9 +76,11 @@ export const openSession = (
     session,
     body: { agent, title, message, repo: repo ?? null, reportsTo: reportsTo ?? null },
   };
+  const chosen: Draft = { kind: 'setting', body: { name: 'director', value: session } };
   return {
     entries: [
       created,
+      ...(args.asDirector ? [chosen] : []),
       { kind: 'session.state', session, term: 1, body: fresh(args, start, now()) },
       ...messageEntries(log, { id, by, newId }, { message, mode: 'queue' }),
     ],

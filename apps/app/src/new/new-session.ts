@@ -37,7 +37,6 @@ interface Parts {
   navigation: Pick<Navigation, 'now' | 'open'>;
   isPhone: Watched<boolean>;
   attached: Places['attached'];
-  direct: Places['direct'];
 }
 
 const isEnded = (starting: Starting): boolean =>
@@ -78,7 +77,7 @@ export const newSession = ({ connection, navigation, isPhone, ...hands }: Parts)
 
   const begun = (id: string, written: Written, session?: string): void => {
     if (!sentAs(id, starting.now())) return;
-    writtenStart.begun(places, written, session);
+    writtenStart.begun(places, written);
     starting.set({ is: 'nothing' });
     if (session !== undefined && isOnScreen(navigation.now(), isPhone.now()))
       navigation.open(session);

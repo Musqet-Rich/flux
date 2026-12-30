@@ -5,7 +5,6 @@ import { vi } from 'vitest';
 import type { Agent } from '../../../fluxd/src/agent/agent.ts';
 import type { Connection } from '../../src/connection/connection.ts';
 import { watched } from '../../src/connection/watched.ts';
-import type { Directing } from '../../src/list/directing.ts';
 import type { NewSession } from '../../src/new/new-session.ts';
 import { fileParts } from '../../src/files/file-parts.ts';
 import { newSession } from '../../src/new/new-session.ts';
@@ -35,7 +34,6 @@ export const letIn = async (agent?: Agent): Promise<LetIn> => {
     navigation: { now: place.now, open: opened },
     isPhone: watched(false),
     attached,
-    direct: vi.fn<Directing['direct']>(),
   });
   return { ...fluxd, connection, opened, fresh };
 };

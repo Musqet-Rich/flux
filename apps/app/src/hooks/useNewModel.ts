@@ -50,7 +50,7 @@ export const useNewModel = (
   };
   return {
     tool,
-    team: useNewUnder({ connection, fresh }, agent),
+    team: useNewUnder({ connection, fresh }, { agent, box: box?.box }),
     options: modelOptions(offered, choice, usual),
     isKnown: offered !== undefined,
     choice,

@@ -52,7 +52,6 @@ export const appParts = (
     fresh: newSession({
       connection,
       attached: chat.attached,
-      direct: places.direct,
       ...screen,
     }),
     ...changed,

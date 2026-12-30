@@ -7,7 +7,7 @@ test('another pairing that is open: that it may be our own, and when to try agai
   expect(reasonOf('already_open')).toContain('Try again in a minute');
 });
 
-test.each(['no_manager', 'not_a_lead', 'team_full', 'wrong_agent'])(
+test.each(['no_manager', 'not_a_lead', 'team_full', 'wrong_agent', 'newer'])(
   'why nothing was opened under a manager is said in words: %s',
   (code) => {
     expect(reasonOf(code)).not.toBe(reasonOf('from_later'));

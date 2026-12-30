@@ -9,14 +9,16 @@ interface Props {
   starting: Starting;
   // Whether there is a line to any box.
   isUp: boolean;
+  // The title of the one there is now.
+  director: string | undefined;
   withdraw: () => void;
 }
 
 // How the start of a session stands, and the way to take it back while its box has not begun.
-export const StartState = ({ all, starting, isUp, withdraw }: Props): ReactElement => {
+export const StartState = ({ all, starting, isUp, director, withdraw }: Props): ReactElement => {
   const box = all.find((one) => starting.is !== 'nothing' && one.box === starting.box);
   const isAwake = isUp && box?.isAwake === true;
-  const said = startText(starting, box?.name ?? 'The box', { isUp, isAwake });
+  const said = startText(starting, box?.name ?? 'The box', { isUp, isAwake, director });
   const canWithdraw =
     starting.is === 'sent' && !starting.isWithdrawn && starting.state !== 'no_answer' && !isAwake;
   return (

@@ -7,7 +7,7 @@ import { titleText } from './title-text.ts';
 export interface Directing {
   // Makes this session the Director, and the one before it an ordinary one. With `null` there is
   // none. `seen`: the stamp of what the operator saw, so that no later choice is undone, also none that
-  // was made here while a session was on its way that is to be it.
+  // was made here since.
   direct: (session: string | null, seen: number | null) => void;
 }
 
