@@ -168,7 +168,8 @@ export class CurrentTurn {
     const turn = this.#open(by);
     this.write([turnEntries.working(this.#log, turn)]);
     if (by === 'agent') this.#leftRunning.opened(turn);
-    if (!this.#isHeld) return false;
+    // Nothing is done any more in the folder that the agent is to leave.
+    if (!this.#isHeld && !this.#log.needsWorktree()) return false;
     this.#stopping = {};
     return true;
   }

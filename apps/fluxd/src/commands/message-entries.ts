@@ -4,6 +4,7 @@ import type { Draft } from '../log/log-store.ts';
 import { folderMessage } from '../session/folder-message.ts';
 import type { SessionLog } from '../session/session-log.ts';
 import { turnEntries } from '../session/turn-entries.ts';
+import { worktreeEntries } from '../session/worktree-entries.ts';
 
 const replaced =
   'The last turn stopped before its end. Your message goes in place of "carry on", so the agent is not told to look how far it came, or to finish that work.';
@@ -21,21 +22,29 @@ const carryOns = (log: SessionLog): Draft[] => {
 };
 
 // A message from the operator joins the queue. That also lets go of what was held
-// (4-session-life, 3.4).
+// (4-session-life, 3.4), and of a worktree that the agent asked for and that could not be made (3.5).
 export const messageEntries = (
   log: SessionLog,
-  id: string,
+  { id, newId }: { readonly id: string; readonly newId: () => string },
   { message, mode }: CommandArgs['session.send'],
-): Draft[] => [
-  ...turnEntries.letGo(log),
-  ...carryOns(log),
-  log.entry('queue', {
-    id,
-    from: 'operator',
-    mode,
-    status: 'waiting',
-    turn: null,
-    reports: null,
-    message,
-  }),
-];
+): Draft[] => {
+  const givenUp = worktreeEntries.givenUp(log, newId);
+  const isFirst = log.queue().every(({ from }) => from === 'flux');
+  // What Flux says of that opens the turn, and a steer goes into the same one.
+  const [first] = givenUp.length === 0 ? [] : log.queue().filter(({ from }) => from !== 'flux');
+  return [
+    ...turnEntries.letGo(log),
+    ...carryOns(log),
+    ...givenUp,
+    ...(first ? [log.entry('queue', { ...first, mode: 'steer', status: 'waiting' })] : []),
+    log.entry('queue', {
+      id,
+      from: 'operator',
+      mode: givenUp.length > 0 && isFirst ? 'steer' : mode,
+      status: 'waiting',
+      turn: null,
+      reports: null,
+      message,
+    }),
+  ];
+};

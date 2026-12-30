@@ -158,8 +158,9 @@ export interface ToolAnswer {
 export interface AgentTools {
   readonly list: readonly AgentTool[];
   // Only the process that was started with this can reach it, and no permission is asked. Never
-  // rejects. What comes is checked by nobody before.
-  readonly call: (name: string, input: unknown) => Promise<ToolAnswer>;
+  // rejects. What comes is checked by nobody before. `isSubagent`: an agent asks that the agent of the
+  // session has started.
+  readonly call: (name: string, input: unknown, isSubagent?: boolean) => Promise<ToolAnswer>;
 }
 
 export interface AgentStart {

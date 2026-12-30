@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 
 import { gitWorld, personsClone } from '../../test/git-world.ts';
 import { readIn } from '../../test/read-in.ts';
-import { say } from '../../test/running-agent.ts';
+import { never, say } from '../../test/running-agent.ts';
 import { worktreeWorld } from '../../test/worktree-world.ts';
 
 test('an agent that asks gets fresh code in a folder of its own, and the other stays as it is', async () => {
@@ -30,16 +30,21 @@ test('an agent that asks gets fresh code in a folder of its own, and the other s
   expect(readIn(box, session)[1]?.[0]).toContain(`the folder ${folder}, on the branch`);
 });
 
-test('a folder that is no repo is refused once it is looked at, and the reason is there', async () => {
+test.each([
+  ['a folder that is no repo', 'plain', undefined, 'There is no git repo in '],
+  ['a branch that is not there', 'web', 'topic', 'The remote has no branch "topic". Nothing was'],
+])('%s is refused in the turn that asks, and the agent goes on', async (_, name, branch, words) => {
   const world = await gitWorld();
-  const folder = join(world.top, 'plain');
-  mkdirSync(folder);
-  const { box, starts } = await worktreeWorld(
-    [{ do: 'call', tool: 'flux_worktree', input: { repo: folder } }],
-    { repos: world.open() },
-  );
+  personsClone(world, world.filled('team/web'));
+  const folder = join(world.top, name);
+  mkdirSync(folder, { recursive: true });
+  const { box, starts } = await worktreeWorld([say('I begin.'), { do: 'wait', until: never }], {
+    repos: world.open(),
+  });
   const { session } = box.open('go');
-  await box.until(() => box.state(session)?.why === 'worktree_failed');
-  expect(box.bodies('note', session)).toEqual([{ text: `There is no git repo in ${folder}.` }]);
-  expect(starts).toHaveLength(1);
+  await box.until(() => box.bodies('msg.agent', session).length > 0);
+  const answer = await starts[0]?.tools?.call('flux_worktree', { repo: folder, branch });
+  expect(answer).toMatchObject({ failed: true });
+  expect(answer?.text).toContain(words);
+  expect(box.state(session)).toMatchObject({ afterTurn: null, doing: 'turn' });
 });

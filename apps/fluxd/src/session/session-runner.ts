@@ -62,12 +62,12 @@ export class SessionRunner {
       hear: (event) => {
         this.#hear(event);
       },
-      mayAsk: () => this.#canStop() && !this.#isOver && !this.#broken,
+      mayAsk: () => this.#canStop(),
     });
     this.#worktree = new WorktreeStep({
       parts,
       log: this.#log,
-      isFree: () => this.#isFree(),
+      isFree: () => !this.#current.isBusy,
       leave: () => this.#process.end(),
       made: () => {
         this.next(true);
@@ -221,10 +221,6 @@ export class SessionRunner {
       return;
     }
     this.#alsoWait(this.#cut('cut', { text: 'The agent goes on in its own worktree.' }));
-  }
-
-  #isFree(): boolean {
-    return !this.#current.isBusy && !this.#isCutting && !this.#broken;
   }
 
   #hear(event: AgentEvent): void {

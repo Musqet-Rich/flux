@@ -4,7 +4,7 @@ import type { SessionLog } from './session-log.ts';
 // `again`: somebody asked for it, so one that failed is tried once more. One that the agent asked for
 // waits while the person has the word: after a Stop, a question or a turn that failed, until a
 // message goes next.
-export const isWorktreeDue = (log: SessionLog, again: boolean): boolean => {
+const isDue = (log: SessionLog, again: boolean): boolean => {
   if (!log.needsWorktree()) return false;
   const { doing, afterTurn, turn, why } = log.state() ?? {};
   if (doing === 'worktree') return true;
@@ -13,3 +13,13 @@ export const isWorktreeDue = (log: SessionLog, again: boolean): boolean => {
   if (why === 'worktree_failed' && !again) return false;
   return (turn?.how === 'finished' && why !== 'question') || log.waiting().length > 0;
 };
+
+// Whether an agent that still holds a message has to go to another folder before it reads that.
+// However its last turn ended: it would not wait for the person. Only a Stop takes the message from it.
+const isAwaited = (log: SessionLog): boolean => {
+  const { doing, turn } = log.state() ?? {};
+  const mayRead = turn?.how !== 'stopped' || log.waiting().length > 0;
+  return log.needsWorktree() && doing === 'none' && mayRead && log.isOurs();
+};
+
+export const worktreeDue = { isDue, isAwaited };

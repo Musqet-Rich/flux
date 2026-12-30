@@ -7,7 +7,7 @@ import { A, B, C } from './message-ids.ts';
 import { modelScenarios } from './model-scenarios.ts';
 import type { Scenario } from './scenario.ts';
 import { scenarioParts } from './scenario-parts.ts';
-import { toolScenario } from './tool-scenario.ts';
+import { toolScenarios } from './tool-scenarios.ts';
 
 const { shell, opened, spent, oneTurn } = scenarioParts;
 
@@ -245,7 +245,7 @@ export const scenarios: readonly Scenario[] = [
   ...modelScenarios,
   ...backgroundScenarios,
   ...failingScenarios,
-  toolScenario,
+  ...toolScenarios,
   {
     // A hook of the person's runs at the start, and it thinks before it answers. Flux shows neither.
     name: 'known-kinds',

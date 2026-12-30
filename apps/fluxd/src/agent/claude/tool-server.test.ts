@@ -93,3 +93,38 @@ test('what is for others it leaves alone, and without tools it says that there i
   await rounds(2);
   expect(wrote[1]).toMatchObject({ response: { subtype: 'success' } });
 });
+
+const callOf = (id: string): object => ({
+  method: 'tools/call',
+  id: 1,
+  params: { name: 'flux_try', arguments: {}, _meta: { 'claudecode/toolUseId': id } },
+});
+
+test('a call that a subagent makes is known as such, for as long as it runs', async () => {
+  const wrote: object[] = [];
+  const by: (boolean | undefined)[] = [];
+  const questions = claudeQuestions(
+    (one) => {
+      wrote.push(one);
+    },
+    () => {},
+    {
+      ...tools,
+      call: (_, _given, isSubagent) => {
+        by.push(isSubagent);
+        return Promise.resolve({ text: '', failed: false });
+      },
+    },
+  );
+  const started = { kind: 'tool-started', tool: 'flux_try', title: '', input: {} } as const;
+  questions.seen({ ...started, id: 'main' });
+  questions.seen({ ...started, id: 'sub', within: 'task' });
+  questions.asked(asks(callOf('main')));
+  questions.asked(asks(callOf('sub')));
+  questions.seen({ kind: 'tool-ended', id: 'sub', output: '', failed: false });
+  questions.asked(asks(callOf('sub')));
+  questions.asked(asks({ method: 'tools/call', id: 1, params: { name: 'flux_try' } }));
+  await rounds(2);
+  expect(by).toEqual([false, true, false, false]);
+  expect(wrote).toHaveLength(4);
+});

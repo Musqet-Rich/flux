@@ -58,6 +58,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     isFromMember: () => true,
     ...parts,
     repos: {
+      check: (wanted) => repos.check(wanted),
       worktree: (wanted) => {
         const making = repos.worktree(wanted);
         ring();

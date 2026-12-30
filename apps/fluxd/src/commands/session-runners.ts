@@ -1,5 +1,5 @@
 import { backgroundGone } from '../session/background-gone.ts';
-import { isWorktreeDue } from '../session/is-worktree-due.ts';
+import { worktreeDue } from '../session/worktree-due.ts';
 import { leftOpen } from '../session/left-open.ts';
 import { type SessionLog, sessionLog } from '../session/session-log.ts';
 import { sessionNames } from '../session/session-names.ts';
@@ -11,7 +11,8 @@ import { keepTrying } from './keep-trying.ts';
 // Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
 // leaves it alone.
 const hasMore = (log: SessionLog): boolean => {
-  if (log.queue().length > 0 || log.state()?.background || isWorktreeDue(log, false)) return true;
+  if (log.queue().length > 0 || log.state()?.background || worktreeDue.isDue(log, false))
+    return true;
   const { turn, given } = leftOpen(log);
   return turn !== undefined || given.length > 0;
 };

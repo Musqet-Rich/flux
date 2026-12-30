@@ -63,7 +63,10 @@ const toSession = (
   if (name === 'session.continue') return goOn(sessionLog(parts, to), parts.newId);
   if (name === 'session.send' && commands.understands(name, args)) {
     if (!isWhole(args.message)) return { refused: 'unsupported' };
-    return { entries: messageEntries(sessionLog(parts, to), id, args), session: to };
+    return {
+      entries: messageEntries(sessionLog(parts, to), { id, newId: parts.newId }, args),
+      session: to,
+    };
   }
   if (name === 'session.model' && commands.understands(name, args)) {
     return choose(sessionLog(parts, to), args);

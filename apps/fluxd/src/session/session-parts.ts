@@ -27,7 +27,7 @@ export interface SessionParts {
   // Where the agent of a session without a repo starts.
   readonly reposFolder: string;
   // Makes the folder of a session that works in a repo.
-  readonly repos: Pick<Repos, 'worktree'>;
+  readonly repos: Pick<Repos, 'worktree' | 'check'>;
   // What this box can do (2-messages-versions, 2.6).
   readonly features: readonly string[];
   // Ends all that a session had started and that still runs. Resolves once it is gone, and rejects

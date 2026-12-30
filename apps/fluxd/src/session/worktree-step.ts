@@ -1,11 +1,11 @@
 import type { Draft } from '../log/log-store.ts';
 import type { WorktreeMade } from '../repos/open-repos.ts';
 import { whyNoWorktree } from '../repos/why-no-worktree.ts';
-import { isWorktreeDue } from './is-worktree-due.ts';
 import { lacksFeature } from './lacks-feature.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import { sessionWorktree } from './session-worktree.ts';
+import { worktreeDue } from './worktree-due.ts';
 import { worktreeEntries } from './worktree-entries.ts';
 import { writeEntries } from './write-entries.ts';
 
@@ -58,7 +58,7 @@ export class WorktreeStep {
   #isDue(again: boolean): boolean {
     const { parts, log, isFree } = this.#its;
     return (
-      isWorktreeDue(log, again) &&
+      worktreeDue.isDue(log, again) &&
       isFree() &&
       log.isOurs() &&
       !log.isDeleted() &&
@@ -66,13 +66,8 @@ export class WorktreeStep {
     );
   }
 
-  // Whether an agent that still holds a message has to go to another folder before it reads that.
-  // However its last turn ended: it would not wait for the person. Only a Stop takes the message from it.
   get isAwaited(): boolean {
-    const { log } = this.#its;
-    const { doing, turn } = log.state() ?? {};
-    const mayRead = turn?.how !== 'stopped' || log.waiting().length > 0;
-    return log.needsWorktree() && doing === 'none' && mayRead && log.isOurs();
+    return worktreeDue.isAwaited(this.#its.log);
   }
 
   // Tells the agent that what it had left running goes with it.

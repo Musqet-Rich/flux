@@ -8,11 +8,18 @@ import type { WorktreeWorld } from '../../test/worktree-world.ts';
 import { REPO, worktreeWorld } from '../../test/worktree-world.ts';
 import type { ToolAnswer } from '../agent/agent.ts';
 import type { Step } from '../agent/script.ts';
+import { NoBranchError } from '../repos/no-branch-error.ts';
+import { RepoError } from '../repos/repo-error.ts';
 
 interface Asking extends WorktreeWorld {
   readonly session: string;
   // As the agent that was started as this one, the first being 0.
-  readonly use: (input: unknown, by?: number, tool?: string) => Promise<ToolAnswer | undefined>;
+  readonly use: (
+    input: unknown,
+    by?: number,
+    tool?: string,
+    isSubagent?: boolean,
+  ) => Promise<ToolAnswer | undefined>;
 }
 
 const repo = { remote: REPO, box: null, folder: null };
@@ -32,8 +39,8 @@ const asking = async (
   return {
     ...world,
     session,
-    use: async (input, by = 0, tool = 'flux_worktree') =>
-      world.starts[by]?.tools?.call(tool, input),
+    use: async (input, by = 0, tool = 'flux_worktree', isSubagent = false) =>
+      world.starts[by]?.tools?.call(tool, input, isSubagent),
   };
 };
 
@@ -183,4 +190,87 @@ test('what could not be written was not done, and the agent hears so', async () 
   disk.full = false;
   expect(await use({ repo: REPO })).toMatchObject({ failed: false });
   expect(box.state(session)?.afterTurn).toMatchObject({ worktree: { repo } });
+});
+
+test.each<[string, Error, string]>([
+  [
+    'the branch',
+    new NoBranchError('topic', 'The remote'),
+    'The remote has no branch "topic". Nothing was done. Leave the branch out to get a new one',
+  ],
+  [
+    'the repo',
+    new RepoError('The server says that there is no such repo.'),
+    'The server says that there is no such repo. Nothing was done. Check the repo that you named',
+  ],
+  [
+    'anything else',
+    new TypeError('hunter2'),
+    'Something went wrong on this box that Flux does not know (no code). Nothing was done.',
+  ],
+])('if %s cannot be had it says so at once, and nothing is written', async (_, error, words) => {
+  const { box, session, use, checked, answerCheck, asked } = await asking();
+  answerCheck(() => Promise.reject(error));
+  const answer = await use({ repo: REPO, branch: 'topic' });
+  expect(answer).toMatchObject(refused(words));
+  expect(answer?.text).not.toContain('hunter2');
+  expect(checked).toEqual([{ repo, branch: 'topic' }]);
+  expect(box.state(session)?.afterTurn).toBeNull();
+  // It may then ask for something else.
+  answerCheck(() => Promise.resolve());
+  expect(await use({ repo: REPO })).toMatchObject({ failed: false });
+  expect(checked.at(-1)).toEqual({ repo, branch: undefined });
+  expect(asked).toEqual([]);
+});
+
+test('a turn that is stopped while it looks gets no worktree', async () => {
+  const { box, session, use, answerCheck, asked } = await asking();
+  const found = Promise.withResolvers<void>();
+  answerCheck(() => found.promise);
+  const using = use({ repo: REPO });
+  const turn = await box.running(session);
+  box.command('session.stop', { turn }, { to: session });
+  await box.turns(session, 1);
+  found.resolve();
+  expect(await using).toMatchObject(refused('your turn is being ended'));
+  expect(box.state(session)?.afterTurn).toBeNull();
+  expect(box.troubles).toEqual([]);
+  expect(asked).toEqual([]);
+});
+
+test('of two that it asks for at once it gets the first that is there', async () => {
+  const { box, session, use, answerCheck } = await asking();
+  const found = Promise.withResolvers<void>();
+  answerCheck(() => found.promise);
+  const both = [use({ repo: REPO }), use({ repo: 'example.invalid/other' })];
+  found.resolve();
+  expect(await Promise.all(both)).toMatchObject([{ failed: false }, refused('asked for')]);
+  expect(box.state(session)?.afterTurn?.worktree?.repo).toEqual(repo);
+});
+
+test('a subagent is told that only the main agent can ask', async () => {
+  const { box, session, use, checked } = await asking();
+  expect(await use({ repo: REPO }, 0, 'flux_worktree', true)).toMatchObject(
+    refused('Only the main agent can ask for this'),
+  );
+  expect(checked).toEqual([]);
+  expect(box.state(session)?.afterTurn).toBeNull();
+});
+
+test('a box that the session is to go to stays in its state', async () => {
+  const go = Promise.withResolvers<void>();
+  const move = { box: 'other-box'.padEnd(22, '_') };
+  const { box, session, use, asked, made } = await asking([
+    say('I begin.'),
+    { do: 'wait', until: go.promise },
+  ]);
+  const body = { ...box.state(session), afterTurn: { move } };
+  box.store.append([{ kind: 'session.state', session, term: 1, body }]);
+  await use({ repo: REPO });
+  expect(box.state(session)?.afterTurn).toMatchObject({ move, worktree: { repo } });
+  go.resolve();
+  await box.until(() => asked.length === 1);
+  made('/a/worktree');
+  await box.until(() => box.state(session)?.folder === '/a/worktree');
+  expect(box.state(session)?.afterTurn).toEqual({ move, worktree: null });
 });

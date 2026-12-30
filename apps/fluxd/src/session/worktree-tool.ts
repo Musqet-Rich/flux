@@ -3,7 +3,10 @@ import { repoName } from '@flux/protocol';
 import { isAbsolute } from 'node:path';
 
 import type { ToolAnswer } from '../agent/agent.ts';
+import { NoBranchError } from '../repos/no-branch-error.ts';
+import { whyNoWorktree } from '../repos/why-no-worktree.ts';
 import type { FluxTool, ToolPlace } from './flux-tool.ts';
+import { leftovers } from './leftovers.ts';
 
 const refuse = (text: string): ToolAnswer => ({ text, failed: true });
 
@@ -11,6 +14,9 @@ const noRepo =
   'The repo could not be read. Give the address of its remote, as "git remote get-url origin" says it, or a name such as example.com/team/web. If it has no remote, give its full folder on this box.';
 const noBranch =
   'The branch could not be read. Give its name alone, or leave it out for a new one.';
+
+const notYours =
+  'Only the main agent can ask for this, as the whole session goes there. Tell it that it has to ask by itself.';
 
 // An address can have a password in it, and only the name goes on from here.
 const repoOf = (box: string, given: unknown): Repo | undefined => {
@@ -43,13 +49,35 @@ const whyNot = ({ log }: ToolPlace): string | undefined => {
   return undefined;
 };
 
-const use: FluxTool['use'] = (place, { repo: given, branch }) => {
-  const { box, log, write } = place;
+// Asked before anything is written: a session whose worktree cannot be made stands still.
+const whyNotThere = async (
+  { log, check }: ToolPlace,
+  repo: Repo,
+  branch: string | undefined,
+): Promise<string | undefined> => {
+  try {
+    await check({ repo, branch, mark: leftovers.environment(log.session) });
+    return undefined;
+  } catch (error) {
+    const next =
+      error instanceof NoBranchError
+        ? 'Leave the branch out to get a new one from the default branch.'
+        : 'Check the repo that you named, or tell the person why you have no worktree.';
+    return `${whyNoWorktree(error)} Nothing was done. ${next}`;
+  }
+};
+
+const use: FluxTool['use'] = async (place, { repo: given, branch }) => {
+  const { box, log, write, isSubagent } = place;
+  if (isSubagent) return refuse(notYours);
   const why = whyNot(place);
   if (why !== undefined) return refuse(why);
   const repo = repoOf(box, given);
   if (!repo) return refuse(noRepo);
   if (!isBranch(branch)) return refuse(noBranch);
+  // Another call may have come first by then.
+  const whyLater = (await whyNotThere(place, repo, branch ?? undefined)) ?? whyNot(place);
+  if (whyLater !== undefined) return refuse(whyLater);
   const { afterTurn } = log.state() ?? {};
   const worktree = { repo, branch: branch ?? null };
   write([log.change({ afterTurn: { move: afterTurn?.move ?? null, worktree } })]);

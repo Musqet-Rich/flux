@@ -70,7 +70,10 @@ export class ClaudeSession implements AgentSession {
       id,
       resumed: parts.read !== undefined,
       agreed,
-      emit,
+      emit: (event) => {
+        this.#questions.seen(event);
+        emit(event);
+      },
       log,
       // Also drops what is unread, which would open the next turn with that sign-in.
       otherSignIn: () => {

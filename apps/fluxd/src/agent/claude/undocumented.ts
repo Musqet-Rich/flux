@@ -71,6 +71,8 @@ export const undocumented = {
       request['subtype'] === 'mcp_message' && request['server_name'] === flux
         ? record(request['message'])
         : undefined,
+    // The tool call that it asks this for, by the id that the stream has it under as well.
+    callIn: (params: Message): unknown => record(params['_meta'])['claudecode/toolUseId'],
     answer: (message: object): object => ({ mcp_response: message }),
     // Otherwise it may tell the model only that there is such a tool, which then has to look it up.
     always: { _meta: { 'anthropic/alwaysLoad': true } },

@@ -65,5 +65,28 @@ const failed = (log: SessionLog, why: string): Draft[] => [
   log.change({ run: 'needs_you', why: 'worktree_failed', doing: 'none' }),
 ];
 
+const notMade =
+  'This is from Flux. The worktree that you asked for could not be made, so you are still in the folder where you were. You may ask for one again.';
+const goesOnThere =
+  'The worktree could not be made, so the agent goes on in the folder where it was. It may ask for one again.';
+
+// The person writes though the worktree that the agent asked for could not be made. The agent then
+// goes on without it, and hears so together with that message. Nothing for a session that was opened
+// with a repo: it never starts without its worktree.
+const givenUp = (log: SessionLog, newId: () => string): Draft[] => {
+  const { why, afterTurn, turn } = log.state() ?? {};
+  if (!afterTurn?.worktree || why !== 'worktree_failed') return [];
+  const { move } = afterTurn;
+  // After an account that ran out, the message goes in place of "carry on".
+  const before = turn?.how === 'out' ? [] : log.queue().filter(({ from }) => from === 'flux');
+  const told = before.flatMap(({ message }) => message?.text ?? []);
+  return [
+    turnEntries.note(log, goesOnThere),
+    ...before.map((item) => turnEntries.drop(log, item)),
+    ours(log, newId(), 'waiting', [notMade, ...told].join(' ')),
+    log.change({ run: 'finished', why: null, afterTurn: move ? { move, worktree: null } : null }),
+  ];
+};
+
 // What is written while a session gets its worktree (4-session-life, 3.1 and 3.5).
-export const worktreeEntries = { leaves, made, failed };
+export const worktreeEntries = { leaves, made, failed, givenUp };

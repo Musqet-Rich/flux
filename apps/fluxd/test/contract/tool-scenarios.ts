@@ -7,19 +7,21 @@ const name = 'mcp__flux__flux_try';
 // A server of the repo's that is called like that of Flux. Were it taken, there would be no tool.
 const servers = { flux: { command: 'false' } };
 
+const list = [
+  {
+    name: 'flux_try',
+    about: 'Made up.',
+    input: { type: 'object', properties: { word: { type: 'string' } }, required: ['word'] },
+  },
+];
+
 // A tool of Flux is offered with all others, without a look for it first, and nobody is asked
 // whether it may be used. A session that goes on in another folder has its history and the tool.
-export const toolScenario: Scenario = {
+const byItself: Scenario = {
   name: 'flux-tool',
   files: { '.mcp.json': JSON.stringify({ mcpServers: servers }) },
   tools: {
-    list: [
-      {
-        name: 'flux_try',
-        about: 'Made up.',
-        input: { type: 'object', properties: { word: { type: 'string' } }, required: ['word'] },
-      },
-    ],
+    list,
     call: (tool, input) =>
       Promise.resolve({ text: `${tool} ${JSON.stringify(input)}`, failed: false }),
   },
@@ -50,3 +52,40 @@ export const toolScenario: Scenario = {
   ],
   read: [A, B],
 };
+
+// The call that comes in says by its id alone who made it, and that was seen before it.
+const bySubagent: Scenario = {
+  name: 'flux-tool-below',
+  tools: {
+    list,
+    call: (_, _input, isSubagent) =>
+      Promise.resolve({ text: `MARK-${isSubagent === true ? 'below' : 'main'}`, failed: false }),
+  },
+  answerTo: ({ marks, result }) => {
+    if (marks.includes('inner')) return { tool: name, input: { word: 'made up' } };
+    if (marks.includes('below')) return { say: 'from below' };
+    if (marks.includes('main')) return { say: 'done' };
+    const input = {
+      description: 'made up',
+      prompt: 'MARK-inner',
+      subagent_type: 'general-purpose',
+      run_in_background: false,
+    };
+    return result ? { tool: name, input: { word: 'made up' } } : { tool: 'Agent', input };
+  },
+  run: oneTurn,
+  expected: [
+    ...opened,
+    'tool-started Agent',
+    `within tool-started ${name}`,
+    'within tool-ended: MARK-below',
+    'tool-ended:   <tools-used-before-summary>mcp__flux__flux_try</tools-used-before-summary>',
+    `tool-started ${name}`,
+    'tool-ended: MARK-main',
+    'text: done',
+    `finished [a] ${spent(5)} files=0`,
+  ],
+  read: [A],
+};
+
+export const toolScenarios: readonly Scenario[] = [byItself, bySubagent];
