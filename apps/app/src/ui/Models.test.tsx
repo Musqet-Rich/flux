@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 import { choosers } from '../../test/choosers.ts';
 import { box as home, result } from '../../test/hand-line.ts';
@@ -241,4 +241,44 @@ test('the details open from the chat and close to it', () => {
   one.click('Close details');
   expect(one.page.querySelector('dialog')).toBeNull();
   expect(one.parts.navigation.now().session).toBe(idOf('one'));
+});
+
+test('a box with an agent that has no models counts as one that has not said them', () => {
+  const one = newScreen();
+  one.says(['box.info', madeInfo('Harbour', [madeOffers({ models: [] })])]);
+  expect(() => of(one.page, 'Model')).toThrow('nothing to choose');
+  expect(one.page.textContent).toContain('Harbour has not said which models it has');
+});
+
+test('a change that began and got no answer in time says so, and is not taken for the choice', () => {
+  vi.useFakeTimers({ now: 0 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const one = details();
+  choose(one.page, 'Model', 'Middle');
+  const { id } = lastSent(one) as { id: string };
+  one.box(() => {
+    one.seam.line.entries(result(50, { id, state: 'started', code: null }));
+  });
+  expect(now(one.page, 'Model')).toBe('Middle');
+  act(() => {
+    // Past its time, without all the looks at the clock on the way there.
+    vi.setSystemTime(8 * 24 * 3600 * 1000);
+    vi.advanceTimersByTime(30_000);
+  });
+  expect(text(one)).toContain('The model or effort was not changed: no answer in time.');
+  expect(now(one.page, 'Model')).toBe('Default: Large');
+});
+
+test('the details say that no agent tells its effort', () => {
+  expect(text(details())).toContain('No agent says which effort it really ran with.');
+});
+
+test('what becomes of a change is in an element that has it read out', () => {
+  const one = details();
+  const said = dialog(one.page).querySelector('output');
+  expect(said?.textContent).toBe('');
+  choose(one.page, 'Model', 'Middle');
+  expect(said?.textContent).toBe('Being changed on Harbour.');
 });

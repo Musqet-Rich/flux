@@ -51,6 +51,11 @@
   .col {
     padding: 16px 0;
   }
+  /* How a message stands is on a line of its own, and its buttons on the next. */
+  .waits .acts output {
+    flex: 1 1 100%;
+    text-align: end;
+  }
   .comp {
     padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
   }

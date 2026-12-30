@@ -43,10 +43,16 @@ const send = async (page: Page, text: string): Promise<void> => {
   await page.press('Send');
 };
 
-// The messages, answers and lines of the chat, each with who said it, once it has this many.
+// The messages, answers and lines of the chat, each with who said it, once it has this many. How far
+// the agent is with a message is left out, as it changes meanwhile.
 const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
   const shown = await page.texts('.me:not(.words), .ag, .fact', atLeast);
-  return shown.map((text) => text.trim().replace(/^(You|Agent|Flux):\s*/u, '$1: '));
+  return shown.map((text) =>
+    text
+      .trim()
+      .replace(/^(You|Agent|Flux):\s*/u, '$1: ')
+      .replace(/\s*(Given to|Read by) the agent$/u, ''),
+  );
 };
 
 // It has these, and no others.
@@ -109,7 +115,10 @@ const killInTurn = async (page: Page, fluxd: Program): Promise<void> => {
   await page.shows('begun: wait for ever');
   await send(page, 'three');
   // The fifth from the person that fluxd wrote down. The agent has it, and does not read it.
-  assert.match((await page.texts('.me:not(.words)', 5)).at(-1) ?? '', /three$/u);
+  assert.match(
+    (await page.texts('.me:not(.words)', 5)).at(-1) ?? '',
+    /three\s+Given to the agent$/u,
+  );
   await send(page, 'four');
   fluxd.child.kill('SIGKILL');
   await fluxd.ended;

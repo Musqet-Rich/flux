@@ -79,9 +79,7 @@ export const ChatColumn = (props: Props): ReactElement => {
           ))}
         </fieldset>
       )}
-      {view.queue.length === 0 ? null : (
-        <QueueList {...{ session, out, late, actions, parts, box }} queue={view.queue} />
-      )}
+      <QueueList {...{ parts, session, box, shown, toBox }} />
       <SendList {...{ session, out, actions, toBox, parts, box }} />
       <ChatEnd {...{ parts, found, released, hasQueue }} />
     </>

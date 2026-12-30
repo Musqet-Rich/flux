@@ -1608,6 +1608,34 @@
       "bad": {
         "why": ["", null]
       }
+    },
+    {
+      "reader": "params",
+      "of": "push.target",
+      "good": {
+        "target": {
+          "key": "a-key",
+          "endpoint": "https://push.example.com/x",
+          "p256dh": "a-key",
+          "auth": "a-key"
+        }
+      },
+      "bad": {
+        "target": ["x"],
+        "target.key": ["", null],
+        "target.endpoint": ["http://push.example.com/x", null],
+        "target.p256dh": ["", null],
+        "target.auth": ["", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "push.key",
+      "good": { "key": "a-key", "endpoint": "https://push.example.com/x" },
+      "bad": {
+        "key": ["", null],
+        "endpoint": ["http://push.example.com/x", 7]
+      }
     }
   ]
 }
