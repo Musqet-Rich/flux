@@ -1,12 +1,20 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import type { AgentEvent, AgentHistory, AgentSession, AgreedSignIn } from '../agent/agent.ts';
+import type {
+  AgentEvent,
+  AgentHistory,
+  AgentSession,
+  AgentStart,
+  AgreedSignIn,
+} from '../agent/agent.ts';
 import type { ChosenModel } from './chosen-model.ts';
 import { hasEnded } from './has-ended.ts';
+import { type LeftOpen, leftOpen } from './left-open.ts';
 import type { SessionLog } from './session-log.ts';
 import { sessionNames } from './session-names.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { startAgent } from './start-agent.ts';
+import { toolCalls } from './tool-calls.ts';
 
 // What an earlier process still says is known by this and left alone.
 interface Run {
@@ -28,12 +36,19 @@ export interface StartedProcess {
   readonly chosen: ChosenModel;
 }
 
+// What a process gets of the session it is started for.
+export interface ProcessHooks {
+  readonly hear: (event: AgentEvent) => void;
+  // Whether a turn runs that is to go on, so that the agent may use the tools of Flux.
+  readonly mayAsk: () => boolean;
+}
+
 // The one process that the agent of a session has at a time.
 export class AgentProcess {
   readonly #parts: SessionParts;
   readonly #here: AgentHere;
   readonly #log: SessionLog;
-  readonly #hear: (event: AgentEvent) => void;
+  readonly #hooks: ProcessHooks;
   #run: Run | undefined;
   // Set for as long as a process is being ended.
   #ending: Promise<void> | undefined;
@@ -46,16 +61,11 @@ export class AgentProcess {
   // Whether a turn has ended in the history that it has, so that it cannot lack one.
   #hasHistory = false;
 
-  constructor(
-    parts: SessionParts,
-    here: AgentHere,
-    log: SessionLog,
-    hear: (event: AgentEvent) => void,
-  ) {
+  constructor(parts: SessionParts, here: AgentHere, log: SessionLog, hooks: ProcessHooks) {
     this.#parts = parts;
     this.#here = here;
     this.#log = log;
-    this.#hear = hear;
+    this.#hooks = hooks;
   }
 
   get session(): AgentSession | undefined {
@@ -94,6 +104,13 @@ export class AgentProcess {
     this.#hasHistory ||= hadTurn || typeof context === 'number';
   }
 
+  // What a fluxd that is gone did not close. If an agent has read anything, its history is there.
+  leftOpen(): LeftOpen {
+    const left = leftOpen(this.#log);
+    this.#hasHistory ||= left.hasHistory;
+    return left;
+  }
+
   // A turn has ended in it, so its history is there from now on.
   turnEnded(): void {
     this.#hasHistory = true;
@@ -112,16 +129,7 @@ export class AgentProcess {
       this.#here,
       this.#log,
       agreed,
-      (event) => {
-        if (this.#run !== run) return;
-        if (event.kind === 'message' && event.state === 'read') run.hasReadNothing = false;
-        if (event.kind === 'message' && event.state === 'dropped') run.dropped.add(event.id);
-        if (event.kind === 'exited') {
-          this.#run = undefined;
-          void this.tidyUp();
-        }
-        this.#hear(event);
-      },
+      this.#hooksOf(run),
     );
     if (this.#run !== run) {
       await this.#leave(process);
@@ -134,6 +142,24 @@ export class AgentProcess {
     const isLost = isNew && this.#hasHistory;
     this.#hasHistory = !isNew;
     return { session: process, isLost, isNew, chosen };
+  }
+
+  // One that is let go of may still run for a while. It is not heard, and can do nothing here.
+  #hooksOf(run: Run): Pick<AgentStart, 'onEvent' | 'tools'> {
+    const { hear, mayAsk } = this.#hooks;
+    return {
+      onEvent: (event) => {
+        if (this.#run !== run) return;
+        if (event.kind === 'message' && event.state === 'read') run.hasReadNothing = false;
+        if (event.kind === 'message' && event.state === 'dropped') run.dropped.add(event.id);
+        if (event.kind === 'exited') {
+          this.#run = undefined;
+          void this.tidyUp();
+        }
+        hear(event);
+      },
+      tools: toolCalls(this.#parts, this.#log, () => this.#run === run && mayAsk()),
+    };
   }
 
   // Nothing if it does not say, or is gone by then.

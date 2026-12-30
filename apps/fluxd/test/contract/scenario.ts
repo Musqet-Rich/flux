@@ -10,9 +10,12 @@ export interface Scenario {
   readonly signsInBy?: string;
   // The settings of the person, all made up, in the folder of the account.
   readonly settings?: object;
+  readonly tools?: AgentStart['tools'];
+  // What the repo has that it works in, by name.
+  readonly files?: Readonly<Record<string, string>>;
   readonly answerTo: (said: Said) => Answer;
   readonly run: (running: Running) => Promise<unknown>;
-  // Goes on after that with the session resumed, in another process.
+  // Goes on after that with the session resumed, in another process and another folder.
   readonly resumed?: (running: Running) => Promise<unknown>;
   readonly expected: readonly string[];
   // The messages its history has to show as read.

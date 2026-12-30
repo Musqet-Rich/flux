@@ -108,18 +108,29 @@ test('knows what was asked of a turn and of the queue, until that has failed', (
     listed('s', 'session.stop', { turn: 't1' }, state),
     listed('n', 'queue.now', { message: 'm1' }, state),
     listed('r', 'queue.remove', { message: 'm2' }, state),
+    listed('e', 'queue.edit', { message: 'm3', edited: { text: 'x' } }, state),
   ];
   const open = look(all({ state: 'started' }));
   expect([open.isStopping('t1'), open.isStopping('t2')]).toEqual([true, false]);
-  expect(['m1', 'm2', 'm3'].map((id) => open.isAsked(id))).toEqual([true, true, false]);
+  expect(['m1', 'm2', 'm3', 'm4'].map((id) => open.asked(id))).toEqual([
+    'Send now is on its way.',
+    'Remove is on its way.',
+    'Your change is on its way.',
+    undefined,
+  ]);
   expect(open.failures).toEqual([]);
 
   const lost = look(all({ state: 'refused', code: 'not_possible' }));
   expect(lost.isStopping('t1')).toBe(false);
   expect(lost.failures.map(({ text }) => text)).toEqual([
     'It was not stopped: it is not possible any more.',
-    'The message was not sent now: it is not possible any more.',
-    'The message was not removed: it is not possible any more.',
+    'The message was not sent now: the agent has it already, or it was removed.',
+    'The message was not removed: the agent has it already, or it was removed.',
+    'The message was not changed: the agent has it already, or it was removed.',
+  ]);
+  const unknown = all({ state: 'no_answer' }).filter(({ name }) => name === 'queue.edit');
+  expect(look(unknown).failures.map(({ text }) => text)).toEqual([
+    'The message was not changed, as far as is known: no answer in time.',
   ]);
   const late = [listed('m', 'session.clear', {}, { state: 'no_answer' })];
   expect(look(late).failures.map(({ text }) => text)).toEqual([
@@ -163,4 +174,12 @@ test('one that started and whose box never came back can be let go once its time
   expect(sends(100)).toMatchObject([{ state: 'lost', note }]);
   expect(lostElsewhere(all, [], idOf('two'), at(99))).toEqual([]);
   expect(lostElsewhere(all, [], idOf('two'), at(100))).toMatchObject([{ id: 'a', note }]);
+});
+
+const askedNow = (state: CommandState, isUp: boolean): unknown =>
+  look([listed('n', 'queue.now', { message: 'm1' }, state)], isUp).asked('m1');
+
+test('says what holds up something that was asked of a queued message', () => {
+  expect(askedNow({ state: 'sending' }, false)).toBe('Send now waits for a connection.');
+  expect(askedNow({ state: 'accepted' }, true)).toBe('Send now waits for its box.');
 });

@@ -16,6 +16,18 @@ export const DefaultsPage = ({ parts }: { parts: AppParts }): ReactElement => (
     <AllModelDefaults {...{ parts }} />
     <ChooseSetting
       {...{ parts }}
+      sort="send"
+      label="What a normal send does"
+      offered={['steer', 'queue']}
+      nameOf={(value) => (value === 'steer' ? 'Steer' : 'Queue')}
+    >
+      Steer: the agent gets the message as soon as it can, also in the middle of its work. Queue: it
+      waits for its turn. While an agent works, the other way is a button above the message box.
+      Holding Send down does the same, and so does Enter with Ctrl or Cmd. This applies at once, on
+      every device. A message already sent stays as it was.
+    </ChooseSetting>
+    <ChooseSetting
+      {...{ parts }}
       sort="settle-after"
       label="Settle quiet sessions after"
       offered={[1, 3, 7, 'off']}

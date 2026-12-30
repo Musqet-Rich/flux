@@ -1,11 +1,10 @@
 import type { Message, QueueItem, SessionState, TurnHow } from '@flux/protocol';
-import { ids } from '@flux/protocol';
 import { isDeepStrictEqual } from 'node:util';
 
-import type { AgentHistory, BackgroundWork, TurnEnded } from '../agent/agent.ts';
+import type { AgentHistory, TurnEnded } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
+import { folderMessage } from './folder-message.ts';
 import type { SessionLog } from './session-log.ts';
-import { oneLine } from './one-line.ts';
 import { splitText } from './split-text.ts';
 import type { Turn } from './turn.ts';
 import { turnResult } from './turn-result.ts';
@@ -144,14 +143,16 @@ const takeBack = (
 const drop = (log: SessionLog, item: QueueItem): Draft =>
   log.entry('queue', { ...item, status: 'removed', turn: null, message: null });
 
-// The person hears what the agent does not.
-const takeOut = (log: SessionLog, item: QueueItem): Draft[] => [
-  drop(log, item),
-  noteText(
-    log,
-    `After your Stop the agent is not told this any more: "${item.message?.text ?? ''}"`,
-  ),
-];
+// The person hears what the agent does not. Where it works it is told all the same.
+const takeOut = (log: SessionLog, item: QueueItem): Draft[] => {
+  const kept = folderMessage.keep(log, item, 'held');
+  if (kept) return [kept];
+  const text = item.message?.text ?? '';
+  return [
+    drop(log, item),
+    noteText(log, `After your Stop the agent is not told this any more: "${text}"`),
+  ];
+};
 
 // After a Stop. That the agent is to carry on is not true any more.
 const stopped = (log: SessionLog, given: GivenMessage): Draft[] =>
@@ -245,7 +246,7 @@ const carryOn = (
     why,
     ...(titles === '' ? [] : [`What you had left running has ended with it: ${titles}.`]),
     'A command that was running may or may not have taken effect, so look before you run it again.',
-    'Now carry on where you stopped.',
+    folderMessage.goOn,
   ].join(' ');
   return log.entry('queue', {
     id,
@@ -300,19 +301,6 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
   ];
 };
 
-const background = (log: SessionLog, work: readonly BackgroundWork[]): Draft => {
-  const before = log.state()?.background ?? [];
-  const list = work
-    // The log takes no other id, and no button could name it.
-    .filter(({ id }) => ids.isRandom(id))
-    .map(({ id, description }) => ({
-      id,
-      title: oneLine(description) || id,
-      since: before.find((one) => one.id === id)?.since ?? log.now(),
-    }));
-  return log.change({ background: list.length === 0 ? null : list });
-};
-
 // What each step of a turn writes.
 export const turnEntries = {
   lostHistory,
@@ -332,6 +320,5 @@ export const turnEntries = {
   waits,
   lost,
   carryOn,
-  background,
   note: noteText,
 };

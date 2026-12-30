@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import type { AboutRepo } from './about-repo.ts';
 import type { Git, GitRun } from './open-git.ts';
 import type { InTurn } from './in-turn.ts';
-import { type StartPoint, startPoint } from './start-point.ts';
+import type { StartPoint } from './ask-remote.ts';
+import { startPoint } from './start-point.ts';
 import { whyGitFailed } from './why-git-failed.ts';
 import { worktreeBranch } from './worktree-branch.ts';
 

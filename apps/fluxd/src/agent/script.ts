@@ -40,6 +40,8 @@ export type Step =
       // The files it changed.
       readonly files?: readonly string[];
     }
+  // One of the tools that Flux gave it. It ends as `tool` does.
+  | { readonly do: 'call'; readonly tool: string; readonly input?: unknown }
   // Work that outlives the turn. When it ends, the agent opens a turn of its own with `reply`.
   | {
       readonly do: 'background';

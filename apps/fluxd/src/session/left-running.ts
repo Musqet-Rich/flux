@@ -1,3 +1,6 @@
+import type { BackgroundWork } from '../agent/agent.ts';
+import type { Draft } from '../log/log-store.ts';
+import { backgroundEntry } from './background-entry.ts';
 import type { SessionLog } from './session-log.ts';
 import type { Turn } from './turn.ts';
 
@@ -21,6 +24,11 @@ export class LeftRunning {
   get matters(): boolean {
     if (this.#isAny()) return true;
     return this.#over !== undefined && this.#log.now() - this.#over < patience;
+  }
+
+  // What the log is to say of what is left.
+  entry(work: readonly BackgroundWork[]): Draft {
+    return backgroundEntry(this.#log, work);
   }
 
   // `write`: puts what is left into the log.

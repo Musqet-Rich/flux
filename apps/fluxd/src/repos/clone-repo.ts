@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, rename, stat } from 'node:fs/promises';
+import { lstat, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { errorCode } from '../error-code.ts';
+import { eitherWay } from './either-way.ts';
 import type { FindReposOptions } from './find-repos.ts';
 import { halfClones } from './half-clones.ts';
 import { isLookedInto } from './is-looked-into.ts';
 import type { Git, GitRun } from './open-git.ts';
 import { RepoError } from './repo-error.ts';
-import { whyGitFailed } from './why-git-failed.ts';
 
 export interface ClonePlace extends FindReposOptions {
   // This box, so that no other fluxd takes a clone that this one is making for a leftover.
@@ -44,13 +44,6 @@ const freeFolder = async (place: ClonePlace, name: string): Promise<string> => {
   return path;
 };
 
-const refuseMissing = async (top: string): Promise<void> => {
-  const found = await stat(top).catch(() => null);
-  if (found?.isDirectory() !== true) {
-    throw new RepoError('The folder for the repos is not there on this box.');
-  }
-};
-
 // Clones the repo of this name with the box's own access: https, then ssh. Gives its folder. It is
 // made under another name, and gets its own only once it is whole.
 export const cloneRepo = async (
@@ -60,25 +53,13 @@ export const cloneRepo = async (
   mark: GitRun['mark'] = {},
 ): Promise<string> => {
   const { top, box } = place;
-  await refuseMissing(top);
   const making = join(top, halfClones.beginning(box) + randomUUID());
-  const slash = name.indexOf('/');
-  const overSsh = `git@${name.slice(0, slash)}:${name.slice(slash + 1)}`;
-  const clone = (address: string): ReturnType<Git['run']> =>
-    git.run(top, ['clone', '--progress', '--', address, making], { ...limits, mark });
   try {
-    const first = await clone(`https://${name}`);
-    if (first.how !== 'done') {
-      if (first.how !== 'failed') throw whyGitFailed(first, tooLong);
+    await eitherWay({ top, name, late: tooLong }, async (address) => {
+      // What the first way has left would be in the way of the second.
       await halfClones.remove(making);
-      const second = await clone(overSsh);
-      if (second.how !== 'done') {
-        const [https, ssh] = [first, second].map((ran) => whyGitFailed(ran, tooLong).message);
-        throw new RepoError(
-          https === ssh ? `${https}` : `Over https: ${String(https)} Over ssh: ${String(ssh)}`,
-        );
-      }
-    }
+      return git.run(top, ['clone', '--progress', '--', address, making], { ...limits, mark });
+    });
     const folder = await freeFolder(place, name);
     await rename(making, folder);
     return folder;

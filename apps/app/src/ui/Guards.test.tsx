@@ -19,7 +19,8 @@ const broken = <T extends object>(what: T, name: string): T =>
     },
   });
 
-const none: ReadonlySet<string> = new Set();
+const nobody: ReadonlySet<string> = new Set();
+const none = (): undefined => undefined;
 
 const answer = (key: string): ChatItem => ({ key, kind: 'answer', words: { text: key } });
 
@@ -36,7 +37,7 @@ test('a message that cannot be drawn leaves the others', () => {
   const page = mount(
     <ChatHistory
       items={items}
-      late={none}
+      late={nobody}
       session="s"
       read={vi.fn<() => Promise<never>>()}
       readFile={vi.fn<() => Promise<never>>()}
@@ -50,13 +51,15 @@ test('a message of the queue that cannot be drawn leaves the others', () => {
   const queue = [broken(waiting('one'), 'message'), waiting('two')];
   const page = mount(
     <QueueList
-      session="s"
-      queue={queue}
-      late={none}
-      out={{ isAsked: () => false }}
-      actions={parts.actions}
       parts={parts}
+      session="s"
       box="b"
+      shown={{
+        view: { state: 'ready', entries: [], queue, older: false, tools: [] },
+        out: { sends: [], failures: [], isStopping: () => false, asked: none },
+        late: nobody,
+      }}
+      toBox={none}
     />,
   );
   expect(page.querySelectorAll('li')[0]?.textContent).toBe('This message cannot be shown.');
@@ -64,7 +67,7 @@ test('a message of the queue that cannot be drawn leaves the others', () => {
 });
 
 test('a session that cannot be drawn leaves its team', () => {
-  const nobody = undefined;
+  const noDirector = undefined;
   const actions = { open: vi.fn<() => void>(), menu: vi.fn<() => void>() };
   const one = { standing: 'finished', canPutAway: false } as const;
   const member = { ...one, row: madeRow('builder'), team: [] };
@@ -74,7 +77,7 @@ test('a session that cannot be drawn leaves its team', () => {
       item={item}
       now={0}
       current={member.row.session}
-      director={nobody}
+      director={noDirector}
       actions={actions}
     />,
   );

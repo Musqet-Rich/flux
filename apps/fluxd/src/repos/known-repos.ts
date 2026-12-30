@@ -63,6 +63,11 @@ export class KnownRepos {
     return getting;
   }
 
+  // The one of this name, if a look at the folder finds it.
+  async here(name: string): Promise<AboutRepo | undefined> {
+    return withName((await this.all()).repos, name);
+  }
+
   // The one in this folder. Rejects with RepoError.
   async in(folder: string): Promise<AboutRepo> {
     const real = await realpath(folder).catch(() => folder);

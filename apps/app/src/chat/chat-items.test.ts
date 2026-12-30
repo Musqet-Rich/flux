@@ -117,3 +117,51 @@ test('a message that was given again is shown once, where it was given last', ()
     { kind: 'said', id: 'm3' },
   ]);
 });
+
+const queued = (id: string, status: string): [string, unknown] => [
+  'queue',
+  { id, from: 'operator', mode: 'steer', status, message: null },
+];
+const ids = (...all: [string, unknown][]): unknown[] =>
+  chatItems(madeEntries(...all)).flatMap((item) => (item.kind === 'said' ? [item.id] : []));
+
+test('a message that came back at a Stop is in the queue and not also in the chat', () => {
+  const back: [string, unknown][] = [
+    said('m1'),
+    queued('m2', 'given'),
+    said('m2'),
+    ended({ how: 'stopped', read: ['m1'] }),
+    queued('m2', 'held'),
+  ];
+  expect(ids(...back)).toEqual(['m1']);
+  expect(ids(...back, queued('m2', 'waiting'))).toEqual(['m1']);
+  // Given again, it is where it was given last.
+  expect(ids(...back, queued('m2', 'given'), said('m2'))).toEqual(['m1', 'm2']);
+});
+
+test('one that came back at a Stop and was then removed is gone, as no agent read it', () => {
+  expect(
+    ids(said('m1'), queued('m1', 'given'), queued('m1', 'held'), queued('m1', 'removed')),
+  ).toEqual([]);
+});
+
+const standings = (...all: [string, unknown][]): unknown[] =>
+  chatItems(madeEntries(...all)).flatMap((item) => (item.kind === 'said' ? [item.stands] : []));
+
+test('a message is called read only once a turn has ended that names it', () => {
+  const two = [said('m1'), said('m2')];
+  expect(standings(...two)).toEqual(['given', 'given']);
+  expect(standings(...two, ended({ read: ['m1'] }))).toEqual(['read', 'given']);
+  // Only the newest says so.
+  expect(standings(...two, ended({ read: ['m1', 'm2'] }))).toEqual([undefined, 'read']);
+  expect(standings(...two, ended({ how: 'cut', read: ['m1'], unsure: ['m2'] }))).toEqual([
+    'read',
+    undefined,
+  ]);
+});
+
+test('only what the operator sent is said to be given or read', () => {
+  const both = [said('m1'), said('m2', { from: 'flux' })];
+  expect(standings(...both)).toEqual(['given', undefined]);
+  expect(standings(...both, ended({ read: ['m1', 'm2'] }))).toEqual(['read', undefined]);
+});

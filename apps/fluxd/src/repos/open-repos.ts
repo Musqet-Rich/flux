@@ -2,6 +2,7 @@ import type { BoxRepo, Repo } from '@flux/protocol';
 import { join } from 'node:path';
 
 import type { AboutRepo } from './about-repo.ts';
+import { checkStart } from './check-start.ts';
 import { type GitOptions, openGit } from './open-git.ts';
 import { inTurn } from './in-turn.ts';
 import { KnownRepos } from './known-repos.ts';
@@ -40,11 +41,16 @@ export interface WorktreeMade {
 export interface Repos {
   // Never rejects.
   readonly list: () => Promise<{ repos: BoxRepo[]; cut?: boolean }>;
+  // Whether a worktree could be had of this now. Rejects with RepoError if not, and changes nothing.
+  readonly check: (wanted: Pick<WorktreeWanted, 'repo' | 'branch' | 'mark'>) => Promise<void>;
   // Clones the repo first if this box lacks it. Rejects with RepoError.
   readonly worktree: (wanted: WorktreeWanted) => Promise<WorktreeMade>;
   // Ends all that is under way.
   readonly close: () => void;
 }
+
+// An agent waits for it in the middle of its turn.
+const checkWithin = 10_000;
 
 const nameOf = (box: string, { folder, remote }: Pick<AboutRepo, 'folder' | 'remote'>): Repo =>
   remote ? { remote: remote.name, box: null, folder: null } : { box, folder, remote: null };
@@ -71,6 +77,8 @@ export const openRepos = (options: ReposOptions): Repos => {
       }));
       return { repos: listed, ...(isCut && { cut: true }) };
     },
+    check: (wanted) =>
+      checkStart(git, { known, top }, { ...wanted, within: fetchWithin ?? checkWithin }),
     worktree: async ({ session, term, repo, branch, mark }) => {
       const about = await (typeof repo.remote === 'string'
         ? known.named(repo.remote, mark)

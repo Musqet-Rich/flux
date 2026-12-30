@@ -35,7 +35,7 @@ export const startClaude = async ({
   onMessage,
   log,
 }: StartClaude): Promise<StartedClaude> => {
-  const { compactAt, effort, folder, model, permission, resume = false, session } = start;
+  const { compactAt, effort, folder, model, permission, resume = false, session, tools } = start;
   const held = await holdSignIn(start, box);
   const [notHeld] = held.notHeld;
   if (notHeld !== undefined && !asNobody) throw new SignInChangedError(notHeld);
@@ -61,6 +61,7 @@ export const startClaude = async ({
     // With `=`, so that a value can never be read as another option.
     `--model=${model}`,
     ...(effort === undefined ? [] : [`--effort=${effort}`]),
+    ...(tools ? [undocumented.toolServer.option] : []),
     resume ? `--resume=${session}` : `--session-id=${session}`,
     ...(permission === 'allow-all'
       ? ['--dangerously-skip-permissions']

@@ -82,7 +82,7 @@ export const openSession = (parts: SessionParts, id: string, args: Asked): Outco
     entries: [
       created,
       { kind: 'session.state', session, term: 1, body: fresh(args, start, now()) },
-      ...messageEntries(log, id, { message, mode: 'queue' }),
+      ...messageEntries(log, { id, newId }, { message, mode: 'queue' }),
     ],
     answer: { session },
     session,

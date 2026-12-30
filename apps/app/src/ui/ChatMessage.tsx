@@ -6,6 +6,7 @@ import type { ReadWhole } from '../hooks/useWholeText.ts';
 import { FileView } from './FileView.tsx';
 import { LongText } from './LongText.tsx';
 
+const standing = { given: 'Given to the agent', read: 'Read by the agent' } as const;
 const senders = { operator: 'You', flux: 'Flux', session: 'Another session' } as const;
 
 interface Props {
@@ -32,7 +33,7 @@ export const ChatMessage = ({ item, session, read, readFile }: Props): ReactElem
       </div>
     );
   }
-  const { from, words, files, isUnsure } = item;
+  const { from, words, files, isUnsure, stands } = item;
   return (
     <div className="me">
       <span className={from === 'operator' ? 'unseen' : 'small muted'}>{senders[from]}:</span>
@@ -41,6 +42,7 @@ export const ChatMessage = ({ item, session, read, readFile }: Props): ReactElem
         <FileView key={file.id} {...{ file, session, readFile }} />
       ))}
       {isUnsure ? <p className="small muted">This may not have been acted on.</p> : null}
+      {stands === undefined ? null : <p className="small muted">{standing[stands]}</p>}
     </div>
   );
 };

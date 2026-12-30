@@ -17,7 +17,7 @@ export interface Box extends BoxLog {
   readonly attachments: ReturnType<typeof besideLog>['attachments'];
   readonly live: Live[];
   readonly troubles: unknown[];
-  // Resolves once this holds. Looks again whenever something was written or shown.
+  // Resolves once this holds. Looks again whenever something was written or shown, or a worktree is asked for.
   readonly until: (holds: () => boolean) => Promise<void>;
 }
 
@@ -34,8 +34,8 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
   const { around = (one: Box['store']): Box['store'] => one, ...parts } = options;
   const { now = (): number => 1000, newId = randomUUID } = parts;
   const written = boxLog(folder, now);
-  const { store } = written;
   const beside = besideLog(folder, now);
+  const { repos = beside.repos } = parts;
   const live: Live[] = [];
   const troubles: unknown[] = [];
   const { ring, until } = bell();
@@ -47,7 +47,7 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     };
   const sessions = runSessions({
     box: BOX,
-    log: around(store),
+    log: around(written.store),
     agents: new Map([['claude', { agent: named(agent), ownModel: 'large' }]]),
     signIn: () => ({ env: {} }),
     reposFolder: folder,
@@ -60,6 +60,14 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
     newId,
     isFromMember: () => true,
     ...parts,
+    repos: {
+      check: (wanted) => repos.check(wanted),
+      worktree: (wanted) => {
+        const making = repos.worktree(wanted);
+        ring();
+        return making;
+      },
+    },
   });
   const box = {
     folder,

@@ -7,8 +7,8 @@ import type { FoundSession } from '../list/find-session.ts';
 import { useSeen } from '../hooks/useSeen.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
+import { ChatBox } from './ChatBox.tsx';
 import { ChatColumn } from './ChatColumn.tsx';
-import { MessageBox } from './MessageBox.tsx';
 import { RowFocus } from './RowFocus.tsx';
 
 export interface ChatProps {
@@ -24,7 +24,7 @@ export interface ChatProps {
 // The messages of one session and the box to write the next in. Another session is another one of
 // these.
 export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): ReactElement => {
-  const { chat, connection, drafts, actions, isVisible } = parts;
+  const { chat, connection, actions, isVisible } = parts;
   const isTouch = useWatched(parts.isTouch);
   const { row } = found;
   const { session } = row;
@@ -37,8 +37,8 @@ export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): Reac
     async (id: string) => connection.detail({ sort: 'text', id }, session),
     [connection, session],
   );
-  const send = (text: string): boolean => {
-    const isSent = actions.send(session, text, mode);
+  const send = (text: string, how = mode): boolean => {
+    const isSent = actions.send(session, text, how);
     if (isSent) toEnd();
     return isSent;
   };
@@ -59,14 +59,7 @@ export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): Reac
           </RowFocus>
         </div>
       </section>
-      <MessageBox
-        hint="Message"
-        draft={drafts.of(session)}
-        attach={{ parts, place: session, box: row.owner }}
-        isTouch={isTouch}
-        field={field}
-        send={send}
-      />
+      <ChatBox {...{ parts, found, view, mode, field, send }} />
     </>
   );
 };

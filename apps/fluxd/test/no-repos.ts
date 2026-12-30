@@ -4,6 +4,7 @@ import type { Repos } from '../src/repos/open-repos.ts';
 // Of a box that has none and can get none.
 export const noRepos: Repos = {
   list: () => Promise.resolve({ repos: [] }),
+  check: () => Promise.reject(new RepoError('There are no repos here.')),
   worktree: () => Promise.reject(new RepoError('There are no repos here.')),
   close: () => {},
 };

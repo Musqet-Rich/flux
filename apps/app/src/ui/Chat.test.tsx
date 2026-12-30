@@ -90,11 +90,13 @@ test('the queue is in the order of the box, each with what can be done', () => {
     ],
   });
   const expected =
-    /text of b Read as soon as it can be\. Remove text of c Held until you write or send it\. From Flux\. Send now Remove text of a Waits for its turn\. Send now Remove/u;
+    /text of b Steer\. Read as soon as it can be\. Edit Remove text of c Queued\. Held until you write or send it\. From Flux\. Send now Edit Remove text of a Queued\. Waits for its turn\. Send now Edit Remove/u;
   expect(words(page.draw())).toMatch(expected);
   // Once asked, it is not asked again.
   page.parts.actions.sendNow(open, 'a');
-  expect(words(page.draw())).not.toMatch(/Waits for its turn\. Send now/u);
+  expect(words(page.draw())).toMatch(
+    /Waits for its turn\. Send now is on its way\. (?!Send now|Edit|Remove)/u,
+  );
 });
 
 test('Stop is there while a turn runs, and says that it was pressed', () => {

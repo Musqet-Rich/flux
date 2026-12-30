@@ -201,6 +201,9 @@ export class ScriptedSession implements AgentSession {
       case 'tool':
         await this.#useTool(step, turn);
         return;
+      case 'call':
+        await this.#callTool(step, turn);
+        return;
       case 'background':
         this.#startBackground(step);
         return;
@@ -238,6 +241,18 @@ export class ScriptedSession implements AgentSession {
       output: answer.allow ? step.output : answer.reason,
       failed: !answer.allow,
     });
+    if (this.#parts.features.steer) this.#read(turn);
+  }
+
+  async #callTool(step: Extract<Step, { do: 'call' }>, turn: ScriptedTurn): Promise<void> {
+    const { tool, input = {} } = step;
+    this.#calls += 1;
+    const id = `tool-${String(this.#calls)}`;
+    this.#emit({ kind: 'tool-started', id, tool, input });
+    const answer = await this.#parts.start.tools?.call(tool, input);
+    if (!turn.open) return;
+    const { text: output, failed } = answer ?? { text: 'no such tool', failed: true };
+    this.#emit({ kind: 'tool-ended', id, output, failed });
     if (this.#parts.features.steer) this.#read(turn);
   }
 

@@ -146,3 +146,14 @@ test('the size of the text needs no box, and stops at its ends', () => {
   expect(one.button('Smaller text').getAttribute('aria-disabled')).toBe('false');
   expect(one.seam.line.asked('value.set')).toHaveLength(0);
 });
+
+test('what a normal send does can be chosen', () => {
+  const one = openPage([madeRow('one')], {
+    open: idOf('one'),
+    settings: { page: 'defaults' },
+  });
+  choosers.choose(one.page, 'What a normal send does', 'Queue');
+  expect(lastSet(one)).toMatchObject({ body: { name: 'send', value: 'queue' } });
+  expect(choosers.now(one.page, 'What a normal send does')).toBe('Queue');
+  expect(text(one)).toContain('A message already sent stays as it was.');
+});

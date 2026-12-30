@@ -33,7 +33,7 @@ export interface ClaudeSessionParts {
   readonly log: (text: string) => void;
   readonly stopWithinMs: number;
   // What it was started with.
-  readonly start: Pick<AgentStart, 'model' | 'compactAt'>;
+  readonly start: Pick<AgentStart, 'model' | 'compactAt' | 'tools'>;
 }
 
 const { requests, belowWindow } = undocumented;
@@ -65,12 +65,15 @@ export class ClaudeSession implements AgentSession {
     this.#emit = emit;
     this.#model = parts.start.model;
     this.#control = controlRequests(process.write);
-    this.#questions = claudeQuestions(process.write, emit);
+    this.#questions = claudeQuestions(process.write, emit, parts.start.tools);
     this.#stream = new ClaudeStream({
       id,
       resumed: parts.read !== undefined,
       agreed,
-      emit,
+      emit: (event) => {
+        this.#questions.seen(event);
+        emit(event);
+      },
       log,
       // Also drops what is unread, which would open the next turn with that sign-in.
       otherSignIn: () => {
