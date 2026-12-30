@@ -10,6 +10,10 @@
 // - `command`: of a result that a limited member gave, the command.
 // - `waits`: 1 for a message that waits in the queue or is held, 2 for one that is only to be known.
 // - `ended`: of a result, any but `started`; of a command, that it has such a one that counts.
+//
+// SQLite keeps these words as they are, and its list of tables has to fit on the first page of the file.
+// If it does not, it moves to any other page, and a log with that one damaged cannot be read at all. So
+// they are written without the line breaks.
 export const factTables = `
   CREATE TABLE d_facts (
     log TEXT NOT NULL, seq INTEGER NOT NULL, stamp INTEGER NOT NULL, term INTEGER NOT NULL,
@@ -32,8 +36,8 @@ export const factTables = `
     waits INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_in_force_kind ON d_in_force (kind, session);
-  CREATE INDEX d_in_force_waits ON d_in_force (session) WHERE waits = 1;
-  CREATE INDEX d_in_force_to_know ON d_in_force (session) WHERE waits = 2;
+  CREATE INDEX d_in_force_reports ON d_in_force (json_extract(key, '$[2]')) WHERE kind = 'report';
+  CREATE INDEX d_in_force_waits ON d_in_force (session, waits) WHERE waits > 0;
   CREATE TABLE d_commands (
     id TEXT NOT NULL, stamp INTEGER NOT NULL, log TEXT NOT NULL, seq INTEGER NOT NULL,
     box TEXT NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (id, stamp, log, seq)
@@ -55,4 +59,4 @@ export const factTables = `
     seq INTEGER NOT NULL, box TEXT NOT NULL, cut_log TEXT NOT NULL, cut_seq INTEGER NOT NULL,
     PRIMARY KEY (session, term, stamp, log, seq)
   ) STRICT, WITHOUT ROWID;
-  CREATE INDEX d_owners_cut ON d_owners (cut_log, session);`;
+  CREATE INDEX d_owners_cut ON d_owners (cut_log, session);`.replaceAll(/\s+/gu, ' ');

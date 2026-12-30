@@ -178,7 +178,10 @@ export class AppLine implements Answering {
     const session = sessions.shift();
     if (session === undefined) return;
     const page = this.#options.from.store.page({ session, seen: {} });
-    this.#pagesOf(sessions, typeof page === 'string' ? [] : inParts(page.entries));
+    this.#pagesOf(
+      sessions,
+      typeof page === 'string' ? [] : inParts([...(page.beside ?? []), ...page.entries]),
+    );
   }
 
   // Of a session that it has open.

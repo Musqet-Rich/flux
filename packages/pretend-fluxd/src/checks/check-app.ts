@@ -27,6 +27,8 @@ export interface ReadPage {
   older: boolean;
   // Only beside the end of a session.
   queue: KnownEntry[] | undefined;
+  // What the chat needs and the page has not.
+  beside: KnownEntry[];
 }
 
 const isOf =
@@ -151,7 +153,8 @@ export class CheckApp {
     const entries = this.read(parts.flatMap((part) => part.entries));
     const waiting = parts.flatMap(({ queue }) => (queue === undefined ? [] : [queue]));
     const queue = waiting.length === 0 ? undefined : this.read(waiting.flat());
-    return { entries, seen: last.seen, older: last.older, queue };
+    const beside = this.read(parts.flatMap((part) => part.beside ?? []));
+    return { entries, seen: last.seen, older: last.older, queue, beside };
   }
 
   // What came live of one topic.

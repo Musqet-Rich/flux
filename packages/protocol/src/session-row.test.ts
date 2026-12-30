@@ -45,3 +45,12 @@ test('it can say whom its last report needs, also in a word from a later version
   expect(sessionRow({ ...row, reportNeeds: 'somebody_else' })).toBe(true);
   expect(sessionRow({ ...row, reportNeeds: 5 })).toBe(false);
 });
+
+test('it can say what that report is and says, also in a word from a later version', () => {
+  const report = { reportNeeds: 'operator', reportKind: 'done', reportStatus: 'Ready to ship.' };
+  expect(sessionRow({ ...row, ...report })).toBe(true);
+  expect(sessionRow({ ...row, ...report, reportKind: 'a_later_kind' })).toBe(true);
+  expect(sessionRow({ ...row, ...report, reportKind: null, reportStatus: null })).toBe(true);
+  expect(sessionRow({ ...row, ...report, reportKind: 5 })).toBe(false);
+  expect(sessionRow({ ...row, ...report, reportStatus: 5 })).toBe(false);
+});

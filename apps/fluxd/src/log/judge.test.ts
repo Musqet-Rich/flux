@@ -72,6 +72,7 @@ test('a limited member counts for itself and the sessions opened on it, and for 
   logs.give(store, l.text('note', { text: 'hello' }, inSession), l.text('poll', {}, inSession));
   expect(store.page({ session, seen: {} })).toEqual({
     entries: [],
+    beside: [],
     queue: [],
     seen: {},
     older: false,

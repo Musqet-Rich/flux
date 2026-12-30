@@ -76,6 +76,7 @@ test('the queue comes with the end of a session and with what is new, not with o
     seen: {},
     older: true,
     queue: [waiting],
+    beside: [],
   });
   expect(store.page({ session, seen, before: { log: a.log, seq: 30 } })).not.toHaveProperty(
     'queue',

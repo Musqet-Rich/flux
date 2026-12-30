@@ -212,6 +212,7 @@ test('`seen` has the whole of each log that holds the session, and no other log'
   expect(store.page({ session: logs.session('b'), seen: {} })).toEqual({
     entries: [],
     queue: [],
+    beside: [],
     seen: {},
     older: false,
   });

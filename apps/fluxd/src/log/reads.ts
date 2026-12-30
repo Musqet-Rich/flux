@@ -70,9 +70,10 @@ const isOf =
 const known = (rows: readonly Record<string, unknown>[]): KnownEntry[] =>
   rows.map((row) => stored.sound(row)).filter((one) => entryKinds.understands(one));
 
+// SQLite takes the index of both only if it is told once more that `waits` is above 0.
 const waiting = {
-  queue: 'SELECT key, log, seq FROM d_in_force WHERE session = ? AND waits = 1',
-  toKnow: 'SELECT key, log, seq FROM d_in_force WHERE session = ? AND waits = 2',
+  queue: 'SELECT key, log, seq FROM d_in_force WHERE session = ? AND waits > 0 AND waits = 1',
+  toKnow: 'SELECT key, log, seq FROM d_in_force WHERE session = ? AND waits > 0 AND waits = 2',
 };
 
 const queue = (
@@ -223,7 +224,7 @@ const activity = (
   session: string,
 ): ReturnType<Reads['activity']> => {
   const queued = file
-    .sql('SELECT count(*) AS n FROM d_in_force WHERE session = ? AND waits = 1')
+    .sql('SELECT count(*) AS n FROM d_in_force WHERE session = ? AND waits > 0 AND waits = 1')
     .get(session);
   const last = lastIn(file, session);
   return {
