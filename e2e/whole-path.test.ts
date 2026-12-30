@@ -111,7 +111,7 @@ const killInTurn = async (page: Page, fluxd: Program): Promise<void> => {
 const why = 'fluxd was ended during this turn, and the agent with it.';
 const carryOn = `This is from Flux. ${why} A command that was running may or may not have taken effect, so look before you run it again. Now carry on where you stopped.`;
 const afterKill = ['You: wait for ever', 'Its work was cut off', why].concat(
-  [`Flux: ${carryOn}`, `Agent: re: ${carryOn}`],
+  [carryOn, `Agent: re: ${carryOn}`],
   ['three', 'four', 'five', 'six'].flatMap((text) => answered(text)),
 );
 
@@ -121,6 +121,8 @@ const isAnswer = (text: string): boolean => text.startsWith('Agent: ');
 // before, so a message can come before that answer, but never after its own.
 const hasAllAfterKill = async (page: Page): Promise<void> => {
   const expected = [...untilStop, ...afterKill];
+  // One short row, that opens.
+  await page.press('Flux: carry on with the work');
   const chat = await chatOf(page, expected.length);
   assert.deepEqual(chat.slice(0, untilStop.length), untilStop);
   const after = chat.slice(untilStop.length);
@@ -134,8 +136,8 @@ const hasAllAfterKill = async (page: Page): Promise<void> => {
   );
   for (const [at, text] of after.entries()) {
     const asked = text.replace(/^Agent: re: /u, '');
-    const from = asked === carryOn ? 'Flux' : 'You';
-    if (isAnswer(text)) assert.ok(after.slice(0, at).includes(`${from}: ${asked}`), text);
+    const said = asked === carryOn ? carryOn : `You: ${asked}`;
+    if (isAnswer(text)) assert.ok(after.slice(0, at).includes(said), text);
   }
 };
 
