@@ -12,6 +12,7 @@ export interface Answer {
 // What is read of what a tab says by itself.
 export interface Said {
   registrations?: { registrationId: string; scopeURL: string }[];
+  backgroundServiceEvent?: { eventName: string; instanceId: string };
 }
 
 interface Heard {
