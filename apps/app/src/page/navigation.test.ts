@@ -230,3 +230,59 @@ test('details opened by their address close to the chat', () => {
   expect(hashes(window)).toEqual([at(one)]);
   expect(navigation(page('#/session/x/details')).now()).toMatchObject({ isChat: false });
 });
+
+test('a file lies over the details, and Back leads from it to them and then to the chat', () => {
+  const window = page();
+  const to = navigation(window);
+  to.open(one);
+  to.openFile();
+  expect(to.now().isFile).toBeUndefined();
+  to.openDetails();
+  to.openFile();
+  to.openFile();
+  const all = ['', at(one), `${at(one)}/details`, `${at(one)}/details/file`];
+  expect(hashes(window)).toEqual(all);
+  expect(to.now()).toMatchObject({ session: one, isDetails: true, isFile: true });
+  to.closeFile();
+  expect(to.now()).toMatchObject({ isDetails: true, isFile: undefined });
+  to.closeFile();
+  expect(hashes(window)).toEqual(all.slice(0, 3));
+  window.history.back();
+  expect(to.now()).toMatchObject({ session: one, isChat: true, isDetails: undefined });
+});
+
+test('details that are closed at a file leave no step of theirs behind', () => {
+  const window = page();
+  const to = navigation(window);
+  to.open(one);
+  to.openDetails();
+  to.openFile();
+  to.closeDetails();
+  expect(to.now()).toMatchObject({ isChat: true, isDetails: undefined, isFile: undefined });
+  expect(hashes(window)).toEqual(['', at(one)]);
+});
+
+test('a file over details that were opened by their address does not lead out of the page', () => {
+  const window = page(`${at(one)}/details`);
+  const to = navigation(window);
+  to.openFile();
+  to.closeFile();
+  expect(hashes(window)).toEqual([`${at(one)}/details`]);
+  to.openFile();
+  to.closeDetails();
+  expect(to.now()).toMatchObject({ session: one, isDetails: undefined, isFile: undefined });
+});
+
+test('a reload at a file leads to the details, as nobody knows any more which file it was', () => {
+  const window = page();
+  const to = navigation(window);
+  to.open(one);
+  to.openDetails();
+  to.openFile();
+  const again = navigation(window);
+  expect(again.now()).toMatchObject({ session: one, isDetails: true, isFile: undefined });
+  expect(hashes(window)).toEqual(['', at(one), `${at(one)}/details`]);
+  const alone = page(`${at(one)}/details/file`);
+  navigation(alone);
+  expect(hashes(alone)).toEqual([`${at(one)}/details`]);
+});

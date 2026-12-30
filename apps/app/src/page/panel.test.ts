@@ -22,6 +22,16 @@ test('a device keeps whether it is open and how wide, and not what is open in it
   const first = panel(text);
   first.change({ isBig: true, folds: ['Session'], tab: 'overview' });
   first.change({ isOpen: false });
-  expect(first.now()).toEqual({ isOpen: false, isBig: true, tab: 'overview', folds: ['Session'] });
-  expect(panel(text).now()).toEqual({ isOpen: false, isBig: true, tab: undefined, folds: [] });
+  const wide = { isOpen: false, isBig: true };
+  const file = { session: 'one', tab: 'changes', path: 'a.ts' };
+  first.change({ file, isFileShut: false });
+  expect(first.now()).toEqual({
+    ...wide,
+    tab: 'overview',
+    folds: ['Session'],
+    file,
+    isFileShut: false,
+  });
+  const empty = { tab: undefined, folds: [], file: undefined, isFileShut: true };
+  expect(panel(text).now()).toEqual({ ...wide, ...empty });
 });

@@ -35,7 +35,13 @@ export interface ConnectionOptions {
   version: string;
 }
 
-type Read = 'search' | 'session.cost' | 'box.repos' | keyof TerminalRequests;
+type Read =
+  | 'search'
+  | 'session.cost'
+  | 'box.repos'
+  | 'diff.list'
+  | 'diff.file'
+  | keyof TerminalRequests;
 type Once = 'pairing.open' | 'pairing.answer' | 'pairing.cancel';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 

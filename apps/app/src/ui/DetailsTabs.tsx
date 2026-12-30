@@ -26,7 +26,7 @@ export const DetailsTabs = ({
   tabs,
   ...props
 }: TabProps & { tabs: readonly PanelTab[] }): ReactElement | null => {
-  const { panel } = props.parts;
+  const { navigation, panel } = props.parts;
   const { tab } = useWatched(panel);
   const base = useId();
   const chosen = tabs.find(({ id }) => id === tab) ?? tabs[0];
@@ -41,6 +41,8 @@ export const DetailsTabs = ({
         chosen={now}
         choose={(id) => {
           panel.change({ tab: id });
+          // Or Back would lead from a file that is not on the screen.
+          navigation.closeFile();
         }}
       />
       <div

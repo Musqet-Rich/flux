@@ -8,20 +8,25 @@ export interface Place {
   isChat: boolean;
   // Whether the details of that session are open over its chat.
   isDetails?: true | undefined;
+  // Whether they show one file in place of all that is in their tab. Which one, the panel knows.
+  isFile?: true | undefined;
   // The settings window, if it is open over all that. Without a page it is at its menu.
   settings?: { page: string | undefined } | undefined;
 }
 
 const start = '#/session/';
 const forDetails = '/details';
+const forFile = '/details/file';
 const forNew = '#/new';
 const forSettings = '#/settings';
 
-const readSession = (hash: string): Pick<Place, 'session' | 'isDetails'> => {
+const readSession = (hash: string): Pick<Place, 'session' | 'isDetails' | 'isFile'> => {
   const rest = hash.startsWith(start) ? hash.slice(start.length) : '';
-  const isDetails = rest.endsWith(forDetails) || undefined;
-  const id = isDetails === true ? rest.slice(0, -forDetails.length) : rest;
-  return ids.isSession(id) ? { session: id, isDetails } : { session: undefined };
+  const isFile = rest.endsWith(forFile) || undefined;
+  const isDetails = isFile ?? (rest.endsWith(forDetails) || undefined);
+  const end = isFile === true ? forFile : isDetails === true ? forDetails : '';
+  const id = rest.slice(0, rest.length - end.length);
+  return ids.isSession(id) ? { session: id, isDetails, isFile } : { session: undefined };
 };
 
 const readSettings = (hash: string): Place['settings'] => {
@@ -34,18 +39,20 @@ const readSettings = (hash: string): Place['settings'] => {
 const read = (hash: string, before: Place): Place => {
   const settings = readSettings(hash);
   if (settings !== undefined) return { ...before, settings };
-  const { session, isDetails } = readSession(hash);
+  const { session, isDetails, isFile } = readSession(hash);
   const isChat = session !== undefined || hash === forNew;
-  return { session: isChat ? session : before.session, isChat, isDetails, settings: undefined };
+  const place = { isChat, isDetails, isFile, settings: undefined };
+  return { ...place, session: isChat ? session : before.session };
 };
 
-const write = ({ session, isChat, isDetails, settings }: Place): string => {
+const write = ({ session, isChat, isDetails, isFile, settings }: Place): string => {
   if (settings !== undefined) {
     return settings.page === undefined ? forSettings : `${forSettings}/${settings.page}`;
   }
   if (!isChat) return '#/';
   if (session === undefined) return forNew;
-  return `${start}${session}${isDetails === true ? forDetails : ''}`;
+  const end = isFile === true ? forFile : forDetails;
+  return `${start}${session}${isDetails === true ? end : ''}`;
 };
 
 // Where the page is, in the address after the `#`. That part is never sent to a server.
