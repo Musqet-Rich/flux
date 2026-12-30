@@ -94,6 +94,15 @@ export class PretendSessions {
     return said.body.text.split(/(?<=[.?]) /u).findLast((one) => one.endsWith('?'));
   }
 
+  // Of the report on the last turn, as a real box says it.
+  #reportNeeds({ session, state }: SessionRow): string | undefined {
+    if (state?.run !== 'needs_you') return undefined;
+    const last = this.#log.ofSession(session).findLast((one) => one.kind === 'report');
+    if (last?.kind !== 'report') return undefined;
+    const { turn, needs } = last.body;
+    return typeof turn === 'string' && turn !== state.turn?.id ? undefined : needs;
+  }
+
   rows(): SessionRow[] {
     return this.#log
       .all()
@@ -131,6 +140,8 @@ export class PretendSessions {
     }
     const asks = row.state?.why === 'question' ? this.#question(session) : undefined;
     if (asks !== undefined) row.asks = asks;
+    const needs = typeof reportsTo === 'string' ? this.#reportNeeds(row) : undefined;
+    if (needs !== undefined) row.reportNeeds = needs;
     if (Object.keys(stamps).length > 0) row.stamps = stamps;
     return [row];
   }
