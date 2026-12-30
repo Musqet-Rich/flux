@@ -1,79 +1,65 @@
-import type { QueueItem } from '@flux/protocol';
 import type { ReactElement } from 'react';
+import { useState } from 'react';
 
-import type { ChatActions } from '../chat/chat-actions.ts';
-import { commandFacts } from '../chat/command-facts.ts';
-import type { Outbox } from '../chat/outbox.ts';
+import { queueRows } from '../chat/queue-rows.ts';
+import type { ChatView } from '../hooks/useChat.ts';
+import { useWatched } from '../hooks/useWatched.ts';
+import type { AppParts } from '../page/app-parts.ts';
+import { EditMessage } from './EditMessage.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
+import { QueuedMessage } from './QueuedMessage.tsx';
 import type { WaitingFilesProps } from './WaitingFiles.tsx';
-import { WaitingMessage } from './WaitingMessage.tsx';
 
-interface OneProps extends Omit<WaitingFilesProps, 'files'> {
+interface Props {
+  parts: Pick<AppParts, 'actions' | 'edits' | 'isTouch'> & WaitingFilesProps['parts'];
   session: string;
-  item: QueueItem;
-  out: Pick<Outbox, 'isAsked'>;
-  // The ids of messages that could not be withdrawn in time.
-  late: ReadonlySet<string>;
-  actions: Pick<ChatActions, 'sendNow' | 'remove'>;
+  // The box that is to have the files of its messages.
+  box: string;
+  shown: Pick<ChatView, 'view' | 'out' | 'late'>;
+  // The operator goes on in the message box.
+  toBox: () => void;
 }
 
-interface Props extends Omit<OneProps, 'item'> {
-  queue: readonly QueueItem[];
-}
-
-const noteOf = ({ status, mode, from }: QueueItem): string => {
-  const who = from === 'operator' ? '' : ` From ${from === 'flux' ? 'Flux' : 'another session'}.`;
-  if (status === 'held') return `Held until you write or send it.${who}`;
-  return `${mode === 'steer' ? 'Read as soon as it can be.' : 'Waits for its turn.'}${who}`;
-};
-
-const Waiting = ({ session, item, out, late, actions, parts, box }: OneProps): ReactElement => (
-  <WaitingMessage
-    text={item.message?.text ?? ''}
-    files={{ files: item.message?.attachments ?? [], parts, box }}
-    note={late.has(item.id) ? `${commandFacts.tooLate} ${noteOf(item)}` : noteOf(item)}
-  >
-    {out.isAsked(item.id) ? null : (
-      <>
-        {item.mode === 'steer' && item.status === 'waiting' ? null : (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              actions.sendNow(session, item.id);
-            }}
+// The messages that wait or are held, in the order the box will run them, and any that is being
+// changed. The row gets the focus when a button in it goes, see `RowFocus`.
+export const QueueList = ({ parts, session, box, shown, toBox }: Props): ReactElement | null => {
+  const { actions, edits } = parts;
+  const { view, out, late } = shown;
+  const { queue, entries, state } = view;
+  const all = useWatched(edits);
+  const isTouch = useWatched(parts.isTouch);
+  const [begun, setBegun] = useState<string>();
+  // Before the queue is here, a change would seem to be to a message that is gone.
+  const isHere = state === 'ready' || state === 'catching_up';
+  const rows = queueRows(queue, isHere ? all : [], session);
+  if (rows.length === 0) return null;
+  return (
+    <ul className="queue" aria-label="Messages that wait">
+      {rows.map(({ id, item, edit }) => (
+        <li key={id} data-row tabIndex={-1}>
+          <ItemGuard
+            of={edit ?? item}
+            instead={<p className="fact muted">This message cannot be shown.</p>}
           >
-            Send now
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            const files = item.message?.attachments ?? [];
-            actions.remove(
-              session,
-              item.id,
-              files.map(({ id }) => id),
-            );
-          }}
-        >
-          Remove
-        </button>
-      </>
-    )}
-  </WaitingMessage>
-);
-
-// The messages that wait or are held, in the order the box will run them.
-export const QueueList = ({ queue, ...rest }: Props): ReactElement => (
-  <ul className="queue" aria-label="Messages that wait">
-    {queue.map((item) => (
-      <li key={item.id}>
-        <ItemGuard of={item} instead={<p className="fact muted">This message cannot be shown.</p>}>
-          <Waiting item={item} {...rest} />
-        </ItemGuard>
-      </li>
-    ))}
-  </ul>
-);
+            {edit === undefined ? null : (
+              <EditMessage
+                {...{ edit, item, entries, edits, actions, isTouch, toBox }}
+                asked={out.asked(id)}
+                isNew={begun === id}
+              />
+            )}
+            {edit !== undefined || item === undefined ? null : (
+              <QueuedMessage
+                {...{ session, item, out, late, actions, parts, box }}
+                edit={() => {
+                  setBegun(id);
+                  edits.begin(session, item);
+                }}
+              />
+            )}
+          </ItemGuard>
+        </li>
+      ))}
+    </ul>
+  );
+};

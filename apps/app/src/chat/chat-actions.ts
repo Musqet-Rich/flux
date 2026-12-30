@@ -29,6 +29,8 @@ export interface ChatActions {
   dismiss: (command: string, files?: readonly string[]) => void;
   // Puts a message that was not sent back in the message box, below what is there already.
   writeAgain: (session: string, send: Pick<Send, 'id' | 'text' | 'files'>) => void;
+  // Puts a text there in the same way.
+  writeOn: (session: string, text: string) => void;
 }
 
 // What ends a message before the agent has it. Its files need not go any further then.
@@ -66,6 +68,13 @@ const choosing = (
     connection.command('session.model', session, choice);
   },
 });
+
+// Below what is there already.
+const writeOn = (drafts: Drafts, session: string, text: string): void => {
+  const draft = drafts.of(session);
+  const before = draft.now();
+  draft.set([before, text].filter((one) => one.trim() !== '').join('\n'));
+};
 
 // What the operator can do in a chat. What comes of it is in `connection.commands`, so nothing
 // here waits for an answer.
@@ -105,13 +114,14 @@ export const chatActions = (
   ...choosing(connection),
   ...endings(connection, deliveries, attached),
   writeAgain: (session, { id, text, files }) => {
-    const draft = drafts.of(session);
-    const before = draft.now();
-    draft.set([before, text].filter((one) => one.trim() !== '').join('\n'));
+    writeOn(drafts, session, text);
     attached.putBack(
       session,
       files.map((one) => one.id),
     );
     connection.dismiss(id);
+  },
+  writeOn: (session, text) => {
+    writeOn(drafts, session, text);
   },
 });

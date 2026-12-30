@@ -212,6 +212,17 @@ test('the details of a session lie over its chat, stay over a reload and go back
   expect(hashes(window)).toEqual(['', at(one)]);
 });
 
+test('the details of one session do not stay open over another', () => {
+  const window = page();
+  const to = navigation(window);
+  to.open(one);
+  to.openDetails();
+  to.open(two);
+  expect(to.now()).toMatchObject({ session: two, isChat: true });
+  expect(to.now().isDetails).toBeUndefined();
+  expect(hashes(window).at(-1)).toBe(at(two));
+});
+
 test('details opened by their address close to the chat', () => {
   const window = page(`${at(one)}/details`);
   const to = navigation(window);

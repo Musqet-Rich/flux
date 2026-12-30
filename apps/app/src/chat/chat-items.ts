@@ -2,7 +2,8 @@ import type { Attachment, Entry, KnownEntry, TurnEnded } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
 import { countOf } from './count-of.ts';
-import { unsureMessages } from './unsure-messages.ts';
+import type { Fate } from './message-fates.ts';
+import { messageFates } from './message-fates.ts';
 
 export interface Words {
   text: string;
@@ -21,6 +22,8 @@ export type ChatItem = { key: string } & (
       files: readonly Attachment[];
       // The agent went, and may not have read it.
       isUnsure: boolean;
+      // As far as its box says. Missing if there is nothing to say of it.
+      stands: 'given' | 'read' | undefined;
     }
   | { kind: 'answer'; words: Words }
   // A line of Flux's own. `bad`: something went wrong.
@@ -73,18 +76,18 @@ const reports = {
 const sender = (from: string): 'operator' | 'flux' | 'session' =>
   from === 'operator' || from === 'flux' ? from : 'session';
 
-const known = (
-  entry: KnownEntry,
-  key: string,
-  unsure: ReadonlySet<string>,
-): ChatItem | undefined => {
+const known = (entry: KnownEntry, key: string, fate: Fate): ChatItem | undefined => {
   const line = (text: string, isBad = false): ChatItem => ({ key, kind: 'line', text, isBad });
   const { kind } = entry;
   if (kind === 'msg.user') {
+    // It is in the queue, or nowhere, and not also here.
+    if (fate === 'queued') return undefined;
     const { id, from, attachments } = entry.body;
     const words = wordsOf(entry.body);
     const files = attachments ?? [];
-    return { key, kind: 'said', id, from: sender(from), words, files, isUnsure: unsure.has(id) };
+    const isUnsure = fate === 'unsure';
+    const stands = fate === 'unsure' ? undefined : fate;
+    return { key, kind: 'said', id, from: sender(from), words, files, isUnsure, stands };
   }
   if (kind === 'msg.agent') return { key, kind: 'answer', words: wordsOf(entry.body) };
   if (kind === 'turn.ended') {
@@ -98,9 +101,9 @@ const known = (
   return undefined;
 };
 
-const make = (entry: Entry, unsure: ReadonlySet<string>): ChatItem | undefined => {
+const make = (entry: Entry, fate: Fate): ChatItem | undefined => {
   const key = `${entry.log} ${String(entry.seq)}`;
-  if (entryKinds.understands(entry)) return known(entry, key, unsure);
+  if (entryKinds.understands(entry)) return known(entry, key, fate);
   // One of a kind we know that makes no sense is not used (2-messages-versions, 2.6).
   if (entryKinds.has(entry.kind)) return undefined;
   const text = 'Something newer happened here. Reload this page, or update Flux on your box.';
@@ -109,15 +112,15 @@ const make = (entry: Entry, unsure: ReadonlySet<string>): ChatItem | undefined =
 
 // An entry never changes, so what is shown of it is the same thing for as long as nothing else is
 // known of it, and React can leave it alone.
-const made = new WeakMap<Entry, { item: ChatItem | undefined; isUnsure: boolean }>();
+const made = new WeakMap<Entry, { item: ChatItem | undefined; fate: Fate }>();
 
-const itemOf = (entry: Entry, unsure: ReadonlySet<string>): ChatItem | undefined => {
-  const isUnsure =
-    entryKinds.understands(entry) && entry.kind === 'msg.user' && unsure.has(entry.body.id);
+const itemOf = (entry: Entry, fateOf: (id: string) => Fate): ChatItem | undefined => {
+  const isMessage = entryKinds.understands(entry) && entry.kind === 'msg.user';
+  const fate = isMessage ? fateOf(entry.body.id) : undefined;
   const before = made.get(entry);
-  if (before?.isUnsure === isUnsure) return before.item;
-  const item = make(entry, unsure);
-  made.set(entry, { item, isUnsure });
+  if (before !== undefined && before.fate === fate) return before.item;
+  const item = make(entry, fate);
+  made.set(entry, { item, fate });
   return item;
 };
 
@@ -137,7 +140,7 @@ const givenAgain = (entries: readonly Entry[]): ReadonlySet<Entry> => {
 
 // What a chat shows of its entries, in the order the box has them.
 export const chatItems = (entries: readonly Entry[]): readonly ChatItem[] => {
-  const unsure = unsureMessages(entries);
+  const fateOf = messageFates(entries);
   const again = givenAgain(entries);
-  return entries.flatMap((entry) => (again.has(entry) ? [] : (itemOf(entry, unsure) ?? [])));
+  return entries.flatMap((entry) => (again.has(entry) ? [] : (itemOf(entry, fateOf) ?? [])));
 };

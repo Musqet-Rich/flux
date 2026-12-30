@@ -32,9 +32,25 @@ export interface Outbox {
   failures: readonly Failure[];
   // Whether Stop was pressed for this turn, and nothing has come of it yet.
   isStopping: (turn: string) => boolean;
-  // Whether something was asked of this queued message, and nothing has come of it yet.
-  isAsked: (message: string) => boolean;
+  // What was asked of this queued message and how that stands, if nothing has come of it yet.
+  asked: (message: string) => string | undefined;
 }
+
+const queueArgs = (one: ListedCommand): { message: string } | undefined =>
+  argsOf(one, 'queue.now') ?? argsOf(one, 'queue.edit') ?? argsOf(one, 'queue.remove');
+
+const doing: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
+  'queue.now': 'Send now',
+  'queue.edit': 'Your change',
+  'queue.remove': 'Remove',
+};
+
+const askedText = ({ name, state }: ListedCommand, isUp: boolean): string => {
+  const what = doing[name] ?? 'This';
+  if (state.state === 'sending' && !isUp) return `${what} waits for a connection.`;
+  if (state.state === 'accepted') return `${what} waits for its box.`;
+  return `${what} is on its way.`;
+};
 
 // What the operator has asked of one session and is not done, whichever screen it was asked on. A
 // message that has arrived is in the chat, and is not to be there twice.
@@ -73,11 +89,9 @@ export const outbox = (
       .filter(({ name, state }) => name !== 'session.send' && isLost(state))
       .map((one) => ({ id: one.id, text: failureText(one) })),
     isStopping: (turn) => open.some((one) => argsOf(one, 'session.stop')?.turn === turn),
-    isAsked: (message) =>
-      open.some(
-        (one) =>
-          argsOf(one, 'queue.now')?.message === message ||
-          argsOf(one, 'queue.remove')?.message === message,
-      ),
+    asked: (message) => {
+      const last = open.findLast((one) => queueArgs(one)?.message === message);
+      return last && askedText(last, isUp);
+    },
   };
 };

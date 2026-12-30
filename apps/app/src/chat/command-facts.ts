@@ -40,6 +40,7 @@ const sendNote = (state: CommandState, isUp: boolean): string => {
 const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
   'session.stop': 'It was not stopped',
   'queue.now': 'The message was not sent now',
+  'queue.edit': 'The message was not changed',
   'queue.remove': 'The message was not removed',
   'session.model': 'The model or effort was not changed',
   cancel: 'The message was not withdrawn',
@@ -48,6 +49,9 @@ const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
 
 const failureText = ({ name, state }: ListedCommand): string => {
   const what = undone[name] ?? 'Something you asked for was not done';
+  // The box says only that it does not wait any more.
+  if (state.state === 'refused' && state.code === 'not_possible' && name.startsWith('queue.'))
+    return `${what}: the agent has it already, or it was removed.`;
   if (state.state === 'refused' || state.state === 'failed') return `${what}: ${why(state)}.`;
   return `${what}: no answer in time.`;
 };

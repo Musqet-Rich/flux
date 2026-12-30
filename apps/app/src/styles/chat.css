@@ -146,6 +146,17 @@
   max-height: 12em;
   overflow-y: auto;
 }
+/* A message that is being changed, as wide as it can be. */
+.edits {
+  width: 100%;
+  display: flex;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.edits:focus-within {
+  border-color: var(--accent);
+}
 .waits .acts {
   justify-content: flex-end;
 }
@@ -167,6 +178,26 @@
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 14px;
+}
+/* What Send does, and the other way. */
+.way {
+  max-width: 800px;
+  margin: 0 auto 6px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.way .btn {
+  flex: none;
+  color: var(--fg);
+}
+/* It can be held down, which must not select, scroll or open a menu of the phone. */
+.holds {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 /* The buttons on a line of their own, below the text. */
 .cbox.tall {

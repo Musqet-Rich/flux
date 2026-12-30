@@ -1,48 +1,36 @@
 import type { ReactElement, RefObject } from 'react';
 
-import type { Watchable } from '../connection/watched.ts';
-import { useDrop } from '../hooks/useDrop.ts';
-import type { FilesFor } from '../hooks/useFiles.ts';
-import { useFiles } from '../hooks/useFiles.ts';
-import { useWatched } from '../hooks/useWatched.ts';
+import type { WrittenParts } from '../hooks/useMessageBox.ts';
+import { useMessageBox } from '../hooks/useMessageBox.ts';
 import { AttachButton } from './AttachButton.tsx';
 import { AttachedList } from './AttachedList.tsx';
 import { Icon } from './Icon.tsx';
 import { MessageField } from './MessageField.tsx';
+import { SendWay } from './SendWay.tsx';
 
-interface Props {
+interface Props extends Pick<WrittenParts, 'draft' | 'attach' | 'send'> {
   // What the field says while it is empty.
   hint: string;
-  draft: Watchable<string>;
-  // Where its files are kept, and the box they go to.
-  attach: FilesFor;
   isTouch: boolean;
   // The id of what has to be known before it is sent.
   about?: string | undefined;
   field: RefObject<HTMLTextAreaElement | null>;
   // In place of the arrow, on a screen that begins something. It stands below the text.
   action?: string | undefined;
-  // What is written is on its way and cannot be changed.
   isStill?: boolean | undefined;
-  // Whether there was anything to send.
-  send: (text: string) => boolean;
+  // What Send comes to, if there is anything to say of it.
+  ways?: WrittenParts['ways'];
 }
 
 // Where the operator writes. It grows with the text, up to the height in `styles/chat.css`.
 export const MessageBox = (props: Props): ReactElement => {
-  const { hint, draft, attach, isTouch, about, field, action, isStill = false, send } = props;
-  const text = useWatched(draft);
-  const files = useFiles(attach);
-
-  const add = (more: readonly File[]): void => {
-    if (!isStill) files.add(more);
-  };
-  const isOver = useDrop(add);
-  const submit = (): void => {
-    if (isStill || !files.isReady) return;
-    if (send(text)) draft.set('');
+  const { hint, draft, attach, isTouch, about, field, action, isStill = false, send, ways } = props;
+  const toField = (): void => {
     field.current?.focus();
   };
+  const written = useMessageBox({ draft, attach, isStill, send, ways, toField });
+  const { text, files, add, isOver, isOff, submit, submitOther, says, isLong, hears } = written;
+  const told = [about, ways && says].filter((id) => id !== undefined).join(' ') || undefined;
 
   return (
     <form
@@ -52,20 +40,25 @@ export const MessageBox = (props: Props): ReactElement => {
         submit();
       }}
     >
+      {ways === undefined ? null : (
+        <SendWay {...{ ways, isLong, submitOther }} isStill={isOff} id={says} />
+      )}
       <div className={`cbox${action === undefined ? '' : ' tall'}${isOver ? ' drop' : ''}`}>
         <AttachedList {...{ files, isStill }} />
         <MessageField
-          {...{ hint, about, text, isStill, isTouch, field, submit }}
+          {...{ hint, text, isStill, isTouch, field, submit, submitOther }}
+          about={told}
           change={draft.set}
           pasted={add}
         />
         <AttachButton files={files} isStill={isStill} />
         <button
           type="submit"
-          className="btn pri"
+          className={submitOther === undefined ? 'btn pri' : 'btn pri holds'}
           aria-label={action === undefined ? 'Send' : undefined}
-          aria-describedby={about}
-          aria-disabled={isStill || !files.isReady}
+          aria-describedby={told}
+          aria-disabled={isOff}
+          {...hears}
         >
           {action ?? <Icon name="send" />}
         </button>
