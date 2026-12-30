@@ -4,7 +4,10 @@ import type { Meant, ModelChoice } from './offered-models.ts';
 
 const agents: ReadonlyMap<string, string> = new Map([['claude', 'Claude Code']]);
 
-const agentName = (agent: string): string => agents.get(agent) ?? agent;
+// Only of one that this app knows.
+const knownAgent = (agent: string): string | undefined => agents.get(agent);
+
+const agentName = (agent: string): string => knownAgent(agent) ?? agent;
 
 const effortName = (effort: string): string => effort.charAt(0).toUpperCase() + effort.slice(1);
 
@@ -66,6 +69,7 @@ const noEfforts = ({ name }: OfferedModel): string => `${name} has no efforts to
 
 export const modelText = {
   agentName,
+  knownAgent,
   effortName,
   answeredName,
   isCalledDefault,

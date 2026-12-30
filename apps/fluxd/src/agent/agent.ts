@@ -1,4 +1,4 @@
-import type { OfferedAgent } from '@flux/protocol';
+import type { OfferedAgent, TestedWith } from '@flux/protocol';
 
 // What fluxd needs from an agent, and nothing about which agent it is. The session runner sees
 // only this file. An agent that cannot do something says so in `features`.
@@ -46,6 +46,8 @@ export interface Agent {
   // asked at fluxd's start and now and then after it, as an agent may update itself. Of `env`
   // only the PATH is used, and what says whether root may run it.
   readonly check: (env: Readonly<Record<string, string>>) => Promise<AgentCheck>;
+  // How that version stands to those that this release was tested with. Missing if nobody can say.
+  readonly testedWith?: (version: string) => TestedWith;
   // For fluxd's own end: whatever it is being asked outside of a session, or is just starting, is
   // given up at once, and nothing new begins. Sessions are ended by themselves.
   readonly close: () => void;

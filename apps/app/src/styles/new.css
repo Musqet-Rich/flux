@@ -64,6 +64,9 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+output.note:empty {
+  display: none;
+}
 .note.bad {
   color: var(--danger);
 }

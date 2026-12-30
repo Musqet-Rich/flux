@@ -7,6 +7,7 @@ export interface SaidOfBox {
   name?: string;
   version: string;
   features: string[];
+  system?: string;
   relays: string[];
   agents?: OfferedAgent[];
 }

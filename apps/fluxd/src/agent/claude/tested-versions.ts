@@ -1,4 +1,8 @@
-const parts = (version: string): readonly number[] => version.split('.').map(Number);
+import type { TestedWith } from '@flux/protocol';
+
+// Of one that is not finished, such as `2.1.350-beta.1`, only the numbers before that.
+const parts = (version: string): readonly number[] =>
+  (/^\d+(?:\.\d+)*/u.exec(version)?.[0] ?? '').split('.').map(Number);
 
 const isBefore = (one: string, other: string): boolean => {
   const others = parts(other);
@@ -13,6 +17,14 @@ const isBefore = (one: string, other: string): boolean => {
 export const testedVersions = {
   oldest: '2.1.348',
   newest: '2.1.358',
-  include: (version: string): boolean =>
-    !isBefore(version, testedVersions.oldest) && !isBefore(testedVersions.newest, version),
+  include: (version: string): boolean => testedVersions.standing(version).is === 'tested',
+  // How this one stands to them.
+  standing: (version: string): TestedWith => {
+    const { oldest, newest } = testedVersions;
+    if (!/^\d/u.test(version)) return { oldest, newest, is: 'other' };
+    if (isBefore(version, oldest)) return { oldest, newest, is: 'older' };
+    if (isBefore(newest, version)) return { oldest, newest, is: 'newer' };
+    // One that is not finished is not the one with its number.
+    return { oldest, newest, is: /^\d+(?:\.\d+)*$/u.test(version) ? 'tested' : 'other' };
+  },
 };

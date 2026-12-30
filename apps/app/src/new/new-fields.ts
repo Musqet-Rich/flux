@@ -5,6 +5,8 @@ import type { RepoChoice } from './repo-choice.ts';
 import { repoChoice } from './repo-choice.ts';
 
 export interface Choice {
+  // Missing: the one Flux starts sessions with if nobody chose.
+  agent?: string | undefined;
   model: string | null;
   effort: string | null;
 }

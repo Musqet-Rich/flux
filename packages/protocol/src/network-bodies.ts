@@ -22,6 +22,8 @@ export interface BoxInfo {
   // For people. Only `features` decides what a box can do.
   version: string;
   features: string[];
+  // The kind of system it runs on: `mac` or `linux`. Missing if it is another one.
+  system?: string | null | undefined;
   // Where it can be reached without the relay, such as `ws://192.0.2.7:8798`.
   addresses?: string[] | null | undefined;
   // Where it hosts its room.
@@ -168,6 +170,7 @@ export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]
     name: isMaybe(isName),
     version: isText(64),
     features: features.isFeatures,
+    system: isMaybe(isText(64)),
     addresses: isAddresses,
     relays: isAddresses,
     agents: isMaybe(isList(offeredAgent)),

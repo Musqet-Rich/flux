@@ -1,9 +1,10 @@
-import type { OfferedAgent } from '@flux/protocol';
+import type { OfferedAgent, TestedWith } from '@flux/protocol';
 import { expect, test, vi } from 'vitest';
 
 import { offers } from '../test/choosy-agent.ts';
 import { open } from '../test/running-agent.ts';
 import type { Agent, AgentCheck, AgentOffers } from './agent/agent.ts';
+import { AgentUnusableError } from './agent/agent-unusable-error.ts';
 import { scriptedAgent } from './agent/scripted-agent.ts';
 import { type OfferedAgents, offeredAgents } from './offered-agents.ts';
 
@@ -79,4 +80,47 @@ test('a check that lists nothing, or what the log would refuse, changes nothing'
   await odd.check();
   expect(odd.list()).toBeUndefined();
   expect(odd.changed).not.toHaveBeenCalled();
+});
+
+const testedWith = (version: string): TestedWith => ({ oldest: '1', newest: '2', is: version });
+
+test('it is told how the version there is stands to those that were tested', () => {
+  const agents = new Map([
+    ['claude', { agent: { ...scriptedAgent(() => []), testedWith }, ownModel: 'large' }],
+  ]);
+  const said = { oldest: '0', newest: '0', is: 'newer' };
+  const known = [{ id: 'claude', own: 'large', version: '1.0.0', models: [], tested: said }];
+  // By this release, and not by the one that wrote it down.
+  expect(offeredAgents({ agents, known, changed: () => {} }).list()).toMatchObject([
+    { version: '1.0.0', tested: { oldest: '1', newest: '2', is: '1.0.0' } },
+  ]);
+});
+
+test('one that does not do what Flux needs is not said to be tested, until it does again', async () => {
+  const inner = scriptedAgent(() => []);
+  const good: AgentCheck = { usable: true, version: '1.0.0', tested: true, offers };
+  const bad: AgentCheck = { usable: false, reason: 'made up' };
+  const check = vi.fn<Agent['check']>().mockResolvedValue(good);
+  const signIn = vi.fn<Agent['signIn']>(inner.signIn);
+  const agent: Agent = { ...inner, testedWith, check, signIn };
+  const changed = vi.fn<() => void>();
+  const agents = new Map([['claude', { agent, ownModel: 'large' }]]);
+  const { agents: heard, list } = offeredAgents({ agents, known: [], changed });
+  const here = heard.get('claude')?.agent;
+  const place = { env: {}, folder: '/', accountFolder: '/' };
+  await here?.check({});
+  const all = list();
+  expect(all).toMatchObject([{ version: '1.0.0', tested: { is: '1.0.0' } }]);
+  check.mockResolvedValue(bad);
+  signIn.mockRejectedValueOnce(new AgentUnusableError('made up'));
+  await expect(here?.signIn(place)).rejects.toThrow('made up');
+  await here?.check({});
+  expect(list()).toEqual([{ id: 'claude', own: 'large', models: offers.models }]);
+  await here?.signIn(place);
+  expect(list()).toEqual(all);
+  expect(changed).toHaveBeenCalledTimes(3);
+  // At the end of fluxd a check is given up, which says nothing.
+  here?.close();
+  await here?.check({});
+  expect(list()).toEqual(all);
 });

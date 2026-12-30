@@ -1,8 +1,9 @@
-import type { OfferedAgent } from '@flux/protocol';
+import type { OfferedAgent, TestedWith } from '@flux/protocol';
 import { offeredAgent } from '@flux/protocol';
 
 import type { Agent, AgentOffers } from './agent/agent.ts';
 import type { AgentHere } from './session/session-parts.ts';
+import { unusableAgents } from './unusable-agents.ts';
 
 type Agents = ReadonlyMap<string, AgentHere | undefined>;
 
@@ -22,6 +23,10 @@ export interface OfferedAgents {
   list: () => OfferedAgent[] | undefined;
 }
 
+// By what this release knows, as the version may be from before an update of fluxd.
+const testedOf = ({ testedWith }: Agent, { version }: AgentOffers): TestedWith | undefined =>
+  typeof version === 'string' ? testedWith?.(version) : undefined;
+
 // What the agents of this box let a person choose, as they list it themselves, for its `box.info`.
 export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions): OfferedAgents => {
   const offered = new Map<string, AgentOffers>(
@@ -35,6 +40,7 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
     offered.set(id, offers);
     if (JSON.stringify(offers) !== before) changed();
   };
+  const unusable = unusableAgents(changed);
   const listen = (id: string, agent: Agent): Agent => ({
     ...agent,
     // It lists what somebody gets who is not signed in, and an account can have other models. So a
@@ -53,15 +59,19 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
       return session;
     },
   });
+  const heard = (id: string, agent: Agent): Agent => unusable.listen(id, listen(id, agent));
   return {
     agents: new Map(
-      [...agents].map(([id, here]) => [id, here && { ...here, agent: listen(id, here.agent) }]),
+      [...agents].map(([id, here]) => [id, here && { ...here, agent: heard(id, here.agent) }]),
     ),
     list: () => {
-      const here = [...agents].flatMap(([id, one]) => (one ? [{ id, own: one.ownModel }] : []));
-      const list = here.flatMap(({ id, own }) => {
+      const here = [...agents].flatMap(([id, one]) => (one ? [{ id, ...one }] : []));
+      const list = here.flatMap(({ id, ownModel: own, agent }) => {
         const offers = offered.get(id);
-        return offers ? [{ id, own, ...offers }] : [];
+        if (!offers) return [];
+        if (unusable.has(id)) return [{ id, own, models: offers.models }];
+        const tested = testedOf(agent, offers);
+        return [{ id, own, ...offers, ...(tested && { tested }) }];
       });
       return list.length === 0 && here.length > 0 ? undefined : list;
     },

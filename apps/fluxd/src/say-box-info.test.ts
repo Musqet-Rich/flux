@@ -75,11 +75,12 @@ test('says what its computer is called, also with an address that cannot be told
     store,
     name: 'harbour',
     version: '3.0.0',
+    platform: 'darwin' as const,
     features: [],
     warn: (): void => {},
   };
   sayBoxInfo({ ...options, relays: () => relays });
-  expect(infos()).toEqual([{ name: 'harbour', version: '3.0.0', features: [] }]);
+  expect(infos()).toEqual([{ name: 'harbour', version: '3.0.0', features: [], system: 'mac' }]);
 });
 
 test('with a full disk it goes on, and nothing gets into the log before it', async () => {

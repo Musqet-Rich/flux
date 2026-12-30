@@ -11,11 +11,16 @@ export interface BoxInfoOptions {
   // What its computer is called.
   name?: string | undefined;
   version: string;
+  // As Node names it.
+  platform?: NodeJS.Platform;
   features: readonly string[];
   relays: () => readonly string[];
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
 }
+
+// As the app is to call them. Flux runs on no other.
+const systems: Partial<Record<NodeJS.Platform, string>> = { darwin: 'mac', linux: 'linux' };
 
 export interface BoxInfo {
   // The same store. Whoever writes to this one never gets in before the `box.info`, which has to be
@@ -59,7 +64,8 @@ const writer = (
 // Writes what this box is: at every start, and again when its relays change or what its agents
 // offer.
 export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
-  const { self, store, name, version, features, relays } = options;
+  const { self, store, name, version, platform, features, relays } = options;
+  const system = platform && systems[platform];
   const last = store.values('box.info').find(({ log }) => ids.boxOf(log) === self)?.body.agents;
   // Until its agents are looked for, it says of them what it said last.
   let offered: Pick<OfferedAgents, 'list'> = { list: () => last ?? undefined };
@@ -69,6 +75,7 @@ export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
       ...(name !== undefined && { name }),
       version,
       features: [...features],
+      ...(system !== undefined && { system }),
       relays: [...relays()],
       ...(agents && { agents }),
     };

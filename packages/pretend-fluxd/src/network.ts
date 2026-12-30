@@ -28,6 +28,7 @@ const agents: OfferedAgent[] = [
   {
     id: 'claude',
     version: '1.0.0',
+    tested: { oldest: '0.9.0', newest: '1.0.0', is: 'tested' },
     own: 'default',
     models: [
       { id: 'default', name: 'Default', about: 'Large, for most work', runs: 'large-1', efforts },

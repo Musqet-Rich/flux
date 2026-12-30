@@ -18,10 +18,20 @@ export interface OfferedModel {
   efforts: string[];
 }
 
+// The versions of an agent that this release of fluxd was tested with, and how the one there is stands
+// to them. That can still work if it is none of them.
+export interface TestedWith {
+  oldest: string;
+  newest: string;
+  // `tested`, `older`, `newer` or `other`. Whatever else a later 3.x may say is not `tested`.
+  is: string;
+}
+
 export interface OfferedAgent {
   // As in `session.created`.
   id: string;
   version?: string | null | undefined;
+  tested?: TestedWith | null | undefined;
   // Of the models, the one it takes if nobody chose.
   own?: string | null | undefined;
   // Empty if it does not say.
@@ -42,6 +52,7 @@ const isModel = isShape<OfferedModel>({
 export const offeredAgent: Guard<OfferedAgent> = isShape<OfferedAgent>({
   id: isName,
   version: isMaybe(isText(64)),
+  tested: isMaybe(isShape<TestedWith>({ oldest: isText(64), newest: isText(64), is: isText(64) })),
   own: isMaybe(isName),
   models: isList(isModel),
 });

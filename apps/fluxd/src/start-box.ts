@@ -80,7 +80,8 @@ const startAll = async (
   const { id: self, pair: own, members, log, version, features, warn } = box;
   const at = relays(log.store, env);
   const called = await name?.();
-  const about = { self, name: called, version, features, relays: at };
+  const { platform } = process;
+  const about = { self, name: called, version, platform, features, relays: at };
   const info = sayBoxInfo({ ...about, store: log.store, warn });
   const { store } = info;
   started(info.close);

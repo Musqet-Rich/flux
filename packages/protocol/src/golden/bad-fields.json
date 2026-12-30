@@ -17,12 +17,14 @@
         "name": "Desk",
         "version": "3.0.0",
         "features": ["steer"],
+        "system": "linux",
         "addresses": ["ws://192.0.2.7:8798"],
         "relays": ["https://relay.example.com"],
         "agents": [
           {
             "id": "claude",
             "version": "1.2.3",
+            "tested": { "oldest": "1.0.0", "newest": "1.2.0", "is": "newer" },
             "own": "default",
             "models": [
               {
@@ -40,11 +42,16 @@
         "name": [""],
         "version": ["", null],
         "features": ["steer", [""], null],
+        "system": ["", 5],
         "addresses": ["x", [""]],
         "relays": ["x", [""]],
         "agents": ["claude", ["claude"]],
         "agents.0.id": ["", null],
         "agents.0.version": [""],
+        "agents.0.tested": ["yes"],
+        "agents.0.tested.oldest": ["", null],
+        "agents.0.tested.newest": ["", null],
+        "agents.0.tested.is": ["", null],
         "agents.0.own": [""],
         "agents.0.models": ["default", null],
         "agents.0.models.0.id": ["", null],
