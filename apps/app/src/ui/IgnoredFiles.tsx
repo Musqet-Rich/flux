@@ -1,6 +1,8 @@
 import type { ReactElement } from 'react';
 
-const most = 5;
+const most = 20;
+
+const isFolder = (name: string): boolean => name.endsWith('/');
 
 interface Props {
   // The first of them, as the box names them.
@@ -9,10 +11,12 @@ interface Props {
   count: number;
 }
 
-// The files that git ignores and that go with a worktree: the first few and how many more.
+// The files that git ignores and that go with a worktree, and how many more there are. Files come
+// before folders: a folder such as `node_modules` can mostly be made again, an `.env` cannot.
 export const IgnoredFiles = ({ first, count }: Props): ReactElement | null => {
   if (count === 0) return null;
-  const shown = first.slice(0, most);
+  const files = first.filter((name) => !isFolder(name));
+  const shown = [...files, ...first.filter((name) => isFolder(name))].slice(0, most);
   const more = count - shown.length;
   return (
     <>

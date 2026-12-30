@@ -280,6 +280,9 @@
 .names {
   overflow-wrap: anywhere;
 }
+.names li + li {
+  margin-top: 6px;
+}
 .names code,
 .asked p code {
   font-family: var(--code);

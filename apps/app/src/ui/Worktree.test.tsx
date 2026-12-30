@@ -77,16 +77,30 @@ test('its box is asked first, and nothing is offered until it has answered', asy
   expect(sent(one)).toBe(0);
 });
 
-test('one that may go names the ignored files that go too, the first few and how many', async () => {
+test('one that may go names the ignored files that go too, as many as its box names', async () => {
   const one = open();
   one.click(ask);
-  const ignored = ['.env', 'dist/', 'node_modules/', 'a.log', 'b.log', 'c.log'];
-  await looks(one, { why: null, ignored, count: 9 });
-  expect(texts(one, 'li')).toEqual([...ignored.slice(0, 5), 'and 4 more']);
+  const ignored = Array.from({ length: 20 }, (_, at) => `part-${String(at)}.log`);
+  await looks(one, { why: null, ignored, count: 24 });
+  expect(texts(one, 'li')).toEqual([...ignored, 'and 4 more']);
   expect(words(one)).toContain('Its branch fix stays in the repo');
   expect(buttons(one)).toEqual(['Keep it', 'Remove']);
   one.click('Keep it');
   expect(sent(one)).toBe(0);
+});
+
+test('files are named before folders, so that none is lost behind them', async () => {
+  const one = open();
+  one.click(ask);
+  const ignored = ['dist/', 'node_modules/', 'web/.env', 'web/node_modules/', 'z.log'];
+  await looks(one, { why: null, ignored, count: 5 });
+  expect(texts(one, 'li')).toEqual([
+    'web/.env',
+    'z.log',
+    'dist/',
+    'node_modules/',
+    'web/node_modules/',
+  ]);
 });
 
 test('Escape in the window closes that alone, and in the details closes them', () => {
