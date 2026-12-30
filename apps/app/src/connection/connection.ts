@@ -35,7 +35,7 @@ export interface ConnectionOptions {
   version: string;
 }
 
-type Read = 'search';
+type Read = 'search' | 'session.cost';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 
 const patience = 15_000;

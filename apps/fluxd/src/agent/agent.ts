@@ -282,6 +282,8 @@ export interface ModelUsage {
 export interface BackgroundWork {
   readonly id: string;
   readonly description: string;
+  // Left out when the agent does not say.
+  readonly sort?: 'agent' | 'command';
 }
 
 export type AgentEvent =

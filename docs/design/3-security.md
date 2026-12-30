@@ -225,7 +225,7 @@ And these rules hold:
    - What is ticked is removed too. **What is left unticked is kept.** If it was added only through the removed member, it gets its new `add` (2.4) in the same step.
 3. Each box that hears of it, at once: closes connections to that member, takes nothing more from it, and starts none of its commands (1-log, 3.8). "3 of 4 boxes know" stays on screen until all do.
 4. The removed member is told so and shows it. It stops nothing by itself.
-5. The connected box makes a new push key. The app doing the removal signs up at once, every other one when next opened. After a removal at a terminal, that prints "open Flux on each device". **Until then only the removed box can write to that one's lock screen** (section 4). **(b)**
+5. If a full box was removed, the connected box makes a new push key. A phone or a limited box never had it, so its removal changes nothing for the others, and nothing more is sent to it. After a new key, the app doing the removal signs up at once, every other one when next opened. After a removal at a terminal, that prints "open Flux on each device". **Until then only the removed box can write to that one's lock screen** (section 4). **(b)**
 
 **After a theft** the app says that removal does not undo what was done before it, and shows what is left to do:
 

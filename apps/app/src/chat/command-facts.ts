@@ -39,6 +39,7 @@ const sendNote = (state: CommandState, isUp: boolean): string => {
 
 const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
   'session.stop': 'It was not stopped',
+  'task.stop': 'What runs in the background was not stopped',
   'queue.now': 'The message was not sent now',
   'queue.edit': 'The message was not changed',
   'queue.remove': 'The message was not removed',
@@ -48,13 +49,19 @@ const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
 };
 
 const failureText = ({ name, state }: ListedCommand): string => {
+  // What is not running any more is all that its box cannot stop.
+  if (name === 'task.stop' && state.state === 'refused' && state.code === 'not_possible') {
+    return 'What ran in the background had ended already, so there was nothing to stop.';
+  }
   const what = undone[name] ?? 'Something you asked for was not done';
   // The box says only that it does not wait any more.
   if (state.state === 'refused' && state.code === 'not_possible' && name.startsWith('queue.'))
     return `${what}: the agent has it already, or it was removed.`;
   if (state.state === 'refused' || state.state === 'failed') return `${what}: ${why(state)}.`;
   // It may have been done, with the answer lost.
-  if (name.startsWith('queue.')) return `${what}, as far as is known: no answer in time.`;
+  if (name === 'task.stop' || name.startsWith('queue.')) {
+    return `${what}, as far as is known: no answer in time.`;
+  }
   return `${what}: no answer in time.`;
 };
 

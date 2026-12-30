@@ -11,10 +11,11 @@ export const backgroundEntry = (log: SessionLog, work: readonly BackgroundWork[]
   const list = work
     // The log takes no other id, and no button could name it.
     .filter(({ id }) => ids.isRandom(id))
-    .map(({ id, description }) => ({
+    .map(({ id, description, sort }) => ({
       id,
       title: oneLine(description) || id,
       since: before.find((one) => one.id === id)?.since ?? log.now(),
+      sort: sort ?? null,
     }));
   return log.change({ background: list.length === 0 ? null : list });
 };

@@ -84,6 +84,18 @@ test('the queue comes with the end of a session and with what is new, not with o
   expect(store.page({ session, seen: {} })).toMatchObject({ queue: [] });
 });
 
+test('the turns of a session are all there, also one that came too late to count', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  const taken = { box: logs.boxId('b'), how: 'taken', position: { log: a.log, seq: 1 } };
+  const end = (by: Writer, turn: string, at: object): string =>
+    by.text('turn.ended', { turn, how: 'finished', read: [] }, { session, term: 1, ...at });
+  logs.give(store, end(a, 'one', { stamp: 1 }));
+  logs.give(store, b.text('session.owner', taken, { session, term: 2, stamp: 10 }));
+  logs.give(store, end(b, 'three', { term: 2, stamp: 11 }), end(a, 'two', { stamp: 3 }));
+  logs.give(store, end(a, 'elsewhere', { session: logs.session('a', 's2') }));
+  expect(store.turns(session).map(({ body }) => body.turn)).toEqual(['one', 'two', 'three']);
+});
+
 test('active is when the chat last showed something, by the clock of this box', () => {
   const a = logs.writer('a');
   const at = { session, term: 1 };

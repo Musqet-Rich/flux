@@ -1,0 +1,104 @@
+import { join } from 'node:path';
+
+import type { Methods } from '../answers/reading.ts';
+import type { LogStore } from '../log/log-store.ts';
+import type { Members } from '../members/members.ts';
+import { askingPushes } from './asking-pushes.ts';
+import { inItsTime } from './in-its-time.ts';
+import type { PostParts, PushPost } from './post-push.ts';
+import { postPush } from './post-push.ts';
+import type { PushDesk } from './push-desk.ts';
+import { pushDesk } from './push-desk.ts';
+import { pushFile } from './push-file.ts';
+import { pushTargets } from './push-targets.ts';
+
+export interface PushesOptions {
+  // The data folder.
+  folder: string;
+  // This box.
+  self: string;
+  store: LogStore;
+  members: Members;
+  now: () => number;
+  // Says a sentence to the operator.
+  warn: (sentence: string) => void;
+  // How a message leaves, for a test only.
+  pushParts?: PostParts | undefined;
+}
+
+export interface Pushes {
+  // What this app can ask.
+  asked: (app: string) => Methods;
+  // Resolves soon, also if a push service does not answer.
+  close: () => Promise<void>;
+}
+
+// So long it waits at the end for answers that are on their way. What has none by then is sent once
+// more after the next start, and the phone still shows one.
+const lastAnswers = 2000;
+
+const trouble =
+  'something went wrong with the notifications. Sessions go on, and it is tried again within a minute.';
+
+// What has changed, from the log. All of it at first, and after a step that went wrong.
+const seeing = (desk: PushDesk): { add: (sessions: Iterable<string>) => void; see: () => void } => {
+  const changed = new Set<string>();
+  let isAll = true;
+  return {
+    add: (sessions) => {
+      for (const session of sessions) changed.add(session);
+    },
+    see: () => {
+      const some = isAll ? undefined : [...changed];
+      changed.clear();
+      isAll = true;
+      desk.see(some);
+      isAll = false;
+    },
+  };
+};
+
+// The notifications of this box, beside its sessions: it hears of them from the log, and whatever
+// goes wrong in here never gets to them.
+export const pushes = ({ folder, pushParts, warn, ...options }: PushesOptions): Pushes => {
+  const { store, members, now } = options;
+  const file = pushFile(join(folder, 'push.db'));
+  const targets = pushTargets({ store, members, file });
+  const ended = new AbortController();
+  const post = (one: PushPost): ReturnType<typeof postPush> =>
+    postPush(one, ended.signal, pushParts);
+  const desk = pushDesk({ ...options, file, targets, post });
+  const seen = seeing(desk);
+  const work = (): number | undefined => {
+    seen.see();
+    desk.work();
+    return file.next();
+  };
+  const { look, close } = inItsTime({
+    work,
+    now,
+    trouble: () => {
+      warn(trouble);
+    },
+  });
+  const unwatch = store.watch(({ kinds, sessions }) => {
+    if (!kinds.has('session.state')) return;
+    seen.add(sessions);
+    look();
+  });
+  members.watch(look);
+  look();
+  return {
+    asked: (app) => askingPushes(targets, app),
+    close: async () => {
+      unwatch();
+      close();
+      const giveUp = setTimeout(() => {
+        ended.abort();
+      }, lastAnswers);
+      await desk.idle();
+      clearTimeout(giveUp);
+      file.close();
+    },
+  };
+};

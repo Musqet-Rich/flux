@@ -101,6 +101,9 @@ export class PretendQuestions {
     if (method === 'session.page' && requests.isParams(method, params)) {
       return pretendAnswers.page(from, params);
     }
+    if (method === 'session.cost' && requests.isParams(method, params)) {
+      return pretendAnswers.cost(from, params);
+    }
     return undefined;
   }
 

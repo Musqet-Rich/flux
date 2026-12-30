@@ -211,7 +211,7 @@
           }
         },
         "turn": { "id": "t1", "openedBy": "message", "ended": 5, "how": "finished" },
-        "background": [{ "id": "b1", "title": "pnpm dev", "since": 5 }],
+        "background": [{ "id": "b1", "title": "pnpm dev", "since": 5, "sort": "command" }],
         "context": 5,
         "contextCompacted": 5,
         "folder": "/work",
@@ -261,6 +261,7 @@
         "background.0.id": ["a b", null],
         "background.0.title": [5, null],
         "background.0.since": [-1],
+        "background.0.sort": ["", 5],
         "context": [-1],
         "contextCompacted": [-1],
         "folder": [""],
@@ -993,6 +994,22 @@
       }
     },
     {
+      "reader": "params",
+      "of": "session.cost",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "bad": { "session": ["boxA", null] }
+    },
+    {
+      "reader": "result",
+      "of": "session.cost",
+      "good": { "dollars": 1.5, "unpriced": ["small"], "partial": true },
+      "bad": {
+        "dollars": ["1"],
+        "unpriced": ["x", ["", 5], null],
+        "partial": ["yes", null]
+      }
+    },
+    {
       "reader": "result",
       "of": "values.list",
       "good": {
@@ -1661,6 +1678,34 @@
       },
       "bad": {
         "why": ["", null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "push.target",
+      "good": {
+        "target": {
+          "key": "a-key",
+          "endpoint": "https://push.example.com/x",
+          "p256dh": "a-key",
+          "auth": "a-key"
+        }
+      },
+      "bad": {
+        "target": ["x"],
+        "target.key": ["", null],
+        "target.endpoint": ["http://push.example.com/x", null],
+        "target.p256dh": ["", null],
+        "target.auth": ["", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "push.key",
+      "good": { "key": "a-key", "endpoint": "https://push.example.com/x" },
+      "bad": {
+        "key": ["", null],
+        "endpoint": ["http://push.example.com/x", 7]
       }
     }
   ]

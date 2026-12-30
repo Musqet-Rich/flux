@@ -60,7 +60,11 @@ test('a picked account that costs per use stands out, and so does one of a kind 
 
 test('signed out and used up are said of the one that is picked', () => {
   const out = isIn(plan, { signedIn: false });
-  expect(textOf(['account', plan], picked('plan'), out)).toContain('It is signed out there');
+  expect(textOf(['account', plan], picked('plan'), out)).toContain('so your message will wait.');
+  const accounts = boxAccounts(boxValues(['account', plan], picked('plan'), out), box);
+  expect(whoPaysText(accounts, noon, { isSending: false })[0]?.text).toBe(
+    'Uses the subscription Work plan. It is signed out there.',
+  );
   const used = isIn(plan, { outUntil: noon + 3_600_000 });
   expect(textOf(['account', plan], picked('plan'), used)).toContain('can go on at 13:00.');
   const over = isIn(plan, { outUntil: noon - 1 });

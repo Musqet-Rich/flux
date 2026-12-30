@@ -14,15 +14,23 @@ export interface PaysLine {
 
 const plain = (text: string): PaysLine => ({ text, costs: false });
 
-const stateText = ({ state }: BoxAccount, now: number): string => {
-  if (state?.signedIn === false) return ' It is signed out there, so your message will wait.';
+interface At {
+  now: number;
+  // Somebody is about to send a message.
+  isSending: boolean;
+}
+
+const stateText = ({ state }: BoxAccount, { now, isSending }: At): string => {
+  if (state?.signedIn === false) {
+    return ` It is signed out there${isSending ? ', so your message will wait' : ''}.`;
+  }
   const until = state?.outUntil ?? 0;
   return until > now ? ` It is used up, and can go on ${whenText(until, now)}.` : '';
 };
 
-const pickedLine = (account: BoxAccount, now: number): PaysLine => {
+const pickedLine = (account: BoxAccount, at: At): PaysLine => {
   const { name, type } = account;
-  const more = stateText(account, now);
+  const more = stateText(account, at);
   if (type === 'api')
     return { text: `Uses the API account ${name}. It costs per use.${more}`, costs: true };
   if (type === 'subscription') return plain(`Uses the subscription ${name}.${more}`);
@@ -31,12 +39,12 @@ const pickedLine = (account: BoxAccount, now: number): PaysLine => {
 
 // With nothing picked a box uses the subscription it used last, or else any that is signed in, and
 // never an API account (5-accounts, 2).
-const usualLine = ({ using, all }: BoxAccounts, now: number): PaysLine => {
+const usualLine = ({ using, all }: BoxAccounts, at: At): PaysLine => {
   const signedIn = all.filter(({ state }) => state?.signedIn === true);
-  if (using?.type === 'subscription') return pickedLine(using, now);
+  if (using?.type === 'subscription') return pickedLine(using, at);
   const [first, ...others] = signedIn.filter(({ type }) => type === 'subscription');
   if (first !== undefined) {
-    if (others.length === 0) return pickedLine(first, now);
+    if (others.length === 0) return pickedLine(first, at);
     const names = [first, ...others].map(({ name }) => name).join(', ');
     return plain(`Uses one of its subscriptions: ${names}.`);
   }
@@ -68,8 +76,15 @@ const allowedLine = (answer: SignInAnswer): PaysLine => {
   };
 };
 
-// Which Claude sign-in a new session on this box will use, and who pays, as far as the box has said.
-export const whoPaysText = (accounts: BoxAccounts, now: number): readonly PaysLine[] => [
-  accounts.picked === undefined ? usualLine(accounts, now) : pickedLine(accounts.picked, now),
+// Which Claude sign-in a session on this box will use, and who pays, as far as the box has said. For
+// a new session, or for one that is only looked at.
+export const whoPaysText = (
+  accounts: BoxAccounts,
+  now: number,
+  { isSending = true }: { isSending?: boolean } = {},
+): readonly PaysLine[] => [
+  accounts.picked === undefined
+    ? usualLine(accounts, { now, isSending })
+    : pickedLine(accounts.picked, { now, isSending }),
   ...accounts.allowed.map((one) => allowedLine(one)),
 ];

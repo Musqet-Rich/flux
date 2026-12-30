@@ -1,4 +1,4 @@
-import type { BoxPresence, OfferedAgent } from '@flux/protocol';
+import type { BoxPresence, OfferedAgent, Usage } from '@flux/protocol';
 import { attachmentLimits } from '@flux/protocol';
 
 import type { Draft } from './pretend-log.ts';
@@ -18,6 +18,9 @@ const features = [attachmentLimits.name, 'changes'];
 const hour = 3_600_000;
 
 const account = 'made-up-org personal@example.invalid subscription';
+// What a turn uses.
+const usage: Usage[] = [{ name: 'large-1', input: 900, output: 400, cost: 0.0125 }];
+
 const spare = 'made-up-org spare@example.invalid api';
 
 const efforts = ['low', 'medium', 'high'];
@@ -79,6 +82,7 @@ export const network: {
   account: string;
   spare: string;
   features: string[];
+  usage: Usage[];
   values: typeof values;
   boxes: typeof boxes;
-} = { harbour, workshop, attic, app, account, spare, features, values, boxes };
+} = { harbour, workshop, attic, app, account, spare, features, usage, values, boxes };

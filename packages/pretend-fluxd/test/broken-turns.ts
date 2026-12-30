@@ -39,6 +39,12 @@ const turns: Broken[] = [
     check: 'a turn begins with its message and ends with what it has read',
     toApp: texts(/"read":\["[^\]]+\]/u, '"read":[]'),
   },
+  {
+    check: 'a session has cost what its turns say, and a price that is not known is said',
+    toApp: results((result) =>
+      result['dollars'] === undefined ? result : { ...result, dollars: 0 },
+    ),
+  },
 ];
 
 const queue: Broken[] = [
