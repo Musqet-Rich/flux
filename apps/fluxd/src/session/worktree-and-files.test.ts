@@ -14,7 +14,7 @@ import type { Step } from '../agent/script.ts';
 const notMade =
   'This is from Flux. The worktree that you asked for could not be made, so you are still in the folder where you were. You may ask for one again.';
 const byThePerson =
-  'Do not go on with your last work by yourself: go by what the person says next.';
+  'Do not go on with your last work by yourself: go by what the operator says next.';
 
 interface World extends WorktreeWorld {
   readonly session: string;

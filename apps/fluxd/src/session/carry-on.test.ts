@@ -129,7 +129,7 @@ test('told to go on by the person, it does not hear that its work has ended whil
   hand.tell(opened, { kind: 'background', work }, ended([id]));
   box.command('session.continue', {}, { to: session });
   await hand.gave(2);
-  expect(hand.given[1]?.text).toContain('The person wants you to go on.');
+  expect(hand.given[1]?.text).toContain('The operator wants you to go on.');
   expect(hand.given[1]?.text).not.toContain('A server');
   expect(box.state(session)?.background).toHaveLength(1);
 });

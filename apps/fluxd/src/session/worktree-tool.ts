@@ -51,7 +51,7 @@ const whyNotThere = async (
     const next =
       error instanceof NoBranchError
         ? 'Leave the branch out to get a new one from the default branch.'
-        : 'Check the repo that you named, or tell the person why you have no worktree.';
+        : 'Check the repo that you named, or tell the operator why you have no worktree.';
     return `${whyNoWorktree(error)} Nothing was done. ${next}`;
   }
 };

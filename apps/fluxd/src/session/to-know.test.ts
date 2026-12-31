@@ -141,6 +141,6 @@ test('an agent that lost its history gets it once, in front of the chat and not 
   await again.turns(session, 2);
   expect(texts).toHaveLength(1);
   expect(texts[0]).toMatch(/^\[From the operator, only for you to know\]\n\nNote\.\n\n/u);
-  expect(texts[0]).toContain('The person: one');
+  expect(texts[0]).toContain('The operator: one');
   expect(texts[0]?.match(/Note\./gu)).toHaveLength(1);
 });

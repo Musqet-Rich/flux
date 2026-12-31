@@ -85,7 +85,7 @@ const Question = ({ asked, parts }: Props & { asked: Asked }): ReactElement => {
       <p>
         {builders.length === 0
           ? 'It has no open Builder any more.'
-          : 'A Lead does not close while a Builder of it is open.'}
+          : 'A Lead is not settled or deleted while a Builder of it is open.'}
       </p>
       <Becomes {...{ asked }} />
       {ask.how === 'delete' ? (

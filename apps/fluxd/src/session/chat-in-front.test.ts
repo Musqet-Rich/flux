@@ -51,7 +51,7 @@ test('as long as no agent has read anything, there is nothing to tell', async ()
 
 test('nobody knows whether it read the only message, so it is told', async () => {
   const text = await textOf(user('a', 'Hi.'), ended([], ['a']), user('next', 'And now?'));
-  expect(text).toContain('The person (it may not have been acted on): Hi.');
+  expect(text).toContain('The operator (it may not have been acted on): Hi.');
 });
 
 test('the chat comes first, by who said it, and the message last and once', async () => {
@@ -69,7 +69,7 @@ test('the chat comes first, by who said it, and the message last and once', asyn
   const lines = text.split('\n\n');
   expect(lines.slice(1)).toEqual([
     '<chat>',
-    'The person: Hi.',
+    'The operator: Hi.',
     'You: Hello.',
     'Flux: Work ended.',
     'Flux: Go on.',
@@ -89,8 +89,8 @@ test('a message that may not have been read is told so, and in full however old'
     agent('z'.repeat(61_000)),
     ended(['b']),
   );
-  expect(text).toContain(`The person (it may not have been acted on): ${long}\n`);
-  expect(text).toContain(`The person: ${'x'.repeat(300)} [shortened]\n`);
+  expect(text).toContain(`The operator (it may not have been acted on): ${long}\n`);
+  expect(text).toContain(`The operator: ${'x'.repeat(300)} [shortened]\n`);
   expect(text).toContain('z'.repeat(61_000));
 });
 
@@ -110,7 +110,7 @@ test('one that came back unread and was removed is not told', async () => {
     queued('r', 'removed', null),
     user('next', 'And now?'),
   );
-  expect(text).toContain('The person: Hi.');
+  expect(text).toContain('The operator: Hi.');
   expect(text).not.toContain('Removed.');
 });
 
@@ -162,10 +162,10 @@ test('what was only to be known is told as that, also if nobody knows whether it
     ended([], ['c', 'd']),
     user('next', 'And now?'),
   );
-  expect(text).toContain('The person (only for you to know): The port is 1.');
-  expect(text).toContain('The person: Go on.');
-  expect(text).toContain('The person (only for you to know): The port is 2.');
-  expect(text).toContain('The person (it may not have been acted on): And on.');
+  expect(text).toContain('The operator (only for you to know): The port is 1.');
+  expect(text).toContain('The operator: Go on.');
+  expect(text).toContain('The operator (only for you to know): The port is 2.');
+  expect(text).toContain('The operator (it may not have been acted on): And on.');
 });
 
 test('an order that came back unread is not told, as the agent still gets it', async () => {
@@ -178,6 +178,6 @@ test('an order that came back unread is not told, as the agent still gets it', a
     { kind: 'queue', session, term: 1, body: { ...item, message: { text: 'Only to know.' } } },
     user('next', 'And now?'),
   );
-  expect(text).toContain('The person: Hi.');
+  expect(text).toContain('The operator: Hi.');
   expect(text).not.toContain('Only to know.');
 });

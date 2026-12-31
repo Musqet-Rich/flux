@@ -405,3 +405,14 @@
 .keys dd {
   margin: 0;
 }
+.guide {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.guide dt {
+  font-weight: 600;
+}
+.guide dd {
+  margin: 2px 0 0;
+}

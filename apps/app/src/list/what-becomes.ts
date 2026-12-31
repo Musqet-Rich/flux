@@ -33,12 +33,20 @@ const questionText = ({ state }: SessionRow): string | undefined =>
 const isHeld = ({ state }: SessionRow): boolean =>
   state?.turn?.how === 'stopped' || ['held', 'away', 'cut'].includes(state?.why ?? '');
 
-// Settling ends the agent and all this, as deleting does. But a message that is still given to it opens the
-// session again, and then its agent stays.
+// A message that is still given to it opens the session again, and then its agent stays.
+const isKept = (how: Closing, row: SessionRow): boolean =>
+  how === 'settle' && row.queued > 0 && !isHeld(row);
+
+// Settling ends the agent and all this, as deleting does.
 const backgroundText = (how: Closing, row: SessionRow): string | undefined => {
   if ((row.state?.background ?? []).length === 0) return undefined;
-  const isKept = how === 'settle' && row.queued > 0 && !isHeld(row);
-  return isKept ? 'What it left running goes on.' : 'What it left running is stopped.';
+  return isKept(how, row) ? 'What it left running goes on.' : 'What it left running is stopped.';
+};
+
+// Nobody looks at the pull requests of a session that is settled or deleted.
+const pullRequestText = (how: Closing, row: SessionRow): string | undefined => {
+  const waits = (row.state?.pullRequests ?? []).some((one) => one.waits);
+  return waits && !isKept(how, row) ? 'It no longer waits for its pull request.' : undefined;
 };
 
 const waitingText = (how: Closing, row: SessionRow): string | undefined => {
@@ -77,6 +85,7 @@ export const whatBecomes = (
     turnText(how, row, now),
     questionText(row),
     backgroundText(how, row),
+    pullRequestText(how, row),
     waitingText(how, row),
     worktreeText(how, row, removesMerged),
   ].filter((one) => one !== undefined);

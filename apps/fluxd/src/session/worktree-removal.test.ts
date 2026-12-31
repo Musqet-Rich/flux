@@ -141,7 +141,7 @@ test('a message that comes later gets a new worktree, and the agent hears where 
   await hand.gave(3);
   const [, first, then] = hand.given;
   expect(first?.text).toMatch(
-    /the folder \/a\/worktree, on the branch "flux-1".*go by what the person says next\.$/u,
+    /the folder \/a\/worktree, on the branch "flux-1".*go by what the operator says next\.$/u,
   );
   expect(then).toMatchObject({ id, text: 'two' });
 });

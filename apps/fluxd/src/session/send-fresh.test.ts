@@ -298,3 +298,22 @@ test('of an agent that does not say what it published, the answer says that nobo
   );
   await box.turns(web, 1);
 });
+
+test('one that is refused after the answer is told with the next wake', async () => {
+  const { box, manager, send, worked, hand, cleared } = await world();
+  const web = worked('web', own);
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  hand.answerClean(() => promise);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const sending = send({ to: web, ...anew });
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect((await sending).text).toContain('not decided yet');
+  const id = box.bodies('command').at(-1)?.id;
+  expect(box.store.ordersNotTold(manager)).toEqual([]);
+  resolve(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(cleared(web)).toBe(0);
+  expect(box.store.ordersNotTold(manager)).toMatchObject([
+    { command: { body: { id } }, result: { body: { state: 'refused', code: 'uncommitted' } } },
+  ]);
+});
