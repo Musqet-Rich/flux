@@ -1,19 +1,17 @@
 import { agentHistory } from '../session/agent-history.ts';
-import { backgroundGone } from '../session/background-gone.ts';
 import { type Away, sessionLog } from '../session/session-log.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
-import { sayNoAgent } from '../session/say-no-agent.ts';
+import { NotesKeeper } from '../notes/notes-keeper.ts';
 import { TeamWakes } from '../team/team-wakes.ts';
 import { hasMore } from './has-more.ts';
 import { isToEnd } from './is-to-end.ts';
 import { keepTrying } from './keep-trying.ts';
+import { WithoutAgent } from './without-agent.ts';
 
 const next = (runner: SessionRunner): void => {
   runner.next(true);
 };
-
-const betweenTries = 30_000;
 
 // The runners of this box, each made when its session first has something to do.
 export class SessionRunners {
@@ -22,22 +20,22 @@ export class SessionRunners {
   readonly #poking: ReturnType<typeof keepTrying>;
   readonly #freeing: ReturnType<typeof keepTrying>;
   readonly #takingUp: ReturnType<typeof keepTrying>;
-  // Of the sessions that no agent of this box can run, the end of what the last fluxd left of them.
-  readonly #tidied = new Map<string, Promise<void>>();
-  // Those for which that did not work, to be tried again.
-  // With when that was.
-  readonly #untidied = new Map<string, number>();
+  readonly #withoutAgent: WithoutAgent;
   // The box was away, and the person is asked before a session goes on.
   #away: Away | undefined;
   readonly #wakes: TeamWakes;
+  readonly #notes: NotesKeeper;
   readonly #unwatch: () => void;
   #isClosed = false;
 
   constructor(parts: SessionParts) {
     this.#parts = parts;
+    this.#withoutAgent = new WithoutAgent(parts);
     this.#wakes = new TeamWakes(parts);
+    this.#notes = new NotesKeeper(parts);
     this.#unwatch = parts.log.watch((change) => {
       this.#wakes.changed(change);
+      this.#notes.changed(change);
     });
     this.#poking = keepTrying((session) => {
       this.#run(session);
@@ -96,6 +94,7 @@ export class SessionRunners {
   takeUp(away?: Away): void {
     this.#away = away;
     this.#wakes.started();
+    this.#notes.started();
     for (const session of this.#sessions()) this.#takingUp.now(session);
   }
 
@@ -107,15 +106,7 @@ export class SessionRunners {
 
   // Something may have kept one waiting that is gone now, such as a full disk.
   next(): void {
-    // What goes wrong once more is for the next time.
-    for (const [session, at] of new Map(this.#untidied)) {
-      // Each look reads all processes of the box, and every entry brings one.
-      const waited = this.#parts.now() - at;
-      if (waited >= 0 && waited < betweenTries) continue;
-      this.#untidied.delete(session);
-      this.#tidied.delete(session);
-      this.#endLeftovers(session);
-    }
+    this.#withoutAgent.again();
     this.#takingUp.again();
     this.#poking.again();
     this.#freeing.again();
@@ -127,6 +118,7 @@ export class SessionRunners {
         if (isToEnd(this.#parts, session, runner)) void runner.letGo();
       });
     }
+    this.#lookAtNotes();
   }
 
   // Those that wait only for a time, once that is over. Oftener than all that `next` does.
@@ -140,6 +132,7 @@ export class SessionRunners {
         runner.retry();
       });
     }
+    this.#lookAtNotes();
   }
 
   async renewHistories(): Promise<void> {
@@ -161,7 +154,17 @@ export class SessionRunners {
     this.#isClosed = true;
     this.#unwatch();
     const closing = [...this.#runners.values()].map((one) => one.close());
-    await Promise.all([...closing, ...this.#tidied.values()]);
+    await Promise.all([...closing, this.#withoutAgent.over()]);
+    // Whatever an agent noted down to the last.
+    this.#tryIt(() => {
+      this.#notes.close(this.#runners.keys());
+    });
+  }
+
+  #lookAtNotes(): void {
+    this.#tryIt(() => {
+      this.#notes.look();
+    });
   }
 
   // Of the managers that are to be woken now. The runner of one looks at all else that it takes.
@@ -200,24 +203,7 @@ export class SessionRunners {
       step(runner);
       return;
     }
-    this.#endLeftovers(session);
-    sayNoAgent(this.#parts, session);
-  }
-
-  // An agent that still runs would work on where nobody hears or can stop it. Ending it takes no
-  // agent. The turn stays open until a fluxd that has one can say what was read.
-  #endLeftovers(session: string): void {
-    if (this.#tidied.has(session) || !sessionLog(this.#parts, session).isOurs()) return;
-    const end = async (): Promise<void> => {
-      try {
-        await this.#parts.endLeftovers(session);
-        backgroundGone(this.#parts, session);
-      } catch (error) {
-        this.#untidied.set(session, this.#parts.now());
-        this.#parts.trouble(error);
-      }
-    };
-    this.#tidied.set(session, end());
+    this.#withoutAgent.run(session);
   }
 
   #agentOf(session: string): AgentHere | undefined {

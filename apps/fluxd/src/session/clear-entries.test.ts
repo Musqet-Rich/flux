@@ -1,6 +1,7 @@
 import type { QueueItem, SessionState } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
+import { bareBox } from '../../test/bare-box.ts';
 import { BOX } from '../../test/box-log.ts';
 import { runningBox } from '../../test/running-box.ts';
 import type { Draft } from '../log/log-store.ts';
@@ -28,7 +29,10 @@ const cleared = async (
   await box.sessions.close();
   const log = sessionLog({ box: BOX, log: box.store, now: () => 1000 }, session);
   box.store.append([...queue.map((item) => log.entry('queue', item)), log.change(state)]);
-  return clearEntries(log, { id: 'new', after: 'last' }).at(-1)?.body;
+  return clearEntries({ log: box.store, notes: bareBox.notes }, log, {
+    id: 'new',
+    after: 'last',
+  }).at(-1)?.body;
 };
 
 test('nothing stays of what the agent held, and of what was to be done with that', async () => {

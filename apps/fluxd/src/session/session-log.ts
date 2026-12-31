@@ -21,6 +21,7 @@ type OwnersKind =
   | 'msg.file'
   | 'turn.ended'
   | 'report'
+  | 'notes'
   | 'note'
   | 'session.state';
 

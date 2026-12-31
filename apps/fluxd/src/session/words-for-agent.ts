@@ -3,6 +3,7 @@ import type { QueueItem } from '@flux/protocol';
 import type { Draft } from '../log/log-store.ts';
 import { reportsWaiting } from '../team/reports-waiting.ts';
 import { chatInFront } from './chat-in-front.ts';
+import { notesInFront } from './notes-in-front.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import { standingWords } from './standing-words.ts';
@@ -72,6 +73,8 @@ export const wordsForAgent = (
     const how = { message: id, hasReadNothing };
     const given = isAlone ? undefined : standingWords.withMessage(session, one, how);
     if (given) inFront.push(given.words);
+    // Below the card, if the agent knows nothing of its role any more.
+    if (given?.isAnew === true) inFront.push(...notesInFront(parts, session, one.role));
     const isForgotten = !given && hasReadNothing;
     entries.push(...(given?.entries ?? (isForgotten ? standingWords.forgotten(session, one) : [])));
   }

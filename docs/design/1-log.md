@@ -53,7 +53,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 | `session`      | if about one                             | `<id of the box it was opened on>-<random>`                                                                                   |
 | `term`         | if only the session's owner may write it | the ownership number. On `session.owner` it is the new one (4-session-life, 2.4)                                              |
 
-An entry is at most 256 KB. Longer text is cut there, with the whole of it kept as a detail, and `whole` on the message says so, in a command, in an edit of a queued message and in the queue too. **The owner never gives the agent a cut message:** it fetches the whole one first, and until then the message waits. A `report` status or `notes` that are too long are refused, never cut.
+An entry is at most 256 KB. Longer text is cut there, with the whole of it kept as a detail, and `whole` on the message says so, in a command, in an edit of a queued message and in the queue too. **The owner never gives the agent a cut message:** it fetches the whole one first, and until then the message waits. A `report` status that is too long is refused, never cut. Of `notes` the first 64 KB are kept, with a line that says so, and the file itself is whole (6-director, 2).
 **Order** inside a session, the same on every box: `term`, `stamp`, `log`, `seq`. A `note` by a box that has lost the session carries the term it now knows, so it lands where it was written.
 
 ### 2.3 Which entries count, and "newest wins"

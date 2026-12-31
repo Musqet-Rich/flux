@@ -17,6 +17,10 @@ export const bareBox = {
   search: noSearch,
   pullRequests,
   hasCommand: (): boolean => false,
-  notes: { path: (session: string): string => `/notes/${session}.md` },
+  notes: {
+    path: (session: string): string => `/notes/${session}.md`,
+    begin: (): void => {},
+    read: (): string | undefined => undefined,
+  },
   forget: (): Promise<void> => Promise.resolve(),
 };

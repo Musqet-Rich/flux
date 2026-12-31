@@ -17,7 +17,7 @@ const toContext = (
   runner: () => Pick<SessionRunner, 'isResting'> | undefined,
 ): Outcome | undefined => {
   const log = sessionLog(parts, to);
-  if (name === 'session.clear') return clearCommand(log, runner(), parts.newId);
+  if (name === 'session.clear') return clearCommand(log, runner(), parts);
   if (name !== 'session.compact' || !commands.understands(name, args)) return undefined;
   return compactCommand(log, args);
 };

@@ -1,3 +1,4 @@
+import { bareBox } from '../../test/bare-box.ts';
 import { ids } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
@@ -238,7 +239,7 @@ test('a command that begins a new history does not keep them from the message af
     ...sessionLog({ box: ids.boxOf(session), log: box.store, now: () => 0 }, session),
     chat: () => [],
   };
-  const parts = { log: box.store, attachments: box.attachments, notes: { path: () => '' } };
+  const parts = { log: box.store, attachments: box.attachments, notes: bareBox.notes };
   const first = wordsForAgent(parts, log, {
     id: 'c1',
     from: 'operator',

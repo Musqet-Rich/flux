@@ -1,6 +1,7 @@
 import { agentHistory } from '../session/agent-history.ts';
 import { clearEntries } from '../session/clear-entries.ts';
 import type { SessionLog } from '../session/session-log.ts';
+import type { SessionParts } from '../session/session-parts.ts';
 import type { SessionRunner } from '../session/session-runner.ts';
 import type { Outcome } from './outcome.ts';
 
@@ -10,11 +11,14 @@ import type { Outcome } from './outcome.ts';
 export const clearCommand = (
   log: SessionLog,
   runner: Pick<SessionRunner, 'isResting'> | undefined,
-  newId: () => string,
+  parts: Pick<SessionParts, 'log' | 'notes' | 'newId'>,
 ): Outcome => {
   const state = log.state();
   const last = agentHistory.lastTurn(state);
   const isAtWork = state?.doing !== 'none' || (state.background ?? []).length > 0;
   if (!last || isAtWork || runner?.isResting() !== true) return { refused: 'not_possible' };
-  return { entries: clearEntries(log, { id: newId(), after: last.id }), session: log.session };
+  return {
+    entries: clearEntries(parts, log, { id: parts.newId(), after: last.id }),
+    session: log.session,
+  };
 };
