@@ -7,6 +7,10 @@ export interface Answer {
   sessionId?: string;
   result?: { value?: string };
   exceptionDetails?: object;
+  // Of a picture of the screen.
+  data?: string;
+  // What a screen reader is told of the page.
+  nodes?: { ignored: boolean; role?: { value: string }; name?: { value: string } }[];
 }
 
 // What is read of what a tab says by itself.
@@ -17,6 +21,11 @@ export interface Said {
   backendNodeId?: number;
   // Of a download.
   state?: string;
+  // Of what the console of the page says.
+  type?: string;
+  args?: { value?: unknown; description?: string }[];
+  entry?: { level: string; text: string; url?: string };
+  exceptionDetails?: { text: string; exception?: { description?: string } };
 }
 
 interface Heard {
@@ -31,6 +40,8 @@ export interface Talk {
   // `tab`: which one, or none for the browser itself.
   askIn: (tab: object, method: string, params?: object) => Promise<Answer>;
   hears: (method: string, isIt: (params: Said) => boolean) => Promise<Said>;
+  // Is told each time that the tab says this.
+  follow: (method: string, tell: (params: Said) => void) => void;
 }
 
 // The DevTools protocol over the files 3 and 4 of a browser, until it is gone.
@@ -64,6 +75,11 @@ export const talk = ([, , , to, from]: readonly unknown[], gone: Promise<unknown
     to.write(`${JSON.stringify({ id: last, method, params, ...tab })}\0`);
     return answer.promise;
   };
+  const follow: Talk['follow'] = (method, tell) => {
+    listeners.add((heard) => {
+      if (heard.method === method && heard.params) tell(heard.params);
+    });
+  };
   const hears: Talk['hears'] = async (method, isIt) => {
     const { promise, resolve } = Promise.withResolvers<Said>();
     const listener = (heard: Heard): void => {
@@ -74,5 +90,5 @@ export const talk = ([, , , to, from]: readonly unknown[], gone: Promise<unknown
     listeners.delete(listener);
     return said;
   };
-  return { askIn, hears };
+  return { askIn, hears, follow };
 };

@@ -29,6 +29,13 @@ test.each([
   expect(textOf(one, '.fin span')).toBe(`${word}. Nothing more to do here?`);
 });
 
+test('a stopped one with a message held is not asked whether there is nothing more to do', () => {
+  const message = { text: 'Use white.' };
+  const held = { id: 'q1', from: 'operator', mode: 'queue', status: 'held', turn: null, message };
+  const state = madeState({ turn: { ...turn, how: 'stopped' } });
+  expect(textOf(openChat({ state }, [], [held]), '.fin span')).toBe('Stopped.');
+});
+
 test('the tools of a turn stay below its text, while it is written, after it and at the end', () => {
   const one = openChat({ state: madeState({ run: 'working', doing: 'turn', turn }) });
   const { line } = one.seam;

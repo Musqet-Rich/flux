@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { leaveNothing } from './leave-nothing.ts';
 
 interface Read {
+  // By the id that the agent knows its session by.
+  session: string;
   folder: string;
   text: string;
 }
@@ -19,13 +21,15 @@ export interface MadeUpBox {
   folder: string;
   // Of a project of the person.
   project: string;
+  // Signs in to another account on this box, as a person does in a terminal.
+  signIn: (email: string) => Promise<void>;
   // Every message that an agent has read, in all sessions, and in which folder.
   read: () => Promise<Read[]>;
 }
 
 interface Row {
   cwd: string;
-  message: { content: string | { text?: string }[] };
+  message: { content: string | { type?: string; text?: string }[] };
 }
 
 const script = fileURLToPath(new URL('scripted-claude.ts', import.meta.url));
@@ -63,17 +67,26 @@ export const madeUpBox = async (t: TestContext, relay: string): Promise<MadeUpBo
     folder,
     project,
     env,
+    signIn: (email) => writeFile(join(home, '.claude', 'made-up-sign-in'), email),
     read: async () => {
       const files = await readdir(history);
-      const texts = await Promise.all(files.map((file) => readFile(join(history, file), 'utf8')));
-      return texts
-        .flatMap((text) => text.trimEnd().split('\n'))
-        .map((line) => {
-          const row = JSON.parse(line) as Row;
-          const { content } = row.message;
-          const text = typeof content === 'string' ? content : (content[0]?.text ?? '');
-          return { folder: row.cwd, text };
-        });
+      const all = await Promise.all(
+        files.map(async (file) => {
+          const lines = (await readFile(join(history, file), 'utf8')).trimEnd().split('\n');
+          return lines.map((line) => ({
+            session: basename(file, '.jsonl'),
+            row: JSON.parse(line) as Row,
+          }));
+        }),
+      );
+      return all.flat().flatMap(({ session, row: { cwd, message } }) => {
+        const [first] =
+          typeof message.content === 'string' ? [{ text: message.content }] : message.content;
+        // What a tool said is there too, and is no message.
+        return first?.type === 'tool_result'
+          ? []
+          : { session, folder: cwd, text: first?.text ?? '' };
+      });
     },
   };
 };

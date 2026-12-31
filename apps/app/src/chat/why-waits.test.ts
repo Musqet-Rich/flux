@@ -55,7 +55,12 @@ test('nobody signed in: how to, and look again', () => {
 test('used up: until when, by the first that is back', () => {
   const [one, two] = [noon + 7_200_000, noon + 3_600_000];
   const up = noAccount(stateOf(plan, { outUntil: one }), stateOf(key, { outUntil: two }));
-  expect(up).toEqual({ text: 'The account is used up. It goes on at 13:00.', goOn: 'Look again' });
+  expect(up).toEqual({
+    text: 'The account is used up. It continues at 13:00.',
+    goOn: 'Look again',
+  });
+  const later = noAccount(stateOf(plan, { outUntil: noon + 72 * 3_600_000 }));
+  expect(later?.text).toMatch(/It continues on [A-Z][a-z]+day at \d\d:\d\d\.$/u);
 });
 
 test('only an API account: that it costs, and that it is not used by itself', () => {

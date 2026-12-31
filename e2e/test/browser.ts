@@ -16,10 +16,14 @@ export interface Browser {
   ask: (method: string, params?: object) => Promise<Answer>;
   // Waits for the tab to say this, and gives what it says with it once `isIt`.
   hears: Talk['hears'];
+  // What went wrong in the page until now, by what its console says.
+  errors: readonly string[];
   // Whether it is used with a finger.
   isTouched: boolean;
   // The folder that its downloads go to, gone after the test.
   downloads: string;
+  // Puts a line beside the result of the test, whether it passes or not.
+  note: (text: string) => void;
 }
 
 // A window beside the others, one of nearly the whole screen, and a phone.
@@ -69,15 +73,32 @@ export const startBrowser = async (t: TestContext, size: Size = 'usual'): Promis
     // Its helpers write for a moment longer.
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
-  const { askIn, hears } = talk(chrome.stdio, gone);
+  const { askIn, hears, follow } = talk(chrome.stdio, gone);
   const downloads = join(profile, 'downloads');
   const allowed = { behavior: 'allow', downloadPath: downloads, eventsEnabled: true };
   await askIn({}, 'Browser.setDownloadBehavior', allowed);
   const { targetId } = await askIn({}, 'Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await askIn({}, 'Target.attachToTarget', { targetId, flatten: true });
   const ask: Browser['ask'] = (method, params) => askIn({ sessionId }, method, params);
+  const errors: string[] = [];
+  follow('Runtime.exceptionThrown', ({ exceptionDetails: { text, exception } = { text: '' } }) => {
+    errors.push(`${text} ${exception?.description ?? ''}`);
+  });
+  follow('Runtime.consoleAPICalled', ({ type, args = [] }) => {
+    if (type !== 'error' && type !== 'assert') return;
+    errors.push(args.map(({ value, description }) => description ?? String(value)).join(' '));
+  });
+  // What the browser itself says there, such as a file that is not there.
+  follow('Log.entryAdded', ({ entry }) => {
+    if (entry?.level === 'error') errors.push(`${entry.text} ${entry.url ?? ''}`);
+  });
+  await ask('Runtime.enable');
+  await ask('Log.enable');
   const shape = sizes[size];
   await ask('Emulation.setDeviceMetricsOverride', { ...shape, deviceScaleFactor: 1 });
   await ask('Emulation.setTouchEmulationEnabled', { enabled: shape.mobile });
-  return { ask, hears, isTouched: shape.mobile, downloads };
+  const note: Browser['note'] = (text) => {
+    t.diagnostic(text);
+  };
+  return { ask, hears, errors, isTouched: shape.mobile, downloads, note };
 };

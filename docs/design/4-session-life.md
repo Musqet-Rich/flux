@@ -81,7 +81,7 @@ Two marks work while the owner sleeps: `place` (normal, settled, or snoozed unti
 6. A message waits and there never was a turn: Starting, or Working if its worktree is being made. Such a session is not over, so the app does not ask whether to settle it.
 7. Otherwise Finished.
 
-In the app, the session that is open keeps the place in the list that it had when it was opened, until another is opened or the operator puts it somewhere. The number beside each heading counts it where it really stands.
+In the app, the session that is open keeps the place in the list that it had when it was opened, until another is opened or the operator puts it somewhere. The number beside each heading counts it where it really stands, and the line that stands in an empty Needs you goes by the same number: it names the open session if that is the one counted, says how many in a team need the operator, and says that nothing needs them only if both are none.
 
 **Never settles by itself:** the Director, Leads and Builders; a session in Needs you; one with an unseen result, a message in its queue, or background work.
 

@@ -1,11 +1,17 @@
 // Stands in for Claude Code on the PATH of the built fluxd: the least of what fluxd asks of the real
 // one, in the shapes of `apps/fluxd/test/fixtures/claude`. It answers each message with "re: " and
-// its text, unless its first word is one of those in `scripted-work.ts`.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// its text, unless its first word is one of those in `scripted-work.ts`, or it holds orders as in
+// `scripted-orders.ts`: then it uses the tools of Flux.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
+import { scriptedHistory } from './scripted-history.ts';
 import { scriptedModel } from './scripted-model.ts';
+import { scriptedOrders } from './scripted-orders.ts';
+import type { Order } from './scripted-orders.ts';
+import type { ToolAnswer } from './scripted-tools.ts';
+import { scriptedTools } from './scripted-tools.ts';
 import type { Work } from './scripted-work.ts';
 import { workOf } from './scripted-work.ts';
 
@@ -21,14 +27,14 @@ interface Asked {
     readonly model?: string;
   };
 }
-// What a tool of Flux said.
 interface Answered {
-  readonly mcp_response: { readonly result: { readonly content: readonly object[] } };
+  readonly request_id: string;
+  readonly response: ToolAnswer;
 }
 type Line =
   | ({ readonly type: 'user' } & Given)
   | ({ readonly type: 'control_request' } & Asked)
-  | { readonly type: 'control_response'; readonly response: { readonly response: Answered } };
+  | { readonly type: 'control_response'; readonly response: Answered };
 
 const args = process.argv.slice(2);
 const session = args
@@ -42,16 +48,7 @@ const moved = ({ uuid }: Given, state: string): void => {
   say({ type: 'command_lifecycle', command_uuid: uuid, state });
 };
 
-// What it has read, as the real one keeps it. fluxd looks here for what need not be given again,
-// and the test for what was read twice.
-const history = join(process.env['HOME'] ?? '', '.claude', 'projects', 'made-up');
-const remember = (given: Given): void => {
-  mkdirSync(history, { recursive: true });
-  appendFileSync(
-    join(history, `${session}.jsonl`),
-    `${JSON.stringify({ type: 'user', cwd: process.cwd(), ...given })}\n`,
-  );
-};
+const history = scriptedHistory(session);
 
 // Its words, and how many pictures came with them.
 const textOf = ({ message: { content } }: Given): string => {
@@ -84,18 +81,7 @@ const make = ({ name, text }: { name: string; text: string }): void => {
   const content = [{ tool_use_id: id, type: 'tool_result', content: `File created: ${name}` }];
   say({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
 };
-const givingTool = 'toolu_give';
-// Asks Flux to give this file to the person. It goes on once that is answered.
-const give = (path: string): void => {
-  const tool = 'flux_send_file';
-  const input = { path, note: 'As you asked' };
-  said({ type: 'tool_use', id: givingTool, name: `mcp__flux__${tool}`, input });
-  const call = { 'claudecode/toolUseId': givingTool };
-  const params = { name: tool, arguments: input, _meta: call };
-  const message = { method: 'tools/call', params, jsonrpc: '2.0', id: 1 };
-  const request = { subtype: 'mcp_message', server_name: 'flux', message };
-  say({ type: 'control_request', request_id: 'give', request });
-};
+const tools = scriptedTools({ say, said, history });
 const end = (given: readonly Given[], how: object): void => {
   current = undefined;
   say({ type: 'result', modelUsage: model.used(), ...how });
@@ -103,7 +89,7 @@ const end = (given: readonly Given[], how: object): void => {
 };
 const finished = { subtype: 'success', is_error: false, terminal_reason: 'completed' };
 const begins = (given: Given): void => {
-  remember(given);
+  history.remember(given);
   moved(given, 'started');
 };
 const init = (): void => {
@@ -119,45 +105,90 @@ const compact = (given: Given): void => {
   say({ type: 'system', subtype: 'compact_boundary', compact_metadata: model.compact() });
   end([given], { ...finished, num_turns: 0 });
 };
-const answers = (given: Given, { writes, says, isGiven, before = [] }: Work): void => {
-  begins(given);
-  init();
-  for (const text of before) wrote(text);
-  if (writes !== undefined) make(writes);
-  if (isGiven !== true) write(says);
+
+const finish = (given: Given, says: string): void => {
+  wrote(says);
+  model.use();
+  end([given], finished);
+};
+
+// As in `limit.jsonl`: said by itself, then as the end of a turn that is called a success and is none.
+const runOut = (given: Given, says: string): void => {
+  const limit = { status: 'rejected', resetsAt: 1_900_000_000, rateLimitType: 'five_hour' };
+  say({ type: 'rate_limit_event', rate_limit_info: limit });
+  wrote(says);
+  const refused = { api_error_status: 429, api_error: 'usage_limit_reached', result: says };
+  current = undefined;
+  const how = { subtype: 'success', is_error: true, terminal_reason: 'api_error', ...refused };
+  say({ type: 'result', modelUsage: model.used(), ...how });
+  moved(given, 'cancelled');
+};
+
+// Each after the one before. Gives what was refused.
+const carryOut = async ([order, ...rest]: readonly Order[]): Promise<string[]> => {
+  if (order === undefined) return [];
+  const refused = await tools.carryOut(order);
+  return [...(refused === undefined ? [] : [refused]), ...(await carryOut(rest))];
+};
+
+// A turn in which it uses the tools of Flux, and says what it has to say after that.
+const withTools = async (
+  given: Given,
+  { says, writes, isGiven }: Work,
+  orders: readonly Order[],
+): Promise<void> => {
+  if (isGiven === true) {
+    await tools.call('flux_send_file', { path: writes?.name, note: 'As you asked' });
+  }
+  const all = [says, ...(await carryOut(orders))].join('\n\n');
+  // It was stopped meanwhile.
+  if (current?.given !== given) return;
+  write(all);
+  finish(given, all);
+  next();
+};
+
+// The orders in a message, or what it was told to do once it is woken: that it does the first time.
+const ordersIn = (text: string): { work: Work; orders: readonly Order[] } => {
+  const told = scriptedOrders.told(text);
+  if (!told.isWake) {
+    const isBare = told.words === '' && told.orders.length > 0;
+    return { work: isBare ? { says: 'I did that.' } : workOf(told.words), orders: told.orders };
+  }
+  const before = history.read();
+  const isFirst = !before.some((one) => scriptedOrders.told(one).isWake);
+  const { orders, words } = scriptedOrders.whenWoken(isFirst ? before : []);
+  return { work: { says: words === '' ? 'I have read the reports.' : words }, orders };
 };
 
 const next = (): void => {
   const given = current === undefined ? waiting.shift() : undefined;
   if (given === undefined) return;
   const text = textOf(given);
-  const work = workOf(text);
-  if (text.startsWith('/compact')) compact(given);
-  else {
-    answers(given, work);
-    if (work.begins !== undefined || work.isGiven === true) {
-      current = { given, work };
-      if (work.isGiven === true) give(work.writes?.name ?? '');
-      return;
-    }
-    wrote(work.says);
-    model.use();
-    end([given], finished);
+  if (text.startsWith('/compact')) {
+    compact(given);
+    next();
+    return;
   }
-  next();
-};
-
-// The rest of the turn in which it gave a file.
-const wasGiven = ({ mcp_response: { result } }: Answered): void => {
-  if (current?.work.isGiven !== true) return;
-  const { given, work } = current;
-  const content = [{ tool_use_id: givingTool, type: 'tool_result', content: result.content }];
-  say({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
-  write(work.says);
-  wrote(work.says);
-  model.use();
-  end([given], finished);
-  next();
+  const { work, orders } = ordersIn(text);
+  begins(given);
+  init();
+  if (work.isOut === true) {
+    runOut(given, work.says);
+    next();
+    return;
+  }
+  for (const one of work.before ?? []) wrote(one);
+  if (work.writes !== undefined) make(work.writes);
+  const usesTools = work.isGiven === true || orders.length > 0;
+  if (!usesTools) write(work.says);
+  if (work.begins === undefined && !usesTools) {
+    finish(given, work.says);
+    next();
+    return;
+  }
+  current = { given, work };
+  if (usesTools) void withTools(given, work, orders);
 };
 
 // One that came in the middle of a turn, and is read in it.
@@ -203,12 +234,15 @@ const answer = ({ request_id, request }: Asked): void => {
   next();
 };
 
+const otherSignIn = join(process.env['HOME'] ?? '', '.claude', 'made-up-sign-in');
 const account = {
   loggedIn: true,
   authMethod: 'claude.ai',
   apiProvider: 'firstParty',
-  email: 'somebody@example.com',
-  orgId: '00000000-0000-4000-8000-000000000001',
+  // Another one, once somebody has signed in to that (`made-up-box.ts`).
+  ...(existsSync(otherSignIn)
+    ? { email: readFileSync(otherSignIn, 'utf8'), orgId: '00000000-0000-4000-8000-000000000002' }
+    : { email: 'somebody@example.com', orgId: '00000000-0000-4000-8000-000000000001' }),
 };
 
 if (args.includes('--version')) {
@@ -218,7 +252,7 @@ if (args.includes('--version')) {
 } else {
   // As the real one: a new session needs an id that is not in use, and one to go on with is there.
   // And it reads its settings, or does not start.
-  const isThere = existsSync(join(history, `${session}.jsonl`));
+  const isThere = history.isThere();
   const isAsked = args.some((arg) => arg.startsWith('--resume='));
   if (isThere !== isAsked) throw new TypeError(isThere ? 'this id is in use' : 'no such session');
   const settings = args.find((arg) => arg.startsWith('--settings='))?.slice('--settings='.length);
@@ -231,7 +265,7 @@ if (args.includes('--version')) {
       return;
     }
     if (line.type === 'control_response') {
-      wasGiven(line.response.response);
+      tools.answered(line.response.request_id, line.response.response);
       return;
     }
     waiting.push(line);
