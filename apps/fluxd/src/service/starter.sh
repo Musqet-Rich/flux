@@ -111,12 +111,13 @@ find_node() {
   return 1
 }
 
+# For version $1, which needs $2.
 need_node() {
-  find_node "$current_node" && return
+  find_node "$2" && return
   if [ -n "$older" ]; then
-    fail "fluxd $current needs Node $current_node or later, and $older. Update Node, then try again."
+    fail "fluxd $1 needs Node $2 or later, and $older. Update Node, then try again."
   fi
-  fail "fluxd $current needs Node $current_node or later, and none was found on the PATH or where it is usually installed. Install Node, then try again."
+  fail "fluxd $1 needs Node $2 or later, and none was found on the PATH or where it is usually installed. Install Node, then try again."
 }
 
 # The service has no terminal, so what is said goes to a file that only this user can read. Only as
@@ -136,10 +137,57 @@ to_output_file() {
   printf '%s starting fluxd %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$current"
 }
 
+# When process $1 started, in a form that is part of a name, the same for all who ask.
+start_of() {
+  begun=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null | tr -cs 'A-Za-z0-9' _)
+  printf '%s' "${begun%_}"
+}
+
+# For whoever finds the lock of process $1. Loading an update takes as long as the network needs, but it
+# ends with its fluxd. launchd starts that one again at once, and the way to do that is `service install`.
+refuse_busy() {
+  busy='an update or another way back is under way, so nothing was changed. Loading an update can take up to 15 minutes. Wait for it, or'
+  if /bin/launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -Eq "^.pid = $1\$"; then
+    fail "$busy start the service again, which ends the update: fluxd service install. Then type this again."
+  fi
+  fail "$busy stop fluxd first, then type this again."
+}
+
+# Sees to it that nobody else changes what is installed at the same time. An update does the same
+# (program-lock.ts, which says why this is enough): first a file named after the own process, then the
+# look for others. What a killed one left is taken away.
+take_lock() {
+  own_start=$(start_of $$)
+  [ -n "$own_start" ] || fail 'ps does not work here, so nothing was changed.'
+  lock=$program/.lock-$$-$own_start
+  trap 'rm -f "$lock"' EXIT
+  trap 'exit 1' HUP INT TERM
+  (umask 077 && : >"$lock") 2>/dev/null || fail "$program cannot be written, so nothing was changed."
+  for other in "$program"/.lock-*-*; do
+    [ "$other" != "$lock" ] || continue
+    started=${other##*/.lock-}
+    pid=${started%%-*}
+    started=${started#*-}
+    case $pid in
+    '' | *[!0-9]*) continue ;;
+    esac
+    if kill -0 "$pid" 2>/dev/null; then
+      runs_since=$(start_of "$pid")
+      if [ -z "$runs_since" ] || [ "$runs_since" = "$started" ]; then
+        refuse_busy "$pid"
+      fi
+    fi
+    rm -f "$other"
+  done
+}
+
 go_back() {
   if [ -n "${FLUXD_SESSION-}${FLUX_SESSION-}" ]; then
     fail 'an agent cannot take fluxd back. Type this in a terminal of your own.'
   fi
+  take_lock
+  # Somebody may have changed it until now.
+  read_in_force
   [ -n "$before" ] || fail "there is no version from before to go back to${current:+; $current is the only one}."
   [ -f "$program/versions/$before/fluxd.mjs" ] ||
     fail "version $before is not there any more, so nothing was changed."
@@ -217,19 +265,26 @@ case "$# ${1-} ${2-}" in
   exit
   ;;
 '2 service run') to_output_file ;;
+'4 service node')
+  # For an update, before the version $3 is in force. It runs that Node itself, as a start does.
+  is_version "$3" && is_node_version "$4" || fail 'that is no version.'
+  need_node "$3" "$4"
+  printf '%s\n' "$real_node"
+  exit
+  ;;
 esac
 if [ "$# ${1-} ${2-}" = '2 service node' ]; then
   # For `fluxd service status`, which asks with the PATH of the service. 2 is that nobody knows which
   # Node it takes.
   [ -n "$current" ] || exit 2
-  need_node
+  need_node "$current" "$current_node"
   printf '%s\n' "$node"
   exit
 fi
 [ -n "$current" ] || fail "$program/in-force does not say which version to run. Install fluxd again."
 file=$program/versions/$current/fluxd.mjs
 [ -f "$file" ] || fail "version $current is in force, but $file is not there. Install fluxd again."
-need_node
+need_node "$current" "$current_node"
 PATH=$given
 export PATH
 exec "$real_node" "$file" "$@"

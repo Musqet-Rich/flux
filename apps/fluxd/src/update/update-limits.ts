@@ -13,6 +13,10 @@ export interface UpdateLimits {
   // All of finding one, and all of loading one.
   readonly find: number;
   readonly load: number;
+  // How long the starter may look for a Node, which it asks each that it finds.
+  readonly starter: number;
+  // How long a new version may take to say which one it is.
+  readonly trial: number;
 }
 
 export const updateLimits: UpdateLimits = {
@@ -24,4 +28,6 @@ export const updateLimits: UpdateLimits = {
   file: 300_000,
   find: 120_000,
   load: 900_000,
+  starter: 20_000,
+  trial: 30_000,
 };

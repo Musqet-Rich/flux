@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { installedMark } from '../installed-mark.ts';
 import { outputFile } from '../service/output-file.ts';
 
 // What of a data folder belongs to its box, and what stays when that is set aside (ADR 0069).
@@ -19,9 +20,8 @@ const ofTheSystem = new Set([
   'lost+found',
 ]);
 
-// Of the fluxd that has the folder at the moment, whichever box is in it, of `moving.ts`, what the service
-// has printed, and what is
-// left of a number of the format that was not written to its end.
+// Of the fluxd that has the folder, whichever box is in it, of `moving.ts`, what the service has printed,
+// and what is left of a number of the format that was not written to its end.
 const ofNoBox = new Set([
   'fluxd.lock',
   'fluxd.lock-journal',
@@ -30,6 +30,7 @@ const ofNoBox = new Set([
   'data-format.new',
   outputFile.name,
   outputFile.beforeName,
+  ...installedMark.names,
 ]);
 
 const isKept = (folder: string, name: string): boolean =>

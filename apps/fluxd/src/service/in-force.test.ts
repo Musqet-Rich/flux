@@ -37,3 +37,26 @@ test('a version knows the program it is installed in, and a build from a checkou
   });
   expect(installedProgram(join(folder, 'dist', 'fluxd.mjs'))).toBeUndefined();
 });
+
+test.each([
+  ['', 'current 3.0.0-rc.2 24.11.0\nhighest 3.0.0-rc.2\n'],
+  [
+    'highest 3.0.0-rc.1\n later  what \n\nbefore 3.0.0-rc.1 24.11.0\ncurrent x',
+    'current 3.0.0-rc.2 24.11.0\nhighest 3.0.0-rc.2\n later  what \n',
+  ],
+  [
+    'currently 1\nbeforehand 2',
+    'current 3.0.0-rc.2 24.11.0\nhighest 3.0.0-rc.2\ncurrently 1\nbeforehand 2\n',
+  ],
+])('written anew, %j keeps the lines that it does not know', (text, after) => {
+  expect(inForce.change(text, { current: one, highest: '3.0.0-rc.2' })).toBe(after);
+});
+
+test('what is written is read as the same', () => {
+  const all = {
+    current: one,
+    before: { version: '3.0.0-rc.1', node: '24.12.0' },
+    highest: '3.1.0',
+  };
+  expect(inForce.read(inForce.change('', all))).toEqual(all);
+});

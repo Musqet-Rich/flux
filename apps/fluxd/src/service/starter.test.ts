@@ -196,3 +196,19 @@ test('runs also if the file cannot be opened', async () => {
   const env = { ...asLaunchd, PATH: fluxd.node('node', '24.11.0'), FLUXD_DATA: data };
   expect((await fluxd.run(env, 'service', 'run')).out).toContain('service run');
 });
+
+test('looks for a Node for a version that is still to come', async () => {
+  const newer = join(fluxd.node('.asdf/shims', '26.1.0'), 'node');
+  // Such a tool stands in for Node, and the one that would be run is asked for.
+  const real = join(fluxd.node('real', '26.1.0'), 'node');
+  fluxd.script(newer, `#!/bin/sh\necho "26.1.0 ${real}"\n`);
+  const env = { PATH: fluxd.node('node', '24.11.0') };
+  const ask = (...about: string[]): ReturnType<InstalledFluxd['run']> =>
+    fluxd.run(env, 'service', 'node', ...about);
+  expect((await ask('3.1.0', '26.0.0')).out).toBe(`${real}\n`);
+  const none = await ask('3.1.0', '27.0.0');
+  expect(none).toMatchObject({ code: 1, out: '' });
+  expect(none.error).toContain('fluxd 3.1.0 needs Node 27.0.0 or later');
+  expect(await ask('../x', '24.11.0')).toMatchObject({ code: 1, out: '' });
+  expect(await ask('3.1.0', '24')).toMatchObject({ code: 1, out: '' });
+});

@@ -9,9 +9,9 @@ export interface InstalledVersion {
 // What the file `in-force` in the program's folder says. The starter reads it too, so its shape never
 // changes: a word, a version and, for the first two, the lowest Node. Other lines may come later.
 export interface InForce {
-  readonly current?: InstalledVersion;
+  readonly current?: InstalledVersion | undefined;
   // The one that `fluxd update --back` goes to.
-  readonly before?: InstalledVersion;
+  readonly before?: InstalledVersion | undefined;
   // The highest that this box ever had, also after it went back.
   readonly highest?: string;
 }
@@ -47,4 +47,26 @@ const read = (text: string): InForce => {
   };
 };
 
-export const inForce: { read: typeof read } = { read };
+const known = new Set(['current', 'before', 'highest']);
+
+// The text with this in it. Lines that are not known here stay as they are, as a later version may have
+// written them.
+const change = (
+  text: string,
+  { current, before, highest }: InForce & { readonly current: InstalledVersion },
+): string => {
+  const lineOf = (word: string, one: InstalledVersion | undefined): string[] =>
+    one === undefined ? [] : [`${word} ${one.version} ${one.node}`];
+  const others = text
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !known.has(line.trim().split(/\s+/u)[0] ?? ''));
+  const lines = [
+    ...lineOf('current', current),
+    ...lineOf('before', before),
+    ...(highest === undefined ? [] : [`highest ${highest}`]),
+    ...others,
+  ];
+  return lines.map((line) => `${line}\n`).join('');
+};
+
+export const inForce: { read: typeof read; change: typeof change } = { read, change };
