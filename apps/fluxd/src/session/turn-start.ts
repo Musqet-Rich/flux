@@ -42,7 +42,7 @@ export class TurnStart {
   readonly #steering: Steering;
   readonly #wake: WakeStep;
   #isLooking = false;
-  // What was asked for when something else had to be put right first.
+  // What was asked for when something else had to be put right first, or during a look.
   #isAsked = false;
   // The last start found another sign-in than the look just before it.
   #hasChanged = false;
@@ -67,11 +67,12 @@ export class TurnStart {
   // Nothing if no turn is due. What it gives back never rejects.
   next(again: boolean): Promise<void> | undefined {
     const isAsked = again || this.#isAsked;
-    if (this.#parts.isBroken()) {
+    // The look that is under way began before, so it may not see what this one is asked for.
+    if (this.#parts.isBroken() || this.#isLooking) {
       this.#isAsked = isAsked;
       return undefined;
     }
-    if (this.#isLooking || !this.#isDue() || !this.#mayLook(isAsked)) return undefined;
+    if (!this.#isDue() || !this.#mayLook(isAsked)) return undefined;
     this.#isAsked = false;
     return this.#look(isAsked);
   }
@@ -121,15 +122,20 @@ export class TurnStart {
     if (process.ending) await process.ending;
     this.#isLooking = false;
     if (isBroken() || (!isOver() && dropUnagreed())) {
-      this.#isAsked = isAsked;
+      this.#isAsked ||= isAsked;
       return;
     }
     // Much can have happened meanwhile.
     if (isOver() || !this.#isDue()) return;
     try {
       const verdict = current.judge(looked, process.agreed);
-      if (verdict.go) await this.#goOn(verdict, looked);
-      else this.#wait(verdict, looked);
+      if (verdict.go) {
+        this.#isAsked = false;
+        await this.#goOn(verdict, looked);
+        return;
+      }
+      this.#wait(verdict, looked);
+      if (this.#isAsked) await this.next(true);
     } catch (error) {
       this.#parts.parts.trouble(error);
     }

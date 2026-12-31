@@ -188,3 +188,24 @@ test('another account is picked during a look: the agent of the one before gets 
   expect(starts).toHaveLength(2);
   expect(ends).toBe(1);
 });
+
+// These, one after the other, and then always the last.
+const inTurn = <T>(first: readonly T[], last: T): (() => T) => {
+  const left = first.values();
+  return () => left.next().value ?? last;
+};
+
+test('a "Go on" that comes while it looks is not lost: it looks once more', async () => {
+  const slow = Promise.withResolvers<SignInFound>();
+  const nobody = Promise.resolve(signIns.nobody);
+  const signIn = inTurn([nobody, slow.promise], Promise.resolve<SignInFound>(subscription));
+  const box = await runningBox({ ...scriptedAgent(() => []), signIn });
+  const { session } = box.open('one');
+  await waits(box, session, 'no_account');
+  box.command('session.continue', {}, { to: session });
+  // Somebody signs in now, but that look began before.
+  box.command('session.continue', {}, { to: session });
+  slow.resolve(signIns.nobody);
+  await box.turns(session, 1);
+  expect(box.state(session)).toMatchObject({ run: 'finished', why: null });
+});
