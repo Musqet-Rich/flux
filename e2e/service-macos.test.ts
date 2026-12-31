@@ -5,46 +5,22 @@ import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 
+import { thrownAwayMac } from './test/beside/thrown-away-mac.ts';
 import { type Installed, installFluxd } from './test/install-fluxd.ts';
+import { runningService } from './test/running-service.ts';
 
 // The service with the real launchd, which knows one for each user and not one for each test. So this
 // runs on a machine of GitHub's that is thrown away afterwards, and refuses to run on any other. The
 // job sends the public relay's name to that machine itself. `pnpm run e2e:service`.
-const { env, platform } = process;
-assert.ok(
-  platform === 'darwin' &&
-    env['GITHUB_ACTIONS'] === 'true' &&
-    env['RUNNER_ENVIRONMENT'] === 'github-hosted',
-  'this changes the services of the user, so it runs only on a Mac of GitHub',
-);
+thrownAwayMac();
+
+const { until, pidOf } = runningService;
 
 const service = `gui/${String(process.getuid?.())}/me.fluxagent.fluxd`;
 const file = join(homedir(), 'Library/LaunchAgents/me.fluxagent.fluxd.plist');
-const pause = 200;
-// Until it is so. launchd waits up to 10 seconds before it starts anything again.
-const until = async <T>(
-  what: string,
-  look: () => T | null | Promise<T | null>,
-  looks = 200,
-): Promise<T> => {
-  const found = await look();
-  if (found !== null) return found;
-  assert.ok(looks > 0, `it did not come to this: ${what}`);
-  await delay(pause);
-  return until(what, look, looks - 1);
-};
 
 const modeOf = async (path: string): Promise<number> => (await stat(path)).mode % 0o1000;
-
-// Of the fluxd that has started and answers.
-const pidOf = ({ fluxd }: Installed, not?: number): Promise<number> =>
-  until('fluxd runs as the service', () => {
-    if (fluxd('members').status !== 0) return null;
-    const found = Number(/runs, as process (\d+)/u.exec(fluxd('service', 'status').said)?.[1]);
-    return Number.isNaN(found) || found === not ? null : found;
-  });
 
 const succeeds = ({ fluxd }: Installed, ...args: readonly string[]): string => {
   const { status, said } = fluxd(...args);

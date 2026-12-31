@@ -26,13 +26,16 @@ name: ci
 #                 .github/rulesets/main.json still require all six contexts.
 #                 No ruleset covers v3 yet: there the rule is kept by whoever merges.
 #   e2e           builds everything and starts the built relay and fluxd
-#                 (e2e/start-built.test.ts). The job keeps the name the ruleset
+#                 (e2e/start-built.test.ts). It also tries the guards and the
+#                 comparison of the test with V2 (e2e/beside-guards.test.ts,
+#                 beside-loading.test.ts, beside-faults.test.ts). The job keeps the name the ruleset
 #                 requires. Same trigger rule as check, so it reports on the same
 #                 head SHA.
 #   whole-path    drives the built app in the runner's own Chrome, through the
 #                 built relay and fluxd to a scripted agent
 #                 (e2e/whole-path.test.ts and the e2e/journey-*.test.ts, each
-#                 with a relay, a fluxd and a Chrome of its own). A job of its
+#                 with a relay, a fluxd and a Chrome of its own), and V2 beside
+#                 it (e2e/beside-v2.test.ts, loaded from GitHub by hash). A job of its
 #                 own, so that it holds up no other. Same trigger rule as check.
 #   service       the service of fluxd with the real launchd, on a Mac of GitHub's
 #                 (e2e/service-macos.test.ts, which refuses to run anywhere else).
