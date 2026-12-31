@@ -14,6 +14,9 @@ export interface InForce {
   readonly before?: InstalledVersion | undefined;
   // The highest that this box ever had, also after it went back.
   readonly highest?: string;
+  // The one that was in force until `fluxd update --back` took this box to `current`. The next update takes
+  // the line away.
+  readonly back?: string;
 }
 
 const isNode = (text: string | undefined): text is string =>
@@ -35,25 +38,27 @@ const read = (text: string): InForce => {
     const node = lines.get(word)?.node;
     return version === undefined || !isNode(node) ? undefined : { version, node };
   };
-  const [current, before, highest] = [
+  const [current, before, highest, back] = [
     installed('current'),
     installed('before'),
     versionOf('highest'),
+    versionOf('back'),
   ];
   return {
     ...(current && { current }),
     ...(before && { before }),
     ...(highest !== undefined && { highest }),
+    ...(back !== undefined && { back }),
   };
 };
 
-const known = new Set(['current', 'before', 'highest']);
+const known = new Set(['current', 'before', 'highest', 'back']);
 
 // The text with this in it. Lines that are not known here stay as they are, as a later version may have
 // written them.
 const change = (
   text: string,
-  { current, before, highest }: InForce & { readonly current: InstalledVersion },
+  { current, before, highest }: Omit<InForce, 'back'> & { readonly current: InstalledVersion },
 ): string => {
   const lineOf = (word: string, one: InstalledVersion | undefined): string[] =>
     one === undefined ? [] : [`${word} ${one.version} ${one.node}`];

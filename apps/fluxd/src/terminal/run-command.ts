@@ -3,6 +3,7 @@ import { installedProgram } from '../service/installed-program.ts';
 import { launchd } from '../service/launchd.ts';
 import { serviceCommand } from '../service/service-command.ts';
 import { StartError } from '../start-error.ts';
+import { aboutBack } from '../update/about-back.ts';
 import type { AtTerminal } from './data-command.ts';
 import { dataCommand } from './data-command.ts';
 import { terminalClient } from './terminal-client.ts';
@@ -34,6 +35,11 @@ export const runCommand = async (
   if (ofService !== undefined) {
     const program = installedProgram(import.meta.filename);
     return serviceCommand.run(ofService, program, { ...at, launchd: launchdHere() });
+  }
+  if (args.join(' ') === 'update about-back') {
+    // Only the starter asks this, so it is not among the commands that are shown.
+    at.print(await aboutBack(at));
+    return 0;
   }
   const command = terminalCommand(args);
   if (command === undefined) return undefined;

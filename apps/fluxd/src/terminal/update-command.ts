@@ -38,7 +38,11 @@ const words = (value: BoxUpdate, store: LogStore): string | undefined => {
       value.passedOver === true
         ? 'Something that calls itself newer still is not signed as a release of fluxd is, so it is left out.\n'
         : '';
-    return `${passedOver}Loading ${version} and checking it. It goes on if you close this terminal.`;
+    const takenBack =
+      value.takenBack === true
+        ? `${version} is the one that this box was taken back from. It is put in force again now.\n`
+        : '';
+    return `${passedOver}${takenBack}Loading ${version} and checking it. It goes on if you close this terminal.`;
   }
   if (value.state === 'waiting') return waitsFor(value, store);
   if (value.state === 'restarting') {

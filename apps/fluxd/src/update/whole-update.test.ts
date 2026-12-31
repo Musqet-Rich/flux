@@ -1,4 +1,6 @@
 // @full-writes
+import { utimesSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 import { wholeUpdate } from '../../test/whole-update.ts';
@@ -50,4 +52,22 @@ test('not a service: it says that it waits for the next start until that came', 
   await end();
   await box.start(next, here);
   expect(box.said()).toMatchObject({ state: 'updated', version: next });
+});
+
+test('the operator goes back from it: the box says so, asks nothing, and offers it only as that', async () => {
+  const { box, fluxd, here } = await wholeUpdate();
+  fluxd.publish(next);
+  const end = await box.start(old, here);
+  box.update();
+  await expect.poll(() => box.said()?.state, { timeout: 4000 }).toBe('restarting');
+  await end();
+  expect((await fluxd.installed.run({}, 'update', '--back')).code).toBe(0);
+  // By the clock of this box, which is not that of the disk.
+  utimesSync(join(fluxd.installed.program, 'in-force'), 1_800_000_000, 1_800_000_000);
+  await box.start(old, here, here.wentBack());
+  expect(box.said()).toMatchObject({ state: 'taken_back', version: next });
+  box.update({ look: true });
+  await expect.poll(() => box.said()?.state).toBe('found');
+  expect(box.said()).toMatchObject({ version: next, takenBack: true });
+  expect(box.faults).toEqual([]);
 });

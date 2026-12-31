@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { chmodSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { holdFolder } from '../hold-folder.ts';
@@ -39,13 +39,23 @@ const goOut = (folder: string, out: string): void => {
   }
 };
 
+// It may have been open to others where it was, and a start looks at that before the box comes.
+const closeKey = (folder: string): void => {
+  const key = join(folder, 'key');
+  if (statSync(key).mode % 0o100 !== 0) chmodSync(key, 0o600);
+};
+
 const comeIn = (from: string, folder: string): void => {
-  if (moveFiles.isThere(from)) moveFiles.all(from, folder);
+  if (moveFiles.isThere(from)) {
+    dataFormat.makeWay(folder, from);
+    moveFiles.all(from, folder);
+  }
   if (!whatStays.hasKey(folder)) {
     throw new StartError(
       `the box in ${from} was being put back into ${folder}, but its key is in neither of them. Put ${from} back where it was and start fluxd again. If it is gone for good, delete ${moveMark.pathIn(folder)} and move what is in ${folder}, but for \`worktrees\` and \`files\`, to another place.`,
     );
   }
+  closeKey(folder);
   if (!moveFiles.isThere(from)) return;
   for (const name of ['fluxd.lock', 'fluxd.lock-journal']) {
     rmSync(join(from, name), { force: true });
@@ -67,13 +77,17 @@ const holdingIn = (folder: string, move: Move, act: () => void): void => {
 };
 
 const goOn = (folder: string, move: Move): void => {
+  const { format } = move;
   const beside = (name: string): string => join(dirname(folder), name);
   if (move.out !== undefined) {
     goOut(folder, beside(move.out));
     // From here on what is in the folder is what has come.
-    if (move.in !== undefined) moveMark.write(folder, { in: move.in, gone: move.out });
+    if (move.in !== undefined || format !== undefined) {
+      moveMark.write(folder, { in: move.in, gone: move.out, format });
+    }
   }
   if (move.in !== undefined) comeIn(beside(move.in), folder);
+  if (format !== undefined) dataFormat.write(folder, format);
   moveMark.remove(folder);
 };
 
@@ -95,8 +109,7 @@ const begin = (folder: string, move: Move): void => {
     if (move.in !== undefined) {
       refuseOtherDisks.in(join(dirname(folder), move.in), folder);
     }
-    // Without a box it says nothing, and the one that comes may bring its own.
-    if (!whatStays.hasBox(folder)) dataFormat.remove(folder);
+    if (!whatStays.hasBox(folder)) dataFormat.refuseOther(folder);
     moveMark.write(folder, move);
     goOn(folder, move);
   });

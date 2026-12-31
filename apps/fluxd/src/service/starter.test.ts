@@ -116,7 +116,9 @@ test.each([
 test('without `in-force` nothing runs, and there is nothing to go back to', async () => {
   rmSync(join(fluxd.program, 'in-force'));
   expect((await fluxd.run({})).error).toContain('does not say which version to run');
-  expect((await fluxd.run({}, 'update', '--back')).error).toContain('to go back to.\n');
+  expect((await fluxd.run({}, 'update', '--back')).error).toContain(
+    'to go back to, so nothing was changed.\n',
+  );
 });
 
 test('takes a file whose last line has no end', async () => {

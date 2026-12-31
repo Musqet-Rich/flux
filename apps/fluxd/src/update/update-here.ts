@@ -6,6 +6,7 @@ import type { UpdateHere } from './box-updates.ts';
 import type { FromElsewhere } from './find-release.ts';
 import { findRelease } from './find-release.ts';
 import { placeRelease } from './place-release.ts';
+import { wentBack } from './went-back.ts';
 
 export interface HereOptions extends Pick<UpdateHere, 'isService' | 'restart'> {
   readonly env: NodeJS.ProcessEnv;
@@ -31,6 +32,7 @@ export const updateHere = ({
 }: HereOptions): UpdateHere => ({
   isService,
   restart,
+  wentBack: () => wentBack(file),
   find: (signal) => {
     const program = installedProgram(file);
     // A build from a checkout is told so by its version, and any other one here.

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { holdFolder } from '../hold-folder.ts';
 import { StartError } from '../start-error.ts';
 import { startTrouble } from '../start-trouble.ts';
-import { asideFolders } from './aside-folders.ts';
+import { type AsideFolder, asideFolders } from './aside-folders.ts';
 import { dataFormat } from './data-format.ts';
 import { moving } from './moving.ts';
 import { whatStays } from './what-stays.ts';
@@ -26,11 +26,11 @@ const held = <T>(folder: string, act: () => T): T => {
   }
 };
 
-// The same as `set`, for who holds the folder already.
-const setHeld = (folder: string): string | undefined => {
+// The same as `set`, for who holds the folder already. With `format`, the folder is then one of this format.
+const setHeld = (folder: string, format?: number): string | undefined => {
   if (!whatStays.hasBox(folder)) return undefined;
   const out = asideFolders.next(folder);
-  moving.begin(folder, { out });
+  moving.begin(folder, { out, format });
   return join(dirname(folder), out);
 };
 
@@ -46,13 +46,16 @@ export interface PutBack {
   readonly aside: string | undefined;
 }
 
+// The one that would come back if none is named. One after the other is looked at, so a damaged one is in the
+// way only if it is the one that would come.
+const last = (folder: string, format = rcFormat): AsideFolder | undefined =>
+  asideFolders
+    .all(folder)
+    .find(({ path }) => whatStays.hasKey(path) && dataFormat.read(path) === format);
+
 const pick = (folder: string, name: string | undefined): string => {
-  const all = asideFolders.all(folder);
-  // One after the other, so a damaged one is in the way only if it is the one that would come.
   const found =
-    name === undefined
-      ? all.find(({ path }) => whatStays.hasKey(path) && dataFormat.read(path) === rcFormat)
-      : all.find((one) => one.name === name);
+    name === undefined ? last(folder) : asideFolders.all(folder).find((one) => one.name === name);
   if (found === undefined) {
     throw new StartError(
       name === undefined
@@ -73,20 +76,24 @@ const pick = (folder: string, name: string | undefined): string => {
   );
 };
 
+// Puts back the one of this name, which has this format. For who holds the folder already.
+const putBackHeld = (folder: string, back: string, format = rcFormat): PutBack => {
+  const out = whatStays.hasBox(folder) ? asideFolders.next(folder) : undefined;
+  moving.begin(folder, { out, in: back, format });
+  const beside = (one: string): string => join(dirname(folder), one);
+  return { from: beside(back), aside: out === undefined ? undefined : beside(out) };
+};
+
 // Puts a box back that was set aside: the one of this name, or else the last one that this fluxd can
 // read. The box that is in the data folder is set aside in its turn. Refuses while a fluxd runs on the
 // folder.
 const putBack = (folder: string, name?: string): PutBack =>
-  held(folder, () => {
-    const back = pick(folder, name);
-    const out = whatStays.hasBox(folder) ? asideFolders.next(folder) : undefined;
-    moving.begin(folder, { out, in: back });
-    const beside = (one: string): string => join(dirname(folder), one);
-    return { from: beside(back), aside: out === undefined ? undefined : beside(out) };
-  });
+  held(folder, () => putBackHeld(folder, pick(folder, name)));
 
-export const aside: { set: typeof set; setHeld: typeof setHeld; putBack: typeof putBack } = {
-  set,
-  setHeld,
-  putBack,
-};
+export const aside: {
+  set: typeof set;
+  setHeld: typeof setHeld;
+  last: typeof last;
+  putBack: typeof putBack;
+  putBackHeld: typeof putBackHeld;
+} = { set, setHeld, last, putBack, putBackHeld };

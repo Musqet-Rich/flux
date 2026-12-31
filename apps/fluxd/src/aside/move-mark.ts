@@ -14,6 +14,9 @@ export interface Move {
   readonly in?: string | undefined;
   // Where all has gone `out` to already, while the other one comes.
   readonly gone?: string | undefined;
+  // The `rcFormat` that the folder has once all is done. It is written before this mark goes. So whoever comes
+  // next never finds a folder of which nothing says that a box was in it.
+  readonly format?: number | undefined;
 }
 
 const pathIn = (folder: string): string => join(folder, 'moving');
@@ -22,6 +25,10 @@ const isName = (name: unknown): name is string | undefined =>
   name === undefined ||
   (typeof name === 'string' && name === basename(name) && /\.aside-\d+$/u.test(name));
 
+const isFormat = (format: unknown): format is number | undefined =>
+  format === undefined ||
+  (typeof format === 'number' && Number.isInteger(format) && format >= 0 && format < 1e9);
+
 const parse = (text: string): Move | undefined => {
   try {
     const data: unknown = JSON.parse(text);
@@ -29,8 +36,12 @@ const parse = (text: string): Move | undefined => {
     const out = 'out' in data ? data.out : undefined;
     const back = 'in' in data ? data.in : undefined;
     const gone = 'gone' in data ? data.gone : undefined;
-    if (out === undefined && back === undefined) return undefined;
-    return isName(out) && isName(back) && isName(gone) ? { out, in: back, gone } : undefined;
+    const format = 'format' in data ? data.format : undefined;
+    if (out === undefined && back === undefined && gone === undefined) return undefined;
+    if (!isFormat(format)) return undefined;
+    return isName(out) && isName(back) && isName(gone)
+      ? { out, in: back, gone, format }
+      : undefined;
   } catch {
     return undefined;
   }

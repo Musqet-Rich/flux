@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import type { OwnFormat } from '../src/aside/match-format.ts';
 import { takeFolder } from '../src/aside/take-folder.ts';
 import { openDataFolder } from '../src/open-data-folder.ts';
 import { tempFolder } from './temp-folder.ts';
@@ -13,8 +14,9 @@ export interface PlainBox {
   readonly put: (files: Readonly<Record<string, string>>) => void;
   // All files under `around`, but for what a cut-off write and the lock leave.
   readonly files: () => Record<string, string>;
-  // What a start does before it opens the box. Gives what it said.
-  readonly start: () => string[];
+  // What a start does before it opens the box, also of a fluxd with another `rcFormat` and after `fluxd
+  // update --back`. Gives what it said.
+  readonly start: (format?: OwnFormat) => string[];
 }
 
 // The files of a box, told apart by its name, in the format that this fluxd says it has.
@@ -53,8 +55,9 @@ export const plainBox = async (
           .toSorted()
           .map((name) => [name, readFileSync(join(around, name), 'utf8')]),
       ),
-    start: () => {
-      takeFolder(openDataFolder({ FLUXD_DATA: folder }, join(around, 'home'), warn), warn)();
+    start: (format) => {
+      const path = openDataFolder({ FLUXD_DATA: folder }, join(around, 'home'), warn);
+      takeFolder(path, warn, format ?? { isBack: false })();
       return said.splice(0);
     },
   };

@@ -28,9 +28,14 @@ const command = (more: Partial<EntryBodies['command']> = {}, isBegun = true): st
   world.log.store.append([{ kind: 'command', body }, ...(isBegun ? [begun] : [])]);
   return id;
 };
-const start = (version: string, store: ToFinish['store'] = world.log.store): (() => void) =>
+const start = (
+  version: string,
+  store: ToFinish['store'] = world.log.store,
+  went?: ToFinish['went'],
+): (() => void) =>
   finishUpdate({
     store,
+    went,
     box: BOX,
     version,
     fault: (error) => {
@@ -38,16 +43,24 @@ const start = (version: string, store: ToFinish['store'] = world.log.store): (()
     },
   });
 
-test.each(['waiting', 'restarting', 'placed', 'found', 'failed'] as const)(
+test.each(['waiting', 'restarting', 'placed', 'found', 'failed', 'taken_back'] as const)(
   'left at `%s` and it runs now: it was updated',
   (state) => {
-    left({ state, version: next, checkedAt: 7, sessions: [`${BOX}-one`], until: 9 });
+    left({
+      state,
+      version: next,
+      checkedAt: 7,
+      takenBack: true,
+      sessions: [`${BOX}-one`],
+      until: 9,
+    });
     start(next);
     // When it last looked stays.
     expect(world.said()).toEqual({
       state: 'updated',
       checkedAt: 7,
       version: next,
+      takenBack: null,
       sessions: null,
       until: null,
       why: null,
@@ -77,6 +90,39 @@ test.each([
   left(...values);
   start(before);
   expect(world.allSaid()).toHaveLength(values.length);
+});
+
+// The world says everything at this moment.
+const wentAt = (since: number): ToFinish['went'] => ({ from: next, since });
+
+test.each(['loading', 'waiting', 'restarting', 'placed', 'found', 'failed', 'updated'] as const)(
+  'left at `%s` and the operator went back from it since: it was taken back',
+  (state) => {
+    left({ state, version: next, checkedAt: 7 });
+    start(before, undefined, wentAt(1000));
+    expect(world.said()).toMatchObject({ state: 'taken_back', version: next, checkedAt: 7 });
+    // Once.
+    start(before, undefined, wentAt(1000));
+    expect(world.allSaid()).toEqual([state, 'taken_back']);
+  },
+);
+
+test('that nothing is newer was said by the one that was taken back, so it holds no longer', () => {
+  left({ state: 'updated', version: next }, { state: 'newest', version: null, checkedAt: 7 });
+  start(before, undefined, wentAt(1000));
+  expect(world.said()).toMatchObject({ state: 'taken_back', version: next, checkedAt: 7 });
+});
+
+test('one that is newer still stays on offer after going back', () => {
+  left({ state: 'found', version: '3.0.0-rc.3' });
+  start(before, undefined, wentAt(1000));
+  expect(world.allSaid()).toEqual(['found']);
+});
+
+test('a new try of it that was cut off has failed', () => {
+  left({ state: 'waiting', version: next, takenBack: true });
+  start(before, undefined, wentAt(999));
+  expect(world.said()).toMatchObject({ state: 'failed', version: next, takenBack: true });
 });
 
 test('the commands that it had begun are done, and no others', () => {

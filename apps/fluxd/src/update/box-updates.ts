@@ -8,6 +8,7 @@ import type { Finding, FoundRelease } from './find-release.ts';
 import type { PlacedRelease, Placing } from './place-release.ts';
 import { saidUpdate } from './said-update.ts';
 import { waitForTurns } from './wait-for-turns.ts';
+import type { WentBack } from './went-back.ts';
 
 // What an update has to do with outside the log of its box.
 export interface UpdateHere {
@@ -15,6 +16,8 @@ export interface UpdateHere {
   readonly isService: boolean;
   readonly find: (signal: AbortSignal) => Promise<Finding>;
   readonly place: (release: FoundRelease, signal: AbortSignal) => Promise<Placing>;
+  // The version that the operator took this box back from, if no update came after that.
+  readonly wentBack: () => WentBack | undefined;
   // Ends fluxd, as a signal would.
   readonly restart: () => void;
 }
@@ -44,6 +47,7 @@ interface Run extends HowToUpdate {
   version?: string;
   checkedAt?: number;
   passedOver?: true;
+  takenBack?: true;
   // Of a look: the version that waits for the next start.
   readonly placed?: string | undefined;
 }
@@ -89,7 +93,9 @@ export class BoxUpdates {
   // way.
   begin(how: HowToUpdate): Promise<BoxUpdate> | undefined {
     if (this.#run || this.#ending.signal.aborted) return undefined;
-    const placed = how.look === true ? this.#placed : undefined;
+    // One that was gone back from does not wait any more, also if fluxd was not started again since.
+    const isWaiting = this.#placed !== this.#parts.wentBack()?.from;
+    const placed = how.look === true && isWaiting ? this.#placed : undefined;
     const run: Run = { ...how, isNow: how.now === true, placed };
     this.#run = run;
     const going = this.#whole(run);
@@ -141,7 +147,7 @@ export class BoxUpdates {
   }
 
   async #go(run: Run): Promise<BoxUpdate> {
-    const { find, place, now, isService } = this.#parts;
+    const { find, place, now, isService, wentBack } = this.#parts;
     const { signal } = this.#ending;
     // Or a fluxd that is ended meanwhile would leave nothing of what waits for the next start.
     if (run.placed === undefined) this.#say(run, { state: 'looking' });
@@ -156,6 +162,7 @@ export class BoxUpdates {
     run.checkedAt = now();
     run.version = finding.release.manifest.version;
     if (finding.newerNotTrusted) run.passedOver = true;
+    if (run.version === wentBack()?.from) run.takenBack = true;
     if (run.look === true) return this.#value(run, { state: 'found' });
     this.#say(run, { state: 'loading' });
     const placing = await place(finding.release, signal);
@@ -211,11 +218,12 @@ export class BoxUpdates {
     return this.#value(run, { state: 'failed', why });
   }
 
-  #value({ version, checkedAt, passedOver }: Run, value: BoxUpdate): BoxUpdate {
+  #value({ version, checkedAt, passedOver, takenBack }: Run, value: BoxUpdate): BoxUpdate {
     return {
       ...(version !== undefined && { version }),
       ...(checkedAt !== undefined && { checkedAt }),
       ...(passedOver && { passedOver }),
+      ...(takenBack && { takenBack }),
       ...value,
     };
   }

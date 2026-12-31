@@ -2,6 +2,7 @@ import type { UpdateHere } from '../src/update/box-updates.ts';
 import type { Finding, FoundRelease } from '../src/update/find-release.ts';
 import type { NotPlaced } from '../src/update/not-placed.ts';
 import type { Switched } from '../src/update/place-release.ts';
+import type { WentBack } from '../src/update/went-back.ts';
 import { bell } from './bell.ts';
 import { madeRelease } from './made-release.ts';
 
@@ -17,6 +18,8 @@ export interface HandUpdate {
   finding: Finding;
   placing: NotPlaced | undefined;
   switched: Switched;
+  // If the operator went back.
+  went: WentBack | undefined;
   // What happens in each before it is over.
   during: Partial<Record<UpdateStep, () => unknown>>;
 }
@@ -48,9 +51,11 @@ export const handUpdate = (isService = true): HandUpdate => {
     finding: found,
     placing: undefined,
     switched: { ok: true },
+    went: undefined,
     during: {},
     here: {
       isService,
+      wentBack: () => hand.went,
       find: async () => {
         await step('find');
         return hand.finding;

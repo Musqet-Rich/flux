@@ -1,11 +1,12 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   // Root project: type-checks the tooling config files, the scripts and the end-to-end tests under
-  // e2e/. They import nothing from the packages, but for scripts/release/, which makes a manifest
-  // with fluxd's own src/release/. They run under Node and must not share a program with
-  // browser source (see apps/app/tsconfig.json). Globs, not a file list, so a new config file is
-  // checked the day it lands. Each package has its own tsconfig.json and is checked separately;
-  // there is no `tsc -b` solution and no project references, by design.
+  // e2e/. They import nothing from the packages, but for scripts/release/, e2e/test/made-manifest.ts
+  // and e2e/test/place-broken.ts, which make and place a release with fluxd's own source. They run
+  // under Node and must not share a program with browser source (see apps/app/tsconfig.json). Globs,
+  // not a file list, so a new config file is checked the day it lands. Each package has its own
+  // tsconfig.json and is checked separately; there is no `tsc -b` solution and no project
+  // references, by design.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"]

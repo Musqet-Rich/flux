@@ -57,6 +57,17 @@ test('it does not go below the highest one that this box has had', async () => {
   expect(await find(signal)).toEqual({ ok: false, why: 'none' });
 });
 
+test('after going back it still offers that version, and knows it for the one', async () => {
+  releases.publish('3.0.0-rc.3');
+  fluxd.inForce('current 3.0.0-rc.2 24.11.0', 'back 3.0.0-rc.3', 'highest 3.0.0-rc.3');
+  const { find, wentBack } = here();
+  expect(await find(signal)).toMatchObject({
+    ok: true,
+    release: { manifest: { version: '3.0.0-rc.3' } },
+  });
+  expect(wentBack()?.from).toBe('3.0.0-rc.3');
+});
+
 test('one that no installer put here says so, and asks for nothing', async () => {
   const release = await released();
   releases.asked.length = 0;

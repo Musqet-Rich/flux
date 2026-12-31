@@ -6,9 +6,12 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+
+import type { WentBack } from '../update/went-back.ts';
 
 // When this box was last awake, and whether an update ended it: two small files in the data folder.
 // They are no entries of the log, as one a minute would be copied to every box for ever
@@ -22,7 +25,8 @@ export interface LastAwake {
   readonly hasMark: () => boolean;
   // Whether that update was to this version. If another one starts, fluxd was ended before the switch, and
   // nobody can say by what.
-  readonly isUpdate: (version: string) => boolean;
+  // One that was taken back before its version got to the mark counts too, but not a new try of the same.
+  readonly isUpdate: (version: string, went?: WentBack) => boolean;
   // Leaves it, right before the switch to this version.
   readonly markUpdate: (version: string) => void;
   // Throws if it is still there.
@@ -66,7 +70,11 @@ export const lastAwake = (folder: string): LastAwake => {
       replace(note, `${String(Math.max(0, Math.trunc(time)))}\n`);
     },
     hasMark: () => existsSync(mark),
-    isUpdate: (version) => textOf(mark) === `${version}\n`,
+    isUpdate: (version, went) => {
+      const text = textOf(mark);
+      if (text === `${version}\n`) return true;
+      return text === `${went?.from ?? ''}\n` && statSync(mark).mtimeMs <= (went?.since ?? 0);
+    },
     markUpdate: (version) => {
       replace(mark, `${version}\n`);
     },

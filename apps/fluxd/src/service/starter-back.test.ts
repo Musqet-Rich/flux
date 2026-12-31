@@ -27,14 +27,17 @@ test('goes back without any Node, keeps the lines it does not know, and only onc
   );
   const back = await fluxd.run({ PATH: '/none' }, 'update', '--back');
   expect(back).toMatchObject({ code: 0, error: '' });
-  expect(back.out).toBe(
-    'fluxd 3.0.0-rc.1 is in force again, in place of 3.0.0-rc.2.\nIf a fluxd of this program runs, stop it and start it again.\n',
+  expect(back.out).toMatch(
+    /^fluxd 3\.0\.0-rc\.1 is in force again, in place of 3\.0\.0-rc\.2\.\nfluxd 3\.0\.0-rc\.1 did not say what becomes of the data\. .*\nIf a fluxd of this program runs, stop it and start it again\.\n$/u,
   );
-  const now = 'current 3.0.0-rc.1 24.11.0\nlater something new\nhighest 3.0.0-rc.2\n';
+  const now =
+    'current 3.0.0-rc.1 24.11.0\nback 3.0.0-rc.2\nlater something new\nhighest 3.0.0-rc.2\n';
   expect(fluxd.read(join(fluxd.program, 'in-force'))).toBe(now);
   const again = await fluxd.run({ PATH: '/none' }, 'update', '--back');
   expect(again).toMatchObject({ code: 1, out: '' });
-  expect(again.error).toContain('no version from before to go back to; 3.0.0-rc.1 is the only one');
+  expect(again.error).toBe(
+    'fluxd: 3.0.0-rc.1 is in force, and it was gone back to from 3.0.0-rc.2 already, so nothing was changed. If the other one still runs, stop it and start fluxd again. To go on to a newer version: fluxd update\n',
+  );
   expect(fluxd.read(join(fluxd.program, 'in-force'))).toBe(now);
   expect(fluxd.asked()).toEqual([]);
 });
@@ -45,6 +48,19 @@ test('goes back also if the version in force has no files, or cannot be read', a
   fluxd.inForce('current what', 'before 3.0.0-rc.1 24.11.0');
   const { out } = await fluxd.run({}, 'update', '--back');
   expect(out).toMatch(/^fluxd 3\.0\.0-rc\.1 is in force again\.\n/u);
+});
+
+test('says only which version it went back from last', async () => {
+  fluxd.inForce(
+    'current 3.0.0-rc.2 24.11.0',
+    'before 3.0.0-rc.1 24.11.0',
+    'back 3.0.0-rc.0',
+    'highest 3.0.0-rc.2',
+  );
+  expect((await fluxd.run({}, 'update', '--back')).code).toBe(0);
+  expect(fluxd.read(join(fluxd.program, 'in-force'))).toBe(
+    'current 3.0.0-rc.1 24.11.0\nback 3.0.0-rc.2\nhighest 3.0.0-rc.2\n',
+  );
 });
 
 test('does not go back to files that are gone, nor for an agent', async () => {

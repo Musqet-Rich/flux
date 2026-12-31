@@ -18,6 +18,7 @@ test.each([
   ['current ../3 24.11.0', {}],
   ['current 3.0.0-rc.2 24.11', {}],
   ['highest', {}],
+  ['back 3.0.0-rc.2\n', { back: '3.0.0-rc.2' }],
 ])('%j', (text, says) => {
   expect(inForce.read(text)).toEqual(says);
 });
@@ -41,7 +42,7 @@ test('a version knows the program it is installed in, and a build from a checkou
 test.each([
   ['', 'current 3.0.0-rc.2 24.11.0\nhighest 3.0.0-rc.2\n'],
   [
-    'highest 3.0.0-rc.1\n later  what \n\nbefore 3.0.0-rc.1 24.11.0\ncurrent x',
+    'highest 3.0.0-rc.1\nback 3.0.0-rc.1\n later  what \n\nbefore 3.0.0-rc.1 24.11.0\ncurrent x',
     'current 3.0.0-rc.2 24.11.0\nhighest 3.0.0-rc.2\n later  what \n',
   ],
   [

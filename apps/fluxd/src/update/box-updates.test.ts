@@ -183,3 +183,24 @@ test('with the mark it notes that the box was awake, for the next start', async 
   await updates.begin({});
   expect(noted()).toBe(1000);
 });
+
+test('a look says no longer that a version waits for the next start once the operator went back from it', async () => {
+  world = await updateWorld(false);
+  const { hand, updates, said } = world;
+  await updates.begin({});
+  hand.went = { from: version, since: 0 };
+  await updates.begin({ look: true });
+  expect(said()).toMatchObject({ state: 'found', version, takenBack: true });
+});
+
+test('one that the operator went back from is found and taken as that, and no other one is', async () => {
+  const { hand, updates, said } = world;
+  hand.went = { from: version, since: 0 };
+  expect(await updates.begin({ look: true })).toMatchObject({ state: 'found', takenBack: true });
+  expect(await updates.begin({})).toMatchObject({ state: 'restarting', version, takenBack: true });
+  const other = await updateWorld();
+  other.hand.went = { from: '3.0.0-rc.1', since: 0 };
+  await other.updates.begin({ look: true });
+  expect(other.said()).toMatchObject({ state: 'found', takenBack: null });
+  expect(said()).toMatchObject({ takenBack: true });
+});

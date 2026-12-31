@@ -14,6 +14,7 @@ export interface BoxUpdate {
   // - `found`: there is something newer, and nobody asked to go on to it.
   // - `updated`: it runs `version` since then.
   // - `placed`: `version` runs once somebody starts fluxd again, as it is not run as a service.
+  // - `taken_back`: it ran `version`, and somebody took it back to the one before.
   // - `failed`: it goes on with the version it had, and `why` says why.
   state:
     | 'looking'
@@ -24,6 +25,7 @@ export interface BoxUpdate {
     | 'found'
     | 'updated'
     | 'placed'
+    | 'taken_back'
     | 'failed';
   // The one that it is about.
   version?: string | null | undefined;
@@ -32,6 +34,8 @@ export interface BoxUpdate {
   // Something that calls itself newer still was passed over, as it is not signed as a release is. Which one it
   // says it is, nobody has signed. Also with `failed`, if there was no other one to take.
   passedOver?: boolean | null | undefined;
+  // This box ran `version` before, and somebody took it back. It is taken again only if a person asks for it.
+  takenBack?: boolean | null | undefined;
   // Only with `waiting`: the sessions that it waits for, and when it goes ahead without them.
   sessions?: string[] | null | undefined;
   until?: number | null | undefined;
@@ -51,11 +55,13 @@ export const boxUpdate: Guard<BoxUpdate> = isShape<BoxUpdate>({
     'found',
     'updated',
     'placed',
+    'taken_back',
     'failed',
   ]),
   version: isMaybe(isText(64)),
   checkedAt: isMaybe(fields.isTime),
   passedOver: isMaybe(isBoolean),
+  takenBack: isMaybe(isBoolean),
   sessions: isMaybe(isList(ids.isSession)),
   until: isMaybe(fields.isTime),
   why: isMaybe(isText(2000)),
