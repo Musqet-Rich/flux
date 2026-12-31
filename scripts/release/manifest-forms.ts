@@ -11,9 +11,9 @@ export interface ManifestForm {
 const open = 'application/vnd.oci.image.';
 const own = 'application/vnd.docker.';
 
-// The form of the Open Container Initiative, which `docker save` writes, and Docker with the newer
-// store of images when it pushes. And Docker's own, which it pushes with the older store, as GitHub's
-// machines have it.
+// The form of the Open Container Initiative, and Docker's own. Not every Docker writes the same one.
+// Its own has two spaces on GitHub's machines, for `docker save` and for `docker push`, and three
+// where Docker makes the manifest only as it pushes.
 export const manifestForms: readonly ManifestForm[] = [
   {
     manifest: `${open}manifest.v1+json`,
@@ -28,6 +28,6 @@ export const manifestForms: readonly ManifestForm[] = [
     manifest: `${own}distribution.manifest.v2+json`,
     config: `${own}container.image.v1+json`,
     layers: new Map([[`${own}image.rootfs.diff.tar.gzip`, true]]),
-    indents: [3],
+    indents: [2, 3],
   },
 ];

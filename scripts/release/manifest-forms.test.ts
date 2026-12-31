@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { expect, test } from 'vitest';
 
 import { BuildError } from '../build-error.ts';
@@ -53,10 +56,31 @@ test.each<[string, string, (text: string) => string]>([
   ['the open form with two spaces', open.manifest, same],
   ['the open form on one line', open.manifest, indented(0)],
   ['the open form with layers that are not packed', open.manifest, unpacked],
-  ["Docker's own form", dockers.manifest, inDockers(same)],
+  ["Docker's own form with three spaces", dockers.manifest, inDockers(same)],
+  ["Docker's own form with two spaces", dockers.manifest, inDockers(indented(2))],
 ])('%s is read, with all its layers', async (_, type, change) => {
   const image = await read(type, change);
   expect(await image.unpack()).toEqual(layers);
+});
+
+// Byte for byte what Docker wrote on a machine of GitHub's, for `docker save` and `docker push`.
+test('the image of the relay as GitHub makes it is read', async () => {
+  const [manifest, config] = ['docker-manifest.txt', 'docker-config.txt'].map((name) =>
+    readFileSync(join(import.meta.dirname, 'test/fixtures', name)),
+  ) as [Buffer, Buffer];
+  const digest = pretendImage.digestOf(manifest);
+  const image = await readImage(
+    {
+      manifest: () => Promise.resolve({ digest, type: dockers.manifest, bytes: manifest }),
+      blob: (asked) => {
+        expect(asked).toBe(pretendImage.digestOf(config));
+        return Promise.resolve(config);
+      },
+    },
+    digest,
+  );
+  expect(image.layers).toHaveLength(7);
+  expect(image.settings).toMatchObject({ Entrypoint: ['node', '/flux/relay/relay.mjs'] });
 });
 
 const swap =
@@ -72,9 +96,9 @@ const notKnown = 'of a kind that is not known here';
 
 test.each<[string, string, (text: string) => string, string]>([
   ["Docker's, said to be the open one", open.manifest, inDockers(same), notWritten],
-  ["the open one, said to be Docker's", dockers.manifest, same, notWritten],
+  ["the open one, said to be Docker's", dockers.manifest, same, notOne],
   ['the open one with three spaces', open.manifest, indented(3), notWritten],
-  ["Docker's with two spaces", dockers.manifest, inDockers(indented(2)), notWritten],
+  ["Docker's with four spaces", dockers.manifest, inDockers(indented(4)), notWritten],
   ["Docker's on one line", dockers.manifest, inDockers(indented(0)), notWritten],
   [
     "Docker's that calls itself the open one",
