@@ -203,7 +203,7 @@ jobs:
       - run: corepack pnpm run e2e
       # Prints the hash of each file, to compare with a build made elsewhere (ADR 0069).
       - run: corepack pnpm run build:release
-      # The relay's image, on the Docker of the runner. It is pushed nowhere.
+      # The relay's image, on the Docker of the runner. It is pushed to no registry but one in the test itself.
       - run: corepack pnpm run e2e:image
 
   whole-path:

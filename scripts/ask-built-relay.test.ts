@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { askBuiltRelay } from './ask-built-relay.ts';
 import { BuildError } from './build-error.ts';
+import { NoAnswer } from './release/no-answer.ts';
 
 let folder: string;
 
@@ -45,4 +46,20 @@ test.each([{ ok: true }, { version: '3.0.0' }, { version: 3, commit: null }, nul
 
 test('one that is not there or does not start is said', async () => {
   await expect(askBuiltRelay(join(folder, 'none.mjs'))).rejects.toThrow('Is it built?');
+});
+
+test.each([
+  ['says nothing', ''],
+  ['does not answer', "console.log('flux relay listening on http://127.0.0.1:' + port);"],
+])('one that %s is not waited for without an end', async (_, line) => {
+  const file = join(folder, 'relay.mjs');
+  await writeFile(
+    file,
+    `import { createServer } from 'node:http';
+    const server = createServer(() => {});
+    server.listen(0, '127.0.0.1', () => { const { port } = server.address(); ${line} });`,
+  );
+  const asked = askBuiltRelay(file, 500);
+  await expect(asked).rejects.toThrow('gives no answer within 0.5 seconds');
+  await expect(asked).rejects.toThrow(NoAnswer);
 });
