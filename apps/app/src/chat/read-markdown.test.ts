@@ -186,9 +186,51 @@ test('a message looks the same however slow or busy the device is', () => {
 });
 
 test('a message that is being written may cost less', () => {
-  const written = `${'*a"'.repeat(1000)}a**`;
+  const written = `${'*a"'.repeat(350)}a**`;
   expect(readMarkdown(written, readLimits('whole'))).toBeDefined();
   expect(readMarkdown(written, readLimits('writing'))).toBeUndefined();
+});
+
+const label = (run: number): string => `[${'`'.repeat(run)}](https://example.invalid/)`;
+
+test('a very long run of backticks in a label is not looked through', () => {
+  expect(readMarkdown(label(20_000))).toBeUndefined();
+  expect(readMarkdown(Array.from({ length: 20 }, () => label(5000)).join('\n\n'))).toBeUndefined();
+  expect(inside(label(500))).toEqual([
+    { kind: 'link', href: 'https://example.invalid/', inside: [text('`'.repeat(500))] },
+  ]);
+});
+
+// Counted, and not timed: each of these took seconds, or many of them would.
+test.each([
+  ['an item with short lines', '- ', '(\n'],
+  ['its second paragraph', '- a\n\n  ', '~\n'],
+  ['an item in a quote', '> - ', '**\n'],
+  ['a quote in an item', '- > ', 'a\n'],
+  ['marks in an item', '- ', ':*a'],
+  ['short paragraphs', '', 'a\n\n'],
+  ['closed marks', '', '*a* '],
+])('200,000 letters are not looked through again and again: %s', (_name, start, piece) => {
+  let looked = 0;
+  const { draw, look } = readLimits('whole');
+  const limits = {
+    draw,
+    look: (letters: number) => {
+      looked += letters;
+      look(letters);
+    },
+  };
+  expect(readMarkdown(start + piece.repeat(200_000 / piece.length), limits)).toBeUndefined();
+  expect(looked).toBeGreaterThan(2_000_000);
+  expect(readMarkdown(start + piece.repeat(20))).toBeDefined();
+});
+
+test('long lists are formatted', () => {
+  const items = Array.from({ length: 4000 }, (_, at) => `- item ${String(at)} with a few words`);
+  expect(readMarkdown(items.join('\n'), readLimits('writing'))).toHaveLength(1);
+  expect(readMarkdown(items.slice(0, 2000).join('\n\n'), readLimits('writing'))).toHaveLength(1);
+  const lines = 'one line of an item that goes on\n  '.repeat(100);
+  expect(readMarkdown(`- ${lines}\n`.repeat(5), readLimits('writing'))).toHaveLength(1);
 });
 
 test('a long and honest message is far from the limits', () => {
