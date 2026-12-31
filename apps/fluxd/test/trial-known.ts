@@ -12,9 +12,13 @@ export interface TrialKnown {
   readonly waits: string[];
   // When the account is there again, as it was said at a limit, by the ids of what was given in that turn.
   readonly resets: Map<string, number>;
-  // What a manager wrote into its notes, and when.
+  // When each file of a message came, by its id. Not in it: it is still on its way.
+  readonly came: Map<string, number>;
   // When fluxd was started again.
   readonly restarts: number[];
+  // How long there was none before each of those.
+  readonly gone: { readonly from: number; readonly to: number }[];
+  // What a manager wrote into its notes, and when.
   readonly noted: { readonly session: string; readonly at: number; readonly text: string }[];
 }
 
@@ -24,6 +28,8 @@ export const trialKnown = (): TrialKnown => ({
   reported: new Map(),
   waits: [],
   resets: new Map(),
+  came: new Map(),
   noted: [],
   restarts: [],
+  gone: [],
 });

@@ -1,15 +1,13 @@
 import { rounds } from './rounds.ts';
+import { trialCrashes } from './trial-crashes.ts';
 import { trialMoves } from './trial-moves.ts';
 import type { TrialRun } from './trial-run.ts';
 
 const minute = 60_000;
 
-const { go, managers, membersOf } = trialMoves;
+const { go, managers, membersOf, hasWork } = trialMoves;
 
 const goesFirst = '"Go on" for the last of the row';
-
-const has = ({ box }: TrialRun, one: string): boolean =>
-  (box().state(one)?.background ?? []).length > 0;
 
 // Whoever leads it gives it an order while it loses its work again and again, which begins the count anew.
 const orderBetween = async (run: TrialRun, one: string): Promise<void> => {
@@ -48,9 +46,10 @@ const diesAgain = async (run: TrialRun): Promise<void> => {
     await go(run, 30_000);
     await go(run, apart * minute);
     if (dying.isDead()) return;
-    if (hasOwn && has(run, one) && takeOwnTurn(one)) steps.push(`${one} takes a turn of its own`);
+    if (hasOwn && hasWork(run, one) && takeOwnTurn(one))
+      steps.push(`${one} takes a turn of its own`);
     if (dying.isDead()) return;
-    const isDying = has(run, one) && dieAtRest(one);
+    const isDying = hasWork(run, one) && dieAtRest(one);
     if (isDying) steps.push(`${one} dies at rest`);
     const died = isDying ? 1 : 0;
     run.count('a death at rest', { tried: 1, accepted: died, worked: died });
@@ -132,4 +131,9 @@ const goesOnFirst = async (run: TrialRun): Promise<void> => {
   if (now === before && !dying.isDead()) wrong.push(`"Go on" for ${last} had to wait in the row`);
 };
 
-export const trialChains = { diesAgain, startsInLimit, goesOnFirst };
+export const trialChains = {
+  diesAgain,
+  startsInLimit,
+  goesOnFirst,
+  crashesAgain: trialCrashes.inOwnTurns,
+};

@@ -18,12 +18,16 @@ export interface Tried {
   readonly waits: readonly string[];
   // When the account is there again, as an agent said at a limit, by the ids of what it was given.
   readonly resets: ReadonlyMap<string, number>;
+  // When each file of a message came, by its id.
+  readonly came: ReadonlyMap<string, number>;
   // How GitHub ever showed each of them.
   readonly said: ReadonlyMap<string, ReadonlySet<string>>;
   // What a manager wrote into its notes, and when.
   readonly noted: TrialKnown['noted'];
   // When fluxd was started again.
   readonly restarts: readonly number[];
+  // How long there was none before each of those.
+  readonly gone: TrialKnown['gone'];
   // What the phone of the operator showed.
   readonly rings: readonly Ring[];
   // When the computer slept.

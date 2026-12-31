@@ -45,7 +45,9 @@ export const mortalTeam = (dice: Random, folder: string, size: TeamSize): Mortal
   const startAgain = async (after: number): Promise<void> => {
     kills += 1;
     steps.push(`it starts again after ${String(after / 1000)} s`);
+    const from = clock.now();
     await box.startAgain(after);
+    known.gone.push({ from, to: from + after });
     known.restarts.push(clock.now());
   };
   return {

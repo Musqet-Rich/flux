@@ -47,7 +47,7 @@ export const trialSpeakers = (tried: Tried, ways: readonly Way[]): string[] => {
   const name = naming(tried);
   // Whoever has it may have been replaced at that very moment, before its agent got the words.
   const momentsOf = (last: number): number[] => {
-    const time = entries[last - 1]?.time;
+    const time = entries[last]?.time;
     return [last, entries.findLastIndex((one) => one.time === time) + 1];
   };
   const namesOf = (command: Command, session: string, last: number): string[] =>
