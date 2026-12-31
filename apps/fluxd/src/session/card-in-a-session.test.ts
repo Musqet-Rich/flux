@@ -219,5 +219,7 @@ test('with its history gone it reads the chat, by who said it, below its card', 
   expect(last).toMatch(
     /^\[From the operator\]\n\nThis is from Flux\. It is your role[^]*<chat>[^]*\n\nthree$/u,
   );
-  expect(last).toContain('\n\nThe operator: one\n\nYou: Hi.\n\nYour Lead, "its lead": two\n\n');
+  expect(last).toContain(
+    '\n\nThe operator:\n> one\n\nYou:\n> Hi.\n\nYour Lead, "its lead":\n> two\n\n',
+  );
 });

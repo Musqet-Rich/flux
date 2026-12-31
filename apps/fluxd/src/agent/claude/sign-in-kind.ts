@@ -4,13 +4,13 @@ import { signInSettings } from './sign-in-settings.ts';
 
 type Kind = (PayingSignIn | RoutingSignIn)['kind'];
 
-const { key, cloud, headers, address, other, proxy, trust, cloudLogin } = signInNames;
+const { key, cloud, headers, address, cloudAddress, other, proxy, trust, cloudLogin } = signInNames;
 
 const listed = new Map<string, Kind>([
   ...key.map((name) => [name, 'key'] as const),
   ...cloud.map((name) => [name, 'cloud'] as const),
   ...headers.map((name) => [name, 'headers'] as const),
-  ...address.map((name) => [name, 'address'] as const),
+  ...[...address, ...cloudAddress].map((name) => [name, 'address'] as const),
   ...proxy.map((name) => [name, 'proxy'] as const),
   ...[...other, ...trust, ...cloudLogin].map((name) => [name, 'other'] as const),
   // These are settings of their own and not variables.
@@ -31,6 +31,8 @@ export const signInKind = (name: string): Kind | undefined => {
   const known = listed.get(name);
   if (known !== undefined || harmless.test(name)) return known;
   if (name.startsWith('CLAUDE_CODE_USE_')) return 'cloud';
+  // One for each service of that cloud, and one for all.
+  if (name.startsWith('AWS_ENDPOINT_URL')) return 'address';
   const suspect = name.startsWith('ANTHROPIC_') || /^CLAUDE_CODE_SKIP_\w+_AUTH$/u.test(name);
   if (!suspect) return undefined;
   return name.endsWith('_BASE_URL') ? 'address' : 'other';

@@ -1,5 +1,6 @@
 import type { QueueItem } from '@flux/protocol';
 
+import { lineEnd } from '../line-end.ts';
 import type { LogStore } from '../log/log-store.ts';
 import { team } from '../team/team.ts';
 import { quotedTitle } from './quoted-title.ts';
@@ -54,13 +55,35 @@ const lineToKnow = (log: LogStore, session: string, sent: Sent): string => {
   return `[From ${name}${alsoTo(sent.sentTo)}, only for you to know]`;
 };
 
-// Where a line begins, if it could be taken for one of Flux's.
-const likeOurs = /^(?=[\t\v\f\p{Zs}\p{Cf}]*\[From\b)/gimu;
+// What nobody sees, but for a tab.
+const unseen = /[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?!\t)\p{Cc}/gu;
+// U+2800 is a sign without a dot, and looks like a space.
+const blank = /[\s\u2800]/gu;
+// Also with signs of Markdown around the bracket. Not a word that only begins so, as in `[from_date]`.
+// U+200B stands for whatever is not seen: it may be anywhere, and ends the word, as some are drawn as
+// a blank.
+const ours =
+  /^[ *_#>\u200B]*\[[ *_#>\u200B]*f\u200B*r\u200B*o\u200B*m(?![\p{L}\p{N}]|_[\p{L}\p{N}])/iu;
+
+// Whether a line could be taken for one of Flux's, however it is written. One that begins with `>` has
+// the mark already.
+const isLikeOurs = (line: string): boolean =>
+  !line.startsWith('>') &&
+  ours.test(line.normalize('NFKC').replaceAll(unseen, '\u200B').replaceAll(blank, ' '));
+
+// With what ends each line, which stays as it is.
+const withEnds = new RegExp(`(${lineEnd.source})`, 'u');
+
+const marked = (text: string): string =>
+  text
+    .split(withEnds)
+    .map((part) => (isLikeOurs(part) ? `> ${part}` : part))
+    .join('');
 
 // The first line of every message to a session in a team (6-director, 3.3), above all else that it gets
 // with it. An agent may run messages that waited together into one text, so a line that somebody wrote
 // is marked, and each that is not marked is Flux's. The chat shows neither.
 const withLine = (line: string | undefined, text: string): string =>
-  line === undefined ? text : `${line}\n\n${text.replaceAll(likeOurs, '> ')}`;
+  line === undefined ? text : `${line}\n\n${marked(text)}`;
 
 export const whoSpeaks = { isCommand, nameOf, lineFor, lineToKnow, withLine };

@@ -1,6 +1,7 @@
 import type { PayingSignIn, RoutingSignIn, SettingPlace, SignInPlace } from '../agent.ts';
 import type { Box } from './box.ts';
 import { carriesSignIn } from './carries-sign-in.ts';
+import { cloudKinds } from './cloud-kinds.ts';
 import { describeAddress } from './describe-address.ts';
 import { settingsFiles } from './settings-files.ts';
 import { signInEntries } from './sign-in-entries.ts';
@@ -15,7 +16,9 @@ const folders = new Set<string>(folder);
 // The person's own proxy, whom they trust behind it, and their own login of a cloud they agreed
 // to are used without a question.
 const askedOnlyOfOthers = new Set<string>([...trust, ...cloudLogin, 'proxyAuthHelper']);
-const onlyBesideCloud = new Set<string>([...cloudLogin, ...signInSettings.cloud]);
+const cloudOnly = new Set<string>([...cloudLogin, ...signInSettings.cloud]);
+const isOnlyBesideCloud = (name: string): boolean =>
+  cloudOnly.has(name) || cloudKinds.isAddress(name);
 
 const describe = (
   where: Omit<SettingPlace, 'name'>,
@@ -61,6 +64,7 @@ export const findSignIns = async (place: SignInPlace, box: Box): Promise<readonl
     [...inEnvironment, ...inFiles.flat()].map((one) => [JSON.stringify(one), one] as const),
   );
   const all = [...byText.values()];
-  const hasCloud = all.some(({ kind }) => kind === 'cloud');
-  return hasCloud ? all : all.filter(({ name }) => !onlyBesideCloud.has(name));
+  return all.some((one) => cloudKinds.mayTurnOn(one))
+    ? all
+    : all.filter(({ name }) => !isOnlyBesideCloud(name));
 };

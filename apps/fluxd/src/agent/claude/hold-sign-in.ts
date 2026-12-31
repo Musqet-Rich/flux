@@ -1,6 +1,7 @@
 import type { AgentStart, PayingSignIn, RoutingSignIn } from '../agent.ts';
 import { agreedValue } from './agreed-value.ts';
 import type { Box } from './box.ts';
+import { cloudKinds } from './cloud-kinds.ts';
 import { findSignIns } from './find-sign-ins.ts';
 import { heldCommands } from './held-commands.ts';
 import { heldValues } from './held-values.ts';
@@ -50,7 +51,10 @@ export const holdSignIn = async (start: HoldFor, box: Box): Promise<HeldSignIn> 
 
   const held = heldValues({
     found: found.map(({ name }) => name),
-    hasCloud: found.some(({ kind }) => kind === 'cloud'),
+    hasCloud: found.some((one) => cloudKinds.mayTurnOn(one)),
+    mayUseCloud: [...yes, ...found.filter(({ from }) => from === 'managed')].some((one) =>
+      cloudKinds.mayTurnOn(one),
+    ),
     routes,
     accountFolder,
     ownValue: own.variable,

@@ -34,7 +34,9 @@ test('without its history a message is not taken for unread, and is given once',
   expect(given.slice(0, 2)).toEqual(['hello', 'deploy']);
   expect(given).toHaveLength(3);
   // It learns of the one that may not have been read, and does not get it as a message.
-  expect(given[2]).toMatch(/operator \(it may not have been acted on\): deploy[^]*:\n\nthanks$/u);
+  expect(given[2]).toMatch(
+    /operator \(it may not have been acted on\):\n> deploy[^]*:\n\nthanks$/u,
+  );
   // The new one is told apart, though the turn before it was cut.
   expect(box.bodies('note', session)).toHaveLength(2);
 });
