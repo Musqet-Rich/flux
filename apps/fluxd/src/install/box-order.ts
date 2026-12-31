@@ -1,8 +1,10 @@
+import type { InForce } from '../service/in-force.ts';
 import { StartError } from '../start-error.ts';
-import { releaseSource } from '../update/release-source.ts';
 import { boxText } from './box-text.ts';
 import { boxWords } from './box-words.ts';
+import { cannotKeep } from './cannot-keep.ts';
 import type { BoxThere } from './look-at-box.ts';
+import { lineOf } from './line-of.ts';
 import { refuseRunning } from './refuse-running.ts';
 import type { ServiceHere } from './service-here.ts';
 import type { ToInstallFluxd } from './to-install.ts';
@@ -17,14 +19,21 @@ const wordOf = ([word, ...more]: readonly string[]): BoxWord | undefined => {
   );
 };
 
-const lineOf = ({ version, source = releaseSource }: ToInstallFluxd, word: string): string =>
-  `curl -fsSL --proto '=https' ${source.files}/v${version}/install.sh | sh -s -- ${word}`;
+export interface Decided {
+  readonly box: BoxThere;
+  // What was asked for.
+  readonly word: BoxWord | undefined;
+  // There is a fluxd of an installer already.
+  readonly isMend: boolean;
+  // What its `in-force` says, if there is one.
+  readonly had: InForce | undefined;
+}
 
 // Refuses unless it may go on with what is in the data folder.
 const decide = (
   at: ToInstallFluxd,
   service: ServiceHere | undefined,
-  { box, word }: { readonly box: BoxThere; readonly word: BoxWord | undefined },
+  { box, word, isMend, had }: Decided,
 ): void => {
   if (box.isBox && word === undefined) {
     throw new StartError(boxText.inTheWay(box, (one) => lineOf(at, one)));
@@ -34,15 +43,14 @@ const decide = (
     if (box.isBox) refuseRunning(running, service);
     return;
   }
-  if (!box.isBox) {
+  // One that is in force may never have had a box.
+  if (!box.isBox && had === undefined) {
     throw new StartError(
       `There is no box in ${box.folder} to go on with. Nothing was changed. To begin as a new one, type the line without ${word}.`,
     );
   }
   if (box.whyNotKept !== undefined) {
-    throw new StartError(
-      `This fluxd cannot go on with the box in ${box.folder}: ${box.whyNotKept}. Nothing was changed. To set it aside and begin as a new one:\n  ${lineOf(at, boxWords.aside)}`,
-    );
+    throw cannotKeep(at, service, { folder: box.folder, why: box.whyNotKept, isMend, had });
   }
   refuseRunning(running, service);
 };

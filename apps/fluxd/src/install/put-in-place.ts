@@ -30,7 +30,7 @@ export const putInPlace = async (order: ToPutInPlace): Promise<Installed | undef
     const code = errorCode(error);
     if (code === undefined) throw error;
     throw new StartError(
-      `The disk did not take fluxd (${code}), so it is not installed. Once that is mended, type the same line again, and it goes on from there.`,
+      `The disk did not take fluxd (${code}), so ${order.isMend ? 'what was in force stays so' : 'it is not installed'}. Once that is mended, type the same line again, and it goes on from there.`,
     );
   }
 };

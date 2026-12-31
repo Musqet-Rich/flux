@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { inForce } from '../service/in-force.ts';
 import { isThere } from './is-there.ts';
 import { isWhole } from './is-whole.ts';
+import { installList } from './install-list.ts';
+import { isTooOld } from './is-too-old.ts';
 import { leadsHere } from './leads-here.ts';
 import type { Places } from './places-in.ts';
-import { quoted } from './quoted.ts';
+import { toType } from './to-type.ts';
 
 const canStart = (starter: string): boolean => {
   try {
@@ -22,33 +24,43 @@ export interface Installed {
   readonly says: string;
   // Whether it is the version that was asked for, with nothing wrong.
   readonly isFine: boolean;
-  // What to type before the same line installs it anew.
+  // What to type before a line that installs it anew.
   readonly toMove?: string;
+}
+
+export interface ThisRelease {
+  // The version of this installer.
+  readonly version: string;
+  readonly keys: readonly string[];
+  readonly keepLine: string;
 }
 
 // What to say of the fluxd that is installed. Mends nothing.
 export const whatIsInstalled = (
   places: Places,
-  version: string,
-  keys: readonly string[],
+  { version, keys, keepLine }: ThisRelease,
 ): Installed => {
   const { program, versions, starter, link } = places;
-  const current = inForce.read(readFileSync(places.inForce, 'utf8')).current?.version;
+  const known = inForce.read(readFileSync(places.inForce, 'utf8'));
+  const current = known.current?.version;
+  const isOurs = installList.read(places.list) !== undefined && !isTooOld(version, known);
+  const orKeep = isOurs
+    ? `\nIf that does not help, this puts fluxd ${version} in its place and leaves your data as it is:\n  ${keepLine}`
+    : '';
   const isWell =
     current !== undefined && canStart(starter) && isWhole(join(versions, current), current, keys);
   if (!isWell) {
-    return {
-      isFine: false,
-      says: `fluxd is installed in ${program}, but it is not as it was signed. Nothing was changed.`,
-      toMove: `mv ${quoted(program)} ${quoted(`${program}.damaged`)}`,
-    };
+    const says = `fluxd is installed in ${program}, but it is not as it was signed. Nothing was changed.`;
+    return isOurs
+      ? { isFine: false, says: `${says} Try this first: fluxd update${orKeep}` }
+      : { isFine: false, says, toMove: toType.moveAway(places) };
   }
   if (!leadsHere(places)) {
     return {
       isFine: false,
       says: isThere(link)
         ? `fluxd ${current} is installed already, but ${link} is something else. Nothing was changed. fluxd itself is ${starter}`
-        : `fluxd ${current} is installed already, but the command for it is gone. Nothing was changed. To make it again: ln -s ${quoted(starter)} ${quoted(link)}`,
+        : `fluxd ${current} is installed already, but the command for it is gone. Nothing was changed. To make it again: ${toType.linkAgain(places)}`,
     };
   }
   return current === version
@@ -58,6 +70,6 @@ export const whatIsInstalled = (
       }
     : {
         isFine: false,
-        says: `fluxd ${current} is installed already. Nothing was changed. To change it: fluxd update`,
+        says: `fluxd ${current} is installed already. Nothing was changed. To change it: fluxd update${orKeep}`,
       };
 };

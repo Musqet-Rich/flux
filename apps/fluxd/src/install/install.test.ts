@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, expect, test } from 'vitest';
 
@@ -33,6 +34,7 @@ Then, in a second window, to let in your browser: fluxd pair
       'fluxd-install-list 1',
       ...places.folders.map((folder) => `folder ${folder}`),
       `file ${places.starter}`,
+      `starter ${createHash('sha256').update(world.starter).digest('hex')}`,
       `link ${places.link}`,
       '',
     ].join('\n'),

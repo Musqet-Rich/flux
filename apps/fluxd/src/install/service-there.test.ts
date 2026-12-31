@@ -1,5 +1,5 @@
 // @full-writes
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, onTestFinished, test } from 'vitest';
 
@@ -21,6 +21,7 @@ beforeAll(async () => {
 
 const platform = 'darwin';
 const toEnd = 'launchctl bootout gui/501/me.fluxagent.fluxd';
+const ending = 'That ends the turns that run now, and can take half a minute. Wait until then.\n';
 const here = { platform, uid: 501 } as const;
 
 test('installed without its service: the same line says so, until it has one', async () => {
@@ -41,6 +42,14 @@ Then, to let in your browser: fluxd pair
   // One of another fluxd is not its own.
   serviceLeft(world, {}, '/nowhere/fluxd');
   expect(await refused(world, here)).toContain('fluxd service install');
+});
+
+test('--keep-box gives it its service, also before it ever had a box', async () => {
+  const world = await installWorld(installer);
+  await world.type(here);
+  expect(await refused(world, here)).toContain('It does not run as a service.');
+  expect((await world.type({ ...here, args: ['--keep-box'] })).code).toBe(0);
+  expect(world.asked()).toEqual(['service install stdin:0', 'service install stdin:0']);
 });
 
 // The box of the service is not in the folder that this terminal would have.
@@ -92,7 +101,7 @@ test('--set-aside says how to end its service first, and then moves the box of t
   const letGo = holdFolder(data);
   const args = ['--set-aside'];
   expect(await refused(world, { ...here, args })).toBe(
-    `The service of fluxd is running on ${data}. Nothing was changed. End it first, and then type the same line again: ${toEnd}\n`,
+    `The service of fluxd is running on ${data}. Nothing was changed. End it first, and then type the same line again: ${toEnd}\n${ending}`,
   );
   expect(world.github.asked).toEqual([]);
   letGo();
@@ -106,10 +115,12 @@ test('a damaged program is not moved away under its service', async () => {
   const world = await installWorld(installer);
   await world.type(here);
   const service = serviceLeft(world);
-  const { program, versions } = world.places;
+  const { program, versions, list } = world.places;
+  // From no installer, so none mends it.
+  rmSync(list);
   writeFileSync(join(versions, version, 'licences.txt'), 'changed');
   const mv = `  mv '${program}' '${program}.damaged'\n`;
-  expect(await refused(world, here)).toContain(`the same line again:\n  ${toEnd}\n${mv}`);
+  expect(await refused(world, here)).toContain(`that is not older:\n  ${toEnd}\n${mv}${ending}`);
   service.end();
-  expect(await refused(world, here)).toContain(`the same line again:\n${mv}`);
+  expect(await refused(world, here)).toContain(`that is not older:\n${mv}`);
 });

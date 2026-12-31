@@ -1,5 +1,6 @@
 import type { Places } from './places-in.ts';
 import { commandHere } from './command-here.ts';
+import { onEnding } from './on-ending.ts';
 import { serviceHere } from './service-here.ts';
 import type { ToInstallFluxd } from './to-install.ts';
 import type { Installed } from './what-is-installed.ts';
@@ -10,10 +11,11 @@ export const sayThere = (at: ToInstallFluxd, places: Places, there: Installed): 
   const service = serviceHere(at, places);
   print(there.says);
   if (there.toMove !== undefined) {
-    print('To install it anew, type this, and then the same line again:');
+    print('To install it anew, type this, and then the line of a release that is not older:');
     // Else it would go on with the program that was moved, and hold the box.
     if (service?.isOurs === true) print(`  ${service.toEnd}`);
     print(`  ${there.toMove}`);
+    if (service?.isOurs === true) print(onEnding);
   }
   if (!there.isFine) return 1;
   if (service?.isOurs === false) {

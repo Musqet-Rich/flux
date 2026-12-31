@@ -29,11 +29,31 @@ The notes of the release have the SHA-256 that you should see. On Linux it may b
 If `~/.fluxd` has a box in it, nothing is installed. You see what is in it, which worktrees have work that may be nowhere else, and a line for each way on, which is the same line with a word behind it:
 
 - `| sh -s -- --keep-box` goes on with that box. Your chats and devices stay. This is offered only if this version can read it.
-- `| sh -s -- --set-aside` moves it into a folder beside it and begins as a new one. Nothing is deleted, and the worktrees stay where they are. Afterwards you let in your devices again. To go back, stop fluxd and type `fluxd data back`.
+- `| sh -s -- --set-aside` moves it into a folder beside it and begins as a new one. Nothing is deleted, and the worktrees stay where they are. Afterwards you let in your devices again. To go back, stop fluxd and type `fluxd data back`. Where it runs as a service, launchd would start it again, so type `fluxd service remove`, `fluxd data back` and `fluxd service install`, one after the other.
 
 Neither is done while a fluxd runs on that box. Stop that one first. If it is the service of a fluxd whose program is gone, the script says what to type.
 
 On a Mac the service keeps its data folder. If its file is still there and `FLUXD_DATA` is not set in your terminal, the script looks at that folder and not at `~/.fluxd`.
+
+## A box that cannot update itself
+
+Type `fluxd update` first. If fluxd does not start any more, or says "Install fluxd again", take the line of the newest release and put the word behind it:
+
+```sh
+curl -fsSL --proto '=https' https://github.com/Musqet-Rich/flux/releases/download/v3.0.0-rc.1/install.sh | sh -s -- --keep-box
+```
+
+It checks the release, puts it in the place of what is there, and puts back the starter and the command if they are missing or damaged. Your chats, devices and worktrees stay. On a Mac the service is started again, so turns that run then end. The version that was in force stays beside it, for `fluxd update --back`, if it is whole. If not, the one before it does.
+
+It changes nothing and says why if
+
+- the release is older than what the box had, or cannot read its data,
+- an update is under way, or a fluxd runs on the box that is not its service,
+- there is a file in the way that is not from an installer, or the program was not put there by one.
+
+If the newest release cannot read your data, take the line of the version you had, and then type `fluxd update`. The script names that line if it can.
+
+If nothing says any more which version was in force, it says so and goes on, as the release may then be older than what you had.
 
 ## What it makes
 

@@ -8,7 +8,7 @@ import { refuseForeign } from '../refuse-foreign.ts';
 import { refuseOthers } from '../refuse-others.ts';
 import { StartError } from '../start-error.ts';
 import { type Unsaved, unsavedWork } from './unsaved-work.ts';
-import { whyNotKept } from './why-not-kept.ts';
+import { type NotKept, whyNotKept } from './why-not-kept.ts';
 
 export interface BoxThere {
   // The data folder, by its real path if it is there.
@@ -19,7 +19,7 @@ export interface BoxThere {
   readonly names: readonly string[];
   readonly unsaved: readonly Unsaved[];
   // Why this fluxd cannot go on with that box.
-  readonly whyNotKept?: string;
+  readonly whyNotKept?: NotKept;
 }
 
 interface Looking {
