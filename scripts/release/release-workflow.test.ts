@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
+import { releaseFiles } from '../../apps/fluxd/src/release/release-files.ts';
+
 // What release.yml may do, read as text. A wrong word there shows only once a tag is pushed.
 
 const text = readFileSync(join(import.meta.dirname, '../../.github/workflows/release.yml'), 'utf8')
@@ -43,7 +45,14 @@ test('that job never stands in the folder it was handed, and says to gh which re
   expect(calls).toHaveLength(2);
   for (const call of calls) expect(call).toMatch(/--repo "\$GH_REPO"|"repos\/\$GH_REPO\//u);
   expect(draft.indexOf('ls -A release')).toBeLessThan(draft.indexOf('gh release create'));
-  expect(draft).toContain('!= "fluxd.mjs licences.txt manifest.json" ]');
+});
+
+test('it takes, shows and publishes just the files that a release has, and the manifest', () => {
+  const names = [...releaseFiles.made, 'manifest.json'].toSorted();
+  const paths = names.map((name) => `release/${name}`).join(' ');
+  expect(draft).toContain(`!= "${names.join(' ')}" ]`);
+  expect(draft).toContain(`sha256sum ${paths}\n`);
+  expect(draft).toMatch(new RegExp(`--notes .*\\\\\n +${paths}\n`, 'u'));
 });
 
 test('what it makes is a draft of a candidate, and never the latest', () => {

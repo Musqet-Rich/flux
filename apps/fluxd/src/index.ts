@@ -1,15 +1,18 @@
 import { buildStamp, protocolVersion } from '@flux/protocol';
 import { homedir } from 'node:os';
+import { inspect } from 'node:util';
 
 import { agentsHere } from './agents-here.ts';
 import { computerName } from './computer-name.ts';
+import { printTrouble } from './service/print-trouble.ts';
 import { type BoxOptions, startBox } from './start-box.ts';
 import { StartError } from './start-error.ts';
 import { runCommand } from './terminal/run-command.ts';
 import { versionLine } from './version-line.ts';
 
 // Entry point. Without a word behind it, it is this box and runs until it is told to stop. With one
-// it is a command for the fluxd that runs. Only `--version` needs none, and touches no data.
+// it is a command for the fluxd that runs. Only `--version` needs none, and touches no data. `service
+// run` is this box too, as the service has it.
 
 const usage = `fluxd                       run this box
 fluxd pair                  let in another device
@@ -24,10 +27,16 @@ fluxd relay clear           clear the setting
 fluxd data                  show the data folder, and what was set aside from it
 fluxd data aside            set this box aside and begin as a new one, while fluxd is stopped
 fluxd data back [name]      put back the last one that was set aside, or the one of this name
+fluxd service install       run this box as a service from now on (macOS)
+fluxd service status        show how the service does, and what it does not find
+fluxd service remove        end the service and take it away; the data stays
+fluxd update --back         go back to the version before (an installed fluxd only)
 fluxd --version             say which one this is`;
 
+const isService = process.argv.slice(2).join(' ') === 'service run';
+
 const warn = (sentence: string): void => {
-  console.error(`fluxd: ${sentence}`);
+  printTrouble(`fluxd: ${sentence}`, isService);
 };
 
 const print = (text: string): void => {
@@ -46,7 +55,9 @@ const runBox = async (): Promise<void> => {
     home: homedir(),
     name: computerName,
     warn,
-    fault: console.error,
+    fault: (error) => {
+      printTrouble(inspect(error), isService);
+    },
     runs,
   });
   console.log(`fluxd, protocol ${protocolVersion}, data folder ${box.folder}`);
@@ -56,7 +67,7 @@ const runBox = async (): Promise<void> => {
 
 const args = process.argv.slice(2);
 try {
-  if (args.length === 0) {
+  if (args.length === 0 || isService) {
     await runBox();
   } else if (args.length === 1 && args[0] === '--version') {
     console.log(versionLine(buildStamp));

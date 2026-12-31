@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { outputFile } from '../service/output-file.ts';
+
 // What of a data folder belongs to its box, and what stays when that is set aside (ADR 0069).
 
 // The repos point to the worktrees by path, and the shared files are the person's.
@@ -17,7 +19,8 @@ const ofTheSystem = new Set([
   'lost+found',
 ]);
 
-// Of the fluxd that has the folder at the moment, whichever box is in it, of `moving.ts`, and what is
+// Of the fluxd that has the folder at the moment, whichever box is in it, of `moving.ts`, what the service
+// has printed, and what is
 // left of a number of the format that was not written to its end.
 const ofNoBox = new Set([
   'fluxd.lock',
@@ -25,6 +28,8 @@ const ofNoBox = new Set([
   'moving',
   'moving.new',
   'data-format.new',
+  outputFile.name,
+  outputFile.beforeName,
 ]);
 
 const isKept = (folder: string, name: string): boolean =>

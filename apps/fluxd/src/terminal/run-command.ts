@@ -1,11 +1,26 @@
 import { dataFolder } from '../data-folder.ts';
+import { installedProgram } from '../service/installed-program.ts';
+import { launchd } from '../service/launchd.ts';
+import { serviceCommand } from '../service/service-command.ts';
+import { StartError } from '../start-error.ts';
 import type { AtTerminal } from './data-command.ts';
 import { dataCommand } from './data-command.ts';
 import { terminalClient } from './terminal-client.ts';
 import { terminalCommand } from './terminal-command.ts';
 
-// Does what was typed behind `fluxd`: for the data folder here, and all else by the fluxd that runs. Gives
-// the exit code, or nothing if it is no command.
+// launchd has the services of a Mac, and each user has their own.
+const launchdHere = (): ReturnType<typeof launchd> => {
+  const uid = process.getuid?.() ?? 0;
+  if (process.platform !== 'darwin') {
+    throw new StartError('fluxd can be a service only on a Mac so far.');
+  }
+  if (uid === 0)
+    throw new StartError('the service is yours and not of root. Type it without sudo.');
+  return launchd(uid, '/bin/launchctl');
+};
+
+// Does what was typed behind `fluxd`: for the data folder and the service here, and all else by the fluxd
+// that runs. Gives the exit code, or nothing if it is no command.
 export const runCommand = async (
   args: readonly string[],
   at: AtTerminal,
@@ -14,6 +29,11 @@ export const runCommand = async (
   if (ofData !== undefined) {
     dataCommand.run(ofData, at);
     return 0;
+  }
+  const ofService = serviceCommand.read(args);
+  if (ofService !== undefined) {
+    const program = installedProgram(import.meta.filename);
+    return serviceCommand.run(ofService, program, { ...at, launchd: launchdHere() });
   }
   if (terminalCommand(args) === undefined) return undefined;
   return terminalClient(dataFolder(at.env, at.home), args, {

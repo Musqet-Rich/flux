@@ -21,7 +21,7 @@ await test('its files alone start and reach a relay', { timeout: 30_000 }, async
   const folder = await emptyFolder(t);
   const place = join(folder, 'program');
   await cp(dirname(built('fluxd')), place, { recursive: true });
-  assert.deepEqual((await readdir(place)).toSorted(), ['fluxd.mjs', 'licences.txt']);
+  assert.deepEqual((await readdir(place)).toSorted(), ['fluxd.mjs', 'licences.txt', 'starter.sh']);
   assert.match(await readFile(join(place, 'licences.txt'), 'utf8'), /^ws \d.*Permission/msu);
   await Promise.all(
     above(place).map((one) => assert.rejects(stat(join(one, 'node_modules')), { code: 'ENOENT' })),
