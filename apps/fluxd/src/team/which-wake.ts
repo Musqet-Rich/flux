@@ -10,6 +10,8 @@ export interface WakeHolds {
   // The ids of those that count as given with it.
   readonly reports: readonly string[];
   readonly orders: readonly string[];
+  // The Leads that it is told of, as they get nothing.
+  readonly stuck: readonly string[];
 }
 
 export type WhichWake =
@@ -18,16 +20,16 @@ export type WhichWake =
   | { readonly do: 'look'; readonly at: number }
   | { readonly do: 'wake'; readonly holds: WakeHolds };
 
-type Holding = Pick<WakeFacts, 'reports' | 'orders'>;
+type Holding = Pick<WakeFacts, 'reports' | 'orders' | 'stuck'>;
 
 // What goes along with an order from above that opens a turn, whether or not anything is a cause. Nothing
 // if nothing waits.
 const along = (
-  { reports, orders }: Holding,
+  { reports, orders, stuck }: Holding,
   now: number,
   resting: readonly RestingMember[] = [],
 ): WakeHolds | undefined => {
-  if (reports.length + orders.length + resting.length === 0) return undefined;
+  if (reports.length + orders.length + stuck.length + resting.length === 0) return undefined;
   const fits = whatFits({
     orders,
     reports,
@@ -37,18 +39,22 @@ const along = (
     reportText: (one) => wakeWords.reportText(one, now),
   });
   return {
-    text: wakeWords.all(fits, resting),
+    text: wakeWords.all(fits, { stuck, resting, now }),
     reports: fits.reports.map(({ of }) => of.body.id),
     orders: fits.orders.map(({ of }) => of.id),
+    stuck: stuck.map(({ of }) => of.id),
   };
 };
 
 const dueOf = (
-  { reports, orders, resting, lastGiven, wakes }: WakeFacts,
+  { reports, orders, stuck, resting, lastGiven, wakes }: WakeFacts,
   now: number,
 ): Due | undefined => {
   const causes = reports.filter((one) => one.wakes);
-  const times = [...causes, ...orders.filter((one) => one.wakes)].map(({ at }) => at);
+  const times = [
+    ...[...causes, ...orders.filter((one) => one.wakes)].map(({ at }) => at),
+    ...stuck.filter((one) => one.wakes).map(({ since }) => since),
+  ];
   return whenDue.next(
     {
       ...(times.length > 0 && { first: Math.min(...times) }),

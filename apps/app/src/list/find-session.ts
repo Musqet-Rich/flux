@@ -1,10 +1,10 @@
 import type { SessionRow } from '@flux/protocol';
+import { needsOperator } from '@flux/protocol';
 
 import type { Value } from '../connection/value-list.ts';
 import { valuesNow } from '../page/values-now.ts';
 import { describeSession } from './describe-session.ts';
 import { mayPlace } from './may-place.ts';
-import { needsOperator } from './needs-operator.ts';
 import type { HeldPlace } from './next-hold.ts';
 import { sinceOf } from './since-of.ts';
 import type { Judge } from './standing.ts';

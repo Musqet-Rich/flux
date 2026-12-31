@@ -3,6 +3,7 @@ import { type BesideLog, openBesideLog } from './open-beside-log.ts';
 import { type Github, openGithub } from './pull-requests/open-github.ts';
 import { type Repos, openRepos } from './repos/open-repos.ts';
 import { reposFolder } from './repos-folder.ts';
+import { Patience } from './team/patience.ts';
 
 type Options = Parameters<typeof openBesideLog>[1] & {
   readonly self: string;
@@ -19,6 +20,8 @@ export interface Holdings extends BesideLog {
   readonly reposFolder: string;
   // How long this box was away.
   readonly awake: AwakeClock;
+  // Which managers get nothing of what waits for them. The sessions count, and the notifications ask.
+  readonly patience: Patience;
 }
 
 // What a box has beside its log: the details of the tools, the files of messages, its repos and the worktrees of them.
@@ -33,5 +36,6 @@ export const openHoldings = (
     github: openGithub({ env, home }),
     reposFolder: top,
     awake: awakeClock(folder, options.now),
+    patience: new Patience(),
   };
 };

@@ -29,6 +29,7 @@ export { ids } from './ids.ts';
 export { limits } from './limits.ts';
 export type { KeptMemberRecord, MemberRecord, MemberType } from './member-record.ts';
 export { memberRecord } from './member-record.ts';
+export { needsOperator } from './needs-operator.ts';
 export type { Message } from './message.ts';
 export type {
   Account,

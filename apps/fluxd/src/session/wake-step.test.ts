@@ -8,7 +8,7 @@ import { WakeStep } from './wake-step.ts';
 
 const saying = (text: string): WhichWake => ({
   do: 'wake',
-  holds: { text, reports: [text], orders: [] },
+  holds: { text, reports: [text], orders: [], stuck: [] },
 });
 
 // There is no order here that something could go along with.

@@ -7,6 +7,7 @@ import { person } from '../../test/people.ts';
 import { pretendBrowser, type PretendBrowser } from '../../test/pretend-browser.ts';
 import { pushService, type PushService, toService } from '../../test/push-service.ts';
 import { tempFolder } from '../../test/temp-folder.ts';
+import { Patience } from '../team/patience.ts';
 import { pushes, type Pushes } from './pushes.ts';
 
 interface World extends Pick<DeskIn, 'begin' | 'state' | 'store' | 'box'> {
@@ -51,6 +52,7 @@ const world = async (): Promise<World> => {
       self: box.id,
       store,
       members: box.members,
+      patience: new Patience(),
       now,
       warn: (sentence) => {
         said.push(sentence);

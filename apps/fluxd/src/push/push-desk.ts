@@ -1,18 +1,19 @@
-import type { KnownEntry, SessionState } from '@flux/protocol';
-
-import { sessionRows } from '../answers/session-rows.ts';
 import type { LogStore } from '../log/log-store.ts';
-import { settingOf } from '../session/setting-of.ts';
-import { judgePush } from './judge-push.ts';
-import type { Noticed, PushFile } from './push-file.ts';
+import { oneTrouble } from './one-trouble.ts';
+import type { PushFile } from './push-file.ts';
+import { pushJudge } from './push-judge.ts';
 import type { PushSenderOptions } from './push-sender.ts';
 import { pushSender } from './push-sender.ts';
+import { seeSession } from './see-session.ts';
+import { stuckRings, type StuckRingsOptions } from './stuck-rings.ts';
+import { teamLook } from './team-look.ts';
 
 export interface PushDeskOptions extends PushSenderOptions {
   // This box.
   self: string;
   store: LogStore;
   file: PushFile;
+  patience: StuckRingsOptions['patience'];
 }
 
 export interface PushDesk {
@@ -25,63 +26,42 @@ export interface PushDesk {
 }
 
 const minute = 60_000;
-// An app that shows the session says by then that it was seen.
-const untilSeen = 5000;
-// What is older when this box learns of it is no news any more (3-security, 3.8).
-const news = 10 * minute;
-
-// `since` moves only with `run`. A session that needs its person can come to need something else
-// without a turn in between, as when a sign-in changed, and that is news too.
-const reasonOf = ({ since, why }: SessionState): string => `${String(since)} ${why ?? ''}`;
-
-const seeOne = (
-  { file, now }: Pick<PushDeskOptions, 'file' | 'now'>,
-  { session, body, stamp }: Extract<KnownEntry, { kind: 'session.state' }>,
-): void => {
-  const { run, since } = body;
-  if (session === undefined || typeof since !== 'number') return;
-  if (run !== 'needs_you' && run !== 'finished') return;
-  const [reason, before] = [reasonOf(body), file.reason(session)];
-  if (before === reason) return;
-  // Who saw what it needed before has not seen this.
-  const from = before?.startsWith(`${String(since)} `) === true ? stamp : since;
-  const isNews = now() - from <= news;
-  file.notice({ session, since: from }, isNews ? now() + untilSeen : null, reason);
-};
 
 // Notices what the sessions of this box need, and tells the apps that signed up (3-security, 3.8).
 // Everything is judged again right before it is sent, so nothing goes out about what is over.
-export const pushDesk = ({ self, store, ...options }: PushDeskOptions): PushDesk => {
+export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions): PushDesk => {
   const { file, targets, now } = options;
   const sender = pushSender(options);
+  const trouble = oneTrouble(store, file);
+  const rings = stuckRings({ store, patience, trouble });
+  const { judge, forget } = pushJudge({ self, store, file, now, rings, trouble });
 
-  const judge = ({ session, since }: Noticed): ReturnType<typeof judgePush> => {
-    const [row] = sessionRows(store, session);
-    const setting = settingOf(store, { sort: 'notifications' });
-    if (!row?.state || setting === null) return 'nothing';
-    if (reasonOf(row.state) !== file.reason(session)) return 'nothing';
-    return judgePush(row, { self, since, setting, now: now() });
+  const see = (sessions: Iterable<string>): void => {
+    for (const session of sessions)
+      for (const state of store.values('session.state', session))
+        seeSession.see({ store, file, now }, state);
   };
+  const teams = teamLook({ store, file, now, see, stuck: rings.now });
 
   return {
     see: (sessions) => {
-      const states =
-        sessions === undefined
-          ? store.values('session.state')
-          : [...sessions].flatMap((session) => store.values('session.state', session));
-      for (const state of states) seeOne(options, state);
+      see(sessions ?? store.values('session.state').flatMap(({ session }) => session ?? []));
     },
     work: () => {
       targets.renew();
+      teams();
       for (const one of file.toJudge(now())) {
         const verdict = judge(one);
         if (verdict === 'wait') file.wait(one, now() + minute);
         else file.settle(one, verdict === 'nothing' ? [] : [...targets.goals().keys()], now());
+        if (verdict === 'nothing') forget(one);
       }
       for (const one of file.toSend(now())) {
         const verdict = judge(one);
-        if (verdict === 'nothing') file.over(one);
-        else if (verdict === 'wait') file.again(one, now() + minute);
+        if (verdict === 'nothing') {
+          file.over(one);
+          forget(one);
+        } else if (verdict === 'wait') file.again(one, now() + minute);
         else sender.start(one, verdict);
       }
     },

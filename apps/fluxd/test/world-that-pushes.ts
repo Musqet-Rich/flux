@@ -3,6 +3,7 @@ import { onTestFinished } from 'vitest';
 
 import { answerAndPush } from '../src/answer-and-push.ts';
 import type { LogStore } from '../src/log/log-store.ts';
+import { Patience } from '../src/team/patience.ts';
 import type { AnswersWorld } from './answers-world.ts';
 import { answersWorld } from './answers-world.ts';
 import { bareBox } from './bare-box.ts';
@@ -28,6 +29,7 @@ export const worldThatPushes = async (
     members: box.members,
     ...bareBox,
     attachments: at.attachments,
+    patience: new Patience(),
     now: () => 1_000_000,
     version: '3.0.0',
     features: [],

@@ -58,6 +58,8 @@ export interface QueueItem {
   reports?: { id: string; upTo?: boolean | null | undefined }[] | null | undefined;
   // Of a wake: the orders of this manager that came to nothing, by the ids of their commands.
   orders?: { id: string }[] | null | undefined;
+  // Of a wake of the Director: the Leads it is told of, as they get nothing of what waits for them.
+  stuck?: { id: string }[] | null | undefined;
   // Only until it is given. Then the text is in `msg.user`.
   message?: Message | null | undefined;
 }
@@ -231,6 +233,7 @@ export const sessionBodies: Bodies = {
       ),
     ),
     orders: isMaybe(isList(isShape<{ id: string }>({ id: ids.isRandom }))),
+    stuck: isMaybe(isList(isShape<{ id: string }>({ id: ids.isSession }))),
     message: isMaybe(message),
   }),
   'msg.user': isShape<UserMessage>({

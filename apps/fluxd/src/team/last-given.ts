@@ -24,8 +24,8 @@ export interface LastGiven {
   readonly wakes: readonly number[];
   // When it was last given something to act on. Nothing if it never was.
   readonly at: number | undefined;
-  // Whether that was a wake that only told of members at rest: it names no order
-  // and no report that was a cause (6-director, 3.3).
+  // Whether that was a wake that only told of members at rest: it names no order,
+  // no Lead that gets nothing and no report that was a cause (6-director, 3.3).
   readonly wasRest: boolean;
 }
 
@@ -52,6 +52,7 @@ const isCauseOrder = (log: LogStore, id: string): boolean => {
 
 const isRest = (log: LogStore, manager: string, { stamp, item }: Given): boolean =>
   item.what === 'wake' &&
+  (item.stuck ?? []).length === 0 &&
   !(item.orders ?? []).some(({ id }) => isCauseOrder(log, id)) &&
   !(item.reports ?? []).some(({ id }) => isCause(log, manager, id, stamp));
 
