@@ -45,6 +45,7 @@ test('puts it beside the others, and only the switch puts it in force', async ()
   expect((await fluxd.start()).out).toContain(`fluxd ${rc3},`);
   expect(readdirSync(join(fluxd.versions, rc3)).toSorted()).toEqual([
     'fluxd.mjs',
+    'install.sh',
     'licences.txt',
     'manifest.json',
     'manifest.json.sig',

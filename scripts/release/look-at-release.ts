@@ -47,12 +47,12 @@ const checkFiles = ({ github, tag, built, trusted }: PublicRelease): void => {
 };
 
 // The image that the notes name, if they are word for word what the signer writes.
-const checkNotes = ({ github, tag, commit }: PublicRelease, expected?: string): string => {
+const checkNotes = ({ github, tag, commit, built }: PublicRelease, expected?: string): string => {
   const notes = github.notes(tag);
   const image = expected ?? releaseNotes.imageIn(notes);
-  if (image === undefined || notes !== releaseNotes.write(commit, image)) {
+  if (image === undefined || notes !== releaseNotes.write(commit, image, built)) {
     throw new BuildError(
-      `The notes of ${tag} were changed, and they name the image to run. They are now:\n${notes}`,
+      `The notes of ${tag} were changed, and they name the image to run and the hash of install.sh. They are now:\n${notes}`,
     );
   }
   return image;

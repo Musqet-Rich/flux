@@ -106,7 +106,7 @@ test('a link to a whole version is not one, and is not followed', async () => {
     why: 'not_usable',
     says: `What is on this box as fluxd ${rc3} is not what was signed, or others can write in it, and it cannot be replaced now. Install fluxd again.`,
   });
-  expect(readdirSync(elsewhere)).toHaveLength(5);
+  expect(readdirSync(elsewhere)).toHaveLength(6);
   expect(fluxd.inForce()).toBe(old);
 });
 

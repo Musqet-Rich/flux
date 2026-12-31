@@ -39,7 +39,7 @@ export interface InstalledFluxd {
 }
 
 // What launchctl does as far as fluxd asks for it, on a service that is there while the file `loaded` is.
-const standIn = (folder: string): string => `#!/bin/sh
+export const standInLaunchctl = (folder: string): string => `#!/bin/sh
 echo "$*" >> '${folder}/asked'
 case $1 in
 print) [ -f '${folder}/loaded' ] || exit 113; cat '${folder}/loaded' ;;
@@ -61,7 +61,7 @@ const read = (path: string): string => readFileSync(path, 'utf8');
 
 // The starter, changed only in where it looks beside the PATH, so that it finds nothing of this machine
 // and never the real launchctl.
-const changed = (home: string, launchctl: string): string => {
+export const changedStarter = (home: string, launchctl: string): string => {
   let text = read(source);
   for (const [path, instead] of [
     ['/bin/launchctl', `"${launchctl}"`],
@@ -96,8 +96,8 @@ export const installedFluxd = async (): Promise<InstalledFluxd> => {
   const program = join(home, 'programs', 'fluxd');
   const starter = join(program, 'fluxd');
   const launchd = join(home, 'launchd');
-  const launchctl = script(join(launchd, 'launchctl'), standIn(launchd));
-  script(starter, changed(home, launchctl));
+  const launchctl = script(join(launchd, 'launchctl'), standInLaunchctl(launchd));
+  script(starter, changedStarter(home, launchctl));
   const put = (version: string, text: string): void => {
     const files = new Map([...madeRelease.files, ['fluxd.mjs', madeRelease.bytesOf(text)]]);
     const folder = join(program, 'versions', version);

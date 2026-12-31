@@ -10,6 +10,8 @@ export type DiskStep =
   | 'mkdirSync'
   | 'mkdtempSync'
   | 'rmdirSync'
+  | 'chmodSync'
+  | 'symlinkSync'
   | 'rmSync';
 
 // From now on `before` is called ahead of each of these in this process, and what it throws comes out of

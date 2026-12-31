@@ -87,15 +87,15 @@ jobs:
             echo "There is a release for $GITHUB_REF_NAME already: $there" >&2
             exit 1
           fi
-          if [ "$(ls -A release | sort | xargs)" != "fluxd.mjs licences.txt manifest.json starter.sh" ]; then
+          if [ "$(ls -A release | sort | xargs)" != "fluxd.mjs install.sh licences.txt manifest.json starter.sh" ]; then
             echo "The build handed over other files than a release has." >&2
             exit 1
           fi
-          sha256sum release/fluxd.mjs release/licences.txt release/manifest.json release/starter.sh
+          sha256sum release/fluxd.mjs release/install.sh release/licences.txt release/manifest.json release/starter.sh
           gh release create "$GITHUB_REF_NAME" --repo "$GH_REPO" --draft --prerelease --latest=false --verify-tag \
             --title "Flux ${GITHUB_REF_NAME#v}" \
             --notes "A release candidate of Flux V3, made from commit $GITHUB_SHA." \
-            release/fluxd.mjs release/licences.txt release/manifest.json release/starter.sh
+            release/fluxd.mjs release/install.sh release/licences.txt release/manifest.json release/starter.sh
 
   # May write packages, so it only passes on the image that it was handed, and never starts it. It
   # waits for the draft, so a run for a tag that has a release already does not come this far. This job

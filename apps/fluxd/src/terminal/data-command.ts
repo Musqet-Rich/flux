@@ -44,9 +44,14 @@ const show = (folder: string): string => {
   ].join('');
 };
 
-const setAside = (folder: string): string => {
+// `isDone`: a move that had been cut off was brought to its end just now, which was told already.
+const setAside = (folder: string, isDone: boolean): string => {
   const path = aside.set(folder);
-  if (path === undefined) return `There is no box in ${folder}, so nothing was set aside.\n`;
+  if (path === undefined) {
+    return isDone
+      ? `There is no other box in ${folder}, so nothing more was moved.\n`
+      : `There is no box in ${folder}, so nothing was set aside.\n`;
+  }
   return `Set aside in ${path}. Only the worktrees and the shared files are still in ${folder}.
 fluxd starts there as a new box, and your devices have to be paired again.
 If the old fluxd was killed, its agents may still run. The new box does not know them, so end them yourself.
@@ -70,8 +75,9 @@ const run = (command: DataCommand, { env, home, print, warn }: AtTerminal): void
     print(show(existsSync(asked) ? realpathSync.native(asked) : asked));
     return;
   }
+  const wasMoving = moveMark.isThere(asked);
   const folder = openDataFolder(env, home, warn, command.type === 'back');
-  print(command.type === 'aside' ? setAside(folder) : putBack(folder, command.name));
+  print(command.type === 'aside' ? setAside(folder, wasMoving) : putBack(folder, command.name));
 };
 
 export const dataCommand: { read: typeof read; run: typeof run } = { read, run };

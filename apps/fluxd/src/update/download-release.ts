@@ -1,4 +1,4 @@
-import { closeSync, fsyncSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { errorCode } from '../error-code.ts';
@@ -8,6 +8,7 @@ import type { FoundRelease, FromElsewhere } from './find-release.ts';
 import { loadBytes } from './load-bytes.ts';
 import { releaseSource } from './release-source.ts';
 import { updateLimits } from './update-limits.ts';
+import { writeNew } from './write-new.ts';
 
 export interface ToDownload extends Omit<FromElsewhere, 'keys'> {
   // From `findRelease`.
@@ -25,17 +26,6 @@ export type Downloaded =
   | { readonly ok: false; readonly why: 'not_trusted' | 'unreachable' }
   | { readonly ok: false; readonly why: 'not_stored'; readonly code: string };
 
-const write = (folder: string, name: string, bytes: Uint8Array): void => {
-  // Never over one that is there.
-  const file = openSync(join(folder, name), 'wx', 0o600);
-  try {
-    writeFileSync(file, bytes);
-    fsyncSync(file);
-  } finally {
-    closeSync(file);
-  }
-};
-
 // Why it stopped, or nothing once all files are there.
 const fill = async (
   folder: string,
@@ -51,11 +41,11 @@ const fill = async (
     const loaded = await loadBytes({ url, max: size, within: limits.file, signal: until });
     if (!loaded.ok) return loaded.why === 'unreachable' ? 'unreachable' : 'not_trusted';
     if (!isFileOf(manifest, name, loaded.bytes)) return 'not_trusted';
-    write(folder, name, loaded.bytes);
+    writeNew(folder, name, loaded.bytes);
   }
   // Beside them, so that whoever puts the folder in its place can check it all once more.
-  write(folder, 'manifest.json', signed.manifest);
-  write(folder, 'manifest.json.sig', signed.signature);
+  writeNew(folder, 'manifest.json', signed.manifest);
+  writeNew(folder, 'manifest.json.sig', signed.signature);
   syncFolder(folder);
   return undefined;
 };
