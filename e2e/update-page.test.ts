@@ -97,6 +97,8 @@ const loads = (size: Size): Promise<void> =>
     assert.ok(typeof place === 'object' && place !== null);
     await page.open(`http://127.0.0.1:${String(place.port)}/`);
     await page.sees('.newer-app', '9.0.0-rc.1');
+    // The relay and the box answer in any order. It is looked at once both have.
+    await page.texts('.row', 1);
     await look('newer-app');
     await page.press('New');
     await page.write('Message', 'Half a thought');
