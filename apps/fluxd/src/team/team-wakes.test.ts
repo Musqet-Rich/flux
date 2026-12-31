@@ -105,14 +105,49 @@ test('it asks again only of those above a session that something came of', async
   world.report('news', { kind: 'progress' }, builder);
   await looks(world, 1);
   expect(new Set(asked(counted.calls()))).toEqual(new Set([world.boss, world.lead]));
+  // Nobody else's team is another for a new Builder, an order or another setting.
+  const newer = world.add('new', world.lead);
+  const args = { message: { text: 'go' }, mode: 'queue', onlyToKnow: true } as const;
+  const by = { by: `session:${world.lead}`, term: 1 };
+  world.box().command('session.send', args, { to: newer, ...by });
+  world.box().store.append([{ kind: 'setting', body: { name: 'send', value: 'steer' } }]);
+  await looks(world, 1);
+  expect(new Set(asked(counted.calls()))).toEqual(new Set([world.boss, world.lead]));
   // Who leads whom may be another now.
-  world.add('new', world.lead);
+  world.direct(world.boss);
   await looks(world, 1);
   const calls = counted.calls();
   expect(asked(calls)).toHaveLength(9);
   // All sessions that ever were are read for all nine together: for who leads whom, for who is due, and for
   // what each leaves waiting.
   expect(calls.filter((one) => one === 'values session.created')).toHaveLength(3);
+});
+
+test('of an order only the first write has the managers looked at, and the rest waits for the next beat', async () => {
+  const { world, counted } = await bigTeam();
+  const { boss, lead, builder } = world;
+  const body = { to: builder, by: `session:${lead}`, term: 1 };
+  const args = { message: { text: 'go' }, mode: 'queue' } as const;
+  const { store, command, sessions } = world.box();
+  const id = command('session.send', args, body);
+  sessions.look();
+  expect(asked(counted.calls())).toContain(boss);
+  const its = { session: builder, term: 1 };
+  const working = { run: 'working', doing: 'turn' } as const;
+  const item = { id, from: body.by, mode: 'queue', message: null } as const;
+  for (const draft of [
+    { kind: 'command.result', body: { id, state: 'started' } },
+    { kind: 'queue', ...its, body: { ...item, status: 'waiting' } },
+    { kind: 'session.state', ...its, body: working },
+    { kind: 'queue', ...its, body: { ...item, status: 'given' } },
+    { kind: 'command.result', body: { id, state: 'done' } },
+  ] as const) {
+    store.append([draft]);
+    sessions.look();
+  }
+  expect(asked(counted.calls())).toEqual([]);
+  await looks(world, 1);
+  expect(asked(counted.calls())).toContain(boss);
 });
 
 test('of a Lead that is settled nothing is asked at each look', async () => {

@@ -7,7 +7,8 @@ import { teamTrial } from './team-trial.ts';
 
 // The trial of `team-trial.test.ts` with many seeds, started by hand:
 // `node test/long-team-trial.ts <first seed> <last seed> <steps> <size>`. Its team has three Leads with three Builders
-// each, or two with two, as in that test, if the size is 2. Ends with 1 if a rule was broken.
+// each, or two with two, as in that test, if the size is 2. Here it is also compared what fluxd keeps of each
+// manager with a full look. Ends with 1 if a rule was broken.
 
 const [first = 1, last = 50, count = 200, size] = process.argv.slice(2).map(Number);
 
@@ -22,6 +23,7 @@ const goOn = async (seed: number): Promise<void> => {
   const { wrong, steps, kills, wakes, work } = await teamTrial(folder, seed, count, {
     leads: each,
     each,
+    isCompared: true,
   });
   await rm(folder, { recursive: true });
   const facts = `seed ${String(seed)}: ${String(kills)} kills, ${String(wakes)} wakes, before the ending ${JSON.stringify(work, (_, one: unknown) => (typeof one === 'number' ? Math.round(one * 100) / 100 : one))}`;

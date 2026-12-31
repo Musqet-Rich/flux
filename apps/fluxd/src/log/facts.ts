@@ -23,6 +23,13 @@ export interface Change {
   logs: Set<string>;
   // Entries that were damaged and are good again. They may be far below the last of their log.
   mended: Place[];
+  // The ids of the commands that came, and of those that came a step further. An entry of them does not say
+  // which session it is about.
+  commands: Set<string>;
+  // The names of the settings that came.
+  settings: Set<string>;
+  // One of these came and does not say which: it makes no sense here, or its id was there already.
+  isUnclear: boolean;
 }
 
 const noChange = (): Change => ({
@@ -30,6 +37,9 @@ const noChange = (): Change => ({
   kinds: new Set(),
   logs: new Set(),
   mended: [],
+  commands: new Set(),
+  settings: new Set(),
+  isUnclear: false,
 });
 
 // What is worked out from the entries: which count (1-log, 2.3), and which version of each value is
@@ -128,6 +138,19 @@ const forgetCommand = (desk: Desk, place: Place): string | undefined => {
   return id;
 };
 
+// What an entry that is of no session is about, for those who watch.
+const nameOf = ({ file, changed }: Desk, one: Entry): void => {
+  if (one.kind !== 'setting' && one.kind !== 'command' && one.kind !== 'command.result') return;
+  if (!entryKinds.understands(one)) changed.isUnclear = true;
+  else if (one.kind === 'setting') changed.settings.add(one.body.name);
+  else if (one.kind === 'command' || one.kind === 'command.result') {
+    const { id } = one.body;
+    changed.commands.add(id);
+    // The one that counted until now may be about another session.
+    if (one.kind === 'command' && commandBox(file, id) !== undefined) changed.isUnclear = true;
+  }
+};
+
 const add = (desk: Desk, one: Entry): void => {
   const { file, isFull, owned, versions: values } = desk;
   const { log, seq, stamp, kind, term = 0 } = one;
@@ -155,6 +178,7 @@ const add = (desk: Desk, one: Entry): void => {
     );
   desk.changed.kinds.add(kind);
   desk.changed.logs.add(log);
+  nameOf(desk, one);
   if (is.session !== null) desk.changed.sessions.add(is.session);
   if (isFirst) {
     const writer = ids.boxOf(log);

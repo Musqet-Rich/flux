@@ -1,6 +1,7 @@
 // @full-writes
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { APP } from '../../test/box-log.ts';
 import type { LogStore } from './log-store.ts';
 import type { LogWorld } from './test/logs.ts';
 import { logs } from './test/logs.ts';
@@ -155,4 +156,26 @@ test('the logs that go on are named, also if the entry was not the first of its 
   logs.give(store, a.text('note', { text: 'y' }, at));
   store.append([{ kind: 'setting', body: { name: 'send', value: 'queue' } }]);
   expect(named).toEqual([[a.log, b.log], [a.log], [store.log]]);
+});
+
+test('the commands and settings that came are named, and whether one of them is not plain', () => {
+  const told: { commands: string[]; settings: string[]; isUnclear: boolean }[] = [];
+  store.watch(({ commands, settings, isUnclear }) => {
+    told.push({ commands: [...commands], settings: [...settings], isUnclear });
+  });
+  const a = logs.writer('a');
+  const order = { id: 'x', to: session, name: 'session.continue', args: {}, by: `app:${APP}` };
+  logs.give(store, a.text('command', { ...order, until: now }));
+  logs.give(store, a.text('command.result', { id: 'x', state: 'done' }));
+  store.append([{ kind: 'setting', body: { name: 'send', value: 'queue' } }]);
+  // Another one with that id, and one that makes no sense.
+  logs.give(store, logs.writer('b').text('command', { ...order, to: other, until: now }));
+  logs.give(store, a.text('command.result', { id: 7 }));
+  expect(told).toEqual([
+    { commands: ['x'], settings: [], isUnclear: false },
+    { commands: ['x'], settings: [], isUnclear: false },
+    { commands: [], settings: ['send'], isUnclear: false },
+    { commands: ['x'], settings: [], isUnclear: true },
+    { commands: [], settings: [], isUnclear: true },
+  ]);
 });
