@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 import { checkNames } from '../../scripts/check-names.ts';
 import { stampBuild } from '../../scripts/stamp-build.ts';
+import { writeLicences } from '../../scripts/write-licences.ts';
 
 // Those that show the app on the pretend fluxd (ADR 0067). Named one by one, so that a mode nobody
 // thought of is a release.
@@ -19,7 +20,7 @@ const paintOnceStarted: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [paintOnceStarted, checkNames()],
+  plugins: [paintOnceStarted, writeLicences(), checkNames()],
   define: { ...stampBuild(process.env), FLUX_PRETENDS: JSON.stringify(pretending.has(mode)) },
   // In a folder of its own, or a demo could be packed as a release.
   build: { outDir: pretending.has(mode) ? 'dist-demo' : 'dist' },

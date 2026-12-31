@@ -35,8 +35,9 @@ name: ci
 #                 with a relay, a fluxd and a Chrome of its own). A job of its
 #                 own, so that it holds up no other. Same trigger rule as check.
 #
-# There is no release workflow on this branch, on purpose (ADR 0065): GitHub runs a tag's
-# workflows from the tagged commit, so a tag on a v3 commit publishes nothing.
+# Releases have a workflow of their own, release.yml, which starts only at the tag of a candidate of
+# V3 and makes a draft. GitHub runs a tag's workflows from the tagged commit, so V2's never runs for
+# a commit of v3 (ADR 0065).
 #
 # Actions are pinned to a full commit SHA (engineering.md § Security: "dependency
 # updates are reviewed diffs, not blind bumps"); the trailing comment is the tag
@@ -197,6 +198,8 @@ jobs:
           cache: pnpm
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run e2e
+      # Prints the hash of each file, to compare with a build made elsewhere (ADR 0069).
+      - run: corepack pnpm run build:release
 
   whole-path:
     name: whole path (Chrome, app, relay, fluxd, scripted agent)
@@ -231,6 +234,8 @@ jobs:
           cache: pnpm
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run e2e
+      # Prints the hash of each file, to compare with a build made elsewhere (ADR 0069).
+      - run: corepack pnpm run build:release
 
   commits:
     name: commits (PR title and every commit are Conventional Commits)

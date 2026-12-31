@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { checkNames } from './check-names.ts';
 import { standAlone } from './stand-alone.ts';
+import { writeLicences } from './write-licences.ts';
 
 let folder = '';
 beforeEach(async () => {
@@ -33,7 +34,7 @@ const built = async (name = 'program'): Promise<string[]> => {
     platform: 'node',
     logLevel: 'silent',
     deps: { alwaysBundle: [/^in-/u], onlyBundle: false },
-    plugins: [standAlone(), checkNames()],
+    plugins: [standAlone(), writeLicences(), checkNames()],
   });
   return (await readdir(join(folder, 'dist'))).toSorted();
 };

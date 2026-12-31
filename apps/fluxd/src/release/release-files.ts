@@ -11,7 +11,10 @@ const ofV2 = new Set(['index.mjs', 'flux-mcp.mjs', 'flux-pi-extension.mjs']);
 // hyphens, at most 64, and no dot at either end.
 const plain = /^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/u;
 
-const isName = (name: string): boolean => plain.test(name) && !ofV2.has(name);
+// What is published beside the files under these names (ADR 0069).
+const beside = new Set(['manifest.json', 'manifest.json.sig']);
+
+const isName = (name: string): boolean => plain.test(name) && !ofV2.has(name) && !beside.has(name);
 
 export const releaseFiles: {
   made: typeof made;

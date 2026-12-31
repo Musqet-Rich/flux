@@ -139,7 +139,9 @@ if ! git diff --cached --quiet -- package.json '*/package.json' pnpm-workspace.y
   fi
 fi
 
-if ! corepack pnpm run check; then
+# Git's own variables name this repository, and a test that runs git in a folder of its own would
+# change this one instead. All that needs the staged index is above, and `restore` keeps them.
+if ! (unset $(git rev-parse --local-env-vars) && corepack pnpm run check); then
   echo "pre-commit: 'pnpm run check' failed; commit refused" >&2
   exit 1
 fi
