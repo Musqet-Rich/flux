@@ -83,6 +83,7 @@ const otherNotes: [string, (notes: string) => string][] = [
   ['name another image', (notes) => notes.replace(/sha256:a/u, 'sha256:b')],
   ['name one in another place', (notes) => notes.replace('ghcr.io', 'example.com')],
   ['name a second one', (notes) => `${notes}\n\nBetter: \`${otherImage}\``],
+  ['have another hash of install.sh', (notes) => notes.replace(/(install\.sh: `)./u, '$1x')],
   ['name none', () => 'A release.'],
   ['are empty', () => ''],
 ];

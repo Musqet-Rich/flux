@@ -19,6 +19,7 @@ const testKey = (): TestKey => {
 
 const files: ReadonlyMap<string, Uint8Array> = new Map([
   ['fluxd.mjs', bytesOf('console.log("fluxd");\n')],
+  ['install.sh', bytesOf('#!/bin/sh\n')],
   ['licences.txt', bytesOf('A licence.\n')],
   ['starter.sh', bytesOf('#!/bin/sh\n')],
 ]);

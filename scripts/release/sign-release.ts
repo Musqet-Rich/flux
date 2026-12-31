@@ -106,12 +106,12 @@ const signDraft = (
 };
 
 // Publishes it. If that is reported as failed it can have been done all the same, so GitHub is asked.
-const publish = (options: SigningOptions, title: string, image: string): void => {
+const publish = (options: SigningOptions, built: TaggedBuild, image: string): void => {
   const { github, tag, commit, say } = options;
   try {
     github.publish(tag, {
-      title,
-      notes: releaseNotes.write(commit, image),
+      title: `Flux ${built.tagged.version}`,
+      notes: releaseNotes.write(commit, image, built),
     });
   } catch (error) {
     const why = messageOf(error);
@@ -200,7 +200,7 @@ export const signRelease = async (options: SigningOptions): Promise<void> => {
   );
   againstGitHub.checkCommit(options);
   againstGitHub.checkDraft(options);
-  publish(options, `Flux ${built.tagged.version}`, image);
+  publish(options, built, image);
 
   say('It is out. Looking at all of it once more.');
   // This Node has built what the draft had, so it is good enough.

@@ -1,14 +1,10 @@
-import type { ReleaseManifest } from '../release/read-manifest.ts';
-import { releaseLimits } from '../release/release-limits.ts';
 import type { ReleaseVersion } from '../release/release-version.ts';
 import { releaseVersion } from '../release/release-version.ts';
 import { trustedKeys } from '../release/trusted-keys.ts';
-import { verifyRelease } from '../release/verify-release.ts';
 import { listVersions } from './list-versions.ts';
-import type { Loaded } from './load-bytes.ts';
-import { loadBytes } from './load-bytes.ts';
 import type { ReleaseSource } from './release-source.ts';
 import { releaseSource } from './release-source.ts';
+import { type SignedRelease, signedRelease, type ToAskFor } from './signed-release.ts';
 import type { UpdateLimits } from './update-limits.ts';
 import { updateLimits } from './update-limits.ts';
 
@@ -28,11 +24,7 @@ export interface ToFind extends FromElsewhere {
 }
 
 // One whose signature is good, and that this box may go on to.
-export interface FoundRelease {
-  readonly manifest: ReleaseManifest;
-  // As they came, so that they can be checked once more.
-  readonly signed: { readonly manifest: Uint8Array; readonly signature: Uint8Array };
-}
+export type FoundRelease = SignedRelease;
 
 // - `newerNotTrusted`: something that calls itself newer still was passed over, as it is not signed as a
 //   release of fluxd is. Which one it says it is, nobody has signed.
@@ -46,29 +38,16 @@ export type Finding =
   | { readonly ok: false; readonly why: 'none' | 'not_trusted' | 'unreachable' }
   | { readonly ok: false; readonly why: 'not_for_this_box'; readonly says: string };
 
-interface Asking {
+interface Asking extends Omit<ToAskFor, 'version'> {
   readonly running: string;
-  readonly keys: readonly string[];
-  // Loads a file of a release.
-  readonly load: (version: string, name: string, max: number) => Promise<Loaded>;
 }
 
-const look = async (version: string, { running, keys, load }: Asking): Promise<Finding> => {
-  const [manifest, signature] = await Promise.all([
-    load(version, 'manifest.json', releaseLimits.manifest),
-    load(version, 'manifest.json.sig', releaseLimits.signature),
-  ]);
-  if (!manifest.ok || !signature.ok) {
-    const isAway = [manifest, signature].some((one) => !one.ok && one.why === 'unreachable');
-    return { ok: false, why: isAway ? 'unreachable' : 'not_trusted' };
-  }
-  const signed = { manifest: manifest.bytes, signature: signature.bytes };
-  const verified = verifyRelease({ ...signed, version, keys });
-  if (!verified.ok) return { ok: false, why: 'not_trusted' };
-  const says = releaseVersion.whyNotFollow(verified.manifest.version, running);
+const look = async (version: string, { running, ...asking }: Asking): Promise<Finding> => {
+  const asked = await signedRelease({ version, ...asking });
+  if (!asked.ok) return asked;
+  const says = releaseVersion.whyNotFollow(asked.release.manifest.version, running);
   if (says !== undefined) return { ok: false, why: 'not_for_this_box', says };
-  const release = { manifest: verified.manifest, signed };
-  return { ok: true, release, newerNotTrusted: false };
+  return { ...asked, newerNotTrusted: false };
 };
 
 // The first one that will do. One that will not is passed over, as a release that was published by mistake
@@ -120,16 +99,6 @@ export const findRelease = async ({
   );
   return firstOf(
     forThisBox.length === 0 ? versions.slice(0, 1) : forThisBox.slice(0, limits.looks),
-    {
-      running,
-      keys,
-      load: (version, name, max) =>
-        loadBytes({
-          url: `${source.files}/v${version}/${name}`,
-          max,
-          within: limits.small,
-          signal: until,
-        }),
-    },
+    { running, keys, source, within: limits.small, signal: until },
   );
 };

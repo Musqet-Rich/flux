@@ -2,39 +2,25 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { thrownAwayMac } from './test/beside/thrown-away-mac.ts';
 import { type Installed, installFluxd } from './test/install-fluxd.ts';
-import { runningService } from './test/running-service.ts';
+import {
+  endService,
+  file,
+  namesItsFile,
+  pidOf,
+  service,
+  succeeds,
+  until,
+} from './test/service-here.ts';
 
-// The service with the real launchd, which knows one for each user and not one for each test. So this
-// runs on a machine of GitHub's that is thrown away afterwards, and refuses to run on any other. The
-// job sends the public relay's name to that machine itself. `pnpm run e2e:service`.
+// The service with the real launchd. `test/service-here.ts` says where this runs. `pnpm run e2e:service`.
 thrownAwayMac();
 
-const { until, pidOf } = runningService;
-
-const service = `gui/${String(process.getuid?.())}/me.fluxagent.fluxd`;
-const file = join(homedir(), 'Library/LaunchAgents/me.fluxagent.fluxd.plist');
-
 const modeOf = async (path: string): Promise<number> => (await stat(path)).mode % 0o1000;
-
-const succeeds = ({ fluxd }: Installed, ...args: readonly string[]): string => {
-  const { status, said } = fluxd(...args);
-  assert.equal(status, 0, said);
-  return said;
-};
-
-// By this line fluxd knows whose service it is. macOS promises nothing about it, so the log shows it.
-const namesItsFile = (): void => {
-  const said = execFileSync('/bin/launchctl', ['print', service], { encoding: 'utf8' });
-  const lines = said.split('\n').filter((line) => line.includes('path = '));
-  console.log(`launchctl print says:\n${lines.join('\n')}`);
-  assert.ok(lines.includes(`\tpath = ${file}`), 'launchd names the file of the service');
-};
 
 const looksRight = async (installed: Installed, pid: number): Promise<void> => {
   const status = succeeds(installed, 'service', 'status');
@@ -85,9 +71,7 @@ const goesBack = async (installed: Installed, pid: number): Promise<number> => {
 
 await test('launchd runs it, starts it again, and goes back with it', async (t) => {
   const installed = await installFluxd(t);
-  t.after(() => {
-    spawnSync('/bin/launchctl', ['bootout', service]);
-  });
+  endService(t);
   assert.equal(installed.fluxd('service', 'status').status, 1);
   succeeds(installed, 'service', 'install');
   const first = await pidOf(installed);

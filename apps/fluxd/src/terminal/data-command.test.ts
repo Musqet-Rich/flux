@@ -75,6 +75,13 @@ test('only `back` goes past what was written there since', () => {
   expect(typed('back')).toContain('is set aside in /data.aside-2.');
 });
 
+test('one that was cut off is brought to its end first, and is not said to be lost', () => {
+  box.put({ ...filesOf('one', '1\n'), 'data/moving': '{"out":"data.aside-1"}' });
+  const screen = typed('aside');
+  expect(screen).toContain('is set aside in /data.aside-1.');
+  expect(screen).toContain('There is no other box in /data, so nothing more was moved.');
+});
+
 test('it says that a move was cut off, and the next command goes on with it', () => {
   box.put({ ...filesOf('one', '1\n'), 'data/moving': '{"out":"data.aside-1"}' });
   expect(typed()).toContain('Its data was being moved when that was cut off.');

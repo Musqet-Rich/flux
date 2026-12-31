@@ -38,6 +38,6 @@ const at = async (step: number): Promise<KilledUpdate> => {
 // A folder that is removed is one step, so no kill comes in the middle of that. Hence an old version is first
 // renamed (clear-versions.ts), and only the number of steps holds that.
 // How many there are. Whoever changes an update counts anew, so that none is left out.
-const count = 66;
+const count = 74;
 
 export const killedUpdate = { at, count, steps: Array.from({ length: count }, (_, n) => n + 1) };

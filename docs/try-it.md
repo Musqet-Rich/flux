@@ -242,4 +242,4 @@ If Flux had to leave a worktree and you have deleted it here, type `git worktree
 
 - Agents that open and lead other agents, and notes that an agent writes before its context is compacted.
 - A session that moves to another computer.
-- An installer, and updates by themselves.
+- Updates by themselves.

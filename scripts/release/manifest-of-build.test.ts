@@ -44,6 +44,6 @@ test.each([[['fluxd.mjs']], [[...releaseFiles.made, 'notes.txt']]])(
   'a build of other files than a release has is refused: %j',
   async (files) => {
     const folder = await checkout('one', files);
-    expect(() => manifestOfBuild(folder, tagged)).toThrow('a release has fluxd.mjs, licences.txt');
+    expect(() => manifestOfBuild(folder, tagged)).toThrow('a release has fluxd.mjs, install.sh, ');
   },
 );

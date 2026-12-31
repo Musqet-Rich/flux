@@ -323,6 +323,14 @@ A browser gives notifications only to a page that came over https, or from this 
 
 At each release a check clicks through the demo. It fails if anything but the page's own files is asked for, the page moves away, or a WebRTC connection is opened.
 
+### 3.10 Installing fluxd
+
+One line loads `install.sh` from the release at GitHub and runs it at once ([install.md](../install.md)). The script holds the keys that a release is signed with, and takes only the very version that it belongs to: signature, hashes and sizes, as an update does (ADR 0069).
+
+**The script cannot prove itself.** Whoever can put another `install.sh` in its place, at GitHub or in the account that publishes there, can put other keys into it, or anything else, and it runs with all that the user can do. The signature does not help here, as it is the script that checks it. The first installation trusts GitHub and the encryption of the connection. Every update after it trusts only the keys that the installed fluxd has.
+
+Who wants more loads the script first, holds its SHA-256 against the one in the notes of the release, and reads it. The notes are at GitHub too, so that shows a damaged script, but not one of somebody who can change both. `manifest.json` has the same hash, and that is signed.
+
 ## 4. Known limits
 
 | Limit                                                                                                                                                                                                                                                             | How likely                                              | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Why not fixed                                                                                                                                                                       |
