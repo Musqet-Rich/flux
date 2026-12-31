@@ -2,9 +2,10 @@ import type { KnownEntry } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { LogFile } from './log-file.ts';
-import { namedOrders } from './named-orders.ts';
-import { namedReports } from './named-reports.ts';
+import { type NamedOrders, namedOrders } from './named-orders.ts';
+import { type NamedReports, namedReports } from './named-reports.ts';
 import type { Place } from './place.ts';
+import type { Chosen } from './versions.ts';
 
 export type { Place };
 
@@ -20,6 +21,12 @@ export interface About {
   // that says which session a command opened: it has no words, and a copy of that command which
   // comes later is known by it.
   of: (session: string) => Place[];
+  // To be called when the version in force of a value may be another, and when all is worked out anew.
+  chosen: (one: Chosen) => void;
+  clear: () => void;
+  // See `namedReports` and `namedOrders`.
+  notGiven: NamedReports['waiting'];
+  notTold: NamedOrders['waiting'];
 }
 
 const textIn = (record: unknown, name: string): string | null => {
@@ -39,7 +46,7 @@ const sessionOf = (entry: KnownEntry): string | null => {
 // See `ended` in `factTables`.
 const endOf = { started: 0, done: 1, refused: 2, failed: 2 } as const;
 
-const commandsAbout = ({ sql }: LogFile): About => ({
+const commandsAbout = ({ sql }: LogFile): Pick<About, 'add' | 'forget' | 'of'> => ({
   add: (entry) => {
     if (entry.kind !== 'command' && entry.kind !== 'command.result') return;
     const isResult = entry.kind === 'command.result';
@@ -86,7 +93,18 @@ export const about = (file: LogFile): About => {
     },
     forget: (place) => {
       reports.forget(place);
+      orders.clear();
       return commands.forget(place);
     },
+    chosen: (one) => {
+      reports.chosen(one);
+      orders.chosen(one);
+    },
+    clear: () => {
+      reports.clear();
+      orders.clear();
+    },
+    notGiven: reports.waiting,
+    notTold: orders.waiting,
   };
 };

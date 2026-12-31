@@ -100,6 +100,15 @@ test('one that is named before it comes is given all the same', () => {
   expect(waiting()).toEqual(['z']);
 });
 
+test('one that the disk has damaged since is not among them any more', () => {
+  const a = logs.writer('a');
+  logs.give(store, report(a, one, '1'), report(a, one, '2'));
+  expect(waiting()).toEqual(['1', '2']);
+  logs.edit(world.folder, "UPDATE entries SET text = '{' WHERE seq = 1");
+  store.after(a.log, 0);
+  expect(waiting()).toEqual(['2']);
+});
+
 test('worked out anew it is the same, and nothing of an erased session is left', () => {
   const a = logs.writer('a');
   logs.give(store, ...['1', '2', '3'].map((id) => report(a, one, id)));
