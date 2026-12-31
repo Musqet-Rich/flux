@@ -9,6 +9,8 @@ interface Now {
   work: ReadonlySet<string>;
   run: string;
   isStopped: boolean;
+  // Deleted, or settled by hand: then only the person is told, by a note.
+  isPutAway: boolean;
   // What the operator wrote and its agent does not have.
   readonly waits: Set<string>;
 }
@@ -36,6 +38,7 @@ const goneFrom = (entries: readonly KnownEntry[]): Gone[] => {
       work: new Set(),
       run: '',
       isStopped: false,
+      isPutAway: false,
       waits: new Set(),
     };
     all.set(session, now);
@@ -47,6 +50,9 @@ const goneFrom = (entries: readonly KnownEntry[]): Gone[] => {
       now.isStopped = true;
     if (one.kind === 'command' && ['session.send', 'session.continue'].includes(one.body.name))
       now.isStopped = false;
+    if (one.kind === 'session.deleted') now.isPutAway = one.body.deleted;
+    if (one.kind === 'session.mark' && one.body.name === 'place')
+      now.isPutAway = one.body.value?.place === 'settled';
     if (one.kind === 'queue' && one.body.from === 'operator') {
       if (['waiting', 'held'].includes(one.body.status)) now.waits.add(one.body.id);
       else now.waits.delete(one.body.id);
@@ -88,12 +94,14 @@ export const trialLostWork = ({ entries, read, lost, texts: got }: Tried): strin
     .filter(({ title }) => lost.has(title))
     .flatMap(({ session, title, now }) => {
       const told = known.filter((text) => isIn(title, text)).length;
-      if (told === 1) return [];
+      // What it was still to be told of its work goes with its context, as the note of that says.
+      if (told === 1 || (told === 0 && namedIn(cleared, title))) return [];
       const mayMiss =
         now.isStopped ||
+        now.isPutAway ||
         now.run.includes('needs_you') ||
         now.waits.size > 0 ||
-        namedIn([...cleared, ...replaced, ...stopped], title);
+        namedIn([...replaced, ...stopped], title);
       if (told === 0 && mayMiss)
         return notes.some((text) => isIn(title, text))
           ? []

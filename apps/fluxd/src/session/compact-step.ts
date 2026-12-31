@@ -26,6 +26,8 @@ export interface CompactStepParts {
   readonly end: () => void;
   // It is over, so the next turn may be due.
   readonly over: () => void;
+  // What comes of it if there is no agent that could begin. `hasLost`: it went away by itself.
+  readonly notBegun: (asked: Asked | null, hasLost: boolean) => Compacted;
 }
 
 export interface CompactAsked {
@@ -41,6 +43,8 @@ interface Run {
   readonly asked: Asked | null;
   // By this command.
   stoppedBy?: string;
+  // The process of its agent went away by itself.
+  hasLost?: boolean;
   // What came of it, if that could not be written yet.
   outcome?: Compacted;
 }
@@ -161,6 +165,11 @@ export class CompactStep {
     };
   }
 
+  // The process went away, and nobody had asked for that.
+  lost(): void {
+    if (this.#run) this.#run.hasLost = true;
+  }
+
   // The agent did it by itself inside a turn.
   heard(before: number, after: number): void {
     const { log, current, setting, afterCompact } = this.#its;
@@ -191,7 +200,8 @@ export class CompactStep {
     let hasBegun = false;
     try {
       const session = process.isFor(agreed) ? process.session : await start();
-      if (!session) return isStopped(run) ? stopped : { how: 'put-off', asked };
+      if (!session)
+        return isStopped(run) ? stopped : this.#its.notBegun(asked, run.hasLost === true);
       if (process.hasReadNothing) return { how: 'nothing', isAsked: asked !== null };
       // The log can be behind, as after a crash.
       const size = await this.#size();

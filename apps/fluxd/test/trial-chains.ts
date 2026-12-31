@@ -6,8 +6,25 @@ const minute = 60_000;
 
 const { go, managers, membersOf } = trialMoves;
 
+const goesFirst = '"Go on" for the last of the row';
+
 const has = ({ box }: TrialRun, one: string): boolean =>
   (box().state(one)?.background ?? []).length > 0;
+
+// Whoever leads it gives it an order while it loses its work again and again, which begins the count anew.
+const orderBetween = async (run: TrialRun, one: string): Promise<void> => {
+  const manager = managers(run).find((by) => membersOf(run, by).includes(one));
+  if (manager === undefined || run.dying.isDead()) return;
+  const args = { message: { text: `between-${String(run.steps.length)}` }, mode: 'queue' } as const;
+  const id = run
+    .box()
+    .command('session.send', args, { to: one, by: `session:${manager}`, term: 1 });
+  run.steps.push(`${manager} gives ${one} an order between its losses`);
+  await go(run, 30_000);
+  const accepted = run.box().result(id)?.state === 'done' ? 1 : 0;
+  const worked = run.read.includes(id) ? 1 : 0;
+  run.count('an order in the middle of losses', { tried: 1, accepted, worked });
+};
 
 // It leaves work running and dies at rest, is told, starts it again and dies again.
 const diesAgain = async (run: TrialRun): Promise<void> => {
@@ -25,6 +42,7 @@ const diesAgain = async (run: TrialRun): Promise<void> => {
   stubborn.add(one);
   if (apart === 65) run.leftAlone.add(one);
   box().send(one, 'leave it running');
+  let deaths = 0;
   const again = async (left: number): Promise<void> => {
     if (left === 0 || dying.isDead()) return;
     await go(run, 30_000);
@@ -32,8 +50,14 @@ const diesAgain = async (run: TrialRun): Promise<void> => {
     if (dying.isDead()) return;
     if (hasOwn && has(run, one) && takeOwnTurn(one)) steps.push(`${one} takes a turn of its own`);
     if (dying.isDead()) return;
-    if (has(run, one) && dieAtRest(one)) steps.push(`${one} dies at rest`);
+    const isDying = has(run, one) && dieAtRest(one);
+    if (isDying) steps.push(`${one} dies at rest`);
+    const died = isDying ? 1 : 0;
+    run.count('a death at rest', { tried: 1, accepted: died, worked: died });
     await rounds(10);
+    deaths += died;
+    // Before it is told for the third time, which would be the last.
+    if (isDying && apart !== 65 && deaths === 2) await orderBetween(run, one);
     await again(left - 1);
   };
   await again(times);
@@ -63,6 +87,9 @@ const startsInLimit = async (run: TrialRun): Promise<void> => {
       );
   }
   await startAgain(dice.pick([0, 10, 180]) * 1000);
+  const accepted = run.isOut(one) ? 1 : 0;
+  const worked = accepted === 1 && box().state(one)?.run === 'waiting_for_account' ? 1 : 0;
+  run.count('a restart within a limit', { tried: 1, accepted, worked });
   await go(run, (long + 3) * minute);
   giveIn();
 };
@@ -78,9 +105,12 @@ const goesOnFirst = async (run: TrialRun): Promise<void> => {
     const isReady = box()
       .queue(one)
       .some(({ status }) => status === 'waiting');
-    return isReady && box().state(one)?.run === 'waiting_for_account';
+    const { run: how, why } = box().state(one) ?? {};
+    // A service that is out is tried again in its own time, whoever asks.
+    return isReady && how === 'waiting_for_account' && why !== 'service';
   });
   const last = waits.toSorted().at(-1);
+  run.count(goesFirst, { tried: 1 });
   if (last === undefined || waits.length < 2) return;
   // A turn that ended just before then has Flux wait for longer than the account does.
   const outUntil = box()
@@ -98,6 +128,7 @@ const goesOnFirst = async (run: TrialRun): Promise<void> => {
   const now = box()
     .bodies('queue', last)
     .filter(({ status }) => status === 'given').length;
+  run.count(goesFirst, { accepted: 1, worked: now === before ? 0 : 1 });
   if (now === before && !dying.isDead()) wrong.push(`"Go on" for ${last} had to wait in the row`);
 };
 

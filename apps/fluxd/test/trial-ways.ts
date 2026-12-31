@@ -1,5 +1,7 @@
 import type { KnownEntry, QueueItem } from '@flux/protocol';
 
+import type { TrialKnown } from './trial-known.ts';
+import type { Ring } from './trial-phone.ts';
 import type { TrialTeam } from './trial-team.ts';
 
 export interface Tried {
@@ -12,6 +14,18 @@ export interface Tried {
   readonly reported: ReadonlyMap<string, unknown>;
   // Of each message all that its agent got, by its id.
   readonly texts: ReadonlyMap<string, string>;
+  // Each pull request that an agent was told it waits for, once for each time.
+  readonly waits: readonly string[];
+  // How GitHub ever showed each of them.
+  readonly said: ReadonlyMap<string, ReadonlySet<string>>;
+  // What a manager wrote into its notes, and when.
+  readonly noted: TrialKnown['noted'];
+  // When fluxd was started again.
+  readonly restarts: readonly number[];
+  // What the phone of the operator showed.
+  readonly rings: readonly Ring[];
+  // When the computer slept.
+  readonly asleep: readonly { readonly from: number; readonly to: number }[];
   // The work that went with a process.
   readonly lost: ReadonlySet<string>;
 }

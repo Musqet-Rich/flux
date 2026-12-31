@@ -255,7 +255,8 @@ export class TurnStart {
       if (answer === 'given') await this.steer();
       else await fail(`The agent did not take the message: ${answer}`);
     } catch (error) {
-      await this.#notGiven(error, how.looked);
+      // Its turn may be over by now, and a later one has nothing to do with it.
+      if (current.turn === turn) await this.#notGiven(error, how.looked);
     }
   }
 

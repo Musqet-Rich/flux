@@ -1,73 +1,76 @@
 import type { Random } from '../src/log/test/random.ts';
 import { trialAgent } from './trial-agent.ts';
-import { trialBox } from './trial-box.ts';
+import { trialBox, type TrialBox } from './trial-box.ts';
 import { teamNow } from './team-now.ts';
 import { trialClock } from './trial-clock.ts';
+import { trialCount, type TrialCounts } from './trial-count.ts';
+import { trialKnown, type TrialKnown } from './trial-known.ts';
 import { trialMoods } from './trial-moods.ts';
 import type { TrialRun } from './trial-run.ts';
-import { type TeamSize, trialScript, trialTeam } from './trial-team.ts';
-import type { Reported } from './what-it-reported.ts';
+import { type Acting, type TeamSize, trialScript, trialTeam } from './trial-team.ts';
 
-export interface MortalTeam {
+export interface MortalTeam extends TrialKnown {
   readonly run: TrialRun;
-  // The ids of what the agents read and kept.
-  readonly read: readonly string[];
-  // What they reported of the turns that they finished, by the ids of what they read in them.
-  readonly reported: Reported;
-  // Of each message all that its agent got, by its id.
-  readonly texts: ReadonlyMap<string, string>;
   // The work that went with a process.
   readonly lost: ReadonlySet<string>;
+  // How GitHub ever showed each pull request.
+  readonly said: TrialBox['said'];
+  readonly rings: TrialBox['rings'];
   readonly kills: () => number;
+  // Of what neither the log nor an agent knows, how it went.
+  readonly counts: TrialCounts;
   // Everybody does as asked from now on, and nothing is killed.
   readonly calmDown: () => void;
   readonly close: () => Promise<void>;
 }
 
+// Whose queue has this one.
+const whoseItem = ({ store }: ReturnType<TrialBox['box']>, id: string): string =>
+  store.values('queue').find(({ body }) => body.id === id)?.session ?? '';
+
 // A box in this folder with a team on it, whose time stands still and whose fluxd can be killed.
 export const mortalTeam = (dice: Random, folder: string, size: TeamSize): MortalTeam => {
-  const [read, steps, texts] = [[] as string[], [] as string[], new Map<string, string>()];
-  let [isCalm, kills] = [false, 0];
-  const [clock, moods, reported] = [trialClock(), trialMoods(), new Map() as Reported];
-  const sessionOf = (id: string): string =>
-    box
-      .box()
-      .store.values('queue')
-      .find(({ body }) => body.id === id)?.session ?? '';
-  const script = trialScript({
-    ...clock,
-    ...moods,
-    dice,
-    texts,
-    sessionOf,
-    isCalm: () => isCalm,
-    managers: () => teamNow(box.box().store, team),
-  });
-  const { agent, lost, ...tricks } = trialAgent({
-    script,
-    dice,
-    read,
-    reported,
-    sessionOf,
-    isCalm: () => isCalm,
-  });
-  const box = trialBox(agent, folder, clock, size.isCompared);
-  const team = trialTeam(box.box().store, size);
+  const clock = trialClock();
+  const [moods, known] = [trialMoods(clock.now), trialKnown()];
+  const { counts, count } = trialCount.counter();
+  const steps: string[] = [];
+  let [calm, kills] = [false, 0];
+  const isCalm = (): boolean => calm;
+  const sessionOf = (id: string): string => whoseItem(box.box(), id);
+  const managers: Acting['managers'] = () => teamNow(box.box().store, team);
+  const script = trialScript({ ...moods, ...known, dice, sessionOf, isCalm, managers });
+  const { agent, lost, ...tricks } = trialAgent({ ...known, script, dice, sessionOf, isCalm });
+  const box = trialBox(agent, folder, clock, { dice, isCalm, isCompared: size.isCompared });
+  const team = trialTeam(box.box().store, size, moods.own);
   const startAgain = async (after: number): Promise<void> => {
     kills += 1;
     steps.push(`it starts again after ${String(after / 1000)} s`);
     await box.startAgain(after);
+    known.restarts.push(clock.now());
   };
   return {
+    ...known,
     close: box.close,
-    run: { ...clock, ...moods, ...tricks, ...box, wrong: [], dice, team, steps, startAgain },
-    read,
-    reported,
-    texts,
+    run: {
+      ...known,
+      ...clock,
+      ...moods,
+      ...tricks,
+      ...box,
+      count,
+      wrong: [],
+      dice,
+      team,
+      steps,
+      startAgain,
+    },
+    counts,
     lost,
+    said: box.said,
+    rings: box.rings,
     kills: () => kills,
     calmDown: () => {
-      isCalm = true;
+      calm = true;
       moods.giveIn();
       box.dying.spare();
     },

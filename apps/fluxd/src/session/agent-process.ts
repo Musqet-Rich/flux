@@ -177,7 +177,11 @@ export class AgentProcess {
       this.#log,
       agreed,
       this.#hooksOf(run),
-    );
+    ).catch((error: unknown) => {
+      // None runs then, and the next try is to start one.
+      if (this.#run === run) this.#run = undefined;
+      throw error;
+    });
     if (this.#run !== run) {
       await this.#leave(process);
       return undefined;
