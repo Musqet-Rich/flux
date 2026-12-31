@@ -62,12 +62,19 @@ const wordsOf = ({ words, onceCompacted }: Standing, isCompacted: boolean): stri
 const noteOf = (session: SessionLog, { note }: Standing, wasSaid: boolean): Draft[] =>
   wasSaid || note === null ? [] : [session.entry('note', { text: note })];
 
+interface WithMessage {
+  readonly words: string;
+  readonly entries: readonly Draft[];
+  // The agent may have nothing of it, not even an older text.
+  readonly isAnew: boolean;
+}
+
 // What goes in front of this message, and that it does for the log. Nothing if the agent goes by it already.
 const withMessage = (
   session: SessionLog,
   one: Standing,
   { message, hasReadNothing }: { message: string; hasReadNothing: boolean },
-): { readonly words: string; readonly entries: readonly Draft[] } | undefined => {
+): WithMessage | undefined => {
   const now = markOf(one.text);
   const { turn, contextCompacted = null } = session.state() ?? {};
   const last = lastOf(session, one.name);
@@ -78,6 +85,8 @@ const withMessage = (
   const place = { message, turn: turn.id, compacted: contextCompacted, unsure: null };
   return {
     words: wordsOf(one, before !== null && wasCompacted(session, last)),
+    // Perhaps it never got the first one either.
+    isAnew: before === null || (last?.unsure === true && last.before === null),
     entries: [
       ...noteOf(session, one, wasSaid),
       session.change(changeTo(one, { now, before, ...place })),

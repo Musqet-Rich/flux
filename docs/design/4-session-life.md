@@ -357,7 +357,7 @@ While it is under way the state says `doing: compact` and all else of it stays, 
 | Compacting fails                                                                | History is kept **[proved]**. A note, the turn runs, and it tries again when the next is due. Only `compact_result` tells; `result` says success **[proved]**                                                                                                                    |
 | fluxd dies during it                                                            | The table in 3.2, and a note. The history is the old or the compacted one **[assumed]**. One that a person asked for is not repeated unless the size asks for it                                                                                                                 |
 
-Not tested: a real model's summary, and the 20,000. A manager is told to read its notes again after compacting, by the hook that brings the agent instructions back (3.8), so also in the middle of a turn. It stands below the role card (6-director, 2).
+Not tested: a real model's summary, and the 20,000. A manager is told to read its notes again after compacting, by the hook that brings the agent instructions back (3.8), so also in the middle of a turn. It stands below the role card (6-director, 2). After a clear it gets the notes themselves (3.10).
 
 ### 3.10 Clearing the context
 
@@ -369,6 +369,7 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 4. **What waits stays and runs in the new history,** also after "the context is full". What is held stays held. What Flux itself still had to tell the agent of its work is dropped, such as "carry on", and so is a worktree that the agent asked for: both belong to work that it no longer knows. If the session needed its person only because of that work, it does not any more: it is Finished, or its messages are held.
 5. **The old histories stay on the disk** until the session is erased, or the agent's own clean-up takes them. The first is called by the session's own id, and each later one stands in its note, so all are found (1-log, 3.7).
 6. **An order can ask for it** (`fresh`): then the message is in the same write, and more stands in its way (6-director, 3.2).
+7. **A manager gets its notes with the next message,** below its card, and is told to look at its team (6-director, 2). What its file says at the clear is in the log with the same write.
 
 ## 4. Known limits
 

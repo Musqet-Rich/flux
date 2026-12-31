@@ -2,12 +2,12 @@ import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
 import type { StartedProcess } from './agent-process.ts';
 import type { CompactStep } from './compact-step.ts';
 import { lacksFeature } from './lacks-feature.ts';
+import { messageOf } from './message-of.ts';
 import { type Judged, type Looked, type MayGo, type MustWait, SignInGate } from './sign-in-gate.ts';
 import { Steering, type SteeringParts } from './steering.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
 import { type Wakes, WakeStep } from './wake-step.ts';
 import { whyItWaits } from './why-it-waits.ts';
-import { wordsForAgent } from './words-for-agent.ts';
 
 export type { Wakes };
 
@@ -238,31 +238,10 @@ export class TurnStart {
     }
   }
 
-  // As the agent gets it, with all that goes in front of it, and what has to be in the log before it does.
-  #messageOf({
-    item,
-    message,
-    toKnow = [],
-    beside,
-  }: GivenMessage): ReturnType<typeof wordsForAgent> &
-    Pick<ReturnType<Steering['waiting']['given']>, 'pictures'> {
+  #messageOf(given: GivenMessage): ReturnType<typeof messageOf> {
     const { parts, log, process } = this.#parts;
-    const { waiting } = this.#steering;
-    const { text, pictures } = waiting.given(message);
-    const before = toKnow.map((one) => ({ item: one.item, ...waiting.given(one.message) }));
-    const words = wordsForAgent(parts, log, {
-      ...item,
-      text,
-      hasReadNothing: process.hasReadNothing,
-      beside,
-      toKnow: before.map((one) => ({
-        id: one.item.id,
-        from: one.item.from,
-        sentTo: one.item.sentTo,
-        text: one.text,
-      })),
-    });
-    return { ...words, pictures: [...before.flatMap((one) => one.pictures), ...pictures] };
+    const { hasReadNothing } = process;
+    return messageOf({ parts, log, waiting: this.#steering.waiting, hasReadNothing }, given);
   }
 
   // Nothing if it was let go of meanwhile.

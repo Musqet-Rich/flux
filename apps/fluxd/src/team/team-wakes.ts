@@ -11,7 +11,7 @@ import type { WakeHolds, WhichWake } from './which-wake.ts';
 const spread = 60_000;
 
 // What is written all the time and tells nothing of whether a manager is to be woken.
-const saysNothing = new Set(['msg.agent', 'msg.user', 'msg.file', 'note', 'box.info']);
+const saysNothing = new Set(['msg.agent', 'msg.user', 'msg.file', 'note', 'notes', 'box.info']);
 // Those that are about their own session, and so only about the managers above it.
 const ofOne = new Set(['queue', 'report', 'turn.ended', 'session.state', 'session.mark']);
 

@@ -51,7 +51,7 @@ export interface SessionParts {
   readonly details: Pick<Details, 'started' | 'ended' | 'over' | 'titlesOf'>;
   // The files that came with messages.
   readonly attachments: Pick<Attachments, 'path' | 'content' | 'hasAll' | 'at' | 'take' | 'watch'>;
-  readonly notes: Pick<Notes, 'path'>;
+  readonly notes: Pick<Notes, 'path' | 'begin' | 'read'>;
   // What was last seen of pull requests, and a look at one that no session has.
   readonly pullRequests: Pick<PullRequestLooks, 'last' | 'look'>;
   // Something could not be written, so it was not done either. For the person at this box.

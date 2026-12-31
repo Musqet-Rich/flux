@@ -64,7 +64,7 @@ const partsWith = (
     take: () => true,
     watch: () => () => {},
   },
-  notes: { path: () => '' },
+  notes: { path: () => '', begin: () => {}, read: () => {} },
   pullRequests: { last: () => {}, look: () => Promise.resolve('no_program') },
   waking: () => {},
   trouble: (error) => {

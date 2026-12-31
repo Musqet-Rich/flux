@@ -18,7 +18,7 @@ export type BesideLog = Pick<BoxDetails, 'details' | 'close'> &
     // messages are not: they go once the log has no such session any more, as others may have them too.
     readonly forget: (session: string, mayGo: () => boolean) => Promise<void>;
     readonly search: Search;
-    readonly notes: Pick<Notes, 'path'>;
+    readonly notes: Pick<Notes, 'path' | 'begin' | 'read'>;
   };
 
 const forgetWords = async (
@@ -40,8 +40,8 @@ export const openBesideLog = (
 ): BesideLog => {
   const { details, close } = openDetails(folder, options);
   const files = openAttachments(folder, options);
-  const notes = openNotes(folder);
   const { store, warn } = options;
+  const notes = openNotes(folder, warn);
   const search = openSearch({ path: join(folder, 'search.db'), store, warn });
   return {
     details,

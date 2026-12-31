@@ -9,9 +9,13 @@ import { bareBox } from './bare-box.ts';
 export const besideLog = (
   folder: string,
   now?: () => number,
-): typeof bareBox & { attachments: Attachments; awake: AwakeClock; notes: Notes } => ({
+): Omit<typeof bareBox, 'notes'> & {
+  attachments: Attachments;
+  awake: AwakeClock;
+  notes: Notes;
+} => ({
   ...bareBox,
   attachments: filesIn(folder, now),
   awake: awakeClock(folder, now),
-  notes: openNotes(folder),
+  notes: openNotes(folder, () => {}),
 });

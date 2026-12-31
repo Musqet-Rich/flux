@@ -55,7 +55,7 @@ export const freshCommand = (
   const isPerson = !by.startsWith('session:');
   return {
     entries: [
-      ...clearEntries(log, { id: parts.newId(), after: last.id }),
+      ...clearEntries(parts, log, { id: parts.newId(), after: last.id }),
       // Nothing else waits, and all that Flux had for its work has gone with that work.
       log.entry('queue', {
         id,

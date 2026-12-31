@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 
 import { noDetails } from '../../test/no-details.ts';
 import { messageEntries } from '../commands/message-entries.ts';
-import type { Draft } from '../log/log-store.ts';
+import type { Draft, LogStore } from '../log/log-store.ts';
 import { clearEntries } from './clear-entries.ts';
 import type { SessionLog } from './session-log.ts';
 import { Turn } from './turn.ts';
@@ -34,11 +34,16 @@ const logOf = (state: Partial<SessionState>, ...queue: readonly QueueItem[]): Se
     state: () => state,
     queue: () => queue,
     isManaged: () => false,
+    isOurs: () => false,
     waiting: () => queue.filter(({ status }) => status === 'waiting'),
     entry: (kind: string, body: object) => ({ kind, body }),
     change: (body: object) => ({ kind: 'session.state', body }),
   };
   return log as unknown as SessionLog;
+};
+const parts = {
+  log: {} as LogStore,
+  notes: { path: () => '', begin: () => {}, read: (): string | undefined => undefined },
 };
 const turn = (): Turn =>
   new Turn(
@@ -117,7 +122,12 @@ test('a new folder leaves it, and the agent hears of the folder with it', () => 
 
 test('once the context is cleared, a held one is what the session waits with', () => {
   const log = logOf({ run: 'needs_you', why: 'cut' }, wake('held'));
-  expect(clearEntries(log, { id: 'new', after: 'last' }).at(-1)?.body).toMatchObject({
+  expect(
+    clearEntries(parts, log, {
+      id: 'new',
+      after: 'last',
+    }).at(-1)?.body,
+  ).toMatchObject({
     run: 'needs_you',
     why: 'held',
   });

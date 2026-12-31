@@ -2,8 +2,10 @@ import type { SessionState } from '@flux/protocol';
 import { fluxItem } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
+import { newNotes } from '../notes/new-notes.ts';
 import { afterTurn } from './after-turn.ts';
 import type { SessionLog } from './session-log.ts';
+import type { SessionParts } from './session-parts.ts';
 import { turnEntries } from './turn-entries.ts';
 
 const cleared =
@@ -34,11 +36,17 @@ const stands = (log: SessionLog): Partial<SessionState> => {
 };
 
 // What is written once the agent of a session is to begin anew in this history (4-session-life, 3.10).
-// Its last work goes with what it knew: that it is to carry on, and a worktree that it asked for.
-export const clearEntries = (log: SessionLog, history: { id: string; after: string }): Draft[] => {
+// Its last work goes with what it knew: that it is to carry on, and a worktree that it asked for. What a
+// manager noted down goes into the log with that, as its agent goes on with nothing else.
+export const clearEntries = (
+  parts: Pick<SessionParts, 'log' | 'notes'>,
+  log: SessionLog,
+  history: { id: string; after: string },
+): Draft[] => {
   const ours = log.queue().filter((one) => fluxItem.isOfItsWork(one));
   const text = ours.length === 0 ? cleared : `${cleared} ${notTold}`;
   return [
+    ...newNotes(parts, log),
     log.entry('note', { text, history: history.id }),
     ...ours.map((item) => turnEntries.drop(log, item)),
     log.change({
