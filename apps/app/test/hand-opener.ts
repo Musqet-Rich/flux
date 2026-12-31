@@ -7,6 +7,7 @@ import { watched } from '../src/connection/watched.ts';
 import { appParts } from '../src/page/app-parts.ts';
 import { screenOf } from '../src/page/screen-of.ts';
 import type { StartOptions } from '../src/start/app-start.ts';
+import { HandServed } from './hand-served.ts';
 import { HandPush } from './hand-push.ts';
 
 export interface HandOpener {
@@ -31,7 +32,11 @@ export const handOpener = (): HandOpener => {
     open: (seam) => {
       const connection = new Connection(seam, { version: '3.0.0' });
       connections.push(connection);
-      return appParts(connection, { ...screenOf(window), push: { browser: push, wish } }, seam);
+      return appParts(
+        connection,
+        { ...screenOf(window), push: { browser: push, wish }, served: new HandServed() },
+        seam,
+      );
     },
   };
 };

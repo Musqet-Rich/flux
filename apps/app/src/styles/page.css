@@ -14,6 +14,25 @@
   background: var(--danger);
   color: var(--dangerfg);
 }
+/* A newer app is there: nothing is wrong, so it is not in the colours of the one above. */
+.newer-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 14px;
+  background: var(--panel2);
+  border-bottom: 1px solid var(--border);
+}
+.page > output > .newer-app {
+  padding-top: calc(6px + env(safe-area-inset-top));
+}
+.page > output:has(.newer-app) ~ output .banner {
+  padding-top: 6px;
+}
+.newer-app .grow {
+  min-width: 12em;
+}
 /* In the list it is below the bar, which has kept clear of the notch. */
 .left .banner {
   padding-top: 6px;

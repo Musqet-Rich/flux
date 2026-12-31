@@ -33,7 +33,7 @@ export const troubleText = (
     }
     case 'other_version': {
       const text =
-        'This app and Flux on your box do not fit together. Update Flux on the box, or reload this page for the newest app.';
+        'This app and Flux on your box do not fit together. Run fluxd update on that computer, or reload this page for the newest app.';
       return { text, canTry: true };
     }
     default:

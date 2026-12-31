@@ -7,8 +7,8 @@ import { useScreenFocus } from '../hooks/useScreenFocus.ts';
 import { useSwipe } from '../hooks/useSwipe.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
+import { AppTop } from './AppTop.tsx';
 import { OverPage } from './OverPage.tsx';
-import { PageTop } from './PageTop.tsx';
 import { Screens } from './Screens.tsx';
 
 // The whole page: its screens, and what lies over them.
@@ -31,8 +31,7 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   return (
     <>
       <div className="page" ref={page} style={visible ?? undefined} {...swipe}>
-        <h1 className="unseen">Flux</h1>
-        <PageTop {...{ parts }} banner={view.text.banner} />
+        <AppTop {...{ parts }} banner={view.text.banner} />
         <Screens {...{ parts, view }} />
       </div>
       <OverPage {...{ parts, view }} />

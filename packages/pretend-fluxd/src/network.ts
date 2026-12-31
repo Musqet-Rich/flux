@@ -96,4 +96,17 @@ export const network: {
   usage: Usage[];
   values: typeof values;
   boxes: typeof boxes;
-} = { harbour, workshop, attic, app, account, spare, features, usage, values, boxes };
+  isBox: (id: string) => boolean;
+} = {
+  harbour,
+  workshop,
+  attic,
+  app,
+  account,
+  spare,
+  features,
+  usage,
+  values,
+  boxes,
+  isBox: (id) => [harbour, workshop, attic].includes(id),
+};

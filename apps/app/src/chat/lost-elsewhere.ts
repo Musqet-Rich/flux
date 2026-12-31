@@ -24,6 +24,9 @@ const textOf = ({ text, attachments }: CommandArgs['session.send']['message']): 
     .join('\n');
 };
 
+// Said where it was asked for, on the page of its box.
+const saidElsewhere: ReadonlySet<ListedCommand['name']> = new Set(['box.update']);
+
 // All that did not work, but for the session whose chat is on screen and says so itself, and for
 // messages that are in their chat all the same.
 export const lostElsewhere = (
@@ -35,6 +38,7 @@ export const lostElsewhere = (
   all
     .map((one) => asOf(now, one))
     .filter(({ id, to, state }) => isLost(state) && to !== shown && !arrived.has(id))
+    .filter(({ name }) => !saidElsewhere.has(name))
     .map((one) => {
       const { id, to, state } = one;
       const send = argsOf(one, 'session.send');

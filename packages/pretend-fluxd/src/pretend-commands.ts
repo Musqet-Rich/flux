@@ -1,24 +1,13 @@
 import type { Command, CommandArgs, CommandResult, QueueItem, Requests } from '@flux/protocol';
 import { branchName, commands, features, ids, repoName } from '@flux/protocol';
 
-import type { Clock } from './clocks.ts';
+import type { CommandParts } from './command-parts.ts';
 import { LongTexts } from './long-texts.ts';
 import { network } from './network.ts';
-import type { Draft, PretendLog } from './pretend-log.ts';
-import type { PretendPresence } from './pretend-presence.ts';
-import type { PretendRunner } from './pretend-runner.ts';
-import type { PretendSessions } from './pretend-sessions.ts';
+import type { Draft } from './pretend-log.ts';
 import { PretendTerminal } from './pretend-terminal.ts';
+import { PretendUpdates } from './pretend-updates.ts';
 import { whyNotTaken } from './why-not-taken.ts';
-
-export interface CommandParts {
-  log: PretendLog;
-  sessions: PretendSessions;
-  runner: PretendRunner;
-  clock: Clock;
-  presence: PretendPresence;
-  write: (drafts: readonly Draft[]) => void;
-}
 
 // What a command comes to: entries that are written in one go with its result.
 interface Outcome {
@@ -47,10 +36,12 @@ export class PretendCommands {
   // Of those that the operator types.
   readonly terminal: PretendTerminal;
   readonly #parts: CommandParts;
+  readonly #updates: PretendUpdates;
 
   constructor(parts: CommandParts) {
     this.#parts = parts;
     this.terminal = new PretendTerminal(parts);
+    this.#updates = new PretendUpdates(parts);
   }
 
   // Whether it names a repo or a branch by what could hold a password.
@@ -134,6 +125,9 @@ export class PretendCommands {
     if (name === 'session.open' && commands.understands(name, args))
       return this.#open(id, to, args);
     if (name === 'cancel' && commands.understands(name, args)) return this.#cancel(to, args);
+    if (name === 'box.update' && commands.understands(name, args)) {
+      return this.#updates.ask(id, to, args);
+    }
     const { sessions } = this.#parts;
     if (!sessions.has(to) || sessions.isDeleted(to)) return refused('not_possible');
     if (name === 'session.send' && commands.understands(name, args)) {

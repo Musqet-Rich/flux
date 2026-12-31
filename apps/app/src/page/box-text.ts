@@ -1,3 +1,4 @@
+import { updateText } from '../update/update-text.ts';
 import type { BoxRow } from './member-rows.ts';
 import { memberRows } from './member-rows.ts';
 
@@ -27,6 +28,10 @@ const line = (row: BoxRow, how: How): string => {
     howText(row, how),
     row.member?.type === 'limited' ? 'limited' : undefined,
     row.version === undefined ? undefined : `Flux ${row.version}`,
+    updateText.offered({ update: row.update?.body, running: row.version }) === undefined ||
+    row.update?.body.takenBack === true
+      ? undefined
+      : 'a newer version is there',
   ]
     .filter(Boolean)
     .join(', ');

@@ -47,6 +47,20 @@ await test('a build by hand says that it is a development build', limit, async (
   assert.ok(app.includes(version));
 });
 
+// Both can be on one home screen.
+await test('a candidate has a name and icons of its own, and all else as a release has it', async () => {
+  const [release, candidate] = [join(root, 'apps/app/public'), join(root, 'apps/app/public-rc')];
+  const names = (await readdir(release)).toSorted();
+  assert.deepEqual((await readdir(candidate)).toSorted(), names);
+  const read = async (file: string): Promise<[Buffer, Buffer]> =>
+    Promise.all([readFile(join(release, file)), readFile(join(candidate, file))]);
+  const pairs = await Promise.all(names.map(async (name) => read(name)));
+  const same = names.filter((_name, at) => pairs[at]?.[0].equals(pairs[at][1]) === true);
+  assert.deepEqual(same, []);
+  const [one, other] = await read('manifest.webmanifest');
+  assert.equal(other.toString(), one.toString().replaceAll('"Flux"', '"Flux RC"'));
+});
+
 await test('all parts of a release name one version and one commit', limit, async (t) => {
   const folder = await emptyFolder(t);
   // As `scripts/build-release.ts` does it, but not into the folders of the other tests.
@@ -73,4 +87,9 @@ await test('all parts of a release name one version and one commit', limit, asyn
   });
   const scripts = await scriptsIn(app);
   for (const part of [version, commit]) assert.ok(scripts.includes(part), part);
+  const called = /-rc\.\d+$/u.test(version) ? 'Flux RC' : 'Flux';
+  const page = await readFile(join(app, 'index.html'), 'utf8');
+  assert.ok(page.includes(`<title>${called}</title>`));
+  const shown = await readFile(join(app, 'manifest.webmanifest'), 'utf8');
+  assert.ok(shown.includes(`"name": "${called}"`));
 });

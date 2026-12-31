@@ -33,7 +33,7 @@ export interface AppParts
 
 export const appParts = (
   connection: Connection,
-  { lastMode, push, ...screen }: Screen,
+  { lastMode, push, served, ...screen }: Screen & Pick<DeviceParts, 'served'>,
   { trouble, questions }: Pick<Seam, 'trouble' | 'questions'> = {},
 ): AppParts => {
   const clock = boxClock(connection);
@@ -55,6 +55,6 @@ export const appParts = (
       ...screen,
     }),
     ...changed,
-    ...deviceParts(connection, { lastMode, push, isVisible: screen.isVisible }),
+    ...deviceParts(connection, { lastMode, push, served, isVisible: screen.isVisible }),
   };
 };
