@@ -1,7 +1,7 @@
+import { buildStamp } from '@flux/protocol';
 import type { ReactElement } from 'react';
 import { useId, useState } from 'react';
 
-import { fluxVersion } from '../page/flux-version.ts';
 import type { ProblemFacts } from '../page/problem-report.ts';
 import { problemReport } from '../page/problem-report.ts';
 
@@ -10,7 +10,7 @@ export const ReportProblem = (facts: Pick<ProblemFacts, 'info' | 'agent'>): Reac
   const [isOpen, setIsOpen] = useState(false);
   const id = useId();
   const { userAgent } = navigator;
-  const { title, body, href } = problemReport({ ...facts, version: fluxVersion, userAgent });
+  const { title, body, href } = problemReport({ ...facts, version: buildStamp.version, userAgent });
   return (
     <div className="report">
       <button

@@ -1,9 +1,8 @@
-import type { KnownEntry } from '@flux/protocol';
+import { buildStamp, type KnownEntry } from '@flux/protocol';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { type Draft, logStore } from '../../src/log/log-store.ts';
-import { version } from '../../src/version.ts';
 import { APP, BOX } from '../box-log.ts';
 import type { WholeBox } from '../whole-box.ts';
 import { writes } from '../writes.ts';
@@ -48,6 +47,7 @@ interface Writer {
 const writer = ({ folder, box, app }: WholeBox, end: number): Writer => {
   let time = 0;
   const now = (): number => time;
+  const { version } = buildStamp;
   const store = logStore({ file: join(folder, 'log.db'), box: box.id, version, isFull, now });
   const [sessions, lasts]: [Ids, Ids] = [new Map(), new Map()];
   const stamps: number[] = [];

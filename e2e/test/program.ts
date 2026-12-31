@@ -59,9 +59,9 @@ const atTerminal = (line: string): [string, string[]] =>
     : ['script', ['-qec', line, '/dev/null']];
 
 export const program = {
-  // The built fluxd, once it runs.
-  fluxd: async (t: TestContext, env: Env): Promise<Program> => {
-    const fluxd = watched(t, env, process.execPath, [built('fluxd')]);
+  // The built fluxd, or a copy of it, once it runs.
+  fluxd: async (t: TestContext, env: Env, file = built('fluxd')): Promise<Program> => {
+    const fluxd = watched(t, env, process.execPath, [file]);
     await fluxd.until('data folder');
     return fluxd;
   },

@@ -17,5 +17,5 @@ export const bundledFluxd = async (): Promise<string> => {
   });
   symlinkSync(join(fluxd, 'node_modules'), join(folder, 'node_modules'));
   await build({ cwd: fluxd, outDir: join(folder, 'dist'), logLevel: 'silent' });
-  return join(folder, 'dist', 'index.mjs');
+  return join(folder, 'dist', 'fluxd.mjs');
 };

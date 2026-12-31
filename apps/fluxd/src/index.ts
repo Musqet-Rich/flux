@@ -1,4 +1,4 @@
-import { protocolVersion } from '@flux/protocol';
+import { buildStamp, protocolVersion } from '@flux/protocol';
 import { homedir } from 'node:os';
 
 import { agentsHere } from './agents-here.ts';
@@ -8,9 +8,10 @@ import { type BoxOptions, startBox } from './start-box.ts';
 import { StartError } from './start-error.ts';
 import { terminalClient } from './terminal/terminal-client.ts';
 import { terminalCommand } from './terminal/terminal-command.ts';
+import { versionLine } from './version-line.ts';
 
 // Entry point. Without a word behind it, it is this box and runs until it is told to stop. With one
-// it is a command for the fluxd that runs.
+// it is a command for the fluxd that runs. Only `--version` needs none, and touches no data.
 
 const usage = `fluxd                       run this box
 fluxd pair                  let in another device
@@ -21,7 +22,8 @@ fluxd members <id>          show one, with all who let it in or say that it was 
 fluxd members remove <id>   remove one for good
 fluxd relay                 show the relay, and the setting for it
 fluxd relay set <address>   set it, for all boxes
-fluxd relay clear           clear the setting`;
+fluxd relay clear           clear the setting
+fluxd --version             say which one this is`;
 
 const warn = (sentence: string): void => {
   console.error(`fluxd: ${sentence}`);
@@ -62,6 +64,8 @@ const args = process.argv.slice(2);
 try {
   if (args.length === 0) {
     await runBox();
+  } else if (args.length === 1 && args[0] === '--version') {
+    console.log(versionLine(buildStamp));
   } else if (terminalCommand(args) === undefined) {
     console.error(usage);
     process.exitCode = 2;

@@ -11,8 +11,8 @@ import { createInterface } from 'node:readline';
 
 const root = join(import.meta.dirname, '..');
 const built = {
-  relay: join(root, 'apps/relay/dist/index.mjs'),
-  fluxd: join(root, 'apps/fluxd/dist/index.mjs'),
+  relay: join(root, 'apps/relay/dist/relay.mjs'),
+  fluxd: join(root, 'apps/fluxd/dist/fluxd.mjs'),
   app: join(root, 'apps/app/dist/index.html'),
 };
 

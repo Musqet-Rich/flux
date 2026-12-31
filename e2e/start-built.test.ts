@@ -26,7 +26,8 @@ await test('the built relay starts, answers and stops', { timeout: 30_000 }, asy
   const { relay, address, exited } = await startRelay(t, { FLUX3_APP_DIR: '' });
 
   const response = await fetch(`${address}/healthz`);
-  assert.deepEqual(await response.json(), { ok: true, protocol: 3 });
+  const { ok, protocol } = (await response.json()) as Record<string, unknown>;
+  assert.deepEqual({ ok, protocol }, { ok: true, protocol: 3 });
 
   const page = await fetch(address);
   assert.match(await page.text(), /<title>Flux<\/title>/u);

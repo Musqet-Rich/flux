@@ -1,4 +1,4 @@
-import { protocolVersion } from '@flux/protocol';
+import { buildStamp, protocolVersion } from '@flux/protocol';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
@@ -46,7 +46,8 @@ const isPlace = (path: string): boolean =>
 // such as `.env`.
 const isHidden = (path: string): boolean => /(?:[/\\]|%2f)\./iu.test(path);
 
-// What the relay answers over plain HTTP: whether it is up, and the built app from a folder.
+// What the relay answers over plain HTTP: whether it is up and which build it is, and the built app
+// from a folder.
 export const createRelayApp = (folder: string): Hono => {
   // Without a folder the files would be looked for from the root of the disk.
   if (folder.trim() === '') throw new SettingError('the folder of the app', 'named');
@@ -60,7 +61,7 @@ export const createRelayApp = (folder: string): Hono => {
   // Hono would write the error to the log, and it may hold a path.
   app.onError((_error, c) => c.text('Internal Server Error', 500));
   app.use((c, next) => (isHidden(c.req.path) ? Promise.resolve(c.notFound()) : next()));
-  app.get('/healthz', (c) => c.json({ ok: true, protocol: protocolVersion }));
+  app.get('/healthz', (c) => c.json({ ok: true, protocol: protocolVersion, ...buildStamp }));
   app.get('*', serveStatic({ root }));
   const page = serveStatic({ root, path: 'index.html' });
   app.get('*', (c, next) => (isPlace(c.req.path) ? page(c, next) : next()));

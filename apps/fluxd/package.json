@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "bin": {
-    "fluxd": "./dist/index.mjs"
+    "fluxd": "./dist/fluxd.mjs"
   },
   "type": "module",
   "scripts": {

@@ -1,10 +1,11 @@
+import { buildStamp } from '@flux/protocol';
+
 import { Connection } from '../connection/connection.ts';
 import type { Seam } from '../connection/seam.ts';
 import { askBeforeLeaving } from '../files/ask-before-leaving.ts';
 import { privateFiles } from '../files/private-files.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { appParts } from '../page/app-parts.ts';
-import { fluxVersion } from '../page/flux-version.ts';
 import { screenOf } from '../page/screen-of.ts';
 import { onItsWay } from './on-its-way.ts';
 
@@ -17,7 +18,7 @@ export const openApp = (page: Window): ((seam: Seam, isPretend?: boolean) => App
   return (seam, isPretend = false) => {
     const browser = isPretend ? { ...push.browser, may: () => 'pretend' as const } : push.browser;
     const parts = appParts(
-      new Connection(seam, { version: fluxVersion }),
+      new Connection(seam, { version: buildStamp.version }),
       { ...screen, push: { ...push, browser } },
       seam,
     );

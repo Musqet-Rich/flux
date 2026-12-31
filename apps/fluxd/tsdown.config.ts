@@ -1,9 +1,20 @@
 import { defineConfig } from 'tsdown';
 
-// One entry, one ESM file. `@flux/protocol` is bundled in, so the built fluxd needs nothing from
-// the workspace.
+import { checkNames } from '../../scripts/check-names.ts';
+import { stampBuild } from '../../scripts/stamp-build.ts';
+import { standAlone } from '../../scripts/stand-alone.ts';
+
+// One entry, one ESM file, which needs nothing but Node: all that it imports is bundled in.
 export default defineConfig({
-  entry: { index: 'src/index.ts' },
+  entry: { fluxd: 'src/index.ts' },
   platform: 'node',
-  deps: { alwaysBundle: ['@flux/protocol'] },
+  deps: { alwaysBundle: ['@flux/protocol', 'ws'], onlyBundle: ['ws'] },
+  define: {
+    ...stampBuild(process.env),
+    // `ws` would look for these two packages wherever fluxd lies, and run what it finds there. It
+    // has the same in itself.
+    'process.env.WS_NO_BUFFER_UTIL': '"1"',
+    'process.env.WS_NO_UTF_8_VALIDATE': '"1"',
+  },
+  plugins: [standAlone(), checkNames()],
 });

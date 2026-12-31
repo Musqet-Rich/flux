@@ -1,4 +1,4 @@
-import type { KeyPair } from '@flux/protocol';
+import { buildStamp, type KeyPair } from '@flux/protocol';
 import { join } from 'node:path';
 
 import { featuresOf } from './features-of.ts';
@@ -11,7 +11,6 @@ import { membersFile } from './members/members-file.ts';
 import type { BoxLog } from './open-log.ts';
 import { openLog } from './open-log.ts';
 import { startTrouble } from './start-trouble.ts';
-import { version } from './version.ts';
 
 export interface Box {
   id: string;
@@ -35,6 +34,7 @@ export const openBox = async (
   now: () => number = Date.now,
   warn: (sentence: string) => void = () => {},
 ): Promise<Box> => {
+  const { version } = buildStamp;
   const release = holdFolder(folder);
   let file: MembersFile | undefined;
   let log: BoxLog | undefined;
