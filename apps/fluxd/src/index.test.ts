@@ -1,10 +1,11 @@
-import { chmodSync } from 'node:fs';
+import { chmodSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import { bundledFluxd } from '../test/bundled-fluxd.ts';
 import type { Running } from '../test/fluxd-program.ts';
 import { fluxdAt } from '../test/fluxd-program.ts';
+import { plainBox } from '../test/plain-box.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
 
 const program = fluxdAt(await bundledFluxd());
@@ -51,6 +52,42 @@ test('a second one on the same folder is refused in plain words, and the first g
   expect(second).toMatchObject({ code: 1, out: '' });
   expect(second.error).toMatch(/^fluxd: another fluxd is running on .*\. Stop it first.*\n$/u);
   expect(await fluxd('members').ended).toMatchObject({ code: 0, error: '' });
+});
+
+test('its box is set aside and put back only while it is stopped', async () => {
+  const { child, ended } = await started();
+  for (const command of ['aside', 'back']) {
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const { code, out, error } = await fluxd('data', command).ended;
+    expect({ code, out }).toEqual({ code: 1, out: '' });
+    expect(error).toMatch(/^fluxd: another fluxd is running on .*\n$/u);
+  }
+  child.kill('SIGTERM');
+  await ended;
+  expect(await fluxd('data', 'aside').ended).toMatchObject({ code: 0, error: '' });
+  expect(await fluxd('data', 'back').ended).toMatchObject({ code: 0, error: '' });
+  expect((await fluxd('data').ended).out).toContain('Nothing was set aside');
+});
+
+test.each([
+  ['no data', {}],
+  ['data of an earlier format', { 'data/data-format': '0\n', 'data/key': 'x' }],
+  ['data of a later format', { 'data/data-format': '2\n', 'data/key': 'x' }],
+  ['a move cut off', { 'data/moving': '{"out":"data.aside-1"}', 'data/key': 'x' }],
+])('`--version` looks at nothing and takes no lock, with %s', async (_, files) => {
+  const box = await plainBox();
+  box.put(files);
+  const all = (): string[] => readdirSync(box.around, { recursive: true, encoding: 'utf8' });
+  const before = [box.files(), all()];
+  const { code, out, error } = await program.run(box.around, box.folder, '--version').ended;
+  expect({ code, error }).toEqual({ code: 0, error: '' });
+  expect(out).toMatch(/^fluxd \d\S*, .+\n$/u);
+  expect([box.files(), all()]).toEqual(before);
+});
+
+test('`--version` answers while another one has the folder', async () => {
+  await started();
+  expect(await fluxd('--version').ended).toMatchObject({ code: 0, error: '' });
 });
 
 const noneRuns =

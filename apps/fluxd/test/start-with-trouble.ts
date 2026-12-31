@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { openBox } from '../src/open-box.ts';
 import { openDataFolder } from '../src/open-data-folder.ts';
+import { diskSteps } from './disk-steps.ts';
 
 // Run as a program of its own by `open-box-trouble.test.ts`. It starts a box, adds one member and removes
 // another, and says each step once it is done. At the step on the disk with the number it is given
@@ -20,18 +20,10 @@ const before = (): void => {
   else throw Object.assign(new TypeError('no room'), { code: 'ENOSPC', errcode: 13 });
 };
 
-const names = ['openSync', 'writeFileSync', 'fsyncSync', 'closeSync', 'renameSync'] as const;
-for (const name of names) {
-  const original = fs[name] as (...given: unknown[]) => unknown;
-  Object.assign(fs, {
-    [name]: (...given: unknown[]) => {
-      // A file that is open can be closed on a full disk too.
-      if (trouble === 'kill' || name !== 'closeSync') before();
-      return original(...given);
-    },
-  });
-}
-syncBuiltinESMExports();
+diskSteps(['openSync', 'writeFileSync', 'fsyncSync', 'closeSync', 'renameSync'], (name) => {
+  // A file that is open can be closed on a full disk too.
+  if (trouble === 'kill' || name !== 'closeSync') before();
+});
 
 // A proxy, so that the real one gets its database as `this`.
 const exec: (text: string) => void = Reflect.get(DatabaseSync.prototype, 'exec');
