@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { aboutService } from './test/beside/about-service.ts';
+import { changedBy } from './test/beside/changed-by.ts';
+import { heldService } from './test/beside/held-service.ts';
 import { leftOut } from './test/beside/left-out.ts';
 import { lookAt } from './test/beside/look-at.ts';
+import { noFile } from './test/beside/must-say.ts';
 import type { Planted } from './test/beside/planted.ts';
 import { planted } from './test/beside/planted.ts';
 
@@ -145,6 +149,88 @@ await test('each fault is seen', { concurrency: 4, timeout: 60_000 }, async (t) 
       }),
     ),
   );
+});
+
+// As launchd says it. What is further in belongs to something else.
+const printed = `gui/501/com.flux.daemon = {
+\tactive count = 1
+\tpath = /Users/somebody/Library/LaunchAgents/com.flux.daemon.plist
+\tstate = running
+
+\tdefault environment = {
+\t\tpid = 1
+\t}
+
+\truns = 1
+\tpid = 4711
+}
+`;
+
+await test('each fault of a service is seen', { timeout: 60_000 }, async (t) => {
+  const { place } = await planted(t);
+  const service = { print: printed, file: 'made up' };
+  const about = {
+    ...place,
+    asks: aboutService.compared({ print: () => service.print, file: () => service.file }),
+  };
+  const before = await lookAt.now(about);
+  assert.equal(before.get('answer service process'), '"4711"');
+  for (const [what, now, ...expected] of [
+    ['nothing', {}],
+    ['another process', { print: printed.replace('4711', '4712') }, 'process'],
+    ['started once more', { print: printed.replace('runs = 1', 'runs = 2') }, 'starts'],
+    ['it does not run', { print: printed.replace('= running', '= spawn scheduled') }, 'state'],
+    ['it came from another file', { print: printed.replace('somebody', 'nobody') }, 'path'],
+    ['its file is another one', { file: 'made UP' }, 'file'],
+    ['launchd does not know it', { print: '' }, 'path', 'process', 'starts', 'state'],
+  ] as const) {
+    Object.assign(service, { print: printed, file: 'made up' }, now);
+    // oxlint-disable-next-line no-await-in-loop -- all of them change the same one
+    const found = lookAt.differences(before, await lookAt.now(about));
+    const wanted = expected.map((one) => `changed: answer service ${one}`);
+    assert.deepEqual(found, wanted, what);
+  }
+});
+
+await test(
+  'a service that changes after an act is seen by who has held it',
+  { timeout: 60_000 },
+  async (t) => {
+    const { place } = await planted(t);
+    const service = { print: printed };
+    const asks = aboutService.compared({ print: () => service.print, file: () => 'made up' });
+    const act = changedBy(() => ({ ...place, asks }));
+    const since = await heldService(asks);
+    assert.deepEqual(await act(() => Promise.resolve()), []);
+    assert.deepEqual(await since(), []);
+    service.print = printed.replace('4711', '4712').replace('runs = 1', 'runs = 2');
+    // The next look has it as it is by now.
+    assert.deepEqual(await act(() => Promise.resolve()), []);
+    assert.deepEqual(await since(), [
+      'changed: answer service process',
+      'changed: answer service starts',
+    ]);
+  },
+);
+
+const only = (name: string): RegExp =>
+  new RegExp(`^TypeError: nothing to compare with: answer service ${name}$`, 'u');
+
+await test('nothing is compared with what launchd does not say', { timeout: 60_000 }, async (t) => {
+  const { place } = await planted(t);
+  const refuses = async (print: string, file: string, expected: RegExp): Promise<void> => {
+    const asks = aboutService.compared({ print: () => print, file: () => file });
+    await assert.rejects(heldService(asks), expected);
+    const act = changedBy(() => ({ ...place, asks }));
+    await assert.rejects(
+      act(() => Promise.reject(new TypeError('it was done all the same'))),
+      expected,
+    );
+  };
+  await refuses(printed.replace('\truns = 1\n', ''), 'made up', only('starts'));
+  await refuses(printed.replace('\tstate = running\n', ''), 'made up', only('state'));
+  await refuses(printed, noFile, only('file'));
+  await refuses(printed.replaceAll('\t', '  '), 'made up', /: (?:answer service \w+(?:, )?){4}$/u);
 });
 
 await test('nothing is seen where nothing is wrong', { timeout: 20_000 }, async (t) => {

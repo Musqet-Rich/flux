@@ -38,8 +38,8 @@ name: ci
 #                 it (e2e/beside-v2.test.ts, loaded from GitHub by hash). A job of its
 #                 own, so that it holds up no other. Same trigger rule as check.
 #   service       the service of fluxd with the real launchd, on a Mac of GitHub's
-#                 (e2e/service-macos.test.ts, which refuses to run anywhere else).
-#                 Same trigger rule as check.
+#                 (e2e/service-macos.test.ts), and that of V2 beside it (e2e/
+#                 beside-services-macos.test.ts). Refused elsewhere. Triggers as check.
 #
 # Releases have a workflow of their own, release.yml, which starts only at the tag of a candidate of
 # V3 and makes a draft. GitHub runs a tag's workflows from the tagged commit, so V2's never runs for
@@ -240,9 +240,9 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: corepack pnpm install --frozen-lockfile
-      # A service is not given another relay by a variable, so the public one's name leads nowhere here.
-      - name: Keep fluxd off the public relay
-        run: echo '127.0.0.1 rc.fluxagent.me' | sudo tee -a /etc/hosts
+      # fluxd's service is given no relay by a variable, and V2 has no guard here: both names lead nowhere.
+      - name: Keep both off the public relays
+        run: printf '%s rc.fluxagent.me fluxagent.me\n' 127.0.0.1 ::1 | sudo tee -a /etc/hosts
       - run: corepack pnpm run e2e:service
 
   # The e2e flow on Node 26 (see the check-node26 comment above): advisory

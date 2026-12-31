@@ -15,7 +15,10 @@ const topic = 'refs/heads/v2/topic';
 
 // What a person has in the home that V2 and V3 share: the settings of the agent, what it has kept of
 // another project, and a clone of the repo.
-export const person = async ({ box: { env }, repo: address }: World): Promise<Person> => {
+export const person = async ({
+  box: { env },
+  repo: address,
+}: Pick<World, 'box' | 'repo'>): Promise<Person> => {
   const at = (path: string): string => join(env['HOME'] ?? '', path);
   const repo = at('repos/web');
   const git = (...args: readonly string[]): string =>

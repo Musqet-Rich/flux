@@ -1,3 +1,5 @@
+import { leaveProgram } from './leave-program.ts';
+
 // What the scripted agent makes of a message, by its first word.
 export interface Work {
   // It begins with this, and says the rest only once it is stopped, or once another message comes.
@@ -33,6 +35,10 @@ const works: Record<string, (text: string) => Work> = {
   work: (text) => ({ begins: 'until the next message', says: `begun: ${text}` }),
   limit: () => ({ says: "You've hit your limit.", isOut: true }),
   show: () => ({ says: report }),
+  leave: () => ({
+    begins: 'until it is stopped',
+    says: `begun: process ${leaveProgram()}, which goes on`,
+  }),
   ask: () => ({ says: 'It can be red or blue. Which one do you want?' }),
   count: () => ({
     says: 'That was all.',
