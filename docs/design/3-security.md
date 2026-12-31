@@ -301,7 +301,7 @@ A `visual` entry is an agent's page of at most 200 KB, with a text version.
 
 Why two frames: a page can send data out by going to another address. Only the policy of the page around it should stop that **[assumed]**, and the app's own must allow `https:` frames for the Preview tab **[V2: ADR 0044]**. To be tested in three browsers, with WebRTC and early name lookups, before visuals ship.
 
-**Messages** are Markdown, with no HTML and no pictures from the internet.
+**Messages** are Markdown, with no HTML and no pictures from the internet. A link says behind it which site it leads to, unless its label is exactly its address, with the letters of other alphabets in the name of a site as `xn--…`; and nothing in a label turns the writing round. Code, files and changes show a mark such as `[U+202E]` for each character that cannot be seen or turns the writing round, except where emoji and other writing need it. The copy button gives the code as it was written, with those characters.
 
 ### 3.8 Notifications
 

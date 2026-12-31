@@ -2,10 +2,11 @@ import type { Token, Tokens } from 'marked';
 
 import { decodeEntities } from './decode-entities.ts';
 import { isMarkedToken } from './is-marked-token.ts';
+import { leadsTo } from './leads-to.ts';
 import type { Inline } from './markdown-tree.ts';
 import type { ReadLimits } from './read-limits.ts';
-import { namesOtherSite } from './names-other-site.ts';
 import { safeLink } from './safe-link.ts';
+import { unturned } from './unturned.ts';
 
 interface Place {
   limits: ReadLimits;
@@ -19,25 +20,33 @@ const textOf = (inside: readonly Inline[]): string =>
     .map((one) => ('text' in one ? one.text : 'inside' in one ? textOf(one.inside) : ''))
     .join('');
 
+const unturnedAll = (inside: readonly Inline[]): readonly Inline[] =>
+  inside.map((one) => {
+    if ('text' in one) return { ...one, text: unturned(one.text) };
+    return 'inside' in one ? { ...one, inside: unturnedAll(one.inside) } : one;
+  });
+
 // A picture is only a link too: getting it would tell its server that the message is being read.
 const link = (token: Tokens.Link | Tokens.Image, place: Place): readonly Inline[] => {
   const isLiteral = token.type === 'link' && token.autolink === true;
   const within = { ...place, depth: place.depth + 1, isInLink: true };
-  const inside: readonly Inline[] = isLiteral
+  const written: readonly Inline[] = isLiteral
     ? [{ kind: 'text', text: token.text }]
     : readInline(token.tokens, within);
-  if (place.isInLink === true) return inside;
+  if (place.isInLink === true) return written;
+  const inside = unturnedAll(written);
   const address = isLiteral ? token.href : decodeEntities(token.href);
   const href = safeLink(address);
   const label = textOf(inside);
-  const shown: readonly Inline[] = label.trim() === '' ? [{ kind: 'text', text: address }] : inside;
+  const isEmpty = label.trim() === '';
+  const shown: readonly Inline[] = isEmpty ? [{ kind: 'text', text: unturned(address) }] : inside;
   if (href !== undefined) {
-    const made: Inline = { kind: 'link', href, inside: shown };
-    // A phone does not show where a link leads, so a label must not say another place.
-    return namesOtherSite(label, href) ? [made, { kind: 'text', text: ` (${href})` }] : [made];
+    return [
+      { kind: 'link', href, leadsTo: leadsTo(isEmpty ? address : label, href), inside: shown },
+    ];
   }
   // Where it would have led is said, as for a file in a repo.
-  return label.trim() === '' || label === address
+  return isEmpty || label === address
     ? shown
     : [...inside, { kind: 'text', text: ` (${address})` }];
 };

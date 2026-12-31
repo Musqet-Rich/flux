@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { Fragment } from 'react';
 
 import type { Inline } from '../chat/markdown-tree.ts';
+import { CodeText } from './CodeText.tsx';
 import { SafeLink } from './SafeLink.tsx';
 
 const draw = (one: Inline): ReactNode => {
@@ -9,7 +10,11 @@ const draw = (one: Inline): ReactNode => {
     case 'text':
       return one.text;
     case 'code':
-      return <code>{one.text}</code>;
+      return (
+        <code>
+          <CodeText text={one.text} />
+        </code>
+      );
     case 'break':
       return <br />;
     case 'check':
@@ -23,7 +28,7 @@ const draw = (one: Inline): ReactNode => {
       );
     case 'link':
       return (
-        <SafeLink href={one.href}>
+        <SafeLink href={one.href} leadsTo={one.leadsTo}>
           <InlineText of={one.inside} />
         </SafeLink>
       );

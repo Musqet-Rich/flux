@@ -1,8 +1,10 @@
 import type { ReactElement } from 'react';
 
+import { CodeText } from './CodeText.tsx';
 import { CopyButton } from './CopyButton.tsx';
 
-// Code as it was written, with a button that copies it.
+// Code as it was written, with a button that copies it. What cannot be seen in it has a mark here, and is
+// copied as it is: code that was changed on the way would be other code than this, and nobody would know.
 export const CodeBlock = ({ language, text }: { language: string; text: string }): ReactElement => (
   <div className="cb">
     <div className="small muted">
@@ -13,7 +15,9 @@ export const CodeBlock = ({ language, text }: { language: string; text: string }
     {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
     <section className="wide" aria-label="Code" tabIndex={0}>
       <pre className="code">
-        <code>{text}</code>
+        <code>
+          <CodeText text={text} />
+        </code>
       </pre>
     </section>
   </div>

@@ -1,10 +1,14 @@
 import { cutEnds } from './cut-ends.ts';
+import { leadsTo } from './leads-to.ts';
 import { safeLink } from './safe-link.ts';
+import { unturned } from './unturned.ts';
 
 export interface Span {
   text: string;
   // Where it leads, if it is a link.
   link?: string | undefined;
+  // Said behind it.
+  leadsTo?: string | undefined;
 }
 
 const address = /https?:\/\/[^\s<>"'`]+/giu;
@@ -36,7 +40,8 @@ export const textSpans = (written: string): readonly Span[] => {
     const link = safeLink(shown);
     if (link === undefined) continue;
     if (index > from) spans.push({ text: text.slice(from, index) });
-    spans.push({ text: shown, link });
+    const label = unturned(shown);
+    spans.push({ text: label, link, leadsTo: leadsTo(label, link) });
     from = index + shown.length;
   }
   if (from < text.length) spans.push({ text: text.slice(from) });

@@ -61,6 +61,11 @@
   color: inherit;
   text-decoration: underline;
 }
+/* A sign before it that turns the writing round does not turn it too. */
+:is(.ag, .words) a,
+.link-and-site {
+  unicode-bidi: isolate;
+}
 .cb {
   background: var(--bg);
   border: 1px solid var(--border);
