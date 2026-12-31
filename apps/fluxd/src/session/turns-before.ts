@@ -48,6 +48,21 @@ const isOrdered = (log: LogStore, { read, unsure }: Read): boolean =>
     return name === 'session.send' && record(args)['onlyToKnow'] !== true;
   });
 
+// Whether somebody pressed "Go on" since its last failure that was told. No turn names that command, as what
+// its agent reads then is written by Flux.
+const isLetGoOn = (log: LogStore, session: string): boolean => {
+  const told = log
+    .values('report', session)
+    .filter(({ body }) => isFailure(body.code))
+    .reduce((last, { stamp }) => Math.max(last, stamp), 0);
+  for (const { stamp, body } of log.commandsTo(session)) {
+    if (stamp <= told) return false;
+    if (body.name !== 'session.continue') continue;
+    if (!log.results(body.id).some((one) => one.body.state === 'refused')) return true;
+  }
+  return false;
+};
+
 // Why the turns failed since one finished, the last one first. One that was lost to an account, was
 // stopped or was cut neither counts nor ends the row, and nor does one that had done its work when it
 // failed.
@@ -70,10 +85,15 @@ const inRow = (before: readonly Before[], reason: string | null): Exclude<Row, '
 };
 
 // What was sent to it after the third fails unheard, unless that is told as well.
-const rowOf = (log: LogStore, last: Read, reason: string | null, before: Before[]): Row => {
+const rowOf = (
+  log: LogStore,
+  session: string,
+  { reason, ...last }: Read & Pick<TurnEnded, 'reason'>,
+  before: Before[],
+): Row => {
   const row = inRow(
     before.filter((one) => isOfItsWork(one)),
-    reason,
+    reason ?? null,
   );
   if (row !== 'more') return row;
   const toldAt = before.findIndex(({ code }) => isFailure(code));
@@ -81,11 +101,11 @@ const rowOf = (log: LogStore, last: Read, reason: string | null, before: Before[
     last,
     ...before.slice(0, toldAt === -1 ? undefined : toldAt).map(({ turn }) => turn),
   ];
-  return since.some((one) => isOrdered(log, one)) ? 'again' : 'more';
+  return since.some((one) => isOrdered(log, one)) || isLetGoOn(log, session) ? 'again' : 'more';
 };
 
 const failed = (log: LogStore, session: string, last: Read & Pick<TurnEnded, 'reason'>): Row =>
-  rowOf(log, last, last.reason ?? null, all(log, session));
+  rowOf(log, session, last, all(log, session));
 
 // The same of the last turn, if that failed and nobody was told, as the agent was to go on with a message
 // by itself.
@@ -97,7 +117,7 @@ const untold = (log: LogStore, session: string): Row | undefined => {
   // Also if a turn that only closed what it left has said so.
   if (last.code !== undefined || turns.slice(0, at).some(({ code }) => isFailure(code)))
     return undefined;
-  return rowOf(log, last.turn, last.turn.reason ?? null, turns.slice(at + 1));
+  return rowOf(log, session, last.turn, turns.slice(at + 1));
 };
 
 // Whether the last turn was lost to the service as well. A cut one says nothing of that.

@@ -261,13 +261,25 @@ const fifty = (waits: (at: number) => boolean): PullRequest[] =>
 test.each<[string, PullRequest[], string]>([
   ['one that is over', fifty(() => true).with(7, open(two, { state: 'closed' })), two],
   ['one that it does not wait for', fifty((at) => at < 5), 'github.com/team/api#5'],
-  ['the oldest', fifty(() => true), 'github.com/team/api#0'],
 ])('of more than 50 the first to go is %s', async (_, all, gone) => {
   const { manager, pr, has, now } = await prWorld();
   has(manager, all);
   await pr({ pr: one });
   const left = all.map(({ id }) => id).filter((id) => id !== gone);
   expect(now().map(({ id }) => id)).toEqual([...left, one]);
+});
+
+test('with 50 that it waits for one more is refused, and none of them goes', async () => {
+  const { manager, pr, has, now } = await prWorld();
+  const all = fifty(() => true);
+  has(manager, all);
+  expect(await pr({ pr: one })).toEqual(refused('You wait for as many as one session can.'));
+  expect(now()).toEqual(all);
+  // One of them can still be waited for anew, and makes room if it is not waited for any more.
+  expect(await pr({ pr: 'github.com/team/api#3' })).toMatchObject({ failed: false });
+  await pr({ pr: 'github.com/team/api#3', stop: true });
+  expect(await pr({ pr: one })).toMatchObject({ failed: false });
+  expect(now()).toHaveLength(50);
 });
 
 test('a Builder is told of it on its card, as it is the one that waits', () => {

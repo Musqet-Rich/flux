@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { BOX } from '../../test/box-log.ts';
 import { compactWorld } from '../../test/compact-world.ts';
 import { fullDisk } from '../../test/full-disk.ts';
+import { managedIn } from '../../test/managed-in.ts';
 import { runningBox } from '../../test/running-box.ts';
 import { forgetfulAgent } from '../../test/watched-agent.ts';
 import { scriptedAgent } from '../agent/scripted-agent.ts';
@@ -83,6 +84,27 @@ test('one that was asked for is not done again, as nobody knows how far it came'
   await now.sessions.close();
   expect(now.state(session)).toMatchObject({ doing: 'none', run: 'finished', afterTurn: null });
   expect(now.bodies('note', session)).toHaveLength(1);
+});
+
+test('one that was being stopped is stopped, and whoever manages it hears of that', async () => {
+  const one = scriptedAgent(() => [fill], { compact: () => never });
+  const before = await runningBox(one);
+  const { session, orderAll, order, stops } = managedIn(before);
+  await orderAll('fill');
+  before.command('session.compact', { wanted: true }, { to: session });
+  await before.until(() => before.state(session)?.doing === 'compact');
+  const waits = order('more');
+  expect(stops.operator()).toBe('started');
+  await before.sessions.close();
+  expect(before.state(session)?.doing).toBe('compact');
+  const now = await runningBox(one, { in: before.folder });
+  await now.until(() => now.state(session)?.doing === 'none');
+  expect(now.bodies('report', session).at(-1)).toMatchObject({
+    code: 'stopped',
+    status: expect.stringContaining('Stopped by the operator.') as string,
+  });
+  expect(now.bodies('command.result').at(-1)).toMatchObject({ state: 'done' });
+  expect(now.queue(session)).toMatchObject([{ id: waits, status: 'held' }]);
 });
 
 test('one that waited for a turn that was cut is done by the next fluxd', async () => {
