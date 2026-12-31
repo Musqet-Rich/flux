@@ -1,0 +1,64 @@
+import type { QueueItem } from '@flux/protocol';
+
+import { ofKind } from './entries-in.ts';
+import { isGiven, isWake, type Tried, type Way } from './trial-ways.ts';
+
+// Each order of a manager that came to nothing is told to that manager, and only once.
+const orders = ({ entries }: Tried, ways: readonly Way[]): string[] => {
+  const ended = new Map<string, string>();
+  for (const { body } of ofKind(entries, 'command.result')) {
+    if (body.state !== 'started' && !ended.has(body.id)) ended.set(body.id, body.state);
+  }
+  return ofKind(entries, 'command').flatMap(({ body: { id, by } }) => {
+    if (!by.startsWith('session:') || (ended.get(id) ?? 'done') === 'done') return [];
+    const naming = ways.filter(
+      (way) => isGiven(way) && (way.body.orders ?? []).some((one) => one.id === id),
+    );
+    const isRight =
+      naming.length === 1 && naming.every(({ session }) => by === `session:${session}`);
+    return isRight ? [] : [`order ${id} of ${by} is told ${String(naming.length)} times`];
+  });
+};
+
+// A wake names something that weighs, or tells of members at rest. That one never follows another.
+const causes = ({ entries }: Tried, ways: readonly Way[]): string[] => {
+  const weighs = new Set(
+    ofKind(entries, 'report')
+      .filter(({ body }) => body.kind !== 'progress' || body.needs !== 'none')
+      .map(({ body }) => body.id),
+  );
+  const texts = new Map(ofKind(entries, 'msg.user').map(({ body }) => [body.id, body.text]));
+  const isOfRest = ({ body }: Way): boolean =>
+    (body.orders ?? []).length === 0 && !(body.reports ?? []).some(({ id }) => weighs.has(id));
+  const last = new Map<string, boolean>();
+  const inTurn = ways.filter((way) => isGiven(way)).toSorted((a, b) => a.at - b.at);
+  return inTurn.flatMap((way) => {
+    const { id, session } = way;
+    const isAgain = last.get(session) === true;
+    const isRest = isWake(way) && isOfRest(way);
+    last.set(session, isRest);
+    if (!isRest) return [];
+    if (!/at rest|still waiting/iu.test(texts.get(id) ?? '')) return [`wake ${id} has no cause`];
+    return isAgain ? [`wake ${id} tells of the same rest again`] : [];
+  });
+};
+
+// What somebody wrote goes before any wake.
+const first = ({ entries }: Tried): string[] => {
+  const now = new Map<string, { readonly of: string | undefined; readonly body: QueueItem }>();
+  return ofKind(entries, 'queue').flatMap(({ session, body }) => {
+    now.set(body.id, { of: session, body });
+    if (body.what !== 'wake' || body.status !== 'given') return [];
+    return [...now.values()]
+      .filter((one) => one.of === session && one.body.status === 'waiting')
+      .filter((one) => one.body.onlyToKnow !== true)
+      .map((one) => `wake ${body.id} went before ${one.body.id}`);
+  });
+};
+
+// Why a wake was given, and what it told.
+export const trialCauses = (tried: Tried, ways: readonly Way[]): string[] => [
+  ...orders(tried, ways),
+  ...causes(tried, ways),
+  ...first(tried),
+];
