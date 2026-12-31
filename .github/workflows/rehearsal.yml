@@ -1,0 +1,39 @@
+name: rehearsal
+
+# The dress rehearsal of a release candidate: `pnpm run rehearse`, on the commit that is to be tagged.
+# It releases nothing. Versions, keys and the GitHub it talks to are made for the run and gone after it,
+# and images are pushed only to a registry inside the test. So it may read the code and nothing else.
+#
+# It starts with a push of the branch v3-rehearsal, at any commit, as GitHub offers a run by hand only for
+# workflows on the default branch. The run counts as a check of that commit, and the signing wants
+# all of those to have passed.
+on:
+  push:
+    branches: [v3-rehearsal]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rehearsal
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: rehearsal (release, relay)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All of it, as git takes no push from a clone that has only a part.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Enable corepack
+        run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm run rehearse
