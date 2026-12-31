@@ -45,6 +45,7 @@ const single = (): string[] => [];
 const rules: Record<EntryKind, Rule> = {
   setting: { ...network, value: field('name') },
   'box.info': { ...network, limited: true, value: (entry) => [boxOf(entry)] },
+  'box.update': { ...network, limited: true, value: (entry) => [boxOf(entry)] },
   'push.key': { ...network, value: single },
   'push.target': { ...network, value: field('app') },
   // Not values. The first one with an id counts, not the newest.

@@ -28,6 +28,7 @@ beforeEach(async () => {
     env,
     desk: { open: vi.fn<never>(), take: vi.fn<never>(), close: () => {} },
     relays: relays(store, env),
+    updates: undefined,
     tell: () => {},
     fault,
     now: () => 1000,

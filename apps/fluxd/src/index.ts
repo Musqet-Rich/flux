@@ -1,11 +1,9 @@
-import { buildStamp, protocolVersion } from '@flux/protocol';
+import { buildStamp } from '@flux/protocol';
 import { homedir } from 'node:os';
 import { inspect } from 'node:util';
 
-import { agentsHere } from './agents-here.ts';
-import { computerName } from './computer-name.ts';
+import { runHere } from './run-here.ts';
 import { printTrouble } from './service/print-trouble.ts';
-import { type BoxOptions, startBox } from './start-box.ts';
 import { StartError } from './start-error.ts';
 import { runCommand } from './terminal/run-command.ts';
 import { versionLine } from './version-line.ts';
@@ -30,6 +28,8 @@ fluxd data back [name]      put back the last one that was set aside, or the one
 fluxd service install       run this box as a service from now on (macOS)
 fluxd service status        show how the service does, and what it does not find
 fluxd service remove        end the service and take it away; the data stays
+fluxd update                go on to the newest version, once the turns that run are over
+fluxd update --now          the same without waiting for them, also for one that is under way
 fluxd update --back         go back to the version before (an installed fluxd only)
 fluxd --version             say which one this is`;
 
@@ -43,32 +43,16 @@ const print = (text: string): void => {
   process.stdout.write(text);
 };
 
-const runBox = async (): Promise<void> => {
-  const told = Promise.withResolvers<void>();
-  const stop = (): void => {
-    told.resolve();
-  };
-  process.once('SIGINT', stop).once('SIGTERM', stop);
-  const runs: BoxOptions['runs'] = (folder, env) => agentsHere({ folder, env, warn });
-  const box = await startBox({
-    env: process.env,
-    home: homedir(),
-    name: computerName,
-    warn,
-    fault: (error) => {
-      printTrouble(inspect(error), isService);
-    },
-    runs,
-  });
-  console.log(`fluxd, protocol ${protocolVersion}, data folder ${box.folder}`);
-  await told.promise;
-  await box.close();
-};
-
 const args = process.argv.slice(2);
 try {
   if (args.length === 0 || isService) {
-    await runBox();
+    await runHere({
+      warn,
+      fault: (error) => {
+        printTrouble(inspect(error), isService);
+      },
+      isService,
+    });
   } else if (args.length === 1 && args[0] === '--version') {
     console.log(versionLine(buildStamp));
   } else {

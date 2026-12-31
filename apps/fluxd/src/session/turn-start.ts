@@ -127,7 +127,7 @@ export class TurnStart {
     if (waking) await waking;
     if (process.ending) await process.ending;
     this.#isLooking = false;
-    if (isBroken() || (!isOver() && dropUnagreed())) {
+    if (isBroken() || this.#parts.parts.isPaused() || (!isOver() && dropUnagreed())) {
       this.#isAsked ||= isAsked;
       return;
     }

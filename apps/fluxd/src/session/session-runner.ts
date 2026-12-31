@@ -26,6 +26,8 @@ interface Broken {
 
 const notStored = 'Something of this session could not be stored, so the agent was ended.';
 const wasEnded = 'fluxd was ended during this turn, and the agent with it.';
+const wasUpdated =
+  'fluxd was updated during this turn, and the agent was ended for it. Subagents of this turn ended with it, and what they had not written down may be lost.';
 const wasAway = 'This computer was away during this turn, so the agent was ended.';
 
 // Runs one session: each step is written down, then done, then its result is written
@@ -164,7 +166,9 @@ export class SessionRunner {
     if (this.#away) this.#askFirst(this.#away);
     if (this.#away) return;
     // What became of one is written also if the session is deleted by now.
-    if (!this.#current.gate.isPausing) this.#between.worktree.next(again);
+    if (!this.#current.gate.isPausing && !this.#parts.isPaused()) {
+      this.#between.worktree.next(again);
+    }
     if (this.#log.isDeleted()) {
       this.#leave();
       return;
@@ -272,7 +276,8 @@ export class SessionRunner {
     try {
       const left = this.#process.leftOpen();
       if (this.#current.takeUp(left) || this.#log.state()?.background) {
-        this.#broken = { waited: this.#log.waiting(), text: wasEnded };
+        const text = this.#parts.isUpdated === true ? wasUpdated : wasEnded;
+        this.#broken = { waited: this.#log.waiting(), text };
         // What the agent had started lives on, and maybe the agent.
         this.#alsoWait(this.#process.tidyUp());
       }

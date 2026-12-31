@@ -74,7 +74,10 @@ export interface CommandArgs {
   'task.stop': { task: string };
   // To a session, or to a box with the folder of a worktree that a session left behind.
   'worktree.remove': { folder?: string | null | undefined };
-  'box.update': Record<string, unknown>;
+  // It names no version, address or file: the box itself finds the newest one that it may go on to. `look`: it
+  // only looks what there is. `now`: it does not wait for what runs, and that also ends the wait of one that
+  // is under way. It counts for ten minutes, and after that as if it was not there.
+  'box.update': { look?: boolean | null | undefined; now?: boolean | null | undefined };
   // Withdraws the command with this id. If that was an order of a manager, also from the queue, as long as
   // the agent was not given it.
   cancel: { command: string };
@@ -91,6 +94,9 @@ export interface CommandAnswers {
   'session.update': {
     worktree?: { removed: boolean; why?: string | null | undefined } | null | undefined;
   };
+  // The one that is in force now, or that was found with `look`. `null`: there is nothing newer. How it went
+  // is in the `box.update` of that box, also if the result is `failed`.
+  'box.update': { version: string | null };
   // Whether it came before the command it names was started, or an order was given to the agent.
   cancel: { inTime: boolean };
 }
@@ -126,7 +132,9 @@ export type RefusedCode =
   // Only of `session.update` (6-director, 3.4), which can also be refused as `team_full` or `no_manager` if
   // it brings one back. It needs somebody; it is a Lead with open Builders.
   | 'needs_somebody'
-  | 'has_builders';
+  | 'has_builders'
+  // Only of `box.update`: one is under way already.
+  | 'under_way';
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -190,7 +198,10 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
   }),
   'task.stop': isShape<{ task: string }>({ task: ids.isRandom }),
   'worktree.remove': isShape<CommandArgs['worktree.remove']>({ folder: isMaybe(isFolder) }),
-  'box.update': isRecord,
+  'box.update': isShape<CommandArgs['box.update']>({
+    look: isMaybe(isBoolean),
+    now: isMaybe(isBoolean),
+  }),
   cancel: isShape<{ command: string }>({ command: ids.isRandom }),
 };
 
@@ -205,6 +216,7 @@ const answers: { [K in keyof CommandAnswers]: Guard<CommandAnswers[K]> } = {
       }),
     ),
   }),
+  'box.update': isShape<CommandAnswers['box.update']>({ version: isEither(isNull, isText(64)) }),
   cancel: isShape<CommandAnswers['cancel']>({ inTime: isBoolean }),
 };
 

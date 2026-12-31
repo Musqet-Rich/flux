@@ -239,6 +239,18 @@
       "good": true
     },
     {
+      "name": "update now",
+      "of": "box.update",
+      "value": { "look": null, "now": true },
+      "good": true
+    },
+    {
+      "name": "an update to a version that somebody names is still only an update",
+      "of": "box.update",
+      "value": { "version": "3.0.0" },
+      "good": true
+    },
+    {
       "name": "cancel",
       "of": "cancel",
       "value": {

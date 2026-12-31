@@ -667,6 +667,40 @@
     },
     {
       "reader": "entry",
+      "of": "box.update",
+      "good": {
+        "state": "waiting",
+        "version": "3.0.1",
+        "checkedAt": 5,
+        "passedOver": true,
+        "sessions": ["boxA-boxA_boxA-boxA_01-s1"],
+        "until": 5,
+        "why": "a"
+      },
+      "bad": {
+        "state": ["", "dancing", null],
+        "version": ["", 5],
+        "checkedAt": [-1, "now"],
+        "passedOver": ["yes", 1],
+        "sessions": [["one"], "one"],
+        "until": [-1, "soon"],
+        "why": ["", 5]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "box.update",
+      "good": { "look": false, "now": true },
+      "bad": { "look": [1], "now": ["yes"] }
+    },
+    {
+      "reader": "answer",
+      "of": "box.update",
+      "good": { "version": "3.0.1" },
+      "bad": { "version": ["", 5] }
+    },
+    {
+      "reader": "entry",
       "of": "account.using",
       "good": { "account": "a" },
       "bad": {

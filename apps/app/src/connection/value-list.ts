@@ -11,10 +11,10 @@ import { watched } from './watched.ts';
 
 type ValueEntry = Extract<
   KnownEntry,
-  { kind: 'setting' | 'account' | 'account.state' | 'account.using' | 'box.info' }
+  { kind: 'setting' | 'account' | 'account.state' | 'account.using' | 'box.info' | 'box.update' }
 >;
 
-// `box` wrote it: whose `box.info`, `account.state` or `account.using` it is. `stamp` is what `set`
+// `box` wrote it: whose `box.info`, `box.update`, `account.state` or `account.using` it is. `stamp` is what `set`
 // asks for.
 export type Value = ValueEntry & { box: string };
 
@@ -35,7 +35,9 @@ export interface BoxesView extends Standing {
 const isValue = (one: Entry | Hole): one is ValueEntry =>
   one.type === 'entry' &&
   entryKinds.understands(one) &&
-  ['setting', 'account', 'account.state', 'account.using', 'box.info'].includes(one.kind);
+  ['setting', 'account', 'account.state', 'account.using', 'box.info', 'box.update'].includes(
+    one.kind,
+  );
 
 type Held = ReadonlyMap<string | undefined, Value>;
 

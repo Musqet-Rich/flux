@@ -35,6 +35,7 @@ const changesRow: Record<EntryKind, boolean> = {
   notes: false,
   setting: false,
   'box.info': false,
+  'box.update': false,
   'push.key': false,
   'push.target': false,
   command: false,

@@ -8,7 +8,9 @@ export type TerminalCommand =
   | { type: 'members'; id?: string }
   | { type: 'remove'; id: string }
   // Shows it. With `to` it is set to that, or cleared.
-  | { type: 'relay'; to?: string | null };
+  | { type: 'relay'; to?: string | null }
+  // `now`: without waiting for the turns that run.
+  | { type: 'update'; now: boolean };
 
 const pairFor = new Map<string | undefined, MemberType>([
   [undefined, 'app'],
@@ -32,6 +34,10 @@ export const terminalCommand = (args: readonly string[]): TerminalCommand | unde
     return member === undefined ? undefined : { type: 'pair', member };
   }
   if (name === 'relay') return relayCommand(args.slice(1));
+  if (name === 'update') {
+    const isNow = second === '--now';
+    return args.length === (isNow ? 2 : 1) ? { type: 'update', now: isNow } : undefined;
+  }
   if (name !== 'members') return undefined;
   if (args.length === 1) return { type: 'members' };
   if (args.length === 2 && ids.isMember(second)) return { type: 'members', id: second };

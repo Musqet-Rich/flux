@@ -28,6 +28,8 @@ export interface BoxOptions {
   // Is called once no other fluxd has the folder, which it gets, with the environment for its agents.
   runs?: (folder: string, env: Readonly<Record<string, string>>) => Promise<Runs>;
   now?: () => number;
+  // How this fluxd is updated. Without it, it cannot be.
+  update?: NonNullable<RunBoxOptions['updating']>['here'];
   // How notifications leave, for a test only.
   pushParts?: AnswerWithShellOptions['pushParts'];
 }
@@ -59,6 +61,15 @@ const endAll = async (ends: End[]): Promise<void> => {
   }
 };
 
+const whatItIs = (
+  { id: self, version, features }: Box,
+  name: string | undefined,
+  at: () => readonly string[],
+): Omit<Parameters<typeof sayBoxInfo>[0], 'store' | 'warn'> => {
+  const { platform } = process;
+  return { self, name, version, platform, features, relays: at };
+};
+
 // Everything that works on an open box, in the order in which each needs the ones before it. The
 // relay comes after all that answers there, so whoever calls finds it. Before it ends, the terminal
 // and the pairing at it do.
@@ -73,23 +84,21 @@ const startAll = async (
     runs = (): Promise<Runs> => Promise.resolve(nothingRuns),
     now = Date.now,
     pushParts,
+    update,
   }: BoxOptions,
   // Is told at once how to end each, in case the next one cannot start.
   started: (end: End) => void,
 ): Promise<void> => {
   const { id: self, pair: own, members, log, version, features, warn } = box;
   const at = relays(log.store, env);
-  const called = await name?.();
-  const { platform } = process;
-  const about = { self, name: called, version, platform, features, relays: at };
-  const info = sayBoxInfo({ ...about, store: log.store, warn });
+  const info = sayBoxInfo({ ...whatItIs(box, await name?.(), at), store: log.store, warn });
   const { store } = info;
   started(info.close);
   const { close, ...held } = openHoldings(folder, { store, now, warn, self, env, home });
   started(close);
   const parts = { self, store, ...held, members, features, now, warn };
   started(mendFromOthers(parts));
-  const { serve, live, ...answering } = answerWithShell({
+  const { serve, live, hasCommand, ...answering } = answerWithShell({
     ...parts,
     folder,
     version,
@@ -102,12 +111,15 @@ const startAll = async (
   const { desk, pass: tell, open } = room;
   const here = await runs(folder, held.env);
   const agents = info.tellOf(here.agents);
-  const { hasCommand } = answering;
-  started(runBox({ ...parts, ...here, agents, live, hasCommand, fault }));
+  const updating = update && { here: update, folder, version };
+  const { end, updates } = runBox({ ...parts, ...here, agents, live, hasCommand, fault, updating });
+  started(end);
   // Before the agents, which may take a while to end.
   started(answering.endCommands);
   started(open());
-  started(await serveTerminal({ folder, box, store, env, desk, relays: at, tell, fault, now }));
+  started(
+    await serveTerminal({ folder, box, store, env, desk, relays: at, updates, tell, fault, now }),
+  );
 };
 
 // fluxd, from its data folder to the apps that reach it. It runs until it is closed.

@@ -26,7 +26,7 @@ const running = async (
   github: HandGithub,
 ): Promise<() => Promise<void>> => {
   const folder = await tempFolder();
-  const end = runBox({
+  const { end } = runBox({
     self: box.id,
     store,
     members: box.members,

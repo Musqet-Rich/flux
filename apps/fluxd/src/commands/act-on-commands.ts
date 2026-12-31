@@ -34,7 +34,7 @@ const act = (
   const verdict = mayDo(parts, command);
   if (verdict === 'leave') return {};
   const { id } = command.body;
-  const outcome = verdict === 'yes' ? doCommand(parts, command.body, its) : { refused: verdict };
+  const outcome = verdict === 'yes' ? doCommand(parts, command, its) : { refused: verdict };
   if ('isLooking' in outcome) return {};
   try {
     writeEntries(parts, withResult(id, outcome));

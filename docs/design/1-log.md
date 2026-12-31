@@ -101,6 +101,7 @@ The session list and the values in force are worked out from the entries. They c
 | ------------------------------------- | ------------------------------------ | ---------------------------------------- | ---------- |
 | `setting`                             | one per name, or name and box        | any                                      | 2.3        |
 | `box.info`                            | one per box                          | that box, L                              | 2, 2.6     |
+| `box.update`                          | one per box                          | that box, L                              | 2, 3.4     |
 | `push.key`, `push.target`             | one; one per app                     | any                                      | 3, 3.8     |
 | `command`, `command.result`           | no; first per command id             | accepting box; box that acted, L         | 2, 2.5     |
 | `session.created`                     | one per session                      | the box it is opened on, L               | 4          |

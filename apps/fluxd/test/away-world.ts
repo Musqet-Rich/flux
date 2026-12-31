@@ -1,4 +1,4 @@
-import type { SettingValues } from '@flux/protocol';
+import { buildStamp, type SettingValues } from '@flux/protocol';
 
 import type { Agent } from '../src/agent/agent.ts';
 import { awakeClock } from '../src/away/awake-clock.ts';
@@ -43,7 +43,7 @@ export const awayWorld = async (agent: Agent, options: BoxOptions = {}): Promise
       box.store.append([{ kind: 'setting', body: { name: 'away', value } }]);
     },
     markUpdate: () => {
-      lastAwake(folder).markUpdate();
+      lastAwake(folder).markUpdate(buildStamp.version);
     },
     sleep: (passed) => {
       time += passed;

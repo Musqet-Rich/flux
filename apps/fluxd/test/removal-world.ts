@@ -71,6 +71,7 @@ const partsWith = (
   notes: { path: () => '', begin: () => {}, read: () => {} },
   pullRequests: { last: () => {}, look: () => Promise.resolve('no_program') },
   waking: () => {},
+  isPaused: () => false,
   trouble: (error) => {
     calls.push(String(error));
   },
