@@ -24,11 +24,11 @@ interface Parts {
 
 const passed: Shown = {
   seen: seenAs({ checks: 'passed' }),
-  details: detailsAs({ build: 'passed' }),
+  details: detailsAs({ build: 'passed' }, { isMergeable: true }),
 };
 const running: Shown = {
   seen: seenAs({ checks: 'running' }),
-  details: detailsAs({ build: 'running' }),
+  details: detailsAs({ build: 'running' }, { isMergeable: true }),
 };
 const failed: Shown = {
   seen: seenAs({ checks: 'failed' }),
@@ -58,7 +58,7 @@ const next = (dice: Random, now: number, before: Shown): Shown => {
     () => failed,
     () => ({ seen: seenAs({ checks: null }), details: detailsAs() }),
     () => ({ seen: { ...seen, state: dice.pick<Seen['state']>(['merged', 'closed']) }, details }),
-    () => ({ seen, details: { ...details, hasConflicts: true } }),
+    () => ({ seen, details: { ...details, hasConflicts: true, isMergeable: false } }),
     () => ({ seen: { ...seen, review: 'changes' }, details: { ...details, changesAt: now } }),
   ])();
 };

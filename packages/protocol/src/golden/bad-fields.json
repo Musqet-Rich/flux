@@ -2003,6 +2003,7 @@
             "title": "Fix the clock",
             "checks": "running",
             "review": "required",
+            "conflict": { "commit": "abc", "told": true },
             "trouble": "refused",
             "troubleSince": 5
           }
@@ -2012,6 +2013,9 @@
         "pullRequests.0.title": ["", 5],
         "pullRequests.0.checks": ["odd", 5],
         "pullRequests.0.review": ["odd", 5],
+        "pullRequests.0.conflict": ["odd", 5],
+        "pullRequests.0.conflict.commit": ["", 5],
+        "pullRequests.0.conflict.told": [null, "x"],
         "pullRequests.0.trouble": ["odd", 5],
         "pullRequests.0.troubleSince": [-1, "x"]
       }

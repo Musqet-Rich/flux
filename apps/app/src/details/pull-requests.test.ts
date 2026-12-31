@@ -40,10 +40,24 @@ test.each([
   [{ checks: 'unknown', review: 'approved' }, 'Open. Its checks cannot be read. Approved.'],
   [{ checks: null }, 'Open. Nothing checks it.'],
   [{ title: undefined, checks: undefined }, 'Open.'],
+  [
+    { conflict: { commit: 'abc', told: true } },
+    'Open. It has conflicts with its base branch. Checks passed.',
+  ],
+  [{ conflict: null }, 'Open. Checks passed.'],
   [{ state: 'merged', checks: 'failed' }, 'Merged.'],
   [{ state: 'closed' }, 'Closed without a merge.'],
 ] as const)('%j reads: %s', (more, about) => {
   expect(shown(more)?.about).toBe(about);
+});
+
+test.each([
+  [{}, false],
+  [{ checks: 'failed' }, true],
+  [{ conflict: { commit: 'abc', told: false } }, true],
+  [{ state: 'closed', conflict: { commit: 'abc', told: true } }, false],
+] as const)('%j is bad: %s', (more, isBad) => {
+  expect(shown(more)?.isBad).toBe(isBad);
 });
 
 test('how old it is is said when nobody looks any more, and of an open one only', () => {

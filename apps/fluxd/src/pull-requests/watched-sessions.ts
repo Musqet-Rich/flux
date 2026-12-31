@@ -10,6 +10,13 @@ export interface WatchedSession {
   readonly pullRequests: readonly PullRequest[];
 }
 
+// What became of one of a session: how it stands now, also what the session waits for, and what the session is
+// told if there is news.
+export interface Became {
+  readonly now: PullRequest;
+  readonly told?: string | undefined;
+}
+
 const isOpen = ({ state }: PullRequest): boolean => state === 'open';
 const isWaitedFor = ({ waits }: PullRequest): boolean => waits;
 

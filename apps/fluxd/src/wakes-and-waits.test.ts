@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { detailsAs, saysOf } from '../test/hand-github.ts';
+import { openPullRequest } from '../test/watch-world.ts';
 import { watchedOne, type WatchedTeam, watchedTeam } from '../test/watched-team.ts';
 
 // When a manager is woken (6-director, 3.3), if it or one of its members waits for a pull request
@@ -80,4 +81,24 @@ test('a manager for which such news is held is not woken before it was told', as
   takes(lead);
   await pass(3);
   expect(wakes(lead)).toContain('Report cause');
+});
+
+test('a member that settles no conflicts has a turn after 2 hours, though its Lead has had its report', async () => {
+  const { lead, builder, hub, now, news, state, pass, report, item, wakes, takes } = await world();
+  hub.answers = saysOf(watchedOne, {}, detailsAs({ build: 'passed' }, { hasConflicts: true }));
+  const conflict = { commit: 'abc', told: true };
+  const wait = { since: now() };
+  state(builder, { pullRequests: [openPullRequest(watchedOne, { waits: true, wait, conflict })] });
+  report(builder, 'waits', { kind: 'progress' });
+  item(lead, { id: 'given', what: 'wake', reports: [{ id: 'waits' }] });
+  await pass(118);
+  expect(news(builder)).toEqual([]);
+  await pass(3);
+  expect(news(builder)).toHaveLength(1);
+  expect(news(builder)[0]?.message?.text).toContain('You have waited for 2 hours');
+  // With that turn comes a new report, which its Lead hears of.
+  takes(builder);
+  report(builder, 'stuck', { kind: 'blocked', needs: 'manager' });
+  await pass(3);
+  expect(wakes(lead)).toContain('Report stuck');
 });

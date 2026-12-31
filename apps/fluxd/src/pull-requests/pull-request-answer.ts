@@ -14,6 +14,8 @@ export interface SeenDetails {
   readonly hasMore: boolean;
   // With its base branch.
   readonly hasConflicts: boolean;
+  // GitHub says that it has none. For a while after each push, also one to the base branch, it says neither.
+  readonly isMergeable?: boolean;
   // When a review asked for changes the last time, by GitHub's clock.
   readonly changesAt?: number;
 }
@@ -86,6 +88,7 @@ const detailsIn = (value: unknown): SeenDetails => {
   return {
     ...seenTests(isOfLastCommit(one) && record(one['statusCheckRollup'])['contexts']),
     hasConflicts: one['mergeable'] === 'CONFLICTING',
+    ...(one['mergeable'] === 'MERGEABLE' && { isMergeable: true }),
     ...(asked.length > 0 && { changesAt: Math.max(...asked) }),
   };
 };

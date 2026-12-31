@@ -88,8 +88,8 @@ const wrongOf = (tried: Tried, id: string, asked: number): string[] => {
   const all = waitsIn(entries, id);
   const mayMiss = all.some((one) => isLeft(entries, one));
   // One whose turn was cut before it had the answer waits all the same.
-  const renewed = all.filter((one) => one.isRenewed === true).length;
-  const isRight = heard.length <= all.length && (heard.length >= asked - renewed || mayMiss);
+  const unheard = all.filter((one) => one.isRenewed === true).length;
+  const isRight = heard.length <= all.length && (heard.length >= asked - unheard || mayMiss);
   const count = `${id} was waited for ${String(asked)} times and told ${String(heard.length)}`;
   const untrue = meanings
     .filter(([, shown]) => said.get(id)?.has(shown) !== true)

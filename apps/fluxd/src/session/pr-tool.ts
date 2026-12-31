@@ -1,4 +1,4 @@
-import type { PullRequest } from '@flux/protocol';
+import type { PullRequest, PullRequestConflict } from '@flux/protocol';
 
 import type { ToolAnswer } from '../agent/agent.ts';
 import { lookWords } from '../pull-requests/look-words.ts';
@@ -87,6 +87,23 @@ const waiting = (id: string, { commit, check }: PrWishes, now: string): string =
   return `You wait for ${id}. ${now}A message from Flux tells you once ${about}${among}, once it is merged or closed, a review asks for changes or it has conflicts, and after 2 hours at the latest. End your turn, and do not ask GitHub yourself meanwhile.`;
 };
 
+// For one with conflicts that it was told of: a message about them would only make it wait again.
+const stuck = (id: string, { commit }: PullRequestConflict, now: string): string => {
+  const last =
+    typeof commit === 'string' ? ` with ${lookWords.commit(commit)} as its last commit` : '';
+  return `You wait for ${id}. ${now}If you have pushed since, all is as usual: a message from Flux tells you what becomes of it. If not, you were told already that it has conflicts with its base branch${last}. While that stands, Flux tells you nothing about its checks: you hear only that it was merged or closed, that a review asks for changes, or that 2 hours are over. So settle the conflicts and push. If you cannot, say so at the end of your turn, and what it needs. End your turn, and do not ask GitHub yourself meanwhile.`;
+};
+
+// Conflicts that it was told of, unless it waits for another commit than the one that has them.
+const toldOf = (
+  { conflict }: PullRequest,
+  { commit }: PrWishes,
+): PullRequestConflict | undefined => {
+  if (conflict?.told !== true) return undefined;
+  const its = conflict.commit?.toLowerCase() ?? '';
+  return its === '' || its.startsWith(commit?.toLowerCase() ?? '') ? conflict : undefined;
+};
+
 // It never holds up the turn for what is waited for. Only one that the session does not have, or that was
 // closed, is looked at first, with the next question to GitHub.
 const wait = async (place: ToolPlace, wishes: PrWishes): Promise<ToolAnswer> => {
@@ -113,7 +130,9 @@ const wait = async (place: ToolPlace, wishes: PrWishes): Promise<ToolAnswer> => 
   };
   if (!put(place, next)) return refuse(tooMany);
   const last = pullRequests.last(id);
-  return answer(waiting(id, wishes, last ? `Now: ${standsText(place, id, last)} ` : ''));
+  const now = last ? `Now: ${standsText(place, id, last)} ` : '';
+  const conflict = toldOf(next, wishes);
+  return answer(conflict ? stuck(id, conflict, now) : waiting(id, wishes, now));
 };
 
 const use: FluxTool['use'] = (place, input) => {
@@ -133,7 +152,7 @@ export const prTool: FluxTool = {
       'To wait for a pull request, call `flux_pr` and end your turn: Flux tells you what became of it. Never ask GitHub again and again, and never wait in a loop.',
   },
   about: () =>
-    'Wait for a pull request on GitHub. Use this in place of `gh pr checks --watch`, or of asking again and again. It answers at once, and you end your turn: a message from Flux begins the next one once all checks of the last commit have ended, passed or not, once it is merged or closed, a review asks for changes or it has conflicts, or after 2 hours. The message says which, with the names of the checks that failed, and the wait is over. A new wait for the same one takes the place of the old. The answer also says how it stands now.',
+    'Wait for a pull request on GitHub. Use this in place of `gh pr checks --watch`, or of asking again and again. It answers at once, and you end your turn: a message from Flux begins the next one once all checks of the last commit have ended, passed or not, once it is merged or closed, a review asks for changes or it has conflicts, or after 2 hours. The message says which, with the names of the checks that failed, and the wait is over. You are not told of the same conflicts again before 2 hours are over: settle them and push before you wait again. A new wait for the same one takes the place of the old. The answer also says how it stands now.',
   input: {
     type: 'object',
     properties: {

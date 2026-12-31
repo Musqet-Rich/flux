@@ -63,9 +63,13 @@ const aboutText = (one: PullRequest): string => {
   if (one.state === 'merged') return 'Merged.';
   if (one.state === 'closed') return 'Closed without a merge.';
   if (!isSeen(one)) return 'Open.';
-  const { checks, review } = one;
-  const tested = typeof checks === 'string' ? checksText[checks] : 'Nothing checks it.';
-  return ['Open.', tested, ...(typeof review === 'string' ? [reviewText[review]] : [])].join(' ');
+  const { checks, review, conflict } = one;
+  return [
+    'Open.',
+    ...(conflict ? ['It has conflicts with its base branch.'] : []),
+    typeof checks === 'string' ? checksText[checks] : 'Nothing checks it.',
+    ...(typeof review === 'string' ? [reviewText[review]] : []),
+  ].join(' ');
 };
 
 const agoText = (moment: number, now: number): string => {
@@ -110,7 +114,7 @@ export const pullRequests = (
     href: addressOf(one.id),
     title: one.title ?? undefined,
     about: aboutText(one),
-    isBad: one.state === 'open' && one.checks === 'failed',
+    isBad: one.state === 'open' && (one.checks === 'failed' || Boolean(one.conflict)),
     age: ageText(one, from),
   }));
 };

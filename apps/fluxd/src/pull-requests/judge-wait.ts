@@ -1,5 +1,6 @@
 import type { PullRequest, PullRequestTrouble, PullRequestWait } from '@flux/protocol';
 
+import { conflictNow } from './conflict-now.ts';
 import type { Look } from './pull-request-looks.ts';
 
 // Why a wait is over.
@@ -68,7 +69,8 @@ const endOf = (
 
 // What this look means for a session that waits (4-session-life, 2.1). A failed check ends nothing while
 // others run: so there is one message, with the names of all that failed, and none about a check that is
-// run again at that moment.
+// run again at that moment. While the conflicts stand that it was told of, nothing about that commit or its
+// checks is news: an agent that settles nothing and waits again would have a turn each minute.
 export const judgeWait = (
   before: PullRequest,
   { since, commit, check }: PullRequestWait,
@@ -81,6 +83,7 @@ export const judgeWait = (
   if (seen.state !== 'open') return { end: seen.state, memory };
   if (asksAnew(before, look, since)) return { end: 'changes', memory };
   if (at <= since) return { memory };
+  if (conflictNow(before, look)?.told === true) return { memory: { since } };
   const head = (seen.head ?? '').toLowerCase();
   if ((commit ?? null) !== null && !head.startsWith(commit?.toLowerCase() ?? '')) {
     // Right after a push GitHub may not have it yet.

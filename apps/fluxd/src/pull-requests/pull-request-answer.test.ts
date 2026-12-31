@@ -212,6 +212,11 @@ test('right after a push nothing is told of the tests of the commit before', () 
 test('conflicts are told once GitHub knows of them', () => {
   expect(detailsOf({ mergeable: 'CONFLICTING' })?.hasConflicts).toBe(true);
   expect(detailsOf({ mergeable: 'UNKNOWN' })?.hasConflicts).toBe(false);
+  expect(detailsOf({ mergeable: 'UNKNOWN' })?.isMergeable).toBeUndefined();
+  expect(detailsOf({ mergeable: 'MERGEABLE' })).toMatchObject({
+    hasConflicts: false,
+    isMergeable: true,
+  });
 });
 
 test('of the reviews that ask for changes the last one is told', () => {

@@ -28,7 +28,7 @@ test('an open one is looked at at once and every minute, and what is new is writ
   watch.has([open(one, { waits: true }), open(two, { state: 'merged' })]);
   watch.hub.answers = { seen: new Map([[one, seenAs({ checks: 'running' })]]) };
   await watch.start();
-  const fine = { trouble: null, troubleSince: null };
+  const fine = { conflict: null, trouble: null, troubleSince: null };
   const seen = { ...seenAs({ checks: 'running' }), id: one, waits: true, ...fine };
   expect(watch.now()).toEqual([seen, open(two, { state: 'merged' })]);
   watch.hub.answers = { seen: new Map([[one, seenAs({ checks: 'passed' })]]) };
