@@ -51,7 +51,7 @@ export const mortalTeam = (dice: Random, folder: string, size: TeamSize): Mortal
     sessionOf,
     isCalm: () => isCalm,
   });
-  const box = trialBox(agent, folder, clock);
+  const box = trialBox(agent, folder, clock, size.isCompared);
   const team = trialTeam(box.box().store, size);
   const startAgain = async (after: number): Promise<void> => {
     kills += 1;

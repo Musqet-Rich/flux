@@ -10,6 +10,9 @@ import { teamIn } from './team-world.ts';
 export interface TeamSize {
   readonly leads: 2 | 3;
   readonly each: 2 | 3;
+  // Whether what fluxd keeps of each manager is set beside a full look after each write. That takes nearly as
+  // long as all the rest.
+  readonly isCompared?: boolean;
 }
 
 // A Director, another session that may become it, some Leads, and some Builders of each.

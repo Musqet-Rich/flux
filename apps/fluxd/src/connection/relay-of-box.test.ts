@@ -64,12 +64,9 @@ const housed = async (): Promise<Housed> => {
     second,
     choose: (chosen, kind = 'setting') => {
       relays = chosen.map(({ url }) => url.origin);
-      const change = {
-        kinds: new Set([kind]),
-        sessions: new Set(''),
-        logs: new Set(''),
-        mended: [],
-      };
+      const none = new Set<string>();
+      const others = { sessions: none, logs: none, commands: none, settings: none, mended: [] };
+      const change = { ...others, kinds: new Set([kind]), isUnclear: false };
       for (const listener of listeners) listener(change);
     },
     hosted: () => rooms,
