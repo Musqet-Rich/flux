@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 
 import { built } from '../built.ts';
+import { thrownAwayMac } from './beside/thrown-away-mac.ts';
 import { emptyFolder } from './empty-folder.ts';
 import { madeManifest } from './made-manifest.ts';
 import { placeBroken } from './place-broken.ts';
@@ -21,6 +22,7 @@ export interface Installed {
 
 // As an installer leaves it: two versions, of which the later one is in force.
 export const installFluxd = async (t: TestContext): Promise<Installed> => {
+  thrownAwayMac();
   const folder = await emptyFolder(t);
   const program = join(folder, 'the program');
   const data = join(folder, 'data');

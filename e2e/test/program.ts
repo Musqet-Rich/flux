@@ -6,8 +6,10 @@ import type { TestContext } from 'node:test';
 
 import { built } from '../built.ts';
 import { leaveNothing } from './leave-nothing.ts';
+import { processNumber } from './process-number.ts';
 
 export interface Program {
+  readonly pid: number;
   child: ChildProcessByStdio<Writable, Readable, null>;
   // Everything it wrote until this is in it. Fails if it ends without that.
   until: (text: string) => Promise<string>;
@@ -48,7 +50,7 @@ const watched = (t: TestContext, env: Env, command: string, args: readonly strin
   const type = (line: string): void => {
     child.stdin.write(`${line}\n`);
   };
-  return { child, until, type, ended };
+  return { pid: processNumber(child.pid), child, until, type, ended };
 };
 
 // Gives a line of a shell a real terminal, as `apps/fluxd/test/fluxd-program.ts` does, which says

@@ -21,7 +21,7 @@ How the parts fit. The six documents in [`design/`](design/) say how each works 
 
 ## Beside V2
 
-V2 and V3 run on one machine and share nothing. These are V3's defaults. fluxd refuses V2's data folder and the relay refuses V2's port:
+V2 and V3 run on one machine, each with its own of all that is Flux's. [beside-v2.md](beside-v2.md) says what they still share, such as the account and the repos. These are V3's defaults. fluxd refuses V2's data folder and the relay refuses V2's port:
 
 |                                                  | V3              | set with                  | V2        |
 | ------------------------------------------------ | --------------- | ------------------------- | --------- |
