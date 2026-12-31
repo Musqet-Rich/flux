@@ -2,19 +2,29 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { writes } from './writes.ts';
 import { teamTrial } from './team-trial.ts';
 
 // The trial of `team-trial.test.ts` with many seeds, started by hand:
-// `node test/long-team-trial.ts <first seed> <last seed> <steps>`. Ends with 1 if a rule was broken.
+// `node test/long-team-trial.ts <first seed> <last seed> <steps> <size>`. Its team has three Leads with three Builders
+// each, or two with two, as in that test, if the size is 2. Ends with 1 if a rule was broken.
 
-const [first = 1, last = 50, count = 200] = process.argv.slice(2).map(Number);
+const [first = 1, last = 50, count = 200, size] = process.argv.slice(2).map(Number);
+
+// A kill is a store that refuses here, so nothing hangs on what the drive has kept.
+writes.quick();
+
+const each = size === 2 ? 2 : 3;
 
 const goOn = async (seed: number): Promise<void> => {
   if (seed > last) return;
   const folder = await mkdtemp(join(tmpdir(), 'flux-trial-'));
-  const { wrong, steps, kills, wakes } = await teamTrial(folder, seed, count);
+  const { wrong, steps, kills, wakes, work } = await teamTrial(folder, seed, count, {
+    leads: each,
+    each,
+  });
   await rm(folder, { recursive: true });
-  const facts = `seed ${String(seed)}: ${String(kills)} kills, ${String(wakes)} wakes`;
+  const facts = `seed ${String(seed)}: ${String(kills)} kills, ${String(wakes)} wakes, before the ending ${JSON.stringify(work, (_, one: unknown) => (typeof one === 'number' ? Math.round(one * 100) / 100 : one))}`;
   process.stdout.write(`${facts}, ${String(wrong.length)} wrong\n`);
   if (wrong.length > 0) {
     process.exitCode = 1;
