@@ -24,6 +24,8 @@ export interface NewView {
   starting: Starting;
   // What is written is on its way.
   isStill: boolean;
+  // What has to come before anything can begin.
+  waitsFor: string | undefined;
   isUp: boolean;
   start: () => void;
 }
@@ -71,6 +73,7 @@ export const useNew = (
         : whoPaysThere(model.tool, { box, name: meant?.name ?? box, values }, now),
     starting,
     isStill: starting.is === 'sent' && starting.state !== 'no_answer',
+    waitsFor: box === undefined ? 'Waiting for your box' : undefined,
     isUp,
     start: () => {
       if (box === undefined || wrong !== undefined) return;

@@ -19,7 +19,7 @@ interface Props {
 // Where a session begins: what to do, on which box, and in which folder.
 export const NewScreen = ({ parts, now }: Props): ReactElement => {
   const { fresh, navigation } = parts;
-  const { starting, isStill, isUp, pays, model, start, ...place } = useNew(parts, now);
+  const { starting, isStill, waitsFor, isUp, pays, model, start, ...place } = useNew(parts, now);
   const isTouch = useWatched(parts.isTouch);
   const { isChat } = useWatched(navigation);
   const about = useId();
@@ -37,7 +37,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
         <section className="fresh" aria-label="New session">
           <h3>What needs doing?</h3>
           <MessageBox
-            {...{ field, isStill, isTouch, about }}
+            {...{ field, isStill, waitsFor, isTouch, about }}
             hint="What do you want done?"
             draft={fresh.draft}
             attach={{ parts, place: '', box: place.meant?.box, agent: model.tool.meant }}

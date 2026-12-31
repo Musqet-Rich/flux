@@ -18,17 +18,21 @@ interface Props extends Pick<WrittenParts, 'draft' | 'attach' | 'send'> {
   // In place of the arrow, on a screen that begins something. It stands below the text.
   action?: string | undefined;
   isStill?: boolean | undefined;
+  // Why nothing can be sent yet, in a few words beside the button. `about` says it in full.
+  waitsFor?: string | undefined;
   // What Send comes to, if there is anything to say of it.
   ways?: WrittenParts['ways'];
 }
 
 // Where the operator writes. It grows with the text, up to the height in `styles/chat.css`.
 export const MessageBox = (props: Props): ReactElement => {
-  const { hint, draft, attach, isTouch, about, field, action, isStill = false, send, ways } = props;
+  const { hint, draft, attach, isTouch, about, field, action, send, ways } = props;
+  const { isStill = false, waitsFor } = props;
   const toField = (): void => {
     field.current?.focus();
   };
-  const written = useMessageBox({ draft, attach, isStill, send, ways, toField });
+  const isWaiting = waitsFor !== undefined;
+  const written = useMessageBox({ draft, attach, isStill, isWaiting, send, ways, toField });
   const { text, files, add, isOver, isOff, submit, submitOther, says, isLong, hears } = written;
   const told = [about, ways && says].filter((id) => id !== undefined).join(' ') || undefined;
 
@@ -52,6 +56,9 @@ export const MessageBox = (props: Props): ReactElement => {
           pasted={add}
         />
         <AttachButton files={files} isStill={isStill} />
+        <span className="until small muted" aria-hidden="true">
+          {waitsFor}
+        </span>
         <button
           type="submit"
           className={submitOther === undefined ? 'btn pri' : 'btn pri holds'}

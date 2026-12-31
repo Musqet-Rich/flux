@@ -1,6 +1,7 @@
 import type { Entry, Message, QueueItem } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
+import { cutEnds } from './cut-ends.ts';
 import type { Edit } from './edits.ts';
 
 export interface EditStands {
@@ -46,6 +47,8 @@ export const editStands = (
     const files = (seen.attachments ?? []).length > 0 ? ' Without its files.' : '';
     return { now, note: `${whereItWent(id, entries)} What you wrote is kept here.${files}` };
   }
+  if (cutEnds(text) === '' && (now.attachments ?? []).length === 0)
+    return { now, note: 'There is nothing to save. Write something, or cancel and remove it.' };
   if (keyOf(now) === keyOf(seen))
     return { now, note: 'Until you save, the agent can still be given it as it was.' };
   if (now.text === text && (now.whole ?? undefined) === undefined)
