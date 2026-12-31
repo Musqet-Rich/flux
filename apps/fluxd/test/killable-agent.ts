@@ -6,6 +6,8 @@ export interface KillableAgent {
   readonly dieAtRest: (session: string) => boolean;
   // It opens a turn by itself and ends it, as when some of its work is over. Not if it is in one.
   readonly takeOwnTurn: (session: string) => boolean;
+  // It opens a turn by itself and its process dies in that. Not if it is in one.
+  readonly dieInOwnTurn: (session: string) => boolean;
   // The work that a process had running when it went.
   readonly lost: ReadonlySet<string>;
 }
@@ -42,8 +44,16 @@ const learn = (life: Life, event: AgentEvent): void => {
 export const killableAgent = (agent: Agent, sessionOf: (id: string) => string): KillableAgent => {
   const lives = new Map<string, Life>();
   const lost = new Set<string>();
+  const dieAtRest = (id: string): boolean => {
+    const life = lives.get(id);
+    if (!isResting(life)) return false;
+    life.isDying = true;
+    void life.session.end();
+    return true;
+  };
   return {
     lost,
+    dieAtRest,
     takeOwnTurn: (id) => {
       const life = lives.get(id);
       if (!isResting(life)) return false;
@@ -52,12 +62,11 @@ export const killableAgent = (agent: Agent, sessionOf: (id: string) => string): 
       life.tell({ kind: 'turn-ended', how: 'finished', answered: [], usage: [] });
       return true;
     },
-    dieAtRest: (id) => {
+    dieInOwnTurn: (id) => {
       const life = lives.get(id);
       if (!isResting(life)) return false;
-      life.isDying = true;
-      void life.session.end();
-      return true;
+      life.tell({ kind: 'turn-opened', by: 'agent' });
+      return dieAtRest(id);
     },
     agent: {
       ...agent,

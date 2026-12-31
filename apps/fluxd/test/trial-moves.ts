@@ -10,6 +10,9 @@ const managers = ({ box, team }: TrialRun): string[] => [...teamNow(box().store,
 const membersOf = ({ box, team }: TrialRun, manager: string): readonly string[] =>
   teamNow(box().store, team).get(manager) ?? [];
 
+const hasWork = ({ box }: TrialRun, one: string): boolean =>
+  (box().state(one)?.background ?? []).length > 0;
+
 // Managers that work on a wake now, or are about to get it.
 const wokenNow = (run: TrialRun): string[] =>
   managers(run).filter((one) => {
@@ -108,6 +111,7 @@ const orderLate = (run: TrialRun, by = run.dice.pick(managers(run))): void => {
 export const trialMoves = {
   managers,
   membersOf,
+  hasWork,
   wokenNow,
   go,
   kill,

@@ -45,7 +45,6 @@ export const trialAnew = (tried: Tried, ways: readonly Way[]): string[] => {
       .filter((way) => way.session === session && way.last > at && known.has(way.id))
       .toSorted((a, b) => a.last - b.last)[0];
     if (first === undefined) return [];
-    const before = entries.slice(0, first.last);
     // It is written once more as given, with the reports that it names, after its text was made.
     const given = entries.findIndex(
       (its) =>
@@ -54,16 +53,21 @@ export const trialAnew = (tried: Tried, ways: readonly Way[]): string[] => {
         its.body.status === 'given' &&
         its.body.turn === first.body.turn,
     );
-    const members = membersOf(tried, before, session);
-    if (members === undefined) return [];
     const text = texts.get(first.id) ?? '';
     const notes = notesAt(tried, session, time);
-    // One that came while its agent was being started waits for the next wake, and nothing older is shown.
+    // One that came while its agent was being started for that turn waits for the next wake, and nothing older is shown.
     const begun = ofKind(entries, 'session.state').find(
-      (its) => its.session === session && its.body.card?.message === first.id,
+      (its) =>
+        its.session === session &&
+        its.body.card?.message === first.id &&
+        its.body.card.turn === first.body.turn,
     );
     const start = begun === undefined ? -1 : entries.indexOf(begun);
-    const meanwhile = entries.slice(given, Math.max(first.last, start));
+    // Its text is made as that agent begins: one that was settled by then is not in it any more.
+    const made = Math.max(first.last, start);
+    const members = membersOf(tried, entries.slice(0, made), session);
+    if (members === undefined) return [];
+    const meanwhile = entries.slice(given, made);
     const reports = members
       .filter((member) => !meanwhile.some((its) => its.kind === 'report' && its.session === member))
       .flatMap(

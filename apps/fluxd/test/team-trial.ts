@@ -39,8 +39,7 @@ const wakesOf = ({ box }: MortalTeam['run']) =>
 
 // A team that works for so many steps while anything happens, and then in peace until all is told.
 //
-// Not in it: a real agent, GitHub or push service, more than one box, a disk that is full, files that go with a
-// message, worktrees, and what fluxd costs over time. Nor does its operator ever press "Send now", or edit or
+// Not in it: a real agent, GitHub or push service, more than one box, a disk that is full, worktrees, and what fluxd costs over time. Nor does its operator ever press "Send now", or edit or
 // remove a message that waits. And nothing asks that the phone rings about a manager that gets nothing.
 export const teamTrial = async (
   folder: string,

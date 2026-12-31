@@ -132,6 +132,7 @@ const all: readonly (readonly [number, Do])[] = [
   [8, (run) => trialChains.diesAgain(run)],
   [8, (run) => trialChains.startsInLimit(run)],
   [6, (run) => trialChains.goesOnFirst(run)],
+  [8, (run) => trialChains.crashesAgain(run)],
 ];
 
 // One thing that the operator does, or that happens to the box, and then some time.

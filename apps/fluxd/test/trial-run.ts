@@ -8,7 +8,9 @@ import type { TrialTeam } from './trial-team.ts';
 
 // A trial while it runs: what its steps can do.
 export interface TrialRun
-  extends Pick<TrialAccounts, 'own' | 'runOut' | 'isOut'>, Pick<TrialKnown, 'noted' | 'read'> {
+  extends
+    Pick<TrialAccounts, 'own' | 'runOut' | 'isOut'>,
+    Pick<TrialKnown, 'noted' | 'read' | 'came'> {
   readonly dice: Random;
   readonly team: TrialTeam;
   readonly box: () => RunningBox;
@@ -29,6 +31,8 @@ export interface TrialRun
   readonly dieAtRest: (session: string) => boolean;
   // It opens a turn by itself and ends it, if it is in none.
   readonly takeOwnTurn: (session: string) => boolean;
+  // It opens a turn by itself and its process dies in that, if it is in none.
+  readonly dieInOwnTurn: (session: string) => boolean;
   // Those that start their work again each time, until all of them give in.
   readonly stubborn: Set<string>;
   // Those that no manager gives an order to for now.

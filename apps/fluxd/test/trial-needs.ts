@@ -104,6 +104,38 @@ const refusedIn = (entries: readonly KnownEntry[]): ReadonlySet<string> =>
     ),
   );
 
+const isStopByOperator = (one: KnownEntry): one is Extract<KnownEntry, { kind: 'command' }> =>
+  one.kind === 'command' && one.body.name === 'session.stop' && !one.body.by.startsWith('session:');
+
+// It goes on because somebody wants it to.
+const isWord = (one: KnownEntry): boolean =>
+  one.kind === 'command'
+    ? one.body.name === 'session.continue'
+    : one.kind === 'queue' &&
+      one.body.status === 'given' &&
+      one.body.from !== 'flux' &&
+      one.body.onlyToKnow !== true;
+
+interface Silent {
+  readonly learn: (one: KnownEntry, session: string) => void;
+  readonly has: (session: string) => boolean;
+}
+
+// Whose reports wake nobody: a deleted one until it is brought back, and one that the operator stopped until
+// somebody has it go on (6-director, 3.3).
+const silentOnes = (refused: ReadonlySet<string>): Silent => {
+  const [deleted, stopped] = [new Set<string>(), new Set<string>()];
+  return {
+    learn: (one, session) => {
+      if (one.kind === 'session.deleted' && one.body.deleted) deleted.add(session);
+      if (one.kind === 'session.deleted' && !one.body.deleted) deleted.delete(session);
+      if (isStopByOperator(one) && !refused.has(one.body.id)) stopped.add(session);
+      if (isWord(one)) stopped.delete(session);
+    },
+    has: (session) => deleted.has(session) || stopped.has(session),
+  };
+};
+
 // A Lead that is free is woken soon for what a Builder of it reports.
 const unwoken = (tried: Tried): string[] => {
   const { entries, team } = tried;
@@ -114,14 +146,12 @@ const unwoken = (tried: Tried): string[] => {
   );
   const needs = needsIn(entries);
   const refused = refusedIn(entries);
-  // What a deleted Builder reported wakes nobody until it is brought back.
-  const deleted = new Set<string>();
+  const silent = silentOnes(refused);
   const learn = (one: KnownEntry): void => {
     const session = (one.kind === 'command' ? one.body.to : one.session) ?? '';
     if (one.kind === 'report' && isNeed(one) && one.body.code !== 'stopped')
       leadOf.get(session)?.causes.set(one.body.id, session);
-    if (one.kind === 'session.deleted' && one.body.deleted) deleted.add(session);
-    if (one.kind === 'session.deleted' && !one.body.deleted) deleted.delete(session);
+    silent.learn(one, session);
     const lead = leads.get(session);
     if (lead === undefined) return;
     if (one.kind === 'command' && !refused.has(one.body.id))
@@ -143,7 +173,7 @@ const unwoken = (tried: Tried): string[] => {
   return entries.flatMap((one, at) => {
     const wrong = [...leads].flatMap(([session, lead]) => {
       const { isFree, isStopped, queue, causes, waited } = lead;
-      const open = [...causes].flatMap(([id, of]) => (deleted.has(of) ? [] : [id]));
+      const open = [...causes].flatMap(([id, of]) => (silent.has(of) ? [] : [id]));
       const isDue = isFree && !isStopped && queue.size === 0 && open.length > 0;
       lead.waited = isDue ? waited + (passed[at] ?? 0) : 0;
       return waited <= longest && lead.waited > longest
