@@ -42,11 +42,18 @@ const teamsIn = (log: LogStore): Teams => {
     if (session === undefined || typeof reportsTo !== 'string') return [];
     return [{ session, reportsTo }];
   });
+  // A wake that comes back unread to a former Director is one for the Director of now.
+  const former = log
+    .directors()
+    .flatMap(({ body: { value } }) =>
+      typeof value === 'string' && value !== director ? [[value, top] as const] : [],
+    );
   return {
     managers: [...top, ...all.filter((one) => isLead(one)).map(({ session }) => session)],
-    above: new Map(
-      all.map((one) => [one.session, isLead(one) ? top : [one.reportsTo, ...top]] as const),
-    ),
+    above: new Map([
+      ...former,
+      ...all.map((one) => [one.session, isLead(one) ? top : [one.reportsTo, ...top]] as const),
+    ]),
   };
 };
 

@@ -1,24 +1,14 @@
 import type { LogStore } from '../log/log-store.ts';
 import type { ReportsNotGiven } from '../log/manager-reads.ts';
+import { directorsBefore } from './directors-before.ts';
+import { reportsUnder } from './reports-under.ts';
 import { team } from './team.ts';
 
-// The sessions that report to this one, also those that are settled. None if it leads nobody.
-const under = (log: LogStore, manager: string): string[] => {
-  const role = team.roleNow(log, manager);
-  if (role !== 'director' && role !== 'lead') return [];
-  const name = role === 'director' ? 'director' : manager;
-  const isDeleted = new Set(
-    log
-      .values('session.deleted')
-      .filter(({ body }) => body.deleted)
-      .map(({ session }) => session),
-  );
-  return log
-    .values('session.created')
-    .filter(({ body, session }) => body.reportsTo === name && !isDeleted.has(session))
-    .flatMap(({ session }) => session ?? []);
+// The reports to this manager that nobody was given yet in its place (6-director, 2). What a former
+// Director was given is not new to the next one: that gets it once, with all else that it has to know
+// (`handover`), or each change of the Director would wake it for all that ever was.
+export const reportsWaiting = (log: LogStore, manager: string): ReportsNotGiven => {
+  const isDirector = team.roleNow(log, manager) === 'director';
+  const before = isDirector ? directorsBefore(log, manager).sessions : [];
+  return log.reportsNotGiven(manager, reportsUnder(log, manager), before);
 };
-
-// The reports to this manager that it was not given yet (6-director, 2).
-export const reportsWaiting = (log: LogStore, manager: string): ReportsNotGiven =>
-  log.reportsNotGiven(manager, under(log, manager));

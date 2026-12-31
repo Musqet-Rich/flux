@@ -42,11 +42,14 @@ test('reports read in a turn that is stopped or cut off are not given', async ()
   await read();
   die();
   await box.turns(manager, 1);
+  expect(given()).toEqual([]);
+  // Nobody can tell what its agent had read, so it begins anew, and the message itself brings them.
   await goOn();
-  expect((await read()).text).toContain('Report r1, just now, new to you');
+  expect(box.bodies('queue', manager).at(-1)).toMatchObject({ reports: [{ id: 'r1' }] });
+  expect((await read()).text).toContain('Reports that are new to you: 0,');
   await finish();
   expect(box.bodies('turn.ended', manager).map(({ how }) => how)).toEqual(['cut', 'finished']);
-  expect(given()).toEqual([['r1']]);
+  expect(given()).toEqual([]);
 });
 
 test('one that a wake named meanwhile is not named again', async () => {
