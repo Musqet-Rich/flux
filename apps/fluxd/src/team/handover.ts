@@ -3,6 +3,7 @@ import type { Notes } from '../notes/open-notes.ts';
 import { handoverPapers } from './handover-papers.ts';
 import { type HandoverTeam, handoverTeam } from './handover-team.ts';
 import { oldReports } from './old-reports.ts';
+import { oneLook } from './one-look.ts';
 import { quoteRule } from './quote-rule.ts';
 import { reportsUnder } from './reports-under.ts';
 import { team } from './team.ts';
@@ -34,7 +35,8 @@ export type Handover = HandoverTeam;
 // name (6-director, 3.1). Nothing if there is nothing to tell. One function for a new Director and for
 // every manager whose context was cleared or whose history is gone (4-session-life, 3.10).
 export const handover = (asked: HandoverAsked): Handover | undefined => {
-  const { log, box, now, session, isAnew, hasBegun, beside, brought = [] } = asked;
+  const { box, now, session, isAnew, hasBegun, beside, brought = [] } = asked;
+  const log = oneLook(asked.log);
   const manager = team.row(log, session);
   const role = manager && team.roleOf(log, manager);
   if (!manager || (role !== 'director' && role !== 'lead')) return undefined;

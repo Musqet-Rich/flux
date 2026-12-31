@@ -37,10 +37,13 @@ const stoppedTurn = (
     .map(({ id }) => turnOfStop(log, session, id))
     .find((turn) => turn !== undefined);
   // The command has its result already if fluxd went down after the Stop had begun.
-  if (done !== undefined || ended?.['how'] !== 'stopped') return done;
-  return [...log.commandsTo(session)]
-    .map(({ body }) => turnOfStop(log, session, body.id))
-    .find((turn) => turn === ended['turn']);
+  const { how, turn } = ended ?? {};
+  if (done !== undefined || how !== 'stopped' || !isText(turn)) return done;
+  // The newest first, and no more of them are read than up to that one.
+  for (const { body } of log.commandsTo(session)) {
+    if (turnOfStop(log, session, body.id) === turn) return turn;
+  }
+  return undefined;
 };
 
 const stopper = (log: LogStore, session: string, turn: string): Stopper | undefined => {

@@ -5,7 +5,7 @@ import type { SessionParts } from '../session/session-parts.ts';
 import { settingOf } from '../session/setting-of.ts';
 import type { Known } from './manager-stands.ts';
 import { managerWaits } from './manager-waits.ts';
-import type { Waiting } from './patience.ts';
+import { oneLook } from './one-look.ts';
 import { wakeOf } from './wake-of.ts';
 import type { WakeHolds, WhichWake } from './which-wake.ts';
 
@@ -17,6 +17,9 @@ const ofOne = new Set(['queue', 'report', 'turn.ended', 'session.state', 'sessio
 const nothing = { do: 'nothing' } as const;
 
 type Parts = Omit<Known, 'patience'> & Pick<SessionParts, 'box' | 'now' | 'patience'>;
+
+// What a manager of this box leaves waiting, or nothing.
+type Waiting = ReturnType<typeof managerWaits.ours>;
 
 interface Asked {
   readonly at: number;
@@ -62,7 +65,7 @@ export class TeamWakes {
   readonly #parts: Parts;
   readonly #asked = new Map<string, Asked>();
   // What each leaves waiting, kept as long as what is asked of it.
-  readonly #waiting = new Map<string, Waiting | undefined>();
+  readonly #waiting = new Map<string, Waiting>();
   #teams: Teams | undefined;
 
   constructor(parts: Parts) {
@@ -93,9 +96,10 @@ export class TeamWakes {
   // To be called every few seconds, as only that tells how long somebody got nothing.
   beat(): void {
     const { patience, now } = this.#parts;
+    const look = this.#inOneLook();
     const all = new Map(
       this.#all.managers.flatMap((one) => {
-        const waiting = this.#waitingOf(one);
+        const waiting = this.#waitingOf(look, one);
         return waiting ? [[one, waiting] as const] : [];
       }),
     );
@@ -106,22 +110,19 @@ export class TeamWakes {
 
   // Those that are to be woken now.
   due(): string[] {
+    const look = this.#inOneLook();
     return this.#all.managers.filter(
-      (one) => this.of(one).do === 'wake' && sessionLog(this.#parts, one).isOurs(),
+      (one) => this.#of(look, one).do === 'wake' && sessionLog(this.#parts, one).isOurs(),
     );
   }
 
   of(session: string): WhichWake {
-    if (!this.#all.managers.includes(session)) return nothing;
-    return this.#kept(session, this.#parts.now()) ?? this.now(session);
+    return this.#of(this.#parts, session);
   }
 
   // The same, asked anew: what a wake that begins this moment is to say.
   now(session: string): WhichWake {
-    const at = this.#parts.now();
-    const what = wakeOf.now(this.#parts, session, at);
-    this.#asked.set(session, { at, what });
-    return what;
+    return this.#now(this.#parts, session);
   }
 
   // What goes along with an order from above.
@@ -137,10 +138,27 @@ export class TeamWakes {
     }
   }
 
-  #waitingOf(session: string): Waiting | undefined {
+  // For what is asked of every manager in one go, in which nothing is written.
+  #inOneLook(): Parts {
+    return { ...this.#parts, log: oneLook(this.#parts.log) };
+  }
+
+  #of(parts: Parts, session: string): WhichWake {
+    if (!this.#all.managers.includes(session)) return nothing;
+    return this.#kept(session, parts.now()) ?? this.#now(parts, session);
+  }
+
+  #now(parts: Parts, session: string): WhichWake {
+    const at = parts.now();
+    const what = wakeOf.now(parts, session, at);
+    this.#asked.set(session, { at, what });
+    return what;
+  }
+
+  #waitingOf(parts: Parts, session: string): Waiting {
     // Nothing is an answer too: most Leads that ever were are settled.
     if (!this.#waiting.has(session)) {
-      this.#waiting.set(session, managerWaits.ours(this.#parts, session));
+      this.#waiting.set(session, managerWaits.ours(parts, session));
     }
     return this.#waiting.get(session);
   }

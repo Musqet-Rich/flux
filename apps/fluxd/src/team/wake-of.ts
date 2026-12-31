@@ -2,6 +2,7 @@ import { failedOrders } from './failed-orders.ts';
 import { lastGiven } from './last-given.ts';
 import { type Known, managerStands } from './manager-stands.ts';
 import { mayWake } from './may-wake.ts';
+import { oneLook } from './one-look.ts';
 import { restsToTell } from './rests-to-tell.ts';
 import { stuckLeads } from './stuck-leads.ts';
 import { team } from './team.ts';
@@ -10,8 +11,9 @@ import { type WakeHolds, type WhichWake, whichWake } from './which-wake.ts';
 
 // Whether this manager is to be woken now, with what, or when to ask again. It is asked often, so what
 // does not matter is not read.
-const now = (known: Known, manager: string, at: number): WhichWake => {
-  const { log } = known;
+const now = (asked: Known, manager: string, at: number): WhichWake => {
+  const log = oneLook(asked.log);
+  const known = { ...asked, log };
   const row = team.row(log, manager);
   const stands = row && managerStands(known, row);
   if (!stands || !mayWake(stands)) return { do: 'nothing' };
@@ -32,10 +34,11 @@ const now = (known: Known, manager: string, at: number): WhichWake => {
 // What goes along with an order from above that opens a turn of this manager. Never with a message of the
 // operator (6-director, 3.3).
 const along = (
-  { log, patience }: Pick<Known, 'log' | 'patience'>,
+  { log: whole, patience }: Pick<Known, 'log' | 'patience'>,
   manager: string,
   at: number,
 ): WakeHolds | undefined => {
+  const log = oneLook(whole);
   const row = team.row(log, manager);
   const [reports, orders] = [waitingReports(log, manager), failedOrders(log, manager)];
   return whichWake.along({ reports, orders, stuck: row ? stuckLeads(log, row, patience) : [] }, at);

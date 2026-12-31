@@ -2,6 +2,7 @@ import type { KnownEntry } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
+import { sinceTurn } from './since-turn.ts';
 
 type Command = Extract<KnownEntry, { kind: 'command' }>;
 
@@ -70,14 +71,16 @@ export const whoStopped = (
     isStart(command) && !isRefused(command) && !isTakenBack(log, session, command);
   const isStopped = (turn: unknown): boolean =>
     (stopping !== undefined && turn === stopping) ||
-    log.turns(session).some(({ body }) => body.turn === turn && body.how === 'stopped');
+    (typeof turn === 'string' && sinceTurn.wasStopped(log, session, turn));
+  const since = (turn: unknown): Iterable<Command> =>
+    typeof turn === 'string' ? sinceTurn.commands(log, session, turn) : log.commandsTo(session);
   const isByManager = (turn: unknown): boolean =>
-    [...log.commandsTo(session)].some(
+    [...since(turn)].some(
       (one) => isStop(one) && byOf(one) !== operator && turnOf(one) === turn && !isRefused(one),
     );
   // Whether the operator had it go on after this turn was stopped, and before this Stop of it.
   const isLate = (stop: Command): boolean => {
-    const all = [...log.commandsTo(session)];
+    const all = [...since(turnOf(stop))];
     const before = all.slice(all.findIndex(({ body }) => body.id === stop.body.id) + 1);
     const first = before.findIndex(
       (one) => isStop(one) && turnOf(one) === turnOf(stop) && !isRefused(one),
