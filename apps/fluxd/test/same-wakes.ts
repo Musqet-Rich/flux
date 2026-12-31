@@ -12,6 +12,8 @@ type Parts = Pick<Known, 'log' | 'attachments'> & Pick<SessionParts, 'box' | 'no
 export interface SameWakes {
   // Where the answer that is kept of a manager was not the one that it gets if it is asked anew.
   readonly differs: readonly string[];
+  // As fluxd does once the computer wakes from a sleep.
+  readonly started: () => void;
   // As fluxd does every few seconds.
   readonly beat: () => void;
   readonly end: () => void;
@@ -56,8 +58,11 @@ export const sameWakes = ({ log, attachments, box, now }: Parts): SameWakes => {
       if (matters) compare(what, one, said(kept), said(anew));
     }
   };
-  wakes.started();
-  look('the start');
+  const started = (): void => {
+    wakes.started();
+    look('the start');
+  };
+  started();
   const end = log.watch((change) => {
     wakes.changed(change);
     look([...change.kinds].join('+'), false);
@@ -65,6 +70,7 @@ export const sameWakes = ({ log, attachments, box, now }: Parts): SameWakes => {
   return {
     differs,
     end,
+    started,
     beat: () => {
       wakes.beat();
       look('a beat');

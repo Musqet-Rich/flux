@@ -1,4 +1,4 @@
-import type { Report, TurnEnded } from '@flux/protocol';
+import type { Command, Report, TurnEnded } from '@flux/protocol';
 
 import { record } from '../agent/record.ts';
 import type { LogStore } from '../log/log-store.ts';
@@ -29,24 +29,34 @@ const ofItsWork = (before: Iterable<TurnBack>): Iterable<TurnBack> => ({
   },
 });
 
+const isOrder = ({ name, args }: Pick<Command, 'name' | 'args'>): boolean =>
+  name === 'session.send' && record(args)['onlyToKnow'] !== true;
+
 // Whether it had anything to do from a person or from another session, and not only from Flux.
 const isOrdered = (log: LogStore, { read, unsure }: Read): boolean =>
   [...read, ...(unsure ?? [])].some((id) => {
-    const { name = '', args } = log.command(id)?.body ?? {};
-    return name === 'session.send' && record(args)['onlyToKnow'] !== true;
+    const command = log.command(id)?.body;
+    return command !== undefined && isOrder(command);
   });
 
-// Whether somebody pressed "Go on" since its last failure that was told. No turn names that command, as what
-// its agent reads then is written by Flux.
-const isLetGoOn = (log: LogStore, session: string): boolean => {
+// What lets go of all that is held.
+const goesOn = new Set(['session.continue', 'queue.now']);
+
+// Whether somebody sent it something since its last failure that was told, or pressed "Go on" or "Send now". No
+// turn names that command, as what its agent reads then is written by Flux, nor an order that failed before it was
+// read. One that was taken back is nobody's to hear of.
+const isAskedAnew = (log: LogStore, session: string): boolean => {
   const told = log
     .values('report', session)
     .filter(({ body }) => isFailure(body.code))
     .reduce((last, { stamp }) => Math.max(last, stamp), 0);
   for (const { stamp, body } of log.commandsTo(session)) {
     if (stamp <= told) return false;
-    if (body.name !== 'session.continue') continue;
-    if (!log.results(body.id).some((one) => one.body.state === 'refused')) return true;
+    if (log.results(body.id).some((one) => one.body.state === 'refused')) continue;
+    // Its end was told, and with that what was sent before is over.
+    if (body.name === 'session.stop') return false;
+    if (log.queueItem(session, body.id)?.body.status === 'removed') continue;
+    if (goesOn.has(body.name) || isOrder(body)) return true;
   }
   return false;
 };
@@ -86,7 +96,7 @@ const rowOf = (
     if (isFailure(code)) break;
     if (isOrdered(log, turn)) return 'again';
   }
-  return isLetGoOn(log, session) ? 'again' : 'more';
+  return isAskedAnew(log, session) ? 'again' : 'more';
 };
 
 const failed = (log: LogStore, session: string, last: Read & Pick<TurnEnded, 'reason'>): Row =>

@@ -3,7 +3,9 @@ import type { Script, Step } from '../src/agent/script.ts';
 import type { LogStore } from '../src/log/log-store.ts';
 import type { Random } from '../src/log/test/random.ts';
 import { rounds } from './rounds.ts';
+import type { TrialAccounts } from './trial-accounts.ts';
 import { trialGives } from './trial-gives.ts';
+import { trialRequests } from './trial-requests.ts';
 import { teamIn } from './team-world.ts';
 
 // How many Leads there are, and Builders of each.
@@ -25,16 +27,24 @@ export interface TrialTeam {
   readonly all: readonly string[];
 }
 
-// Written into this log, each at rest.
-export const trialTeam = (log: LogStore, { leads, each }: TeamSize): TrialTeam => {
+// Written into this log, each at rest. The last Builder of each Lead has an account of its own.
+export const trialTeam = (
+  log: LogStore,
+  { leads, each }: TeamSize,
+  own: Set<string>,
+): TrialTeam => {
   const { add, direct } = teamIn(log);
   const directors = [add('boss'), add('next')];
   direct(directors[0] ?? null);
   const members = new Map<string, readonly string[]>();
   for (const name of ['web', 'relay', 'app'].slice(0, leads)) {
     const lead = add(name, 'director');
-    const own = ['one', 'two', 'three'].slice(0, each).map((one) => add(`${name} ${one}`, lead));
-    members.set(lead, own);
+    const names = ['one', 'two', 'three'].slice(0, each);
+    const its = names.map((one, at) =>
+      add(`${name} ${one}`, lead, at === each - 1 ? 'pi' : 'claude'),
+    );
+    own.add(its.at(-1) ?? '');
+    members.set(lead, its);
   }
   const builders = [...members.values()].flat();
   const all = [...directors, ...members.keys(), ...builders];
@@ -43,15 +53,12 @@ export const trialTeam = (log: LogStore, { leads, each }: TeamSize): TrialTeam =
   return { directors, members, builders, all };
 };
 
-export interface Acting {
+export interface Acting extends Pick<TrialAccounts, 'own' | 'isOut' | 'outUntil'> {
   readonly dice: Random;
   // Of each manager its members, as it is now.
   readonly managers: () => ReadonlyMap<string, readonly string[]>;
   // Whose agent has this message.
   readonly sessionOf: (id: string) => string;
-  // Whether the account of all is used up, so that every turn ends with that.
-  readonly isOut: () => boolean;
-  readonly outUntil: () => number;
   // Those that start their work again each time they are told that it is gone.
   readonly stubborn: ReadonlySet<string>;
   // Those that no manager gives an order to for now.
@@ -83,16 +90,19 @@ const failNow = 'fail now';
 // What each agent does with what it was given: works a while, writes orders if it leads somebody, and ends
 // in one of all the ways there are.
 export const trialScript = (acting: Acting): Script => {
-  const { dice, sessionOf, isOut, outUntil, isCalm, stubborn, forGood, texts } = acting;
-  const order = trialGives(acting);
+  const { dice, sessionOf, own, isOut, outUntil, isCalm, stubborn, forGood, texts } = acting;
+  const [order, about] = [trialGives(acting), trialRequests(dice)];
   let works = 0;
   // Something that outlives the turn, and that a kill may end.
   const leaves = (until: Promise<unknown> = rounds(dice.below(400))): Step => {
     works += 1;
     return { do: 'background', id: `work-${String(works)}`, until, reply: done };
   };
-  const limit = (): Step =>
-    over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt: outUntil() });
+  // An agent with an account of its own knows of no limit, only that it gets no answer.
+  const limit = (session: string): Step =>
+    own.has(session)
+      ? over({ how: 'out', why: 'service', reason: '503: Service Unavailable' })
+      : over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt: outUntil(session) });
   const ends = (): readonly Step[] =>
     dice.pick([
       () => [leaves(), ...done],
@@ -111,6 +121,7 @@ export const trialScript = (acting: Acting): Script => {
       () => [broken],
     ])();
   const waits = (): Step => ({ do: 'wait', until: rounds(dice.below(12)) });
+  const longer = (): Step => ({ do: 'wait', until: rounds(80 + dice.below(80)) });
   return (messages: readonly AgentMessage[]) => {
     for (const { id, text } of messages) texts.set(id, text);
     const [first] = messages;
@@ -118,9 +129,12 @@ export const trialScript = (acting: Acting): Script => {
     if (isCalm()) return done;
     const session = sessionOf(first?.id ?? '');
     if (stubborn.has(session))
-      return isOut() ? [leaves(forGood()), limit()] : [leaves(forGood()), ...done];
+      return isOut(session) ? [leaves(forGood()), limit(session)] : [leaves(forGood()), ...done];
     if (first?.text.includes('leave it running') === true) return [leaves(), ...done];
-    if (isOut()) return [waits(), limit()];
-    return [use, waits(), ...order(session), waits(), ...ends()];
+    if (first?.text.includes('only report') === true) return done;
+    if (first?.text.includes('work on') === true) return [use, longer(), ...done];
+    if (isOut(session)) return [waits(), limit(session)];
+    const request = about(first?.text ?? '');
+    return [use, waits(), ...order(session), waits(), ...(request.length > 0 ? request : ends())];
   };
 };

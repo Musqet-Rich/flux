@@ -1,23 +1,29 @@
 import type { Random } from '../src/log/test/random.ts';
 import type { DyingStore } from './dying-store.ts';
 import type { RunningBox } from './start-box.ts';
+import type { TrialAccounts } from './trial-accounts.ts';
+import type { RunKind, TrialCount } from './trial-count.ts';
+import type { TrialKnown } from './trial-known.ts';
 import type { TrialTeam } from './trial-team.ts';
 
 // A trial while it runs: what its steps can do.
-export interface TrialRun {
+export interface TrialRun
+  extends Pick<TrialAccounts, 'own' | 'runOut' | 'isOut'>, Pick<TrialKnown, 'noted' | 'read'> {
   readonly dice: Random;
   readonly team: TrialTeam;
   readonly box: () => RunningBox;
   readonly dying: DyingStore;
   readonly pass: (time: number) => void;
+  readonly sleep: (time: number) => boolean;
+  // When it did.
+  readonly asleep: readonly { readonly from: number; readonly to: number }[];
+  // Of what neither the log nor an agent knows, how it went.
+  readonly count: (kind: RunKind, went: Partial<TrialCount>) => void;
   readonly steps: string[];
   // What went wrong in any fluxd until it was closed, but for its kill.
   readonly troubles: readonly string[];
   // What was seen to be wrong at once.
   readonly wrong: string[];
-  // The account of all is used up for so long.
-  readonly runOut: (time: number) => void;
-  readonly isOut: () => boolean;
   readonly now: () => number;
   // The process of this agent dies, if it is between two turns.
   readonly dieAtRest: (session: string) => boolean;

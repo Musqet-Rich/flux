@@ -1,4 +1,5 @@
 import type { AgentProcess } from './agent-process.ts';
+import { compactNotBegun } from './compact-not-begun.ts';
 import { CompactStep } from './compact-step.ts';
 import type { CurrentTurn } from './current-turn.ts';
 import type { ModelChoice } from './model-choice.ts';
@@ -52,6 +53,7 @@ export const stepsBetween = (its: StepsBetweenParts): StepsBetween => {
     trouble: parts.trouble,
     giveUp,
     end: dropAgent,
+    notBegun: compactNotBegun(parts.log, log.session),
     over: () => {
       choice.mayFit();
       next(true);

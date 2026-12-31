@@ -104,6 +104,8 @@ export class AgentEvents {
   // The process is gone and nobody asked for it.
   #exited(reason: string): void {
     const { isBusy, isStopping } = this.#its.current;
+    // Also in a turn that it had opened by itself meanwhile.
+    this.#its.compacting.lost();
     if (!isBusy) {
       this.#its.current.noBackground(true);
       return;

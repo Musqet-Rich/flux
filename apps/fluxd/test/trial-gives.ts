@@ -9,7 +9,8 @@ interface Giving {
   readonly leftAlone: ReadonlySet<string>;
 }
 
-// The order that a session gives in its turn, if it leads somebody.
+// The order that a session gives in its turn, if it leads somebody: to one or to all of them, to be read at
+// once, later, or only to be known, or in place of all that its agent knew.
 export const trialGives = ({
   dice,
   managers,
@@ -21,7 +22,14 @@ export const trialGives = ({
     if (members.length === 0 || dice.below(2) === 0) return [];
     orders += 1;
     const message = `order-${String(orders)}`;
-    const mode = dice.pick(['queue', 'steer']);
-    return [{ do: 'call', tool: 'flux_send', input: { to: dice.pick(members), message, mode } }];
+    const to = dice.below(4) === 0 ? members : dice.pick(members);
+    const how = dice.pick([
+      { mode: 'queue' },
+      { mode: 'steer' },
+      { mode: dice.pick(['queue', 'steer']) },
+      { onlyToKnow: true },
+      { fresh: true, mode: 'queue' },
+    ]);
+    return [{ do: 'call', tool: 'flux_send', input: { to, message, ...how } }];
   };
 };

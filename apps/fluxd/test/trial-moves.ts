@@ -40,9 +40,10 @@ const go = async (run: TrialRun, time: number): Promise<void> => {
   await on(time, 5 * second);
 };
 
-const kill = ({ dice, dying, steps }: TrialRun, within: number): void => {
+const kill = ({ dice, dying, steps, count }: TrialRun, within: number): void => {
   const [at, when] = [1 + dice.below(within), dice.pick(['before', 'after'] as const)];
   steps.push(`kill at write ${String(at)}, ${when} it`);
+  count('a kill', { tried: 1 });
   dying.killAt(at, when);
 };
 
@@ -69,8 +70,8 @@ const stop = async (run: TrialRun, one: string): Promise<void> => {
 
 const limitForAll = (run: TrialRun): void => {
   const { dice, team, box, dying, steps, runOut } = run;
-  steps.push('all work, and the account is used up');
-  runOut(dice.pick([20, 70]) * 60 * second);
+  steps.push('all work, and an account is used up');
+  runOut(dice.pick([20, 70]) * 60 * second, dice.pick([['shared', 'own'], ['shared'], ['own']]));
   for (const one of team.all) if (!dying.isDead()) box().send(one, 'work');
   if (dice.below(2) === 0) kill(run, 60);
 };

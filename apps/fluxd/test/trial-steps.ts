@@ -1,7 +1,12 @@
 import { reportsWaiting } from '../src/team/reports-waiting.ts';
 import { rounds } from './rounds.ts';
+import { trialBusy } from './trial-busy.ts';
 import { trialChains } from './trial-chains.ts';
+import { trialLimits } from './trial-limits.ts';
 import { trialMoves } from './trial-moves.ts';
+import { trialNotes } from './trial-notes.ts';
+import { trialOrders } from './trial-orders.ts';
+import { trialPlaces } from './trial-places.ts';
 import type { TrialRun } from './trial-run.ts';
 
 const second = 1000;
@@ -11,6 +16,7 @@ const { managers, membersOf, wokenNow, go, kill, stop, limitForAll, leaveWork, d
 const isAtRest = ({ box }: TrialRun, session: string): boolean =>
   box().state(session)?.doing === 'none' &&
   (box().state(session)?.background ?? []).length === 0 &&
+  !(box().state(session)?.pullRequests ?? []).some(({ waits }) => waits) &&
   box().queue(session).length === 0;
 
 // Most of them could not work now, whatever came.
@@ -46,6 +52,13 @@ const write: Do = ({ dice, team, box, steps }) => {
   const one = dice.pick(team.all);
   const mode = dice.pick(['queue', 'steer'] as const);
   steps.push(`${mode} to ${one}: ${box().send(one, 'word', mode)}`);
+};
+
+const sleep: Do = ({ dice, steps, sleep: away, count }) => {
+  const minutes = dice.pick([5, 31, 90, 9 * 60, 26 * 60]);
+  steps.push(`the computer sleeps for ${String(minutes)} minutes`);
+  const found = away(minutes * 60 * second) ? 1 : 0;
+  count('a sleep', { tried: 1, accepted: found, worked: found });
 };
 
 // How often each comes, in so many of all.
@@ -106,7 +119,15 @@ const all: readonly (readonly [number, Do])[] = [
       kill(run, 4);
     },
   ],
+  [4, sleep],
+  [4, trialNotes.write],
+  [4, trialOrders.withdraw],
+  [3, trialPlaces.close],
+  [2, trialPlaces.settle],
+  [2, trialPlaces.erase],
   [2, limitForAll],
+  [4, trialLimits.forOne],
+  [3, trialBusy.hour],
   [3, leaveWork],
   [8, (run) => trialChains.diesAgain(run)],
   [8, (run) => trialChains.startsInLimit(run)],
