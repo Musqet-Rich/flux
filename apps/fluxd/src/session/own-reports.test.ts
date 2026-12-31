@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { drafts } from '../../test/drafts.ts';
 import { managedIn, obeys } from '../../test/managed-in.ts';
 import { payingBox } from '../../test/paying-box.ts';
 import { runningBox } from '../../test/running-box.ts';
@@ -28,6 +29,46 @@ test('three that failed in a row, and each that somebody sends after that', asyn
   expect(builder.told().slice(4)).toEqual(['no_report none', 'failed manager']);
   const [first] = builder.reports();
   expect(first?.turn).toBe(box.bodies('turn.ended', builder.session)[0]?.turn);
+});
+
+test('after three that failed the next is told if somebody pressed "Go on", and not if Flux did', async () => {
+  const failed: Step = {
+    do: 'end-turn',
+    as: { how: 'failed', why: 'other', reason: 'made up' },
+  };
+  const { promise, resolve } = Promise.withResolvers<void>();
+  // What it does before it fails.
+  const first: Step[] = [];
+  const box = await runningBox(scriptedAgent(() => [...first, failed]));
+  const { session, orderAll, told } = managedIn(box);
+  const byFlux = (id: string): void => {
+    const item = { from: 'flux', what: 'carry_on', mode: 'steer', message: { text: id } };
+    box.store.append([drafts.queued(session, id, item)]);
+    box.sessions.poke(session);
+  };
+  await orderAll('one', 'two', 'three');
+  expect(told()).toHaveLength(3);
+  const goOn = async (count: number): Promise<void> => {
+    const id = box.command('session.continue', {}, { to: session });
+    expect(box.result(id)?.state).toBe('done');
+    await box.turns(session, count);
+  };
+  await goOn(4);
+  expect(told().slice(3)).toEqual(['failed_again operator']);
+  await goOn(5);
+  expect(told().slice(4)).toEqual(['failed_again operator']);
+  byFlux('quick');
+  await box.turns(session, 6);
+  expect(told()).toHaveLength(5);
+  // Pressed while it is at it, so it is refused and nothing comes of it.
+  first.push({ do: 'wait', until: promise });
+  byFlux('slow');
+  await box.running(session);
+  const late = box.command('session.continue', {}, { to: session });
+  expect(box.result(late)?.state).toBe('refused');
+  resolve();
+  await box.turns(session, 7);
+  expect(told()).toHaveLength(5);
 });
 
 test('what was stopped, by whom, and what is held since', async () => {

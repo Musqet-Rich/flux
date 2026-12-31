@@ -19,6 +19,9 @@ const refuse = (text: string): ToolAnswer => ({
 const notYours =
   'Only the main agent can wait for a pull request or end that, as it is the one that is told. Tell it which one, or use "look".';
 
+const tooMany =
+  'You wait for as many as one session can. End the wait for one of them with "stop", or end your turn and wait for this one once you hear of another.';
+
 const minute = 60_000;
 
 const allOf = ({ log }: ToolPlace): readonly PullRequest[] => log.state()?.pullRequests ?? [];
@@ -53,12 +56,16 @@ const look = async (place: ToolPlace, id: string): Promise<ToolAnswer> => {
   return { text: `${why(came)}${before}`, failed: true };
 };
 
-// Writes this one in its place, or behind all others.
-const put = (place: ToolPlace, next: PullRequest): void => {
+// Writes this one in its place, or behind all others. Gives back whether it did: not if one that is waited
+// for would have to go for it, as nobody would hear of that one.
+const put = (place: ToolPlace, next: PullRequest): boolean => {
   const all = allOf(place);
   const at = all.findIndex(({ id }) => id === next.id);
   const now = at < 0 ? [...all, next] : all.with(at, next);
-  place.write([place.log.change({ pullRequests: [...latestRequests(now)] })]);
+  const kept = latestRequests(now);
+  if (now.some((one) => one.waits && !kept.includes(one))) return false;
+  place.write([place.log.change({ pullRequests: [...kept] })]);
+  return true;
 };
 
 const stop = (place: ToolPlace, id: string): ToolAnswer => {
@@ -104,7 +111,7 @@ const wait = async (place: ToolPlace, wishes: PrWishes): Promise<ToolAnswer> => 
     waits: true,
     wait: { since: log.now(), commit, check },
   };
-  put(place, next);
+  if (!put(place, next)) return refuse(tooMany);
   const last = pullRequests.last(id);
   return answer(waiting(id, wishes, last ? `Now: ${standsText(place, id, last)} ` : ''));
 };

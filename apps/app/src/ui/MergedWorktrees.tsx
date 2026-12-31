@@ -25,10 +25,11 @@ export const MergedWorktrees = ({
       about={
         <>
           <p>
-            When you settle a session and all its pull requests are merged, the folder that Flux
-            made for it is removed. <b>Ignored files in it, such as .env, are deleted too.</b> A
-            folder with work that is not at a remote stays. This applies the next time you settle a
-            session, on every box. It is on by default.
+            When a session is settled, by you or by its manager, and all its pull requests are
+            merged, the folder that Flux made for it is removed.{' '}
+            <b>Ignored files in it, such as .env, are deleted too.</b> A folder with work that is
+            not at a remote stays. This applies the next time that a session is settled, on every
+            box. It is on by default.
           </p>
           <SettingState {...{ change, isKnown, isUp }} />
         </>

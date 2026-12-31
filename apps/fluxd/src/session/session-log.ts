@@ -63,6 +63,8 @@ export interface SessionLog {
   // What the agent is to hear of the sessions that it opened and the orders that it gave in this turn, its last one, if it may have
   // missed the answer. Nothing if there are none.
   readonly askedIn: (turn: string) => string | undefined;
+  // The Stop that was begun and has not come to its end, by the id of its command.
+  readonly openStop: () => string | undefined;
   readonly isDeleted: () => boolean;
   // Whether it reports to somebody, also if that one is not there at the moment (6-director, 2).
   readonly isManaged: () => boolean;
@@ -142,6 +144,14 @@ export const sessionLog = (
     ...queueOf({ log, now }, session),
     chat: () => chatBack(log, session),
     askedIn: (turn) => askedBefore(log, session, turn),
+    openStop: () =>
+      log
+        .openCommands()
+        .map(({ body }) => body)
+        .find(
+          ({ id, to, name }) =>
+            to === session && name === 'session.stop' && log.results(id).length > 0,
+        )?.id,
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     isManaged: () => ['lead', 'builder'].includes(team.roleNow(log, session)),
     needsWorktree: () => lacksWorktree(state()),

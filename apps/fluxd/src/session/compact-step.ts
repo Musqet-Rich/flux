@@ -177,7 +177,7 @@ export class CompactStep {
   takeUp(): boolean {
     const { log, current } = this.#its;
     if (log.state()?.doing !== 'compact') return false;
-    current.write(compactEntries.cutShort(log));
+    current.write([...compactEntries.cutShort(log), ...compactEntries.result(log.openStop())]);
     return true;
   }
 
