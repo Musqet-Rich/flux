@@ -146,8 +146,11 @@ test('neither a title nor a report can write a line that seems to be from Flux',
 });
 
 test('an order from above takes along what waits, cause or not', async () => {
-  const { log, lead, builder, now, report } = await world();
-  expect(wakeOf.along(log, lead, now())).toBeUndefined();
+  const { log, patience, lead, builder, now, report } = await world();
+  expect(wakeOf.along({ log, patience }, lead, now())).toBeUndefined();
   report(builder, 'one', { kind: 'progress' });
-  expect(wakeOf.along(log, lead, now())).toMatchObject({ reports: ['one'], orders: [] });
+  expect(wakeOf.along({ log, patience }, lead, now())).toMatchObject({
+    reports: ['one'],
+    orders: [],
+  });
 });

@@ -7,7 +7,7 @@ import { askingPushes } from './asking-pushes.ts';
 import { inItsTime } from './in-its-time.ts';
 import type { PostParts, PushPost } from './post-push.ts';
 import { postPush } from './post-push.ts';
-import type { PushDesk } from './push-desk.ts';
+import type { PushDesk, PushDeskOptions } from './push-desk.ts';
 import { pushDesk } from './push-desk.ts';
 import { pushFile } from './push-file.ts';
 import { pushTargets } from './push-targets.ts';
@@ -19,6 +19,7 @@ export interface PushesOptions {
   self: string;
   store: LogStore;
   members: Members;
+  patience: PushDeskOptions['patience'];
   now: () => number;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;

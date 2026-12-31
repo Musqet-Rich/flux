@@ -4,6 +4,8 @@ import { sessionLog } from '../session/session-log.ts';
 import type { SessionParts } from '../session/session-parts.ts';
 import { settingOf } from '../session/setting-of.ts';
 import type { Known } from './manager-stands.ts';
+import { managerWaits } from './manager-waits.ts';
+import type { Waiting } from './patience.ts';
 import { wakeOf } from './wake-of.ts';
 import type { WakeHolds, WhichWake } from './which-wake.ts';
 
@@ -17,7 +19,7 @@ const ofOne = new Set(['queue', 'report', 'turn.ended', 'session.state', 'sessio
 
 const nothing = { do: 'nothing' } as const;
 
-type Parts = Known & Pick<SessionParts, 'box' | 'now'>;
+type Parts = Omit<Known, 'patience'> & Pick<SessionParts, 'box' | 'now' | 'patience'>;
 
 interface Asked {
   readonly at: number;
@@ -55,6 +57,8 @@ const teamsIn = (log: LogStore): Teams => {
 export class TeamWakes {
   readonly #parts: Parts;
   readonly #asked = new Map<string, Asked>();
+  // What each leaves waiting, kept as long as what is asked of it.
+  readonly #waiting = new Map<string, Waiting | undefined>();
   #teams: Teams | undefined;
   // Those that were not looked at since the start.
   #isNew = new Set<string>();
@@ -67,8 +71,9 @@ export class TeamWakes {
 
   // After a start or a wake of the computer.
   started(): void {
-    this.#asked.clear();
+    this.#forget();
     this.#held.clear();
+    this.#parts.patience.started();
     this.#isNew = new Set(this.#all.managers);
   }
 
@@ -78,13 +83,27 @@ export class TeamWakes {
     if (told.length === 0 && mended.length === 0) return;
     if (mended.length > 0 || told.some((kind) => !ofOne.has(kind))) {
       this.#teams = undefined;
-      this.#asked.clear();
+      this.#forget();
       return;
     }
     for (const session of sessions) {
-      this.#asked.delete(session);
-      for (const manager of this.#all.above.get(session) ?? []) this.#asked.delete(manager);
+      this.#forget(session);
+      for (const manager of this.#all.above.get(session) ?? []) this.#forget(manager);
     }
+  }
+
+  // To be called every few seconds, as only that tells how long somebody got nothing.
+  beat(): void {
+    const { patience, now } = this.#parts;
+    const all = new Map(
+      this.#all.managers.flatMap((one) => {
+        const waiting = this.#waitingOf(one);
+        return waiting ? [[one, waiting] as const] : [];
+      }),
+    );
+    const [director] = this.#all.managers;
+    // The log says nothing of it, and it is a cause for the Director.
+    if (patience.beat(all, now()).length > 0 && director !== undefined) this.#forget(director);
   }
 
   // Those that are to be woken now.
@@ -109,9 +128,9 @@ export class TeamWakes {
 
   // The same, asked anew: what a wake that begins this moment is to say.
   now(session: string): WhichWake {
-    const { log, attachments, now } = this.#parts;
+    const { now, log } = this.#parts;
     const at = now();
-    const what = wakeOf.now({ log, attachments }, session, at);
+    const what = wakeOf.now(this.#parts, session, at);
     this.#asked.set(session, { at, what });
     // One without an account waits for that, and is spread when that comes.
     const isFirst = this.#isNew.delete(session);
@@ -125,7 +144,22 @@ export class TeamWakes {
   // What goes along with an order from above.
   along(session: string): WakeHolds | undefined {
     if (!this.#all.managers.includes(session)) return undefined;
-    return wakeOf.along(this.#parts.log, session, this.#parts.now());
+    return wakeOf.along(this.#parts, session, this.#parts.now());
+  }
+
+  #forget(session?: string): void {
+    for (const one of [this.#asked, this.#waiting]) {
+      if (session === undefined) one.clear();
+      else one.delete(session);
+    }
+  }
+
+  #waitingOf(session: string): Waiting | undefined {
+    // Nothing is an answer too: most Leads that ever were are settled.
+    if (!this.#waiting.has(session)) {
+      this.#waiting.set(session, managerWaits.ours(this.#parts, session));
+    }
+    return this.#waiting.get(session);
   }
 
   #kept(session: string, now: number): WhichWake | undefined {

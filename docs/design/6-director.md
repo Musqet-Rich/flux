@@ -211,7 +211,7 @@ The Director cannot take over from a sleeping box, because that loses unsent wor
 
 Leads and Builders on awake boxes go on working. Reports for the Director wait. Its row says "Away since 14:05 on (box), 3 reports waiting", and opening it lists them.
 
-**The ring.** If a report that would wake the Director (3.3, point 2) has waited 30 minutes **for any reason** (away, stopped, out of accounts), the phone rings once: "(Title) needs an answer, and the Director is (away)". Time in a running turn does not count, but a turn of 2 hours does **[V2]**. Any full box may send it, with the report's id as the tag, so the phone shows one. Quiet hours and mute hold it like any other notification (4-session-life, 3.8). A box judges this only once it has been awake for 30 minutes and has caught up with another box, if there is one in reach.
+**The ring.** If a report that would wake the Director (3.3, point 2) has waited 30 minutes **for any reason** (away, out of accounts, a full context), the phone rings once: "(Title) needs an answer, and the Director is (waiting for an account)". It rings again only once the Director was given something and gets nothing anew. **Not if the operator stopped the Director:** they know. Time in a running turn does not count, but a turn of 2 hours does **[V2]**. Only the time counts in which the box was awake and fluxd ran, as nobody could have been woken in any other. It stands in no log, so **a restart of fluxd begins the 30 minutes anew.** Any full box may send it, with the report's id as the tag, so the phone shows one. Quiet hours and mute hold it like any other notification (4-session-life, 3.8). A box judges this only once it has been awake for 5 minutes, as managers are only being woken then, and has caught up with another box, if there is one in reach.
 
 **What the operator can do:**
 
@@ -228,7 +228,13 @@ Its box switches to the next account and the Director carries on (5-accounts, 3.
 
 ### 3.7 When a Lead or the Director is stuck
 
-If a report that would wake a Lead has waited as long as in 3.5, the Director is woken once about it. A top-level session that is down rings the phone **[V2]**. So does a Director that enters Needs you after `failed` or `cut`, with a full context, or because a sign-in was found (5-accounts, 3.6), at once.
+If a report that would wake a Lead has waited as long as in 3.5, the Director is woken once about it, with the reason and what waits, and not again until the Lead was given something. If the operator stopped that Lead, this wakes nobody and only rides along with the next wake. A Lead of which the Director was not told is something that waits for the Director, so that one can be stuck over it too.
+
+**Who rings.** A session with a manager never does, whatever it needs and also if only the operator can put it right: its manager is woken, and asks them. A top-level session that is down rings the phone **[V2]**. So does a Director that enters Needs you after `failed` or `cut`, with a full context, or because a sign-in was found (5-accounts, 3.6), at once.
+
+**With nobody above it that could answer** (there is no Director, or its Lead is closed or deleted), a Lead or a Builder rings at once like an ordinary session, but only when it needs somebody and never because it has finished. The same if its manager goes away while it needs something. The app counts it under Needs you by the same rule. A Lead that gets nothing then rings in the way of 3.5, as there is no Director to wake.
+
+**One trouble, one ring.** A sign-in, another account, or an agent that is missing, unusable or silent is about the box. So of all in teams, the Director with them, only the first one rings for it as long as that one still has it. Ordinary sessions ring each for itself.
 
 ## 4. Known limits
 

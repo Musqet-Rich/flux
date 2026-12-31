@@ -16,9 +16,14 @@ export interface Filled {
 // The accounts of a box come back at one moment, for all sessions. Their wakes are spread over this time.
 const spread = 60_000;
 
-const names = ({ reports, orders }: WakeHolds): Pick<QueueItem, 'reports' | 'orders'> => ({
+const names = ({
+  reports,
+  orders,
+  stuck,
+}: WakeHolds): Pick<QueueItem, 'reports' | 'orders' | 'stuck'> => ({
   reports: reports.map((id) => ({ id })),
   orders: orders.map((id) => ({ id })),
+  ...(stuck.length > 0 && { stuck: stuck.map((id) => ({ id })) }),
 });
 
 // The wakes of one session. A wake never stands in the queue: it is made when its turn starts, and is

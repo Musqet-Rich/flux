@@ -33,8 +33,8 @@ const mayRest = ({ kind, needs }: Report): boolean =>
 // Whether the reports do not say it all, so that the message itself has to.
 const hasMore = (item: Item): boolean => {
   if (item.kind === 'flux' || item.isAtRest) return true;
-  const { reports, lacking, orders } = item.brings;
-  return lacking + orders > 0 || reports.every(({ report }) => mayRest(report));
+  const { reports, lacking, orders, stuck } = item.brings;
+  return lacking + orders + stuck > 0 || reports.every(({ report }) => mayRest(report));
 };
 
 // What Flux told the agent, as one short row that opens.

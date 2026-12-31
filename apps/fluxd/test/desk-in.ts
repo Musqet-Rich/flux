@@ -7,6 +7,7 @@ import { type PushDesk, pushDesk } from '../src/push/push-desk.ts';
 import { type PushFile, pushFile } from '../src/push/push-file.ts';
 import type { PushSenderOptions } from '../src/push/push-sender.ts';
 import { type PushTargets, pushTargets } from '../src/push/push-targets.ts';
+import { Patience } from '../src/team/patience.ts';
 
 export const TURN = '5d0f1c2e-7a4b-4c3d-8e9f-0a1b2c3d4e5f';
 
@@ -16,6 +17,8 @@ export interface DeskIn {
   file: PushFile;
   targets: PushTargets;
   desk: PushDesk;
+  // Which managers get nothing. Nobody counts for it here.
+  patience: Patience;
   // Opens a session here.
   begin: (title: string, more?: { reportsTo: string }) => string;
   // It is so from now on.
@@ -41,13 +44,15 @@ export const deskIn = async (
   const store = aroundStore(logStore({ file: at, box: self, version: '3.0.0', isFull, now }));
   const file = aroundFile(pushFile(join(folder, 'push.db')));
   const targets = pushTargets({ store, members, file });
-  const desk = pushDesk({ self, store, file, targets, post, now });
+  const patience = new Patience();
+  const desk = pushDesk({ self, store, patience, file, targets, post, now });
   return {
     box,
     store,
     file,
     targets,
     desk,
+    patience,
     begin: (title, more) => {
       const session = `${self}-${crypto.randomUUID()}`;
       const body = { agent: 'claude', title, message: { text: 'Hello' }, ...more };

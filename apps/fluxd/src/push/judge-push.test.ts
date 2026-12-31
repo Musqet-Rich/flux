@@ -5,6 +5,7 @@ import { TURN } from '../../test/desk-in.ts';
 import { pretendBrowser } from '../../test/pretend-browser.ts';
 import { encryptPush } from './encrypt-push.ts';
 import { judgePush } from './judge-push.ts';
+import type { Whose } from './whose-it-is.ts';
 
 const self = 'this-box'.padEnd(22, '_');
 const since = 1_000_000;
@@ -33,7 +34,8 @@ const judge = (
   of: SessionRow,
   setting: Notifications = all,
   now = since,
-): ReturnType<typeof judgePush> => judgePush(of, { self, since, setting, now });
+  whose: Whose = 'operator',
+): ReturnType<typeof judgePush> => judgePush(of, { self, since, whose, setting, now });
 
 test('says which session it is and what that needs', () => {
   expect(judge(row({ why: 'question' }))).toEqual({
@@ -74,11 +76,17 @@ test.each<[string, SessionRow, Notifications, unknown]>([
 test.each([
   ['of another box', row({}, { owner: 'another-box'.padEnd(22, '_') })],
   ['that is deleted', row({}, { deleted: since })],
-  ['that reports to another', row({}, { reportsTo: `${self}-two` })],
   ['with no state', row({}, { state: null })],
   ['whose turn was seen since', row({}, { seen: TURN, stamps: { seen: since } })],
 ])('nothing about one %s', (_, of) => {
   expect(judge(of)).toBe('nothing');
+});
+
+test('one with a manager is for that one, and one with nobody above it tells only what it needs', () => {
+  expect(judge(row(), all, since, 'manager')).toBe('nothing');
+  expect(judge(row(), all, since, 'nobody')).toMatchObject({ text: 'It needs you.' });
+  expect(judge(row(finished), all, since, 'nobody')).toBe('nothing');
+  expect(judge(row(), { idle: true, done: true }, since, 'nobody')).toBe('nothing');
 });
 
 test('a turn seen before, or another turn seen, is no reason to say nothing', () => {
