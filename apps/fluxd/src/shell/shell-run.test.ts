@@ -1,4 +1,5 @@
 import type { Requests } from '@flux/protocol';
+import { execFileSync } from 'node:child_process';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 import type { ShellLimits } from './shell-limits.ts';
@@ -7,8 +8,12 @@ import { ShellRun } from './shell-run.ts';
 
 type Said = Requests['terminal.read']['result'];
 
-const start = (command: string, limits: Partial<ShellLimits> = {}): ShellRun => {
-  const env = { PATH: '/usr/bin:/bin' };
+const start = (
+  command: string,
+  limits: Partial<ShellLimits> = {},
+  more: Record<string, string> = {},
+): ShellRun => {
+  const env = { PATH: '/usr/bin:/bin', ...more };
   const run = new ShellRun({ command, folder: '/', env, limits: { ...shellLimits, ...limits } });
   onTestFinished(() => {
     run.close();
@@ -52,6 +57,34 @@ test('what cannot be started is over, without a code', async () => {
   const run = new ShellRun({ command: 'ls', folder: '/not/there', env: {}, limits: shellLimits });
   expect(await whole(run)).toEqual({ text: '', end: { code: null, signal: null } });
   run.close();
+});
+
+test('it is over, without a code, also if no file can be opened any more', () => {
+  const fill = `
+    import { closeSync, openSync } from 'node:fs';
+    import { ShellRun } from '${import.meta.dirname}/shell-run.ts';
+    import { shellLimits as limits } from '${import.meta.dirname}/shell-limits.ts';
+    const files = [];
+    try { for (;;) files.push(openSync('/dev/null')); } catch {}
+    let run;
+    try { run = new ShellRun({ command: 'echo no', folder: '/', env: process.env, limits }); }
+    finally { files.forEach((file) => closeSync(file)); }
+    console.log(JSON.stringify(await run.read(0)));
+    run.close();`;
+  const args = [
+    '-c',
+    'ulimit -n 200; exec "$0" --input-type=module -e "$1"',
+    process.execPath,
+    fill,
+  ];
+  const said = execFileSync('/bin/sh', args, { encoding: 'utf8', stdio: 'pipe' });
+  expect(JSON.parse(said)).toEqual({ text: '', end: { code: null, signal: null } });
+});
+
+test('a time limit that the person has set for their shell does not end a command', async () => {
+  // Some shells go by it for each `read`, too.
+  const run = start('sleep 2; echo done', {}, { TMOUT: '1' });
+  expect(await whole(run)).toEqual({ text: 'done\n', end: { code: 0, signal: null } });
 });
 
 test('an answer waits for something to say, and says nothing after a while', async () => {

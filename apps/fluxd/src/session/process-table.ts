@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 
 import { LeftoversError } from './leftovers-error.ts';
 
@@ -21,11 +22,11 @@ const serviceName = 'XPC_SERVICE_NAME';
 // Every process with its whole environment, on a machine that runs many.
 const most = 64 * 1024 * 1024;
 
-const ps = (...args: readonly string[]): Promise<string[]> =>
+const ps = (args: readonly string[]): Promise<string[]> =>
   new Promise((resolve, reject) => {
     // So that dates always look the same.
     const options = { env: { LC_ALL: 'C' }, maxBuffer: most, timeout: 10_000 };
-    execFile('/bin/ps', ['-A', '-ww', ...args], options, (error, output) => {
+    execFile('/bin/ps', args, options, (error, output) => {
       if (error) reject(new LeftoversError(`ps gave ${String(error.code)}`));
       else resolve(output.split('\n'));
     });
@@ -75,8 +76,8 @@ const parseMac = (
 
 const readMac = async (name: string): Promise<ProcessRow[]> => {
   const [list, environments] = await Promise.all([
-    ps('-o', 'pid=,ppid=,stat=,lstart=,args='),
-    ps('-E', '-o', 'pid=,args='),
+    ps(['-A', '-ww', '-o', 'pid=,ppid=,stat=,lstart=,args=']),
+    ps(['-A', '-ww', '-E', '-o', 'pid=,args=']),
   ]);
   return parseMac(list, environments, name);
 };
@@ -104,10 +105,41 @@ const readLinux = async (name: string): Promise<ProcessRow[]> => {
   return (await Promise.all(pids.map((pid) => readOne(pid, name)))).flat();
 };
 
+const isMac = process.platform === 'darwin';
+
+const fitToShow = (name: string): string | undefined =>
+  /^[\w.+-]{1,64}$/u.test(name) ? name : undefined;
+
+// Linux has a name of its own for it too, but that is the one of a thread: any program in Node would
+// be called `MainThread`.
+// A program can write a title over all of it, and what follows a blank there may be anything.
+const nameOnLinux = (command: string): string | undefined => {
+  const [first = ''] = command.split('\0');
+  return /\s/u.test(first) ? undefined : fitToShow(basename(first));
+};
+
+const calledOnLinux = async (pid: number): Promise<string | undefined> =>
+  nameOnLinux(await readFile(`/proc/${String(pid)}/cmdline`, 'utf8'));
+
+const calledOnMac = async (pid: number): Promise<string | undefined> =>
+  fitToShow((await ps(['-o', 'ucomm=', '-p', String(pid)])).join('\n').trim());
+
+// Of what this process runs, only the name, as what stands behind it can hold a password. Nothing if
+// it cannot be told, or is not fit to be shown. Never rejects.
+const programOf = async (pid: number): Promise<string | undefined> => {
+  try {
+    return await (isMac ? calledOnMac : calledOnLinux)(pid);
+  } catch {
+    return undefined;
+  }
+};
+
 // All processes that run on this machine, with the value of this variable where one has it. Of a
 // Mac's own programs, such as its shells, nobody can see the environment.
 export const processTable: {
   read: (name: string) => Promise<ProcessRow[]>;
+  programOf: typeof programOf;
   parseMac: typeof parseMac;
+  nameOnLinux: typeof nameOnLinux;
   serviceName: string;
-} = { read: process.platform === 'darwin' ? readMac : readLinux, parseMac, serviceName };
+} = { read: isMac ? readMac : readLinux, programOf, parseMac, nameOnLinux, serviceName };

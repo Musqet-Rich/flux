@@ -135,6 +135,31 @@ test('all of a session is ended, also what does not want to, and nothing of anot
   expect(left.filter(({ mark }) => mark === mine)).toEqual([]);
 });
 
+test.each([
+  ['node\0-e\0a password\0', 'node'],
+  ['/usr/local/bin/my-tool_2.0\0', 'my-tool_2.0'],
+  // Some write a title of their own over all of it, with what they were started with.
+  ['worker https://host/hook/T0KEN', undefined],
+  ['job --key ab/cdSECRET\0', undefined],
+  ['job\t--key=ab/cdSECRET\0', undefined],
+  [`/bin/${'a'.repeat(64)}\0`, 'a'.repeat(64)],
+  [`/bin/${'a'.repeat(65)}\0`, undefined],
+  ['', undefined],
+])('on Linux the name of %j is the end of its first word, if that is only a name', (all, name) => {
+  expect(processTable.nameOnLinux(all)).toBe(name);
+});
+
+test('a program is told by its name alone, also one of another user, and nothing of one that is gone', async () => {
+  const { child, gone } = await started(`test-${process.pid}-d`, "'a password'");
+  const pid = Number(child.pid);
+  expect(await processTable.programOf(pid)).toBe('node');
+  // The first of all, which belongs to root.
+  expect(await processTable.programOf(1)).toMatch(/^[\w.+-]+$/u);
+  child.kill('SIGKILL');
+  await gone;
+  expect(await processTable.programOf(pid)).toBeUndefined();
+});
+
 test.runIf(process.platform === 'darwin')(
   'an app that a session opened lives on, and what it left behind beside it does not',
   async () => {

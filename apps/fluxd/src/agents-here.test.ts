@@ -12,7 +12,7 @@ import { StartError } from './start-error.ts';
 
 const here = async (
   folder: string,
-  env: NodeJS.ProcessEnv,
+  env: Readonly<Record<string, string>>,
 ): Promise<{ given: Awaited<ReturnType<typeof agentsHere>>; said: string[] }> => {
   const said: string[] = [];
   const given = await agentsHere({
@@ -32,12 +32,7 @@ test('the Claude on the PATH is the agent, and it signs in as the person does', 
   await writeFile(join(folder, 'starting', 'left'), 'a password');
   const PATH = [bin, noAgents, dirname(process.execPath), '/usr/bin', '/bin'].join(':');
   const asked = join(home, 'asked');
-  const { given, said } = await here(folder, {
-    PATH,
-    HOME: home,
-    FAKE_ASKED: asked,
-    NONE: undefined,
-  });
+  const { given, said } = await here(folder, { PATH, HOME: home, FAKE_ASKED: asked });
   expect(said).toEqual([]);
   expect(await filesIn(join(folder, 'starting'))).toEqual([]);
   const claude = given.agents.get('claude');
@@ -58,11 +53,6 @@ test('one that does not do what Flux needs is not even asked who pays', async ()
   const looked = given.agents.get('claude')?.agent.signIn({ ...given.signIn(), folder: home });
   await expect(looked).rejects.toThrow(AgentUnusableError);
   expect(await filesIn(home)).not.toContain('asked');
-});
-
-test('parts of the PATH that depend on the folder are left out, as it can be that of a repo', async () => {
-  const { given } = await here(await tempFolder(), { PATH: '.:/a::bin:/b c:./x', HOME: '.' });
-  expect(given.signIn()).toEqual({ env: { PATH: '/a:/b c', HOME: '.' } });
 });
 
 test('without one it says so, and the agent is known all the same', async () => {

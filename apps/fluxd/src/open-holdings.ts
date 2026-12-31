@@ -1,4 +1,5 @@
 import { awakeClock, type AwakeClock } from './away/awake-clock.ts';
+import { cleanEnv } from './clean-env.ts';
 import { type BesideLog, openBesideLog } from './open-beside-log.ts';
 import { type Github, openGithub } from './pull-requests/open-github.ts';
 import { type Repos, openRepos } from './repos/open-repos.ts';
@@ -12,6 +13,8 @@ type Options = Parameters<typeof openBesideLog>[1] & {
 };
 
 export interface Holdings extends BesideLog {
+  // For every program that this box starts.
+  readonly env: Readonly<Record<string, string>>;
   // Ended by whoever runs the sessions, together with these.
   readonly repos: Repos;
   // Ended by whoever watches the pull requests.
@@ -27,11 +30,13 @@ export interface Holdings extends BesideLog {
 // What a box has beside its log: the details of the tools, the files of messages, its repos and the worktrees of them.
 export const openHoldings = (
   folder: string,
-  { self, env, home, ...options }: Options,
+  { self, env: given, home, ...options }: Options,
 ): Holdings => {
-  const top = reposFolder(env, home, options.warn);
+  const top = reposFolder(given, home, options.warn);
+  const env = cleanEnv(given);
   return {
     ...openBesideLog(folder, options),
+    env,
     repos: openRepos({ env, folder, box: self, home, reposFolder: top }),
     github: openGithub({ env, home }),
     reposFolder: top,
