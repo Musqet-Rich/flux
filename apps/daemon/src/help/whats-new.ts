@@ -17,7 +17,7 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
-    version: 'Unreleased',
+    version: '2.0.3',
     bullets: [
       "On a phone, reopening a session with messages this device has not loaded yet goes to its end, not part-way up with the 'new' button showing.",
       'The words of a review comment on a diff now reach the agent, each with its own file, lines and code.',
