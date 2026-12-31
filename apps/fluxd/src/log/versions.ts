@@ -1,8 +1,18 @@
 import type { Entry, KnownEntry } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
+import { KeptValues } from './kept-values.ts';
 import type { LogFile } from './log-file.ts';
+import type { Place } from './place.ts';
 import { stored } from './stored.ts';
+
+// The version in force of a value may be another now.
+export interface Chosen {
+  readonly kind: string;
+  readonly session: string | null;
+  // Where the version stands that was in force, and the one that is.
+  readonly places: readonly Place[];
+}
 
 // The versions of each value, and which is in force (1-log, 2.3).
 export interface Versions {
@@ -14,6 +24,8 @@ export interface Versions {
   // still has to carry its fields over.
   replacedBy: (next: Entry) => Entry | undefined;
   inForce: (kind: string, session?: string) => KnownEntry[];
+  // To be called when all is worked out anew.
+  clear: () => void;
 }
 
 const newestFirst = 'ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT 1';
@@ -28,31 +40,55 @@ const keyOf = (one: Entry): string | null =>
 const inForceOf =
   'SELECT log, seq, text FROM d_in_force JOIN entries USING (log, seq) WHERE kind = ?';
 
-export const versions = ({ sql }: LogFile): Versions => ({
-  keyOf,
+const chosen = (rows: readonly Record<string, unknown>[]): Chosen | undefined => {
+  const [first] = rows;
+  if (!first) return undefined;
+  const session = typeof first['session'] === 'string' ? first['session'] : null;
+  const places = rows.map((row) => ({ log: String(row['log']), seq: Number(row['seq']) }));
+  return { kind: String(first['kind']), session, places };
+};
 
-  choose: (key) => {
-    sql('DELETE FROM d_in_force WHERE key = ?').run(key);
-    sql(
-      `INSERT INTO d_in_force SELECT key, kind, session, log, seq, waits FROM d_facts
-       WHERE key = ? AND counts = 1 AND understood = 1 ${newestFirst}`,
-    ).run(key);
-  },
+export const versions = (file: LogFile, onChosen: (one: Chosen) => void): Versions => {
+  const { sql } = file;
+  const kept = new KeptValues(file);
+  return {
+    keyOf,
 
-  replacedBy: (next) => {
-    const row = sql(
-      `SELECT log, seq, text FROM d_facts JOIN entries USING (log, seq)
-       WHERE key = ? AND counts = 1 ${newestFirst}`,
-    ).get(keyOf(next));
-    return row && stored.sound(row);
-  },
+    choose: (key) => {
+      const before = sql(
+        'DELETE FROM d_in_force WHERE key = ? RETURNING kind, session, log, seq',
+      ).all(key);
+      const now = sql(
+        `INSERT INTO d_in_force SELECT key, kind, session, log, seq, waits FROM d_facts
+         WHERE key = ? AND counts = 1 AND understood = 1 ${newestFirst}
+         RETURNING kind, session, log, seq`,
+      ).all(key);
+      const one = chosen([...before, ...now]);
+      if (!one) return;
+      kept.changed(one.kind, key);
+      onChosen(one);
+    },
 
-  // Two questions, as with "this session or any" SQLite would go through all of the kind for each session.
-  inForce: (kind, session) =>
-    (session === undefined
-      ? sql(`${inForceOf} ORDER BY key`).all(kind)
-      : sql(`${inForceOf} AND session = ? ORDER BY key`).all(kind, session)
-    )
-      .map((row) => stored.sound(row))
-      .filter((one) => entryKinds.understands(one)),
-});
+    replacedBy: (next) => {
+      const row = sql(
+        `SELECT log, seq, text FROM d_facts JOIN entries USING (log, seq)
+         WHERE key = ? AND counts = 1 ${newestFirst}`,
+      ).get(keyOf(next));
+      return row && stored.sound(row);
+    },
+
+    // Two questions, as with "this session or any" SQLite would go through all of the kind for each session.
+    inForce: (kind, session) => {
+      if (session === undefined && KeptValues.has(kind)) return kept.all(kind);
+      const rows =
+        session === undefined
+          ? sql(`${inForceOf} ORDER BY key`).all(kind)
+          : sql(`${inForceOf} AND session = ? ORDER BY key`).all(kind, session);
+      return rows.map((row) => stored.sound(row)).filter((one) => entryKinds.understands(one));
+    },
+
+    clear: () => {
+      kept.clear();
+    },
+  };
+};

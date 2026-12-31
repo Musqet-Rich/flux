@@ -165,3 +165,12 @@ test('worked out anew it is the same, and nothing of an erased session is left',
   expect(logs.table(world.folder, 'd_reports')).toHaveLength(1);
   expect(logs.filesWith(world.folder, 'secret')).toEqual([]);
 });
+
+test('one that was told is not told any more once the disk has damaged where it was', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  logs.give(store, order(a, 'x'), result(b, 'x', 'failed'), item(a, ['x']));
+  expect(notTold()).toEqual([]);
+  logs.edit(world.folder, `UPDATE entries SET text = '{' WHERE log = '${a.log}' AND seq = 2`);
+  store.after(a.log, 0);
+  expect(notTold()).toEqual(['x']);
+});

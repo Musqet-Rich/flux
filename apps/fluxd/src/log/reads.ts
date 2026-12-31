@@ -235,16 +235,16 @@ const lastReports = ({ sql }: LogFile, session: string, most: number): Report[] 
 
 export const reads = (
   file: LogFile,
-  { inForce }: Facts,
+  its: Facts,
   toOurs: Clocks['toOurs'],
   run: Steps['run'],
 ): Reads => ({
   ...sayings(file, holding(file).last, run),
-  ...managerReads(file, run, {
+  ...managerReads(file, its, run, {
     command: (id) => command(file, id),
     results: (id) => results(file, id),
   }),
-  values: (kind, session) => run(() => inForce(kind, session)).filter(isOf(kind)),
+  values: (kind, session) => run(() => its.inForce(kind, session)).filter(isOf(kind)),
   page: (asked) =>
     run(() =>
       sessionPage(

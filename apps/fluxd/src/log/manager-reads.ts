@@ -2,9 +2,8 @@ import type { KnownEntry } from '@flux/protocol';
 import { entryKinds, stamps } from '@flux/protocol';
 
 import { commandsTo } from './commands-to.ts';
+import type { Facts } from './facts.ts';
 import type { LogFile } from './log-file.ts';
-import { namedOrders } from './named-orders.ts';
-import { namedReports } from './named-reports.ts';
 import { newest, type NewestKind, type Older } from './newest.ts';
 import type { Place } from './place.ts';
 import type { Steps } from './steps.ts';
@@ -64,10 +63,8 @@ const reportsIn = (rows: readonly Record<string, unknown>[]): OfKind<'report'>[]
 const reportsNotGiven = (
   file: LogFile,
   run: Steps['run'],
-  managers: readonly string[],
-  sessions: readonly string[],
+  places: readonly Place[],
 ): ReportsNotGiven => {
-  const places = run(() => namedReports(file).waiting(managers, sessions));
   const read = ({ log, seq }: Place): OfKind<'report'>[] => {
     // Once it is known to be damaged it has no facts, and is left out.
     const text = file.sql(
@@ -91,13 +88,8 @@ const report = ({ sql }: LogFile, id: string): OfKind<'report'> | undefined => {
   return reportsIn(all.all(id))[0];
 };
 
-const ordersNotTold = (
-  file: LogFile,
-  { command, results }: Orders,
-  manager: string,
-): OrderNotTold[] =>
-  namedOrders(file)
-    .waiting(manager)
+const ordersNotTold = ({ command, results }: Orders, those: readonly string[]): OrderNotTold[] =>
+  those
     .flatMap((id) => {
       const asked = command(id);
       // The first end is the one that counts.
@@ -107,12 +99,21 @@ const ordersNotTold = (
     })
     .toSorted((a, b) => stamps.inSession(a.command, b.command));
 
-export const managerReads = (file: LogFile, run: Steps['run'], orders: Orders): ManagerReads => ({
+export const managerReads = (
+  file: LogFile,
+  { notGiven, notTold }: Pick<Facts, 'notGiven' | 'notTold'>,
+  run: Steps['run'],
+  orders: Orders,
+): ManagerReads => ({
   reportsNotGiven: (manager, sessions, nor = []) =>
-    reportsNotGiven(file, run, [manager, ...nor], sessions),
+    reportsNotGiven(
+      file,
+      run,
+      run(() => notGiven([manager, ...nor], sessions)),
+    ),
   directors: () => run(() => directors(file)),
   report: (id) => run(() => report(file, id)),
   commandsTo: (session) => commandsTo(file, run, orders.command, session),
-  ordersNotTold: (manager) => run(() => ordersNotTold(file, orders, manager)),
+  ordersNotTold: (manager) => run(() => ordersNotTold(orders, notTold(manager))),
   newest: (kind, session, before) => newest(file, run, { kind, session, before }),
 });

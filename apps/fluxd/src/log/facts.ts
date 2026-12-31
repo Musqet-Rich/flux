@@ -47,6 +47,9 @@ const noChange = (): Change => ({
 // changes how others count judges those again. So a rebuild gives what was there before.
 export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   about: About['of'];
+  // See `namedReports` and `namedOrders`.
+  notGiven: About['notGiven'];
+  notTold: About['notTold'];
   // To be called once for each entry, in the step that stores it.
   add: (added: Entry) => void;
   // To be called in the step that turned these entries into holes: all of a deleted session, and what
@@ -292,6 +295,8 @@ const rebuild = (desk: Desk, version: string, where: 'file' | 'memory' = 'file')
   const { db, sql } = desk.file;
   // Another version may have had other tables, and then nobody listens yet.
   if (isMadeBy(desk, version)) nameSessions(desk);
+  desk.versions.clear();
+  desk.about.clear();
   dropTables(desk.file, 'temp');
   if (where === 'file') dropTables(desk.file, 'main');
   db.exec(
@@ -324,21 +329,29 @@ const odd = (file: LogFile): ReturnType<Facts['odd']> => ({
   lost: count(file, 'lost'),
 });
 
+const highestStamp = ({ sql }: LogFile): number => {
+  const row = sql('SELECT max(stamp) AS stamp FROM d_facts WHERE raises = 1').get();
+  return Number(row?.['stamp'] ?? 0);
+};
+
 export const facts = (file: LogFile, box: string, isFull: (box: string) => boolean): Facts => {
-  const values = versions(file);
+  const known = about(file);
+  const values = versions(file, known.chosen);
   const desk: Desk = {
     file,
     box,
     isFull,
     owned: owners(file),
     versions: values,
-    about: about(file),
+    about: known,
     changed: noChange(),
   };
   return {
     replacedBy: values.replacedBy,
     inForce: values.inForce,
-    about: desk.about.of,
+    about: known.of,
+    notGiven: known.notGiven,
+    notTold: known.notTold,
     add: (one) => {
       add(desk, one);
     },
@@ -362,10 +375,7 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
       desk.changed = noChange();
       return changed;
     },
-    highestStamp: () => {
-      const row = file.sql('SELECT max(stamp) AS stamp FROM d_facts WHERE raises = 1').get();
-      return Number(row?.['stamp'] ?? 0);
-    },
+    highestStamp: () => highestStamp(file),
     odd: () => odd(file),
     bringUpToDate: (version) => {
       if (!isUpToDate(desk, version)) workOut(desk, version);

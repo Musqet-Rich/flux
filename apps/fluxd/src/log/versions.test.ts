@@ -26,7 +26,7 @@ test('what is in force of one session is found by its session, and not by a look
     asked.push(text);
     return db.prepare(text);
   };
-  const { inForce } = versions({ sql } as LogFile);
+  const { inForce } = versions({ sql } as LogFile, () => {});
   expect(inForce('session.created', one).map(({ session }) => session)).toEqual([one]);
   const plan = db.prepare(`EXPLAIN QUERY PLAN ${String(asked[0])}`).all('session.created', one);
   expect(plan.map(({ detail }) => detail)).toContainEqual(
