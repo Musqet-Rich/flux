@@ -4,13 +4,9 @@ import { settledByHand } from '../answers/settled-by-hand.ts';
 import type { Draft, LogStore } from '../log/log-store.ts';
 import { team } from '../team/team.ts';
 import { whoStopped } from '../team/who-stopped.ts';
-import { carriedOnEnough } from './carried-on-enough.ts';
-import { isItsOwn } from './is-its-own.ts';
+import { inCircles } from './in-circles.ts';
 import type { SessionLog } from './session-log.ts';
 import { turnEntries } from './turn-entries.ts';
-
-// Work that ends again so soon after a "carry on" would end once more.
-const soon = 60 * 60_000;
 
 // Whether a session at rest may begin a turn by itself. Not one that waits for somebody, nor one that
 // was stopped or put away. One without an account does once there is one.
@@ -20,16 +16,6 @@ const mayGoOn = (log: SessionLog, store: LogStore): boolean => {
   if (whoStopped(store, log.session)?.did === 'stopped') return false;
   const row = team.row(store, log.session);
   return row !== undefined && settledByHand(row) === undefined;
-};
-
-// Whether the last turn that it was given was a "carry on", and not long ago.
-const hadCarriedOn = (log: SessionLog, store: LogStore): boolean => {
-  const last = store.turns(log.session).findLast((one) => !isItsOwn(one));
-  const isSoon = last !== undefined && Math.abs(log.now() - last.time) < soon;
-  return (
-    isSoon &&
-    last.body.read.some((id) => store.queueItem(log.session, id)?.body.what === 'carry_on')
-  );
 };
 
 export interface LostWorkParts {
@@ -51,7 +37,7 @@ export const lostWork = ({ log, store, newId }: LostWorkParts, gone: Draft): Dra
     return [...lost, gone];
   const told = waiting.find((one) => fluxItem.isOfItsWork(one));
   if (told) return [...lost, turnEntries.alsoLost(log, told), gone];
-  if (hadCarriedOn(log, store) || carriedOnEnough(log, store))
+  if (inCircles.atRest(log, store))
     return [...lost, gone, log.change({ run: 'needs_you', why: 'cut', background: null })];
   return [...lost, turnEntries.workLost(log, newId()), gone];
 };

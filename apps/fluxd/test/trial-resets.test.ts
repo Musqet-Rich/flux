@@ -10,7 +10,8 @@ const { queue, ended, setting } = madeEntries;
 const wrongIn = (entries: readonly KnownEntry[]): string[] => {
   const resets = new Map([
     ['work', 1000],
-    ['later', 500],
+    ['sooner', 500],
+    ['later', 2000],
   ]);
   return trialResets({ entries, resets } as unknown as Parameters<typeof trialResets>[0]);
 };
@@ -30,13 +31,13 @@ test('a turn that the agent opened by itself changes nothing', () => {
   expect(wrongIn([limit, ended(2, {}), goes(600)])).toEqual(early);
 });
 
-test('what the operator chooses for the box counts from then on, but not its name', () => {
-  expect(wrongIn([limit, setting(2, { name: 'box/b/current', value: 'a' }), goes(600)])).toEqual(
-    [],
-  );
-  expect(wrongIn([limit, setting(2, { name: 'box/b/name', value: 'x' }), goes(600)])).toEqual(
-    early,
-  );
+test('whom the operator picks counts from then on, and no other setting of the box', () => {
+  const box = `box/${'b'.repeat(22)}`;
+  const picks = (name: string, value: unknown): string[] =>
+    wrongIn([limit, setting(2, { name: `${box}/${name}`, value }), goes(600)]);
+  expect(picks('current', 'a')).toEqual([]);
+  expect(picks('name', 'x')).toEqual(early);
+  expect(picks('go-back', true)).toEqual(early);
 });
 
 test('another account may pay before that', () => {
@@ -44,7 +45,12 @@ test('another account may pay before that', () => {
   expect(wrongIn([limit, goes(600), next('a')])).toEqual(early);
 });
 
-test('it is there sooner if another session was told so', () => {
-  const other = { ...limit, session: 'two', body: { ...limit.body, read: ['later'] } };
-  expect(wrongIn([limit, other as KnownEntry, goes(600)])).toEqual([]);
+test('what another session is told of the same account later holds for both', () => {
+  const told = (read: string, account = 'a'): KnownEntry =>
+    ({ ...limit, session: 'two', body: { ...limit.body, read: [read], account } }) as KnownEntry;
+  expect(wrongIn([limit, told('sooner'), goes(600)])).toEqual([]);
+  expect(wrongIn([limit, told('later'), goes(1500)])).toEqual([
+    'one carries on 500 ms before its account is there again (go)',
+  ]);
+  expect(wrongIn([limit, told('later', 'b'), goes(1500)])).toEqual([]);
 });

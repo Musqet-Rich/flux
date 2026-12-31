@@ -1,7 +1,7 @@
 import type { BackgroundWork } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
 import { backgroundEntry } from './background-entry.ts';
-import { carriedOnEnough } from './carried-on-enough.ts';
+import { inCircles } from './in-circles.ts';
 import { lostWork } from './lost-work.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
@@ -57,8 +57,14 @@ export class LeftRunning {
     const isLeftOut =
       !this.#isAny() ||
       items.some(({ from }) => from === 'operator') ||
-      carriedOnEnough(this.#log, log);
+      inCircles.carriedOnEnough(this.#log, log);
     return isLeftOut ? undefined : newId();
+  }
+
+  // Whether the agent crashed once too often in a turn that it opened by itself. It would carry on for ever.
+  isLoop({ openedBy }: Turn, given: readonly GivenMessage[]): boolean {
+    const items = given.map(({ item }) => item);
+    return openedBy === 'agent' && inCircles.inItsOwnTurn(this.#log, this.#parts.log, items);
   }
 
   // `write`: puts what is left into the log.
