@@ -44,6 +44,15 @@ test.each(['ordinary', 'builder', 'lead', 'director'] as const)(
   },
 );
 
+test('one that waits for another commit than the one with those conflicts is answered as usual', async () => {
+  const { manager, pr, has } = await prWorld();
+  has(manager, [open(one, { conflict: { commit: 'abcdef1234', told: true } })]);
+  const { text } = await pr({ pr: one, commit: '1234567' });
+  expect(text).toContain('A message from Flux tells you once the checks of 1234567 have ended');
+  expect(text).not.toContain('told already');
+  expect((await pr({ pr: one, commit: 'ABCDEF1' })).text).toContain('told already');
+});
+
 test('a commit and a check can be named, and a new wait takes the place of the old', async () => {
   const { manager, pr, has, now } = await prWorld();
   has(manager, [open(one, { waits: true, wait: { since: 5 } })]);
@@ -53,6 +62,25 @@ test('a commit and a check can be named, and a new wait takes the place of the o
   expect(now()).toEqual([
     open(one, { waits: true, wait: { since: prNow, commit: 'ABCDEF1234', check: 'e2e\u202E' } }),
   ]);
+});
+
+test('with conflicts that it was told of it hears that nothing more comes of them', async () => {
+  const { manager, pr, has, now } = await prWorld();
+  const conflict = { commit: 'abcdef1234', told: true };
+  has(manager, [open(one, { conflict })]);
+  const { text, failed } = await pr({ pr: one });
+  expect(failed).toBe(false);
+  expect(text).toMatch(
+    /If you have pushed since, all is as usual: .* If not, you were told already/u,
+  );
+  expect(text).toContain('conflicts with its base branch with abcdef1 as its last commit. While');
+  expect(text).not.toContain('A message from Flux tells you');
+  expect(text).toContain('End your turn, and do not ask GitHub yourself meanwhile.');
+  expect(now()).toEqual([open(one, { conflict, waits: true, wait })]);
+  has(manager, [open(one, { conflict: { told: true } })]);
+  expect((await pr({ pr: one })).text).toContain('conflicts with its base branch. While');
+  has(manager, [open(one, { conflict: { ...conflict, told: false } })]);
+  expect((await pr({ pr: one })).text).toContain('A message from Flux tells you');
 });
 
 test('a number alone is one of the repo that the session works in', async () => {

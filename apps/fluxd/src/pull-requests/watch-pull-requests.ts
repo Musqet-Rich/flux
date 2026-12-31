@@ -1,5 +1,6 @@
 import type { PullRequest, PullRequestTrouble } from '@flux/protocol';
 
+import { conflictNow } from './conflict-now.ts';
 import type { Github, NoAnswer } from './open-github.ts';
 import type { GithubAnswer } from './pull-request-answer.ts';
 import { pullRequestId } from './pull-request-id.ts';
@@ -143,7 +144,7 @@ class PullRequestWatch {
     writeSeen.write(this.#parts, ids, (before, session) => {
       const { now, ...came } = seenOf(before);
       const last = this.#parts.looks.last(before.id);
-      return { now, told: this.#news.of(session, before, now, { ...came, last }) };
+      return this.#news.of(session, before, now, { ...came, last });
     });
   }
 
@@ -180,7 +181,8 @@ class PullRequestWatch {
       const id = before.id.toLowerCase();
       const look = came.get(id);
       if (look) {
-        const seen = { ...before, ...look.seen, trouble: null, troubleSince: null };
+        const conflict = conflictNow(before, look);
+        const seen = { ...before, ...look.seen, conflict, trouble: null, troubleSince: null };
         return { now: seen, came: look };
       }
       return refused.has(id)

@@ -3,20 +3,28 @@ import type { PullRequest, PullRequestTrouble } from '@flux/protocol';
 import { judgeWait, type WaitEnd, type WaitMemory } from './judge-wait.ts';
 import type { Look } from './pull-request-looks.ts';
 import { waitWords } from './wait-words.ts';
+import type { Became } from './watched-sessions.ts';
 
 export interface WaitNews {
-  // What a session is told of one that it has, and with that its wait is over. Nothing if it does not
-  // wait, or goes on waiting. `came`: a look at it, or why there was none. Left out: it could not be looked
-  // at now, and `last` is what was seen then.
+  // `came`: a look at it, or why there was none. Left out: it could not be looked at now, and `last` is what
+  // was seen then.
   readonly of: (
     session: string,
     before: PullRequest,
     now: PullRequest,
     seen: { readonly came?: Look | PullRequestTrouble; readonly last?: Look | undefined },
-  ) => string | undefined;
+  ) => Became;
 }
 
 const longest = 2 * 60 * 60_000;
+
+const ended = (one: PullRequest): PullRequest => ({ ...one, waits: false, wait: null });
+
+// The words say it if there are conflicts, whatever ended the wait.
+const knowing = (one: PullRequest, look: Look | undefined): PullRequest =>
+  one.conflict && look?.details.hasConflicts === true
+    ? { ...one, conflict: { ...one.conflict, told: true } }
+    : one;
 
 // Watches the waits of all sessions from one look to the next.
 export const waitNews = (time: () => number): WaitNews => {
@@ -46,8 +54,9 @@ export const waitNews = (time: () => number): WaitNews => {
       const key = `${session} ${before.id}`;
       const end = before.waits ? endOf(key, before, came) : undefined;
       if (end !== undefined || !before.waits) memories.delete(key);
+      if (end === undefined) return { now };
       const look = typeof came === 'object' ? came : last;
-      return end === undefined ? undefined : waitWords(end, before, now, look);
+      return { now: knowing(ended(now), look), told: waitWords(end, before, now, look) };
     },
   };
 };

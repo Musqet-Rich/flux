@@ -29,6 +29,15 @@ export interface PullRequestWait {
   check?: string | null | undefined;
 }
 
+// Conflicts of a pull request with its base branch. They are others once its last commit is another, or
+// once they were gone in between.
+export interface PullRequestConflict {
+  // Its last commit when they were seen.
+  commit?: string | null | undefined;
+  // Whether the session was told of them. It is told once.
+  told: boolean;
+}
+
 export interface PullRequest {
   // `example.com/team/web#12`: how an item is found when a value is carried over.
   id: string;
@@ -45,6 +54,8 @@ export interface PullRequest {
   // as with a sign-in that may see the pull request and not its tests.
   checks?: 'running' | 'passed' | 'failed' | 'unknown' | null | undefined;
   review?: 'required' | 'approved' | 'changes' | null | undefined;
+  // `null`: none that GitHub knows of.
+  conflict?: PullRequestConflict | null | undefined;
   // Why its owner cannot look at it now, so that the rest may be out of date.
   trouble?: PullRequestTrouble | null | undefined;
   // Since when, by the clock of its owner. The rest is as old as that.
@@ -196,6 +207,7 @@ const isPullRequest = isShape<PullRequest>({
   title: isMaybe(isText(300)),
   checks: isMaybe(isOneOf(['running', 'passed', 'failed', 'unknown'])),
   review: isMaybe(isOneOf(['required', 'approved', 'changes'])),
+  conflict: isMaybe(isShape<PullRequestConflict>({ commit: isMaybe(isName), told: isBoolean })),
   trouble: isMaybe(isOneOf(['no_program', 'signed_out', 'refused', 'no_answer'])),
   troubleSince: isMaybe(isTime),
 });

@@ -26,7 +26,7 @@ const said: Readonly<
   ],
   conflicts: [
     'GitHub says that it cannot be merged as it is.',
-    `Bring its base branch in, settle the conflicts, push, and ${again}.`,
+    `Bring its base branch in, settle the conflicts, push, and ${again}. You are not told of these conflicts again before 2 hours are over, also if you wait again before that.`,
   ],
   failed: [
     'Its checks have ended, and not all of them passed.',

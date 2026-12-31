@@ -8,7 +8,7 @@ import type { SessionParts } from '../session/session-parts.ts';
 import { writeEntries } from '../session/write-entries.ts';
 import { newsItem } from './news-item.ts';
 import { pullRequestId } from './pull-request-id.ts';
-import { type WatchedSession, watchedSessions } from './watched-sessions.ts';
+import { type Became, type WatchedSession, watchedSessions } from './watched-sessions.ts';
 
 export interface WriteSeenParts extends Pick<SessionParts, 'box' | 'live' | 'now' | 'newId'> {
   readonly log: LogStore;
@@ -16,12 +16,6 @@ export interface WriteSeenParts extends Pick<SessionParts, 'box' | 'live' | 'now
   readonly fault: (error: unknown) => void;
   // Something new waits for this session, which may have been at rest since fluxd began.
   readonly poke: (session: string) => void;
-}
-
-// What became of one of a session: what is new of it, and if its wait is over, what the session is told.
-export interface Became {
-  readonly now: PullRequest;
-  readonly told?: string | undefined;
 }
 
 type BecameOf = (before: PullRequest, session: string) => Became;
@@ -34,9 +28,7 @@ const writeOne = (
   becameOf: BecameOf,
 ): void => {
   const became = before.map((one) => becameOf(one, session));
-  const pullRequests = became.map(({ now, told }) =>
-    told === undefined ? now : { ...now, waits: false, wait: null },
-  );
+  const pullRequests = became.map(({ now }) => now);
   if (isDeepStrictEqual(pullRequests, before)) return;
   const log = sessionLog(parts, session);
   const news = became.flatMap(({ told }) =>

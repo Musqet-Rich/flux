@@ -92,6 +92,7 @@ export type {
   InstructionsGiven,
   LatestTurn,
   PullRequest,
+  PullRequestConflict,
   PullRequestTrouble,
   PullRequestWait,
   SessionState,
