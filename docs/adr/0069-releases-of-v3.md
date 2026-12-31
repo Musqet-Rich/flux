@@ -22,6 +22,7 @@ V3 is to run every day beside V2, as release candidates first. A box fetches a r
    - A move that is cut off is finished by the next start, before any box is opened. One that fails on the way out is undone, and the box starts as before.
    - Where the data folder is a disk of its own, or nothing can be made beside it, the box is not set aside and a start on earlier data is refused. The operator then moves all but `worktrees` and `files` elsewhere by hand, or goes on with the fluxd that wrote it.
 9. **If a key is lost or copied,** the next release is signed with another of the three and carries a new list without it. The list is shared, so it changes for both versions. A box that has taken it no longer trusts the old key. One that has not still does, so it is updated at once, or installed anew if somebody else may have the key. If all are gone, every box is installed anew.
+10. **The installed program** is a folder of its own, never in the data folder. In it is a folder for each version, which is not changed once it has its name, and one small file, `in-force`, that says which version runs and which was before. An update is one rename of that file. `fluxd` itself, as typed and for the service, is a small shell script, the starter, which is a file of the release but is put there only at the installation. **An update never replaces it,** so it can go back from a version that ends at its first line, and say plainly that Node is missing. It counts nothing and never goes back by itself, as that could undo a good release.
 
 ## Consequences
 
@@ -32,4 +33,5 @@ V3 is to run every day beside V2, as release candidates first. A box fetches a r
 5. A box can go back past the release that dropped a key, and then trusts that key again. Closing that needs a memory outside the release, before others than the operator run V3.
 6. A box that is put back has the member list of the day it was set aside, so a device that was removed since is a member again. The command says so.
 7. What was set aside stays until the operator deletes it, with the key and the chats of that box in it.
-8. The signature says who made a release, not that it works. A bad one is taken back at the box's terminal.
+8. The signature says who made a release, not that it works. A bad one is taken back at the box's terminal, by `fluxd update --back`.
+9. What the starter relies on, the shape of `in-force` and the names of the folders, can only gain something. A mistake in the starter is mended by installing anew. In the file of the service these never change, as each version reads the file that any other wrote, also after going back: the last line, which says that fluxd wrote it, with a hash of all before it; the starter as the first `<string>` of `ProgramArguments`, right after `<array>`, with all of `<string>starter</string>` on one line; `WorkingDirectory`; and the names of the three variables `PATH`, `FLUXD_DATA` and `FLUXD_REPOS`. Everything else may be added.

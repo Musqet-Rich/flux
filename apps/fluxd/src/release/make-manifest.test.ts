@@ -21,6 +21,7 @@ test('says what it was given', () => {
     files: [
       { name: 'fluxd.mjs', size: 22, sha256 },
       { name: 'licences.txt', size: 11, sha256 },
+      { name: 'starter.sh', size: 10, sha256 },
     ],
   });
 });

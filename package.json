@@ -18,6 +18,7 @@
     "build:release": "node scripts/build-release.ts",
     "e2e": "pnpm run build && node --test e2e/start-built.test.ts e2e/stand-alone.test.ts e2e/loads-nothing-else.test.ts e2e/release-stamp.test.ts e2e/app-build.test.ts e2e/served-page.test.ts e2e/notices.test.ts e2e/start.test.ts",
     "e2e:path": "pnpm run build && node --test --test-concurrency=3 e2e/whole-path.test.ts e2e/journey-*.test.ts",
+    "e2e:service": "corepack pnpm --filter @flux/fluxd run build && node --test e2e/service-macos.test.ts",
     "start": "node scripts/start.ts",
     "fluxd": "node scripts/fluxd.ts"
   },

@@ -34,6 +34,9 @@ name: ci
 #                 (e2e/whole-path.test.ts and the e2e/journey-*.test.ts, each
 #                 with a relay, a fluxd and a Chrome of its own). A job of its
 #                 own, so that it holds up no other. Same trigger rule as check.
+#   service       the service of fluxd with the real launchd, on a Mac of GitHub's
+#                 (e2e/service-macos.test.ts, which refuses to run anywhere else).
+#                 Same trigger rule as check.
 #
 # Releases have a workflow of their own, release.yml, which starts only at the tag of a candidate of
 # V3 and makes a draft. GitHub runs a tag's workflows from the tagged commit, so V2's never runs for
@@ -216,6 +219,26 @@ jobs:
           cache: pnpm
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run e2e:path
+
+  # launchd has services for a user who is logged in at the screen, as the runner's user is.
+  service:
+    name: service (launchd on macOS)
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Enable corepack
+        run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: corepack pnpm install --frozen-lockfile
+      # A service is not given another relay by a variable, so the public one's name leads nowhere here.
+      - name: Keep fluxd off the public relay
+        run: echo '127.0.0.1 rc.fluxagent.me' | sudo tee -a /etc/hosts
+      - run: corepack pnpm run e2e:service
 
   # The e2e flow on Node 26 (see the check-node26 comment above): advisory
   # forward-compat coverage, the required "e2e" context stays the Node 24 job.
