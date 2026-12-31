@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { startBrowser } from './test/browser.ts';
+import { lookOver } from './test/look-over.ts';
+import { openPage } from './test/page.ts';
+
+// Whether the look at a page finds what Tab does not come to, and nothing else, also while the page is still
+// being drawn. Run by `pnpm run e2e`.
+
+const pageOf = (body: string, script = ''): string =>
+  `data:text/html,${encodeURIComponent(`<!doctype html><title>Page</title><body>${body}<script>${script}</script>`)}`;
+const buttons = (name: string, count: number): string =>
+  Array.from({ length: count }, (_, at) => `<button>${name} ${String(at)}</button>`).join('');
+
+await test('what comes while Tab goes through the page is gone through too', async (t) => {
+  const browser = await startBrowser(t);
+  // Far more than one would pass over, in front of what was there and before what was reached.
+  const grows = `let tabs = 0;
+    addEventListener('keydown', () => {
+      tabs += 1;
+      if (tabs !== 2) return;
+      document.querySelector('nav').innerHTML = '${buttons('Row', 20)}';
+      document.querySelector('header').innerHTML = '${buttons('Top', 20)}';
+    });`;
+  const body = `<header></header>${buttons('First', 3)}<nav></nav>${buttons('Last', 3)}`;
+  await openPage(browser).open(pageOf(body, grows));
+  assert.deepEqual(await lookOver(browser, 'grows'), []);
+  const { result } = await browser.ask('Runtime.evaluate', {
+    expression: `String([...document.querySelectorAll('button')].filter((one) => window.reached.has(one)).length)`,
+  });
+  assert.equal(result?.value, '46');
+});
+
+await test('what Tab never comes to is named, also if it came late', async (t) => {
+  const browser = await startBrowser(t);
+  const traps = `addEventListener('keydown', (event) => {
+      if (document.activeElement.innerText !== 'First 2') return;
+      event.preventDefault();
+      document.querySelector('nav').innerHTML = '${buttons('Late', 1)}';
+      document.querySelector('button').focus();
+    });`;
+  const body = `${buttons('First', 3)}${buttons('Last', 1)}<nav></nav>`;
+  await openPage(browser).open(pageOf(body, traps));
+  assert.deepEqual(await lookOver(browser, 'traps'), [
+    'traps, not reached with Tab: Last 0',
+    'traps, not reached with Tab: Late 0',
+  ]);
+});
+
+await test('what comes behind Tab is gone through in the next round', async (t) => {
+  const browser = await startBrowser(t);
+  // More old ones stand before it than a round has steps to spare.
+  const late = `let tabs = 0;
+    addEventListener('keydown', () => {
+      tabs += 1;
+      if (tabs === 11) document.querySelector('nav').innerHTML = '${buttons('Late', 1)}';
+    });`;
+  await openPage(browser).open(
+    pageOf(`${buttons('First', 9)}<nav></nav>${buttons('Last', 3)}`, late),
+  );
+  assert.deepEqual(await lookOver(browser, 'late'), []);
+});
+
+await test('a page that brings something new at each Tab is named, and the walk ends', async (t) => {
+  const browser = await startBrowser(t);
+  const endless = `let tabs = 0;
+    addEventListener('keydown', () => {
+      const one = document.createElement('button');
+      one.innerText = 'New ' + tabs;
+      document.body.append(one);
+      tabs += 1;
+    });`;
+  await openPage(browser).open(pageOf(buttons('First', 3), endless));
+  assert.deepEqual(await lookOver(browser, 'endless'), [
+    'endless, Tab comes to something new for ever',
+    'endless, not reached with Tab: New 998',
+    'endless, not reached with Tab: New 999',
+    'endless, not reached with Tab: New 1000',
+  ]);
+});
+
+const breaks = async (when: string, script: string): Promise<void> => {
+  await test(`a page that breaks the look ${when} is named, and the walk ends there`, async (t) => {
+    const browser = await startBrowser(t);
+    await openPage(browser).open(pageOf(buttons('First', 3), script));
+    assert.deepEqual(await lookOver(browser, 'breaks'), ['breaks, it could not be looked at']);
+  });
+};
+await breaks(
+  'at once',
+  `Object.defineProperty(window, 'reached', { set: () => { throw new Error('broken'); } });`,
+);
+await breaks(
+  'on the way',
+  `addEventListener('keydown', () => { document.querySelector = undefined; });`,
+);

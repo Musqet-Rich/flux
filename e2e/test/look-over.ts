@@ -80,39 +80,58 @@ const listOf = async ({ ask }: Browser, expression: string): Promise<string[]> =
   return JSON.parse(result?.value ?? '["it could not be looked at"]') as string[];
 };
 
+// What Tab has to come to. A page may go on drawing while somebody goes through it, so whatever has come since
+// is put with it at each step.
 const reach = `(() => {
   const within = document.querySelector('dialog:modal') ?? document.body;
-  const used = [...within.querySelectorAll('button, a[href], input, select, textarea')];
-  window.toReach = new Set(used.filter((one) => one.checkVisibility() && !one.disabled && one.tabIndex >= 0));
+  const used = [...within.querySelectorAll('button, a[href], input, select, textarea')]
+    .filter((one) => one.checkVisibility() && !one.disabled && one.tabIndex >= 0);
+  window.reached ??= new Set();
+  window.toReach = new Set([...(window.toReach ?? []), ...used].filter((one) => one.isConnected && !window.reached.has(one)));
+  return used.length;
+})()`;
+const begin = `(() => {
+  window.toReach = window.reached = undefined;
   window.focusedBefore = document.activeElement;
+  ${reach};
   return [];
 })()`;
-// Whether it says by its looks that the keyboard is there, itself or what it stands in.
+// Whether that was new, how many steps a whole round has now, and how many are left. Then whether it says by
+// its looks that the keyboard is there, itself or what it stands in.
 const step = `(() => {
+  const round = ${reach};
   const one = document.activeElement;
   const isNew = window.toReach.delete(one);
+  window.reached.add(one);
   const isSeen = [one, one.parentElement, one.parentElement?.parentElement].some((it) => it && getComputedStyle(it).outlineStyle !== 'none');
-  return [...(isNew ? ['new'] : []), ...(isNew && !isSeen ? ['focus is not seen: ' + (one.ariaLabel ?? one.innerText)] : [])];
+  return [isNew ? 'new' : '', String(round), String(window.toReach.size), ...(isNew && !isSeen ? ['focus is not seen: ' + (one.ariaLabel ?? one.innerText)] : [])];
 })()`;
 const left = `(() => {
   window.focusedBefore.focus?.();
   return [...window.toReach].filter((one) => one.isConnected).map((one) => 'not reached with Tab: ' + (one.ariaLabel ?? one.innerText));
 })()`;
 
-// Goes on with Tab for as long as that comes to something that it had not reached. It may leave the page
-// and come in again, so a few that are not new are no end.
-const walk = async (browser: Browser, fruitless = 0): Promise<string[]> => {
-  if (fruitless > 5) return listOf(browser, left);
+// Goes on with Tab until nothing is left, or until a whole round came to nothing new. It may leave the page
+// and come in again, and some take it that are none of these, so a round has a few more. A page that cannot be
+// looked at says only that, and there it ends. No screen has a thousand controls, so past that many steps the page
+// brings something new for ever.
+const walk = async (browser: Browser, fruitless = 0, steps = 1): Promise<string[]> => {
   const key = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
   await browser.ask('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
   await browser.ask('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
-  const [isNew, ...wrong] = await listOf(browser, step);
-  return [...wrong, ...(await walk(browser, isNew === undefined ? fruitless + 1 : 0))];
+  const [isNew = '', round, more, ...wrong] = await listOf(browser, step);
+  if (more === undefined) return [isNew];
+  const without = isNew === 'new' ? 0 : fruitless + 1;
+  if (more === '0' || without > Number(round) + 5)
+    return [...wrong, ...(await listOf(browser, left))];
+  if (steps > 1000)
+    return [...wrong, 'Tab comes to something new for ever', ...(await listOf(browser, left))];
+  return [...wrong, ...(await walk(browser, without, steps + 1))];
 };
 const byKeyboard = async (browser: Browser): Promise<string[]> => {
   if (browser.isTouched) return [];
-  await listOf(browser, reach);
-  return walk(browser);
+  const broken = await listOf(browser, begin);
+  return broken.length > 0 ? broken : walk(browser);
 };
 
 const inLook = async (browser: Browser, name: string, look: string): Promise<string[]> => {
