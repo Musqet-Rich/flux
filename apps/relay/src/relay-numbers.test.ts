@@ -8,6 +8,7 @@ test('the numbers are those of the design (2-messages-versions, 2.2)', () => {
   expect(relayNumbers).toEqual({
     guests: 32,
     guestsPerAddress: 16,
+    lastGuest: 2 ** 32 - 1,
     connectionsPerMinute: 30,
     openPerAddress: 128,
     waitingForGuest: 8 * 1024 * 1024,

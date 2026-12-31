@@ -15,6 +15,8 @@ export interface RoomOptions {
   // One that has more than the second all the same is cut off.
   waitingForHost: number;
   mostForHost: number;
+  // The highest guest number. At least `guests`, or there may be none to give.
+  lastGuest: number;
 }
 
 interface Host extends Waiter {
@@ -45,6 +47,9 @@ export class RelayRoom {
   readonly #guests = new Map<number, Guest>();
   readonly #options: RoomOptions;
   readonly #backlog: Backlog;
+  #nextGuest = 1;
+  // The numbers that were taken when the count last started again.
+  #passedOver: ReadonlySet<number> = new Set();
 
   constructor(options: RoomOptions, backlog: Backlog) {
     this.#options = options;
@@ -90,7 +95,8 @@ export class RelayRoom {
     this.#tellGuests('host_left');
   }
 
-  addGuest(number: number, address: string, peer: Peer): Guest {
+  addGuest(address: string, peer: Peer): Guest {
+    const number = this.#newNumber();
     const guest: Guest = {
       number,
       address,
@@ -110,7 +116,9 @@ export class RelayRoom {
   }
 
   removeGuest(guest: Guest): void {
-    if (!this.#guests.delete(guest.number)) return;
+    // Its number may be somebody else's by now.
+    if (this.#guests.get(guest.number) !== guest) return;
+    this.#guests.delete(guest.number);
     this.#host?.peer.send(notice({ type: 'guest_left', guest: guest.number }));
   }
 
@@ -179,6 +187,23 @@ export class RelayRoom {
     if (guest.forHost > mostForHost) this.#giveUp(guest);
     else if (holder === guest) this.#backlog.hold(guest, cost);
     return undefined;
+  }
+
+  // One host never gets the same number for two guests: its `drop` or frame for the first, if late,
+  // would reach the second. What a host says counts only while it is the host of this room, so the
+  // count may start again once it is not. It can connect again at once.
+  #newNumber(): number {
+    for (;;) {
+      if (this.#nextGuest > this.#options.lastGuest) {
+        this.#host?.giveUp();
+        this.#nextGuest = 1;
+        // Also once those guests have left: the next host may have heard of them.
+        this.#passedOver = new Set(this.#guests.keys());
+      }
+      const number = this.#nextGuest;
+      this.#nextGuest += 1;
+      if (!this.#passedOver.has(number)) return number;
+    }
   }
 
   // The guest may have left already, with its data still waiting for the host.

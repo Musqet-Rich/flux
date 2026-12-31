@@ -8,6 +8,7 @@ import type { Peer, Sending } from '../src/peer.ts';
 export const numbers: RoomsOptions = {
   guests: 3,
   guestsPerAddress: 2,
+  lastGuest: 1000,
   // One waiting message of n bytes counts as 1024 + n.
   waitingForGuest: 3000,
   waitingForHost: 3000,
