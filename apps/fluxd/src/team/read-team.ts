@@ -50,10 +50,11 @@ const some = (names: readonly string[]): string => {
   return `${names.slice(0, mostNamed).join('; ')}${more > 0 ? `; and ${String(more)} more` : ''}`;
 };
 
-const settledWords = (reader: Reader, settled: readonly SessionRow[]): string => {
-  const waiting = settled.flatMap((row) => {
-    const count = (reader.news.get(row.session) ?? []).length;
-    return count === 0 ? [] : [`${shownTitle(row)}, id ${row.session} (${String(count)})`];
+const settledWords = ({ log, news }: Reader, settled: readonly string[]): string => {
+  const waiting = settled.flatMap((session) => {
+    const count = (news.get(session) ?? []).length;
+    const row = count === 0 ? undefined : team.row(log, session);
+    return row ? [`${shownTitle(row)}, id ${session} (${String(count)})`] : [];
   });
   return [
     `Settled, and not listed: ${String(settled.length)}.`,
@@ -84,12 +85,8 @@ export const readTeam = (
   { room = readLimits.answer, counted = countWords }: How = {},
 ): TeamAnswer => {
   const { log, box, manager } = reader;
-  const all = team.under(log, team.nameFor(log, manager));
-  const settled = all.filter((row) => !team.isOpen(row));
-  const members = membersOf(
-    reader,
-    all.filter((row) => team.isOpen(row)),
-  );
+  const { open, settled } = team.under(log, team.nameFor(log, manager));
+  const members = membersOf(reader, open);
   const last = [settledWords(reader, settled), ...aloneWords(reader), boxLine.line(log, box)];
   const taken = last.join('\n').length + forRest + forEach * members.length;
   const parts = members.flatMap(({ head, builders, reports }) => [head, ...builders, ...reports]);

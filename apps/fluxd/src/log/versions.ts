@@ -25,6 +25,9 @@ const hasKey = (one: Entry): one is Entry & KnownEntry =>
 const keyOf = (one: Entry): string | null =>
   hasKey(one) ? (entryKinds.valueKey(one) ?? null) : null;
 
+const inForceOf =
+  'SELECT log, seq, text FROM d_in_force JOIN entries USING (log, seq) WHERE kind = ?';
+
 export const versions = ({ sql }: LogFile): Versions => ({
   keyOf,
 
@@ -44,12 +47,12 @@ export const versions = ({ sql }: LogFile): Versions => ({
     return row && stored.sound(row);
   },
 
+  // Two questions, as with "this session or any" SQLite would go through all of the kind for each session.
   inForce: (kind, session) =>
-    sql(
-      `SELECT log, seq, text FROM d_in_force JOIN entries USING (log, seq)
-       WHERE kind = ?1 AND (?2 IS NULL OR session = ?2) ORDER BY key`,
+    (session === undefined
+      ? sql(`${inForceOf} ORDER BY key`).all(kind)
+      : sql(`${inForceOf} AND session = ? ORDER BY key`).all(kind, session)
     )
-      .all(kind, session ?? null)
       .map((row) => stored.sound(row))
       .filter((one) => entryKinds.understands(one)),
 });
