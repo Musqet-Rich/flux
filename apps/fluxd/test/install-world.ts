@@ -30,16 +30,18 @@ export interface InstallWorld {
   readonly type: (how?: Typed) => Promise<Ended>;
   readonly start: (how?: Typed) => Started;
   // The whole of it.
-  readonly script: (version?: string) => Buffer;
+  readonly script: (version?: string, installer?: string) => Buffer;
   // Runs the installer alone, in a temp folder that stays.
   readonly direct: (how?: Typed) => Promise<Ended>;
-  // Publishes this version with this program, or with one that only notes what it is asked to do.
-  readonly publish: (version?: string, program?: string) => void;
+  // Publishes this version with this program, or with one that only notes what it is asked to do, and with
+  // the starter of this world or another one.
+  readonly publish: (version?: string, program?: string, by?: string) => void;
   // From now on that program does nothing that it is asked to do.
   readonly refuse: () => void;
   // What that program was asked to do.
   readonly asked: () => string[];
-  // What is left in the folder for temp files.
+  // The folder for temp files, and what is left in it.
+  readonly temp: string;
   readonly left: () => string[];
   // All in the home folder but what the tests put there.
   readonly made: () => string[];
@@ -84,17 +86,18 @@ export const installWorld = async (installer: string): Promise<InstallWorld> => 
   const start = installStarter({ ...here, version, github, path: `${path}:${places.bin}` });
   const world: InstallWorld = {
     home,
+    temp,
     places,
     data: join(home, '.fluxd'),
     github,
     starter,
     path,
     launchctl,
-    script: (one = version) =>
-      Buffer.from(installScript({ version: one, node: '24.11.0', starter, installer })),
+    script: (one = version, by = installer) =>
+      Buffer.from(installScript({ version: one, node: '24.11.0', starter, installer: by })),
     type: (how) => world.start(how).ended,
     start: ({ shell = '/bin/sh', args = [], bytes, after = '', ...how } = {}) => {
-      const script = world.script(how.version).subarray(0, bytes);
+      const script = world.script(how.version, how.installer).subarray(0, bytes);
       const input = Buffer.concat([script, Buffer.from(after)]);
       return start(shell, ['-s', '--', ...args], input, how);
     },
@@ -103,11 +106,11 @@ export const installWorld = async (installer: string): Promise<InstallWorld> => 
       writeFileSync(join(folder, 'install.mjs'), installer);
       return start(process.execPath, [join(folder, 'install.mjs'), ...args], '', how).ended;
     },
-    publish: (one = version, program = noting(one, log)) => {
+    publish: (one = version, program = noting(one, log), by = starter) => {
       const files = new Map([
         ...madeRelease.files,
         ['fluxd.mjs', madeRelease.bytesOf(program)] as const,
-        ['starter.sh', madeRelease.bytesOf(starter)] as const,
+        ['starter.sh', madeRelease.bytesOf(by)] as const,
       ]);
       github.publish(one, { files });
     },

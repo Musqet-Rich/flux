@@ -65,11 +65,18 @@ test('the home folder written another way is the same one', async () => {
 
 test('a damaged one: what it says is a way out', async () => {
   const world = await installed();
-  const { program, versions } = world.places;
+  const { program, versions, list } = world.places;
   writeFileSync(join(versions, version, 'licences.txt'), 'changed');
+  expect(await refused(world)).toContain('Try this first: fluxd update');
+  // One without a list is from no installer, so none mends it.
+  rmSync(list);
   const says = await refused(world);
-  expect(says).toContain(`again:\n  mv '${program}' '${program}.damaged'\n`);
-  renameSync(program, `${program}.damaged`);
+  expect(says).toContain(`that is not older:\n  mv '${program}' '${program}.damaged'\n`);
+  // There can be some from before.
+  mkdirSync(`${program}.damaged`);
+  mkdirSync(`${program}.damaged-2`);
+  expect(await refused(world)).toContain(`mv '${program}' '${program}.damaged-3'\n`);
+  renameSync(program, `${program}.damaged-3`);
   expect((await world.type()).code).toBe(0);
   looksInstalled(world);
 });

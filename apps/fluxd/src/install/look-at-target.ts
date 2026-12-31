@@ -7,7 +7,7 @@ import { isThere } from './is-there.ts';
 import { leadsHere } from './leads-here.ts';
 import { notFromHere } from './not-from-here.ts';
 import type { Places } from './places-in.ts';
-import { type Installed, whatIsInstalled } from './what-is-installed.ts';
+import { type Installed, type ThisRelease, whatIsInstalled } from './what-is-installed.ts';
 
 const namesIn = (folder: string): string[] => {
   try {
@@ -23,14 +23,10 @@ const early = /^(?:install-list\.new|\.lock-.*)$/u;
 
 // What is there already, or nothing if fluxd can be installed here, also after an installation that was cut
 // off. Refuses if something that is not from an installer is in the way.
-export const lookAtTarget = (
-  places: Places,
-  version: string,
-  keys: readonly string[],
-): Installed | undefined => {
+export const lookAtTarget = (places: Places, release: ThisRelease): Installed | undefined => {
   const { program, inForce: file, link, list } = places;
   // Written last, so without it nothing is installed, whatever else is there.
-  if (isThere(file)) return whatIsInstalled(places, version, keys);
+  if (isThere(file)) return whatIsInstalled(places, release);
   const names = namesIn(program).filter(
     (name) => !whatStays.isOfTheSystem(name) && !early.test(name),
   );

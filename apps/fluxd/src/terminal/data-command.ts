@@ -27,6 +27,8 @@ export interface AtTerminal {
   readonly env: NodeJS.ProcessEnv;
   readonly home: string;
   readonly print: (text: string) => void;
+  // That of this machine, unless a test says another one.
+  readonly platform?: NodeJS.Platform;
   readonly warn: (sentence: string) => void;
 }
 
@@ -44,8 +46,29 @@ const show = (folder: string): string => {
   ].join('');
 };
 
+// launchd starts a service again that was only stopped.
+const wayBackOf = (
+  { env, platform }: Pick<AtTerminal, 'env' | 'platform'>,
+  folder: string,
+): string =>
+  [
+    'To go back, stop fluxd and type: fluxd data back',
+    ...(platform === 'darwin'
+      ? [
+          'If it runs as a service, type these instead, one after the other:',
+          '  fluxd service remove',
+          '  fluxd data back',
+          '  fluxd service install',
+        ]
+      : []),
+    ...((env['FLUXD_DATA'] ?? '') === ''
+      ? []
+      : [`Set FLUXD_DATA to ${folder} in that terminal first.`]),
+    '',
+  ].join('\n');
+
 // `isDone`: a move that had been cut off was brought to its end just now, which was told already.
-const setAside = (folder: string, isDone: boolean): string => {
+const setAside = (folder: string, isDone: boolean, wayBack: string): string => {
   const path = aside.set(folder);
   if (path === undefined) {
     return isDone
@@ -55,8 +78,7 @@ const setAside = (folder: string, isDone: boolean): string => {
   return `Set aside in ${path}. Only the worktrees and the shared files are still in ${folder}.
 fluxd starts there as a new box, and your devices have to be paired again.
 If the old fluxd was killed, its agents may still run. The new box does not know them, so end them yourself.
-To go back, stop fluxd and type: fluxd data back
-`;
+${wayBack}`;
 };
 
 const putBack = (folder: string, name: string | undefined): string => {
@@ -68,7 +90,10 @@ ${now}Its devices are as they were then: one that was removed since is a member 
 };
 
 // Throws a StartError if it cannot be done.
-const run = (command: DataCommand, { env, home, print, warn }: AtTerminal): void => {
+const run = (
+  command: DataCommand,
+  { env, home, print, warn, platform = process.platform }: AtTerminal,
+): void => {
   const asked = dataFolder(env, home);
   // Nothing is made only to find that there is nothing.
   if (command.type === 'show' || (command.type === 'aside' && !existsSync(asked))) {
@@ -77,7 +102,11 @@ const run = (command: DataCommand, { env, home, print, warn }: AtTerminal): void
   }
   const wasMoving = moveMark.isThere(asked);
   const folder = openDataFolder(env, home, warn, command.type === 'back');
-  print(command.type === 'aside' ? setAside(folder, wasMoving) : putBack(folder, command.name));
+  print(
+    command.type === 'aside'
+      ? setAside(folder, wasMoving, wayBackOf({ env, platform }, folder))
+      : putBack(folder, command.name),
+  );
 };
 
 export const dataCommand: { read: typeof read; run: typeof run } = { read, run };

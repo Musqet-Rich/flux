@@ -6,8 +6,8 @@ import { installWorld, type InstallWorld } from './install-world.ts';
 // Whoever changes the installation counts anew, so that no step is left out. Up to the first here all is
 // in the folder for temp files.
 const first = 29;
-const last = 138;
-const lastThatTakesRoom = 23;
+const last = 142;
+const lastThatTakesRoom = 24;
 
 // All from the one to the other, some in each part and from everywhere.
 const inParts = (from: number, to: number, many: number): { first: number; steps: number[] }[] =>

@@ -18,16 +18,8 @@ const beforeOf = (
 ): InstalledVersion | undefined =>
   [current, before].find((one) => one?.version === running) ?? current;
 
-// For who has the lock: puts a version in force by one rename. Throws what the system says if that was not
-// done, and then all is as it was.
-const put = (program: string, now: ProgramNow, next: InstalledVersion, running: string): void => {
-  // It was done before, and only the restart is missing.
-  if (now.says.current.version === next.version) return;
-  const text = inForce.change(now.text, {
-    current: next,
-    before: beforeOf(now.says, running),
-    highest: next.version,
-  });
+// By one rename. Throws what the system says if that was not done, and then all is as it was.
+const write = (program: string, text: string): void => {
   try {
     writeWhole(join(program, 'in-force'), text);
   } catch (error) {
@@ -37,4 +29,20 @@ const put = (program: string, now: ProgramNow, next: InstalledVersion, running: 
   }
 };
 
-export const switchVersion: { isBelow: typeof isBelow; put: typeof put } = { isBelow, put };
+// For who has the lock: puts a version in force, or throws as `write` does.
+const put = (program: string, now: ProgramNow, next: InstalledVersion, running: string): void => {
+  // It was done before, and only the restart is missing.
+  if (now.says.current.version === next.version) return;
+  const text = inForce.change(now.text, {
+    current: next,
+    before: beforeOf(now.says, running),
+    highest: next.version,
+  });
+  write(program, text);
+};
+
+export const switchVersion: {
+  isBelow: typeof isBelow;
+  put: typeof put;
+  write: typeof write;
+} = { isBelow, put, write };

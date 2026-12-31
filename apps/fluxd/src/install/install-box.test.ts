@@ -156,6 +156,15 @@ test.each([
   },
 );
 
+test('for data of a later form it also names the line of a later release', async () => {
+  const later = 'Or take the line of a later release.\n';
+  const world = await boxed({ 'data-format': '2\n' });
+  expect(await refused(world)).toContain(later);
+  expect(await refused(world, { args: ['--keep-box'] })).toContain(later);
+  writeFileSync(join(world.data, 'data-format'), '0\n');
+  expect(await refused(world)).not.toContain(later);
+});
+
 test.each(['darwin', 'linux'] as const)(
   'on %s a box that a fluxd runs on is neither kept nor set aside',
   async (platform) => {

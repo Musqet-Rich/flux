@@ -64,6 +64,30 @@ test('there and back, each with the line to type next', () => {
   expect(box.files()).toEqual(filesOf('one', '1\n'));
 });
 
+test.each([
+  ['darwin', true],
+  ['linux', false],
+] as const)('on %s the way back names the service: %j', (platform, isNamed) => {
+  box.put(filesOf('one', '1\n'));
+  let screen = '';
+  dataCommand.run(
+    { type: 'aside' },
+    {
+      env: { FLUXD_DATA: box.folder },
+      home: box.around,
+      platform,
+      warn: () => {},
+      print: (text) => {
+        screen += text;
+      },
+    },
+  );
+  const lines = '\n  fluxd service remove\n  fluxd data back\n  fluxd service install\n';
+  expect(screen.includes(lines)).toBe(isNamed);
+  // The new service takes it from there.
+  expect(screen).toContain('Set FLUXD_DATA to ');
+});
+
 test('going back says where the one is that was there until now', () => {
   box.put({ ...filesOf('one', '1\n'), ...filesOf('two', '1\n', 'data.aside-1') });
   expect(typed('back')).toContain('What was there until now is set aside in /data.aside-2.');

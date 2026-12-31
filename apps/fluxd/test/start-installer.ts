@@ -12,6 +12,8 @@ export interface Typed {
   readonly platform?: NodeJS.Platform;
   readonly uid?: number;
   readonly version?: string;
+  // Another one than the installer of that home folder.
+  readonly installer?: string;
   readonly source?: ReleaseSource;
   readonly keys?: readonly string[];
   // For `install-entry.ts`.

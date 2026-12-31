@@ -33,9 +33,10 @@ const inTheWay = (
     '',
     ...(whyNotKept === undefined
       ? ['To go on with this box:', `  ${line(boxWords.keep)}`]
-      : [`This fluxd cannot go on with it: ${whyNotKept}.`]),
+      : [`This fluxd cannot go on with it: ${whyNotKept.says}.`]),
     'To set it aside and begin as a new one (nothing is deleted, and the worktrees stay where they are):',
     `  ${line(boxWords.aside)}`,
+    ...(whyNotKept?.form === 'later' ? ['Or take the line of a later release.'] : []),
   ].join('\n');
 
 // For a folder without a box, which a new one begins in.
