@@ -8,6 +8,8 @@ const codeOf = (error: unknown): unknown =>
 // fault of ours, which is shown as it is.
 export const whyNotStarted = (error: unknown, port?: number): string | undefined => {
   if (error instanceof SettingError || error instanceof V2PortError) return error.message;
+  if (codeOf(error) === 'EADDRNOTAVAIL')
+    return 'this machine does not have the address in FLUX3_RELAY_HOST.';
   if (codeOf(error) !== 'EADDRINUSE') return undefined;
   return `port ${port ?? ''} is taken by another program. Stop that one, or set FLUX3_RELAY_PORT to a free port.`;
 };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdir, readFile, symlink } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { test } from 'node:test';
@@ -62,8 +62,6 @@ await test('all parts of a release name one version and one commit', limit, asyn
   const fluxd = make('fluxd', 'tsdown', '--out-dir', join(folder, 'fluxd'));
   const relay = make('relay', 'tsdown', '--out-dir', join(folder, 'relay'));
   const app = make('app', 'vite', 'build', '--outDir', join(folder, 'app'), '--emptyOutDir');
-  // The relay needs the packages that are installed beside it.
-  await symlink(join(root, 'apps/relay/node_modules'), join(folder, 'node_modules'));
 
   const { version } = manifest;
   assert.equal(saidBy(join(fluxd, 'fluxd.mjs')), `fluxd ${version}, commit ${commit}\n`);

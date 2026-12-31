@@ -42,6 +42,23 @@ test('with it, only the address that the proxy added counts', () => {
   expect(behindProxy()).toBe('127.0.0.1');
 });
 
+test.each(['10.0.0.2', '::ffff:172.18.0.2', '100.64.0.2', 'fd00::2', 'fe80::2%eth0', '::1'])(
+  'a proxy at %s is believed',
+  (proxy) => {
+    expect(addressKey(from(proxy, '198.51.100.7'), true)).toBe('198.51.100.7');
+  },
+);
+
+test.each([
+  ['192.0.2.1', '192.0.2.1'],
+  ['::ffff:192.0.2.1', '192.0.2.1'],
+  ['172.32.0.1', '172.32.0.1'],
+  ['2001:db8:1:2::9', '2001:db8:1:2::/64'],
+])('whoever comes from the internet, %s, counts as %s, whatever it says', (own, key) => {
+  for (const made of ['198.51.100.7', '10.0.0.1', '2001:db8:9:9::1', undefined])
+    expect(addressKey(from(own, made), true)).toBe(key);
+});
+
 test.each(['', 'unknown', '198.51.100.7:4711', '198.51.100.7,'])(
   'an entry that is no address, %j, counts as the proxy',
   (forwarded) => {

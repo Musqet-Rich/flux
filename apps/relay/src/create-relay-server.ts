@@ -16,6 +16,8 @@ export interface RelayServerOptions {
   appFolder: string;
   // Believe X-Forwarded-For. Only behind a reverse proxy.
   trustProxy: boolean;
+  // The address to listen on, this machine only if not given.
+  host?: string;
   // For tests.
   askHost?: typeof hostProof.ask;
   numbers?: Partial<RelayNumbers>;
@@ -26,8 +28,6 @@ export interface RelayServer {
   listen: (port: number) => Promise<number>;
   close: () => Promise<void>;
 }
-
-const loopback = '127.0.0.1';
 
 const stop = async (server: Server, sockets: WebSocketServer, goodbyeMs: number): Promise<void> => {
   const closed = once(server, 'close');
@@ -61,7 +61,7 @@ export const createRelayServer = (options: RelayServerOptions): RelayServer => {
   server.on('upgrade', onUpgrade(sockets, { askHost: hostProof.ask, ...options, numbers }));
 
   const listen = async (port: number): Promise<number> => {
-    server.listen(port, loopback);
+    server.listen(port, options.host ?? '127.0.0.1');
     await once(server, 'listening');
     const bound = server.address();
     return typeof bound === 'object' && bound !== null ? bound.port : port;
