@@ -1,4 +1,4 @@
-import type { SessionRow } from '@flux/protocol';
+import type { SessionRow } from './session-row.ts';
 
 // What no manager can mend: it is about who pays, or about what is on the box itself.
 const onlyTheirs: ReadonlySet<string> = new Set([

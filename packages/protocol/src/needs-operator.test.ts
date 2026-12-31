@@ -1,7 +1,14 @@
 import { expect, test } from 'vitest';
 
-import { madeState } from '../../test/made-row.ts';
+import type { SessionState } from './session-state.ts';
 import { needsOperator } from './needs-operator.ts';
+
+const stateOf = (more: Partial<SessionState>): SessionState => ({
+  run: 'finished',
+  doing: 'none',
+  turn: { id: 'turn-1', openedBy: 'message' },
+  ...more,
+});
 
 // `why`, what its report needs, and then: with a manager, and without one.
 test.each([
@@ -26,14 +33,14 @@ test.each([
   ['from_a_later_version', undefined, false, true],
   [undefined, undefined, false, true],
 ])('needs you for %s with a report for %s', (why, reportNeeds, inTeam, alone) => {
-  const row = { state: madeState({ run: 'needs_you', why }), reportNeeds };
+  const row = { state: stateOf({ run: 'needs_you', why }), reportNeeds };
   expect([needsOperator(row, true), needsOperator(row, false)]).toEqual([inTeam, alone]);
 });
 
 test.each(['working', 'finished', 'waiting_for_account'] as const)(
   'one that is %s needs nobody, whatever its report says',
   (run) => {
-    const row = { state: madeState({ run, why: 'sign_in' }), reportNeeds: 'operator' };
+    const row = { state: stateOf({ run, why: 'sign_in' }), reportNeeds: 'operator' };
     expect([needsOperator(row, true), needsOperator(row, false)]).toEqual([false, false]);
   },
 );

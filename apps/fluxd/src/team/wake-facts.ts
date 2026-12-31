@@ -45,11 +45,25 @@ export interface RestingMember {
   readonly asks?: string | undefined;
 }
 
+// A Lead that gets nothing of what waits for it (6-director, 3.7).
+export interface StuckLead {
+  readonly of: Named;
+  readonly since: number;
+  // How it stands, in words.
+  readonly how: string;
+  // What would wake it, the oldest first.
+  readonly waiting: readonly WaitingReport[];
+  // Whether it is a cause. Not if the operator stopped it.
+  readonly wakes: boolean;
+}
+
 export interface WakeFacts {
   readonly stands: Stands;
   // The oldest first, both.
   readonly reports: readonly WaitingReport[];
   readonly orders: readonly FailedOrder[];
+  // Those the manager was not told of. Only the Director has any.
+  readonly stuck: readonly StuckLead[];
   // None while the manager waits for the operator, or if the last that it was given told of such.
   readonly resting: readonly RestingMember[];
   readonly lastGiven: number | undefined;

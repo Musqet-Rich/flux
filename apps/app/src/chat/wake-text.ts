@@ -27,12 +27,13 @@ const whomText = ({ reports }: Brings, names: Names): string | undefined => {
   return `From ${titles.join(', ')} and ${String(others)} ${others === 1 ? 'other' : 'others'}`;
 };
 
-// How many reports a message brings, how many need somebody, and from whom, in this order, as the end of
+// How many Leads get nothing, how many reports a message brings, how many need somebody, and from whom, in this order, as the end of
 // it may not fit.
 const brought = (brings: Brings, names: Names): string => {
-  const { reports, lacking, orders } = brings;
+  const { reports, lacking, orders, stuck } = brings;
   const count = reports.length + lacking;
   const what = [
+    stuck === 0 ? undefined : `${countOf(stuck, 'Lead')} ${stuck === 1 ? 'gets' : 'get'} nothing`,
     count === 0 ? undefined : countOf(count, 'report'),
     needText(brings),
     orders === 0 ? undefined : `${countOf(orders, 'order')} came to nothing`,

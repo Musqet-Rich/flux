@@ -100,3 +100,12 @@ test('it asks again only of those above a session that something came of', async
   await looks(world, 1);
   expect(asked(counted.calls())).toHaveLength(9);
 });
+
+test('of a Lead that is settled nothing is asked at each look', async () => {
+  const { world, counted, leads: all } = await bigTeam();
+  for (const lead of all) world.settle(lead);
+  await looks(world, 2);
+  counted.calls();
+  await looks(world, 10);
+  expect(counted.calls().filter((one) => !one.startsWith('values session.state '))).toEqual([]);
+});

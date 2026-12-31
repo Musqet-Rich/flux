@@ -1,6 +1,6 @@
 import { setApart } from './set-apart.ts';
 import { timeAgo } from '../time-ago.ts';
-import type { FailedOrder, Named, RestingMember, WaitingReport } from './wake-facts.ts';
+import type { FailedOrder, Named, RestingMember, StuckLead, WaitingReport } from './wake-facts.ts';
 import type { Fits } from './what-fits.ts';
 
 const whom = { none: 'nobody', manager: 'its manager', operator: 'the operator' };
@@ -69,6 +69,39 @@ const restLines = (resting: readonly RestingMember[]): string[] => {
   ];
 };
 
+const stuckLine = ({ of, how, waiting }: StuckLead, now: number): string => {
+  const [first] = waiting;
+  const count = waiting.length === 1 ? '1 report waits' : `${String(waiting.length)} reports wait`;
+  const oldest =
+    first === undefined
+      ? ''
+      : `, the oldest ${timeAgo(first.at, now)}, from the ${nameOf(first.from)}`;
+  return `- ${nameOf(of)}: ${how}. ${count} for it${oldest}.`;
+};
+
+const stuckLines = (stuck: readonly StuckLead[], now: number): string[] => {
+  const those = stuck.filter(({ wakes }) => wakes);
+  const stopped = stuck.filter(({ wakes }) => !wakes);
+  return [
+    ...(those.length > 0
+      ? [
+          [
+            'These Leads get nothing of what waits for them. See what you can do, or answer in their place:',
+            ...those.map((one) => stuckLine(one, now)),
+          ].join('\n'),
+        ]
+      : []),
+    ...(stopped.length > 0
+      ? [
+          [
+            'Only for you to know, as the operator stopped them. Leave them unless they ask:',
+            ...stopped.map((one) => stuckLine(one, now)),
+          ].join('\n'),
+        ]
+      : []),
+  ];
+};
+
 const counted = (count: number, one: string, many: string): string =>
   count === 1 ? `1 more ${one}` : `${String(count)} more ${many}`;
 
@@ -83,12 +116,20 @@ const moreLines = ({ orders, reports }: Fits<unknown, unknown>['more']): string[
   return [`Not in this message, and still to come: ${left.join(' and ')}.`];
 };
 
+// What stands in front of the reports, always whole.
+interface Beside {
+  readonly stuck: readonly StuckLead[];
+  readonly resting: readonly RestingMember[];
+  readonly now: number;
+}
+
 // All that a wake says, but for the line in front that names Flux.
 const all = (
   { orders, reports, more }: Fits<WaitingReport, FailedOrder>,
-  resting: readonly RestingMember[],
+  { stuck, resting, now }: Beside,
 ): string =>
   [
+    ...stuckLines(stuck, now),
     ...restLines(resting),
     ...(orders.length > 0
       ? [['These orders of yours came to nothing:', ...orders.map(({ text }) => text)].join('\n')]

@@ -1,14 +1,18 @@
 import type { Notifications, PushNotice, SessionRow, SessionState } from '@flux/protocol';
 
-import { cutText } from '../cut-text.ts';
 import { isQuiet } from './is-quiet.ts';
+import { pushTitle } from './push-title.ts';
+import type { Whose } from './whose-it-is.ts';
 
 export interface JudgeOptions {
   // This box.
   self: string;
   // Since when the session is as it is. A mark from before that is about something else.
   since: number;
+  whose: Whose;
   setting: Notifications;
+  // Its agent told the phone itself in its last turn what it wanted to be known.
+  hasTold?: boolean;
   now: number;
 }
 
@@ -50,27 +54,26 @@ const sortsOf = ({ queued }: SessionRow, state: SessionState): Sort[] => {
 const isSeen = ({ seen, stamps }: SessionRow, { turn }: SessionState, since: number): boolean =>
   typeof turn?.id === 'string' && seen === turn.id && (stamps?.seen ?? 0) >= since;
 
-// The longest that a phone shows, and little enough for one message in any language.
-const mostTitle = 120;
-const titleOf = (title: string): string =>
-  cutText(title.replaceAll(/[\p{Cc}\s]+/gu, ' ').trim(), mostTitle) || 'A session';
-
 // What is to be sent about a session as it is now: nothing, nothing before quiet hours are over, or
-// this (3-security, 3.8). A session that reports to another is for that one to look after.
+// this (3-security, 3.8). A session with a manager is for that one to look after. If it has none that could
+// answer, what it needs is for the operator, but nobody asked to hear that it has finished.
 export const judgePush = (
   row: SessionRow,
-  { self, since, setting, now }: JudgeOptions,
+  { self, since, whose, setting, hasTold = false, now }: JudgeOptions,
 ): 'nothing' | 'wait' | PushNotice => {
-  const { session, state, owner, deleted, reportsTo } = row;
+  const { session, state, owner, deleted } = row;
   if (!state || owner !== self) return 'nothing';
-  if (typeof deleted === 'number' || typeof reportsTo === 'string') return 'nothing';
+  if (typeof deleted === 'number' || whose === 'manager') return 'nothing';
   if (isSeen(row, state, since)) return 'nothing';
-  const sort = sortsOf(row, state).find((one) => setting[one] === true);
+  const sorts = sortsOf(row, state).filter((one) => whose === 'operator' || one === 'needs-you');
+  // Nobody chose that it fails, so that is told in any case.
+  if (hasTold && (state.run === 'finished' || state.why === 'question')) return 'nothing';
+  const sort = sorts.find((one) => setting[one] === true);
   if (sort === undefined) return 'nothing';
   // What only tells that something went well is no use hours later.
   if (isQuiet(setting, now)) return sort === 'needs-you' ? 'wait' : 'nothing';
   return {
-    title: titleOf(row.title),
+    title: pushTitle(row.title),
     text: words[sort] ?? needs.get(state.why ?? '') ?? 'It needs you.',
     tag: `${session}/${state.turn?.id ?? ''}`,
     session,

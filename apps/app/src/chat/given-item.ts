@@ -36,13 +36,14 @@ const bringsOf = ({ item, reports }: GivenFacts): Brings => {
     reports: here,
     lacking: named.length - here.length,
     orders: (item?.orders ?? []).length,
+    stuck: (item?.stuck ?? []).length,
   };
 };
 
-// One that names no order and no report that wakes a manager (6-director, 3.3). With a report that is not
+// One that names no order, no Lead that gets nothing and no report that wakes a manager (6-director, 3.3). With a report that is not
 // here nobody can tell.
-const isAtRest = ({ reports, lacking, orders }: Brings): boolean =>
-  orders + lacking === 0 &&
+const isAtRest = ({ reports, lacking, orders, stuck }: Brings): boolean =>
+  orders + stuck + lacking === 0 &&
   reports.every(({ report }) => report.kind === 'progress' && !needsSomebody(report));
 
 // What a chat shows of a message that the agent was given.

@@ -530,8 +530,9 @@
     {
       "reader": "entry",
       "of": "note",
-      "good": { "text": "Cleared", "history": "h2" },
+      "good": { "text": "Cleared", "history": "h2", "push": "t1" },
       "bad": {
+        "push": ["a b", 5],
         "text": [5, null],
         "history": ["a b", 5]
       }
@@ -2029,11 +2030,14 @@
         "turn": "t1",
         "reports": [{ "id": "r1" }],
         "orders": [{ "id": "c1" }],
+        "stuck": [{ "id": "boxA-boxA_boxA-boxA_01-s1" }],
         "message": null
       },
       "bad": {
         "orders": ["c1", 5, ["c1"]],
         "orders.0.id": ["", 5, null],
+        "stuck": ["s1", 5],
+        "stuck.0.id": ["", 5, null, "s1"],
         "what": ["", 5, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
         "onlyToKnow": ["yes", 1],
         "sentTo": [-1, 1.5, "3"]

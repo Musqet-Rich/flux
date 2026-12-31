@@ -26,6 +26,8 @@ export interface Brings {
   lacking: number;
   // How many orders came to nothing.
   orders: number;
+  // How many Leads get nothing of what waits for them.
+  stuck: number;
 }
 
 // `work`: about the work that the agent was at, from before Flux said which.
