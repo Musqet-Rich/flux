@@ -38,7 +38,7 @@ const lineOf = ({ kind, body }: KnownEntry, store: Store, nameOf?: NameOf): Line
     files.length === 0 ? body.text : `${body.text}\nWith files:\n${whereFilesAre(files, store)}`;
   const name = nameOf?.(body.from);
   if (name !== undefined) return { who: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, text };
-  if (body.from === 'operator') return { who: 'The person', text };
+  if (body.from === 'operator') return { who: 'The operator', text };
   return { who: body.from === 'flux' ? 'Flux' : 'Another session', text };
 };
 

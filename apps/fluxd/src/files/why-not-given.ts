@@ -10,7 +10,7 @@ const words = {
     ),
   outside: () =>
     new RepoError(
-      'This file is outside the folder of this session, the shared files folder and the folder for temporary files. Copy it into one of them first, if the person is to have it.',
+      'This file is outside the folder of this session, the shared files folder and the folder for temporary files. Copy it into one of them first, if the operator is to have it.',
       'not_found',
     ),
   // With no word of a copy, or the agent would take it round this.
@@ -25,11 +25,11 @@ const words = {
     new RepoError('This is no file that can be copied, but a pipe, a socket or a device.'),
   secrets: () =>
     new RepoError(
-      'The name of this file, or of its folder, says that it holds passwords or keys, so Flux does not send it. Tell the person where it is.',
+      'The name of this file, or of its folder, says that it holds passwords or keys, so Flux does not send it. Tell the operator where it is.',
     ),
   hidden: () =>
     new RepoError(
-      'Outside a repo, Flux sends nothing whose name, or whose folder, begins with a dot, nothing from node_modules, and nothing from the private folders of the person. Tell the person where it is.',
+      'Outside a repo, Flux sends nothing whose name, or whose folder, begins with a dot, nothing from node_modules, and nothing from the private folders of the operator. Tell the operator where it is.',
     ),
   shut: () => new RepoError('Flux may not read this file: it is shut for it.'),
   unread: () => new RepoError('Flux could not read this file from the disk.'),

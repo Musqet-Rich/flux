@@ -51,8 +51,17 @@ test('what it left running goes on if a message opens the session again, and not
   expect(whatBecomes('settle', held, from)).toContain('What it left running is stopped.');
 });
 
-const pull = (state: 'merged' | 'open') =>
-  ({ id: 'example.invalid/a#1', state, head: 'abc', waits: false }) as const;
+const pull = (state: 'merged' | 'open', waits = false) =>
+  ({ id: 'example.invalid/a#1', state, head: 'abc', waits }) as const;
+
+test('a wait for a pull request ends with it, but not if a message opens the session again', () => {
+  const pullRequests = [pull('open', true)];
+  const ends = 'It no longer waits for its pull request.';
+  expect(whatBecomes('settle', row({ pullRequests }), from)).toBe(ends);
+  expect(whatBecomes('delete', row({ pullRequests }), from)).toBe(ends);
+  expect(whatBecomes('settle', row({ pullRequests }, { queued: 1 }), from)).not.toContain(ends);
+  expect(whatBecomes('settle', row({ pullRequests: [pull('open')] }), from)).not.toContain(ends);
+});
 
 test('a worktree goes by the rules for one session', () => {
   const repo = { remote: 'example.invalid/a', folder: null };

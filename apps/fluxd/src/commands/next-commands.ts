@@ -28,7 +28,7 @@ const goOn = (log: SessionLog, { attachments, newId }: SessionParts): Outcome =>
   return {
     entries: [
       ...freed,
-      turnEntries.carryOn(log, newId(), { why: 'The person wants you to go on.', isGone: false }),
+      turnEntries.carryOn(log, newId(), { why: 'The operator wants you to go on.', isGone: false }),
     ],
     session,
   };

@@ -93,7 +93,7 @@ test('told to go on after a turn that finished, it hears nothing of a report', a
   box.command('session.continue', {}, { to: session });
   await box.turns(session, 2);
   const text = box.bodies('msg.user', session).at(-1)?.text;
-  expect(text).toContain('The person wants you to go on.');
+  expect(text).toContain('The operator wants you to go on.');
   expect(text).not.toContain('it was not kept');
 });
 

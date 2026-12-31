@@ -6,7 +6,7 @@ import type { SessionLog } from './session-log.ts';
 
 const goOn = 'Now carry on where you stopped.';
 const goByThePerson =
-  'Do not go on with your last work by yourself: go by what the person says next.';
+  'Do not go on with your last work by yourself: go by what the operator says next.';
 
 const placeOf = (folder: string, branch: string): string =>
   `This is from Flux. From now on you work in the folder ${folder}, on the branch "${branch}". It is a worktree for this session alone. What you were told about your folder before is out of date, and what you had changed there without a commit is not here.`;

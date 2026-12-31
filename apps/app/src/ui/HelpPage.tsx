@@ -6,6 +6,7 @@ import { boxInfo } from '../model/box-info.ts';
 import { boxChoices } from '../new/box-choices.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { fluxVersion } from '../page/flux-version.ts';
+import { HelpTeam } from './HelpTeam.tsx';
 import { OptField } from './OptField.tsx';
 import { ReportProblem } from './ReportProblem.tsx';
 
@@ -41,6 +42,7 @@ export const HelpPage = ({ parts: { connection } }: { parts: AppParts }): ReactE
         The left is what you pick, the middle is the conversation, and the right is the details of
         whatever you picked.
       </p>
+      <HelpTeam />
       <h4>Something does not work</h4>
       <p className="muted">This app is Flux {fluxVersion}.</p>
       {all.length > 1 ? (

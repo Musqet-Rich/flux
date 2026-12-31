@@ -42,7 +42,7 @@ test('after a Stop nothing is made until the person writes, and then the worktre
   expect(starts.at(-1)?.folder).toBe(PLACE);
   const [text = ''] = oursIn(box, session);
   expect(text).toContain(PLACE);
-  expect(text).toContain('go by what the person says next');
+  expect(text).toContain('go by what the operator says next');
   expect(text).not.toContain(goOn);
 });
 
@@ -73,7 +73,7 @@ test('if the message after a Stop is taken out again, the agent waits for the ne
 const failure = { how: 'failed', why: 'other', reason: 'made up' } as const;
 test.each<[string, Step, string, string]>([
   ['a question', say('Which colour?'), 'question', goOn],
-  ['a failure', { do: 'end-turn', as: failure }, 'failed', 'go by what the person says next'],
+  ['a failure', { do: 'end-turn', as: failure }, 'failed', 'go by what the operator says next'],
 ])('%s at the end of that turn waits for the person first', async (_, last, why, words) => {
   const { box, asked, made } = await worktreeWorld([ask, last]);
   const { session } = box.open('go');

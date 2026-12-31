@@ -9,7 +9,7 @@ const refuse = (text: string): ToolAnswer => ({ text, failed: true });
 
 const noPath = 'The path could not be read. Give the path of one file, as text.';
 const noNote = 'The note could not be read. Give one line of text, or leave it out.';
-const isFull = 'The disk of this box is full, so the file was not sent. Tell the person.';
+const isFull = 'The disk of this box is full, so the file was not sent. Tell the operator.';
 
 const isNote = (note: unknown): note is string | null | undefined =>
   (note ?? null) === null || typeof note === 'string';
@@ -45,7 +45,7 @@ const use: FluxTool['use'] = async (place, { path, note }) => {
     const file = await place.give(path);
     await send(place, file, shownNote(note ?? ''));
     return {
-      text: `The person can download it now. It is in the shared files folder as ${JSON.stringify(file.path)}. If you change your own copy, send it again.`,
+      text: `The operator can download it now. It is in the shared files folder as ${JSON.stringify(file.path)}. If you change your own copy, send it again.`,
       failed: false,
     };
   } catch (error) {
@@ -59,7 +59,7 @@ const use: FluxTool['use'] = async (place, { path, note }) => {
 export const sendFileTool: FluxTool = {
   name: 'flux_send_file',
   about: (sharedFolder) =>
-    `Give the person a file of any size: a report, a picture, or anything you made for them. They see it in the chat and download it to their phone or computer. All such files are in the shared files folder of this box: ${sharedFolder}. You may write yours there yourself. One from the folder you work in, or from the temporary files, is copied there under a name that is free. All sessions share that folder, so leave alone what is not yours. Not for passwords or keys.`,
+    `Give the operator, the person you work for, a file of any size: a report, a picture, or anything you made for them. They see it in the chat and download it to their phone or computer. All such files are in the shared files folder of this box: ${sharedFolder}. You may write yours there yourself. One from the folder you work in, or from the temporary files, is copied there under a name that is free. All sessions share that folder, so leave alone what is not yours. Not for passwords or keys.`,
   input: {
     type: 'object',
     properties: {
