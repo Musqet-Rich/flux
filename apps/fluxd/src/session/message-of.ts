@@ -21,7 +21,7 @@ interface Around {
 // The item once more, naming what the handover says as well. If it is not read after all, it comes back or
 // goes, and names nothing then.
 const naming = (log: SessionLog, { id }: QueueItem, { reports }: Handover): Draft[] => {
-  const body = log.given().find((one) => one.id === id);
+  const body = log.givenOne(id);
   if (!body || reports.length === 0) return [];
   const isNamed = new Set(reports.map((one) => one.id));
   const others = (body.reports ?? []).filter((one) => !isNamed.has(one.id));

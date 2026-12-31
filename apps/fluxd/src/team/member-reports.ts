@@ -5,7 +5,7 @@ import { timeAgo } from '../time-ago.ts';
 import type { Part } from './fit-parts.ts';
 import { openQuestion } from './open-question.ts';
 import type { Reader } from './reader.ts';
-import { type ReportEntry, reportsOf } from './reports-of.ts';
+import type { ReportEntry } from './reports-of.ts';
 import { setApart } from './set-apart.ts';
 
 const whom = { none: 'nobody', manager: 'its manager', operator: 'the operator' };
@@ -63,11 +63,12 @@ export const memberReports = (
     });
   const isHere = ({ body }: ReportEntry): boolean => elsewhere?.has(body.id) !== true;
   const isNew = news.get(session) ?? [];
-  const last = isNew.length > 0 ? [] : reportsOf(log, session).slice(-1);
+  // Only that one is read, of the hundreds that a session may have.
+  const [newest] = isNew.length > 0 ? [] : log.newest('report', session);
   const shown = [
     ...toShow(isNew, false),
     ...toShow(
-      last.filter((one) => isHere(one)),
+      [newest ?? []].flat().filter((one) => isHere(one)),
       true,
     ),
   ];

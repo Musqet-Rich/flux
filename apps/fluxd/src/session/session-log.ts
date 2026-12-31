@@ -56,6 +56,8 @@ export interface SessionLog {
   readonly waiting: () => QueueItem[];
   // The messages that an agent was given last, whatever came of them. Not the reports that it read itself.
   readonly given: () => QueueItem[];
+  // The one of this id, if it is among them.
+  readonly givenOne: (id: string) => QueueItem | undefined;
   // The ids of those that were taken out of the queue. No agent has read them.
   readonly removed: () => string[];
   // All that the chat shows, the newest first. It is read from the log as far as somebody asks.
@@ -92,6 +94,8 @@ const partOf = (session: string): number =>
 
 // Such an item brought the agent nothing.
 const reportsRead = 'reports_read' satisfies FluxItem;
+const isGiven = ({ status, what }: QueueItem): boolean =>
+  status === 'given' && what !== reportsRead;
 
 // Whether a session of this state is to work in a worktree that it does not have: as it was opened, or
 // as its agent asked for one.
@@ -104,7 +108,10 @@ const ownerOf = (log: SessionParts['log'], session: string): { box: string; term
   return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
 };
 
-type Queued = Pick<SessionLog, 'queue' | 'toKnow' | 'sentAt' | 'waiting' | 'given' | 'removed'>;
+type Queued = Pick<
+  SessionLog,
+  'queue' | 'toKnow' | 'sentAt' | 'waiting' | 'given' | 'givenOne' | 'removed'
+>;
 
 const queueOf = ({ log, now }: Pick<SessionParts, 'log' | 'now'>, session: string): Queued => {
   const queue = (): QueueItem[] => log.queue(session).map(({ body }) => body);
@@ -121,7 +128,11 @@ const queueOf = ({ log, now }: Pick<SessionParts, 'log' | 'now'>, session: strin
       return sent ? log.toOurs(ids.boxOf(sent.log), sent.time) : now();
     },
     waiting: () => queue().filter(({ status }) => status === 'waiting'),
-    given: () => withStatus('given').filter(({ what }) => what !== reportsRead),
+    given: () => withStatus('given').filter((one) => isGiven(one)),
+    givenOne: (id) => {
+      const one = log.queueItem(session, id)?.body;
+      return one && isGiven(one) ? one : undefined;
+    },
     removed: () => withStatus('removed').map(({ id }) => id),
   };
 };

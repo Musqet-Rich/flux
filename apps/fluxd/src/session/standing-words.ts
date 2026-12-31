@@ -43,8 +43,7 @@ const changeTo = (
 // Whether they went to the agent for good. If their message was not read, it is back in the queue, and
 // the next one starts another turn.
 const wasRead = (session: SessionLog, { message, turn }: Place): boolean =>
-  turn !== session.state()?.turn?.id &&
-  session.given().some((item) => item.id === message && item.turn === turn);
+  turn !== session.state()?.turn?.id && session.givenOne(message)?.turn === turn;
 
 const wasCompacted = (session: SessionLog, last: InstructionsGiven | null): boolean =>
   (session.state()?.contextCompacted ?? null) !== (last?.compacted ?? null);
