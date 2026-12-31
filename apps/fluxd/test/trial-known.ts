@@ -10,6 +10,8 @@ export interface TrialKnown {
   readonly reported: Reported;
   // Each pull request that one was told it waits for, once for each time.
   readonly waits: string[];
+  // When the account is there again, as it was said at a limit, by the ids of what was given in that turn.
+  readonly resets: Map<string, number>;
   // What a manager wrote into its notes, and when.
   // When fluxd was started again.
   readonly restarts: number[];
@@ -21,6 +23,7 @@ export const trialKnown = (): TrialKnown => ({
   texts: new Map(),
   reported: new Map(),
   waits: [],
+  resets: new Map(),
   noted: [],
   restarts: [],
 });

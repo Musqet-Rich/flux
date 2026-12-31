@@ -3,6 +3,7 @@ import { trialGoesOn } from './trial-goes-on.ts';
 import { trialLoops } from './trial-loops.ts';
 import { trialLostWork } from './trial-lost-work.ts';
 import { trialNeeds } from './trial-needs.ts';
+import { trialResets } from './trial-resets.ts';
 import { trialStands } from './trial-stands.ts';
 import { trialWaits } from './trial-waits.ts';
 import type { Tried, Way } from './trial-ways.ts';
@@ -12,6 +13,7 @@ import type { Tried, Way } from './trial-ways.ts';
 export const trialWorkRules = (tried: Tried, ways: readonly Way[]): string[] => [
   ...trialGoesOn(tried),
   ...trialLoops(tried),
+  ...trialResets(tried),
   ...trialLostWork(tried),
   ...trialWaits(tried),
   ...trialStands(tried),

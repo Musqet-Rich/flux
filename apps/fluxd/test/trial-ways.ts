@@ -16,6 +16,8 @@ export interface Tried {
   readonly texts: ReadonlyMap<string, string>;
   // Each pull request that an agent was told it waits for, once for each time.
   readonly waits: readonly string[];
+  // When the account is there again, as an agent said at a limit, by the ids of what it was given.
+  readonly resets: ReadonlyMap<string, number>;
   // How GitHub ever showed each of them.
   readonly said: ReadonlyMap<string, ReadonlySet<string>>;
   // What a manager wrote into its notes, and when.
