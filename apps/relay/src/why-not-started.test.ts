@@ -25,6 +25,15 @@ test('a port that is taken is said, with what to do', async () => {
   );
 });
 
+test('an address that this machine does not have is said', async () => {
+  // Kept for documents, so no machine has it.
+  const server = createServer().listen(0, '192.0.2.1');
+  const [error] = await once(server, 'error');
+  expect(whyNotStarted(error, 8797)).toBe(
+    'this machine does not have the address in FLUX3_RELAY_HOST.',
+  );
+});
+
 test('a setting that is refused is said in its own words', () => {
   const v2 = thrownBy(() => relayPort({ FLUX3_RELAY_PORT: '8787' }));
   expect(whyNotStarted(v2)).toMatch(/^FLUX3_RELAY_PORT is 8787, which is V2's/u);

@@ -1,0 +1,5 @@
+# Only what the image is made of is handed to Docker.
+*
+!relay/dist/relay.mjs
+!relay/dist/licences.txt
+!app/dist

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { cp, readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { TestContext } from 'node:test';
 import { test } from 'node:test';
 
 import { built } from './built.ts';
@@ -10,15 +11,25 @@ import { startRelay } from './start-relay.ts';
 import { emptyFolder } from './test/empty-folder.ts';
 import { program } from './test/program.ts';
 
-// The built fluxd as a person has it who installed it: its files alone, and Node. Run by
-// `pnpm run e2e`, which builds first.
+// The built fluxd and relay as they are where they were installed: their files alone, and Node. Run
+// by `pnpm run e2e`, which builds first.
 
 const above = (folder: string): string[] =>
   dirname(folder) === folder ? [folder] : [folder, ...above(dirname(folder))];
 
-await test('its files alone start and reach a relay', { timeout: 30_000 }, async (t) => {
-  const { address } = await startRelay(t, {});
+// The relay from a copy of its files.
+const relayAlone = async (t: TestContext, place: string): Promise<{ address: string }> => {
+  await cp(dirname(built('relay')), place, { recursive: true });
+  assert.deepEqual((await readdir(place)).toSorted(), ['licences.txt', 'relay.mjs']);
+  const notices = await readFile(join(place, 'licences.txt'), 'utf8');
+  const packages = notices.match(/^\S+(?= \d+\.\d+\.\d+$)/gmu);
+  assert.deepEqual(packages, ['@hono/node-server', 'hono', 'ws']);
+  return startRelay(t, { FLUX3_APP_DIR: place }, join(place, 'relay.mjs'));
+};
+
+await test('the files of each start alone and reach the other', { timeout: 30_000 }, async (t) => {
   const folder = await emptyFolder(t);
+  const { address } = await relayAlone(t, join(folder, 'relay'));
   const place = join(folder, 'program');
   await cp(dirname(built('fluxd')), place, { recursive: true });
   assert.deepEqual((await readdir(place)).toSorted(), ['fluxd.mjs', 'licences.txt', 'starter.sh']);

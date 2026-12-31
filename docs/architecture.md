@@ -28,11 +28,12 @@ V2 and V3 run on one machine and share nothing. These are V3's defaults. fluxd r
 | data folder                                      | `~/.fluxd`      | `FLUXD_DATA`              | `~/.flux` |
 | folder that holds the repos                      | the home folder | `FLUXD_REPOS`             |           |
 | relay port                                       | 8797            | `FLUX3_RELAY_PORT`        | 8787      |
+| address the relay listens on                     | 127.0.0.1       | `FLUX3_RELAY_HOST`        |           |
 | relay that fluxd uses, if none is set            | Flux's own      | `FLUXD_RELAY`             |           |
 | fluxd port, for direct connections between boxes | 8798            | not built yet             | none      |
 | app dev server                                   | 5183            | `apps/app/vite.config.ts` | 5173      |
 
-The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates TLS. Behind one, set `FLUX3_TRUST_PROXY=1`: the relay then counts its limits by the address the proxy adds to `X-Forwarded-For`. Without it everybody shares one limit.
+The relay listens on 127.0.0.1 only, unless `FLUX3_RELAY_HOST` says otherwise, as in its container; a reverse proxy in front of it terminates TLS. Behind one, set `FLUX3_TRUST_PROXY=1`: the relay then counts its limits by the address the proxy adds to `X-Forwarded-For`, if the proxy is on this machine or in a private network. Without it everybody shares one limit.
 
 ## The app's connection
 
@@ -95,7 +96,8 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 
 - **Which one it is** is put into all three at the build (`scripts/stamp-build.ts`): the version of the `package.json` at the root, and the commit. A development build has no commit, and its version ends in `-dev`. `buildStamp` in the protocol package reads it. `fluxd --version` says it without touching any data, the relay in its answer at `/healthz`, and the app in Help.
 - **fluxd is `fluxd.mjs`, `licences.txt` and `starter.sh`,** and needs nothing but Node. `scripts/stand-alone.ts` fails the build if anything else stays outside, and names it. `scripts/write-licences.ts` writes the licence of each package that went in, for the app too. The two packages that `ws` would try to load are left out, so the built file loads nothing from outside itself.
-- **The relay is `relay.mjs`.** Its packages stay outside.
+- **The relay is `relay.mjs` and `licences.txt`,** in the same way: `ws`, `hono` and `@hono/node-server` are in it.
+- **The relay's image** (`apps/relay/Dockerfile`) is Node's own image by digest and copies of those two and of the built app. No command is run in it, so everything in it can be accounted for. [relay-image.md](relay-image.md) has how it is made and run, what the proxy in front has to do, and its limits. `e2e/relay-image.test.ts` holds it to that.
 - **No built file is called like one of V2.** `scripts/refuse-v2-names.ts` fails the build if one is.
 
 `.github/workflows/release.yml` starts at the tag of a candidate, such as `v3.0.0-rc.1`, and makes a draft at GitHub that has no signature, so nobody can install it. If a draft is wrong, delete it first, then run the workflow again: it makes no second one. `scripts/release/prepare-release.ts` does the work there and can be run by hand: the tag, the version and the commit have to belong together, and the commit has to be on `v3`. The manifest takes its date from the commit, so whoever builds the same commit gets the same bytes, and can compare all of it before signing. The signing is still to come.
@@ -135,7 +137,7 @@ The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SI
 
 The app has the session list, the chat with its details beside it, the search, the page for a new session, and the settings with a page for each box. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has the real way to a box only.
 
-In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
+In the relay, `create-relay-server.ts` is the whole of it on a port of this machine, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
 
 `src/start-box.ts` is the whole of fluxd in the order in which its parts need each other: the data folder, the box in it with its key, members and log, the `box.info` that begins each log (`say-box-info.ts`), with what this computer is called (`computer-name.ts`) and the models and efforts its agents list (`offered-agents.ts`, which listens to each check and each start of an agent), what mends damage, the answers, the sessions, the relay, so that whoever calls finds all that answers there, and last the terminal. It ends in the opposite order, so an open pairing is over before the relay is left, and waits until the agents are gone, so what they did last is in the log and no other fluxd gets the folder before. If one part cannot start, those before it are ended again. Agents, what they sign in with and the name of the computer are given to it from outside, by `index.ts`.
 

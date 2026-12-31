@@ -1,6 +1,8 @@
 import type { IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 
+import { isNearby } from './is-nearby.ts';
+
 // What the limits per address count under. An IPv6 address counts as its /64 block, since one
 // machine usually has all of it (2-messages-versions, 2.2). It is kept in memory only.
 
@@ -37,9 +39,12 @@ const blockOf = (address: string): string => {
 // before that came from the client. Without the setting the header is never read, or a client
 // could choose what it is counted under. An entry that is no address, such as one with a port,
 // is not believed either: each port would count as somebody new.
+//
+// Nor is anybody believed who comes from the internet. The proxy is on this machine or in a private
+// network, so that is somebody who has got past it, and who could count as another one each time.
 export const addressKey = (request: IncomingMessage, trustProxy: boolean): string => {
   const own = request.socket.remoteAddress ?? '';
-  if (!trustProxy) return blockOf(own);
+  if (!trustProxy || !isNearby(own)) return blockOf(own);
   const last = String(request.headers['x-forwarded-for'] ?? '')
     .split(',')
     .at(-1)
