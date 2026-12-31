@@ -16,6 +16,8 @@ export interface Typist {
   isPerson: boolean;
   print: (text: string) => void;
   complain: (sentence: string) => void;
+  // Breaks the line, so that nobody waits for a fluxd that hangs.
+  gone?: AbortSignal;
 }
 
 const noFluxd = new Set(['ENOENT', 'ECONNREFUSED']);
@@ -86,6 +88,9 @@ const connectTo = (
     end('it asks something, and nobody is there to answer');
     socket.destroy();
   });
+  from.gone?.addEventListener('abort', () => {
+    socket.destroy();
+  });
   socket.on('connect', () => {
     terminalSocket.send(socket, { args });
   });
@@ -116,7 +121,11 @@ const connectTo = (
 // Those that only show something.
 const asksNothing = (args: readonly string[]): boolean => {
   const command = terminalCommand(args);
-  return command?.type === 'members' || (command?.type === 'relay' && command.to === undefined);
+  return (
+    command?.type === 'members' ||
+    command?.type === 'at-work' ||
+    (command?.type === 'relay' && command.to === undefined)
+  );
 };
 
 // Has the fluxd that runs on this folder do a command, and shows what it says and asks. Gives the

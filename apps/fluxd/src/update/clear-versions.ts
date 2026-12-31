@@ -1,11 +1,12 @@
-import { lstatSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { lstatSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { errorCode } from '../error-code.ts';
 import { releaseVersion } from '../release/release-version.ts';
+import { discardFolder } from './discard-folder.ts';
 import { usedVersions } from './used-versions.ts';
 
-// As `mkdtemp` makes them for `download-release.ts` and for this.
+// As `mkdtemp` makes them for `download-release.ts` and `discard-folder.ts`.
 const leftover = /^\.new-[A-Za-z0-9]{6}$/u;
 
 const isFolder = (path: string): boolean => lstatSync(path).isDirectory();
@@ -17,13 +18,6 @@ const attempt = (act: () => void): void => {
   } catch (error) {
     if (errorCode(error) === undefined) throw error;
   }
-};
-
-// First out of its name, so that one that is cut off never leaves half a version under it.
-const discard = (versions: string, name: string): void => {
-  const away = mkdtempSync(join(versions, '.new-'));
-  renameSync(join(versions, name), away);
-  rmSync(away, { recursive: true, force: true });
 };
 
 // For who has the lock: takes away what killed updates left, and the versions that nobody needs any more.
@@ -40,7 +34,7 @@ export const clearVersions = async (versions: string, keep: ReadonlySet<string>)
   const isUsed = await usedVersions(versions);
   for (const name of old.filter((one) => !isUsed(one))) {
     attempt(() => {
-      discard(versions, name);
+      discardFolder(versions, name);
     });
   }
 };

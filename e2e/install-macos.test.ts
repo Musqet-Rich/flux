@@ -55,4 +55,10 @@ await test('install.sh installs it, and launchd runs it', async (t) => {
   succeeds(installed, 'service', 'remove');
   assert.equal(existsSync(file), false);
   assert.ok(existsSync(join(data, 'key')));
+
+  succeeds(installed, 'service', 'install');
+  await pidOf(installed);
+  assert.match(succeeds(installed, 'remove'), /^fluxd is removed\.\nThe box is still in /u);
+  for (const path of [file, program, link]) assert.equal(existsSync(path), false, path);
+  assert.ok(existsSync(join(data, 'key')));
 });

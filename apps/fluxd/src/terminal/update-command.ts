@@ -1,31 +1,25 @@
 import type { BoxUpdate } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
-import { quotedTitle } from '../session/quoted-title.ts';
-import { team } from '../team/team.ts';
 import type { BoxUpdates } from '../update/box-updates.ts';
 import { CommandFailedError } from './command-failed-error.ts';
 import { moment } from './moment.ts';
+import { sessionTitles } from './session-titles.ts';
 import type { Terminal } from './terminal.ts';
+import type { TerminalCommand } from './terminal-command.ts';
 
 export interface UpdateCommandParts {
-  readonly updates: Pick<BoxUpdates, 'begin' | 'hurry' | 'underWay'> | undefined;
+  readonly updates: Pick<BoxUpdates, 'begin' | 'hurry' | 'underWay' | 'atWork'> | undefined;
   readonly store: LogStore;
 }
 
-const most = 10;
-
 const waitsFor = ({ sessions, until }: BoxUpdate, store: LogStore): string => {
   const all = sessions ?? [];
-  const lines = all
-    .slice(0, most)
-    .map((one) => `  ${quotedTitle(team.row(store, one)?.title, '') || one}`);
-  const more = all.length > most ? [`  and ${all.length - most} more`] : [];
+  const lines = sessionTitles(all, store).map((line) => `  ${line}`);
   const count = all.length === 1 ? 'one session' : `${all.length} sessions`;
   return [
     `Waiting for ${count} at work, until ${moment.write(until ?? 0)} at the latest. No new turn begins meanwhile.`,
     ...lines,
-    ...more,
     'With `fluxd update --now` it does not wait: their turns are cut, and carry on after it.',
   ].join('\n');
 };
@@ -55,13 +49,18 @@ const words = (value: BoxUpdate, store: LogStore): string | undefined => {
   return undefined;
 };
 
-// `fluxd update`, also with `--now`.
+// `fluxd update`, also with `--now`, and what it would wait for.
 export const updateCommand = async (
   terminal: Terminal,
-  isNow: boolean,
+  command: Extract<TerminalCommand, { type: 'update' | 'at-work' }>,
   { updates, store }: UpdateCommandParts,
 ): Promise<void> => {
   if (!updates) throw new CommandFailedError('this fluxd cannot be updated.');
+  if (command.type === 'at-work') {
+    for (const line of sessionTitles(updates.atWork, store)) terminal.say(line);
+    return;
+  }
+  const isNow = command.now;
   if (updates.underWay) {
     const { version } = updates.underWay;
     if (isNow && updates.hurry()) {

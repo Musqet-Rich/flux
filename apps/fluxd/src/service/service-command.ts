@@ -1,7 +1,6 @@
-import { unlinkSync } from 'node:fs';
-
 import { StartError } from '../start-error.ts';
 import type { AtService } from './at-service.ts';
+import { endService } from './end-service.ts';
 import { installService } from './install-service.ts';
 import type { InstalledProgram } from './installed-program.ts';
 import { ownService } from './own-service.ts';
@@ -18,14 +17,14 @@ const read = ([first, second, ...more]: readonly string[]): ServiceCommand | und
 
 // Ends the service and takes its file away, and nothing else.
 const remove = async (starter: string, at: AtService): Promise<void> => {
-  const { file, settings, state, trouble } = ownService(at, starter);
+  const now = ownService(at, starter);
+  const { settings, trouble } = now;
   if (trouble !== undefined) throw new StartError(`${trouble}\nNothing was changed.`);
   if (settings === undefined) {
     at.print('The service is not installed, so nothing was removed.\n');
     return;
   }
-  if (state !== undefined) await at.launchd.stop();
-  unlinkSync(file);
+  await endService(now, at.launchd);
   at.print(
     'The service is removed, and its fluxd has ended. The data and the program are still there.\n',
   );

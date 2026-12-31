@@ -1,6 +1,7 @@
 import { closeSync, openSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { lockPattern } from './lock-pattern.ts';
 import { startOfProcess } from './start-of-process.ts';
 
 // Whoever changes what is installed does it alone: an update, and the way back, which is a shell script
@@ -11,8 +12,6 @@ import { startOfProcess } from './start-of-process.ts';
 // one can be taken away by anybody at any time.
 // On Linux `ps` works out when a process started from the clock. If somebody sets that while the lock is held,
 // its holder looks like another process, and the lock is taken from it.
-
-const pattern = /^\.lock-(\d{1,10})-([A-Za-z0-9_]+)$/u;
 
 const runs = (pid: number): boolean => {
   try {
@@ -31,7 +30,7 @@ const isAlive = (pid: number, started: string): boolean =>
 const isAnyOther = (program: string, own: string): boolean => {
   let isThere = false;
   for (const name of readdirSync(program)) {
-    const [, pid, started = ''] = pattern.exec(name) ?? [];
+    const [, pid, started = ''] = lockPattern.exec(name) ?? [];
     if (pid === undefined || name === own) continue;
     if (isAlive(Number(pid), started)) isThere = true;
     else rmSync(join(program, name), { force: true });
