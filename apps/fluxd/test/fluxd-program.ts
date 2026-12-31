@@ -102,6 +102,13 @@ export const fluxdAt = (file: string): FluxdAt => ({
     ),
 });
 
+// An installed fluxd, by its starter.
+export const installedAt = (starter: string): FluxdAt => ({
+  run: (home, folder, ...args) => watched(home, folder, starter, args),
+  typed: (home, folder, line) =>
+    watched(home, folder, ...atTerminal(line.replaceAll('fluxd', `'${starter}'`))),
+});
+
 // From its sources, which takes it a while to load on a busy machine.
 export const { run: fluxdProgram, typed: typedProgram } = fluxdAt(program);
 

@@ -85,3 +85,19 @@ test.each([
   await hand.until('restart');
   expect(box.faults).toEqual([]);
 });
+
+test('the new one never came up and the operator went back: nobody is asked, and a crash after that asks', async () => {
+  const { box } = await killed('after', 'switch');
+  const hand = handUpdate();
+  const went = { from: next, since: Number.MAX_SAFE_INTEGER };
+  hand.went = went;
+  const end = await box.start(old, hand.here, went);
+  await expect.poll(box.mark).toBeUndefined();
+  expect(isAsked(box)).toBe(false);
+  expect(box.said()).toMatchObject({ state: 'taken_back', version: next, why: null });
+  await end();
+  await box.start(old, hand.here, went);
+  await expect.poll(() => isAsked(box)).toBe(true);
+  expect(box.said()?.state).toBe('taken_back');
+  expect(box.faults).toEqual([]);
+});

@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { agentsHere } from './agents-here.ts';
 import { computerName } from './computer-name.ts';
 import { type BoxOptions, startBox } from './start-box.ts';
+import { markNext } from './update/mark-next.ts';
 import { updateHere } from './update/update-here.ts';
 
 // In milliseconds.
@@ -45,7 +46,9 @@ export const runHere = async ({
     }),
   });
   console.log(`fluxd, protocol ${protocolVersion}, data folder ${box.folder}`);
-  if ((await told.promise) === 'update') {
+  if ((await told.promise) === 'signal') {
+    markNext(box.folder);
+  } else {
     console.log('fluxd ends, so that its service starts the new version.');
     // Whoever sends a signal can kill it if it hangs. Here nobody would, and the box would stay away.
     setTimeout(() => {

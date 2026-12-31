@@ -79,6 +79,14 @@ test('it says that something newer still was left out, as it is not signed', asy
   expect(world.said()).toMatchObject({ state: 'restarting', passedOver: true });
 });
 
+test('it says that this is the one that the box was taken back from, and takes it', async () => {
+  world.hand.went = { from: version, since: 0 };
+  const at = type();
+  expect(await at.code).toBe(0);
+  expect(at.screen()).toContain(`${version} is the one that this box was taken back from.`);
+  expect(world.said()).toMatchObject({ state: 'restarting', takenBack: true });
+});
+
 test('it goes on if the terminal is closed', async () => {
   world.atWork = [aSession];
   const at = type();

@@ -32,7 +32,13 @@ export const openUpdates = (
   { self: box, store, now, agents, fault }: Parts,
   { here, folder, version }: UpdatesOptions,
 ): OpenUpdates => {
-  const endFinishing = finishUpdate({ store, box, version, fault });
+  const endFinishing = finishUpdate({
+    store,
+    box,
+    version,
+    went: here.wentBack(),
+    fault,
+  });
   const updates = new BoxUpdates({
     ...here,
     box,

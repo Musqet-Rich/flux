@@ -1,6 +1,7 @@
 import { buildStamp, type SettingValues } from '@flux/protocol';
 
 import type { Away } from '../session/session-log.ts';
+import { type WentBack, wentBack } from '../update/went-back.ts';
 import { type LastAwake, lastAwake } from './last-awake.ts';
 import { mustAsk } from './must-ask.ts';
 import { processorTime } from './processor-time.ts';
@@ -12,6 +13,8 @@ interface Parts {
   readonly processors: () => number | undefined;
   // Of this fluxd.
   readonly version: string;
+  // If the operator went back to this one.
+  readonly went: WentBack | undefined;
 }
 
 const second = 1000;
@@ -44,7 +47,7 @@ class Clock {
     this.#parts = parts;
     this.#last = parts.note.read();
     this.#hasMark = parts.note.hasMark();
-    this.isUpdated = parts.note.isUpdate(parts.version);
+    this.isUpdated = parts.note.isUpdate(parts.version, parts.went);
     this.#isUpdate = this.isUpdated;
   }
 
@@ -128,4 +131,5 @@ export const awakeClock = (
   now: () => number = Date.now,
   processors = processorTime,
   { version } = buildStamp,
-): AwakeClock => new Clock({ note: lastAwake(folder), now, processors, version });
+  went = wentBack(),
+): AwakeClock => new Clock({ note: lastAwake(folder), now, processors, version, went });

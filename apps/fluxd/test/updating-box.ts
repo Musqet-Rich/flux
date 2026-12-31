@@ -5,6 +5,7 @@ import { lastAwake } from '../src/away/last-awake.ts';
 import { openBox } from '../src/open-box.ts';
 import type { RunningParts } from '../src/run-box.ts';
 import type { UpdatesOptions } from '../src/update/open-updates.ts';
+import type { WentBack } from '../src/update/went-back.ts';
 import { type AsksOfBox, asksOfBox } from './asks-of-box.ts';
 import { runUpdating } from './run-updating.ts';
 import { markIn } from './update-world.ts';
@@ -13,7 +14,12 @@ export interface UpdatingBox extends AsksOfBox {
   readonly faults: unknown[];
   readonly updates: () => RunningParts['updates'];
   // Starts this version of fluxd, and gives what ends it. `here`: how it is updated.
-  readonly start: (version: string, here: UpdatesOptions['here']) => Promise<() => Promise<void>>;
+  // `went`: if the operator went back to it.
+  readonly start: (
+    version: string,
+    here: UpdatesOptions['here'],
+    went?: WentBack,
+  ) => Promise<() => Promise<void>>;
   readonly later: (time: number) => void;
   // Notes that the box was last awake then, so long from now, and that an update to the first version of
   // these tests ended it.
@@ -44,10 +50,10 @@ export const updatingBox = async (folder: string, agent: Agent): Promise<Updatin
     ...asksOfBox(box.id, () => box.log.store, now),
     faults,
     updates: () => running?.updates,
-    start: async (version, here) => {
+    start: async (version, here, went) => {
       if (!isOpen) box = await openBox(folder, now);
       isOpen = true;
-      running = runUpdating({ box, agent, now, fault, updating: { here, folder, version } });
+      running = runUpdating({ box, agent, now, fault, updating: { here, folder, version }, went });
       return end;
     },
     later: (passed) => {

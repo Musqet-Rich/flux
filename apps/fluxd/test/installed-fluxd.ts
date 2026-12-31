@@ -4,6 +4,8 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { makeManifest } from '../src/release/make-manifest.ts';
+import { madeRelease } from './made-release.ts';
 import { tempFolder } from './temp-folder.ts';
 
 const source = fileURLToPath(new URL('../src/service/starter.sh', import.meta.url));
@@ -24,6 +26,8 @@ export interface InstalledFluxd {
   readonly node: (name: string, version: string) => string;
   // Writes a file for all to run, and gives its path.
   readonly script: (path: string, text: string) => string;
+  // Puts a version there whose program is this text, with all that a release has but its signature.
+  readonly put: (version: string, text: string) => void;
   readonly inForce: (...lines: readonly string[]) => void;
   readonly read: (path: string) => string;
   // Runs the starter with no more than this environment and the home folder.
@@ -94,9 +98,15 @@ export const installedFluxd = async (): Promise<InstalledFluxd> => {
   const launchd = join(home, 'launchd');
   const launchctl = script(join(launchd, 'launchctl'), standIn(launchd));
   script(starter, changed(home, launchctl));
-  for (const version of ['3.0.0-rc.1', '3.0.0-rc.2']) {
-    script(join(program, 'versions', version, 'fluxd.mjs'), '');
-  }
+  const put = (version: string, text: string): void => {
+    const files = new Map([...madeRelease.files, ['fluxd.mjs', madeRelease.bytesOf(text)]]);
+    const folder = join(program, 'versions', version);
+    mkdirSync(folder, { recursive: true });
+    for (const [name, bytes] of files) writeFileSync(join(folder, name), bytes);
+    const manifest = makeManifest({ ...madeRelease.toMake, version, files });
+    writeFileSync(join(folder, 'manifest.json'), manifest);
+  };
+  for (const version of ['3.0.0-rc.1', '3.0.0-rc.2']) put(version, '\n');
   const inForce = (...lines: readonly string[]): void => {
     writeFileSync(join(program, 'in-force'), lines.map((line) => `${line}\n`).join(''));
   };
@@ -106,6 +116,7 @@ export const installedFluxd = async (): Promise<InstalledFluxd> => {
     program,
     starter,
     script,
+    put,
     inForce,
     read,
     launchctl,

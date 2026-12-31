@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { findRelease } from '../src/update/find-release.ts';
@@ -36,7 +36,7 @@ export const updatableFluxd = async (): Promise<UpdatableFluxd> => {
   const [installed, github] = await Promise.all([installedFluxd(), standInReleases()]);
   const versions = join(installed.program, 'versions');
   for (const version of ['3.0.0-rc.1', '3.0.0-rc.2']) {
-    writeFileSync(join(versions, version, 'fluxd.mjs'), saying(version));
+    installed.put(version, saying(version));
   }
   const bin = join(installed.home, 'bin');
   mkdirSync(bin);

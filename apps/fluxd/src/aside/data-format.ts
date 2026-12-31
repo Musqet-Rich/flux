@@ -36,20 +36,34 @@ const write = (folder: string, format: number): void => {
   if (textIn(folder) !== text) writeWhole(pathIn(folder), text);
 };
 
-// For a folder without a box, where a number says nothing. Whatever else has that name is somebody's.
-const remove = (folder: string): void => {
+// Of a folder without a box, which a start wrote the number into and nothing more. Nothing if there is none.
+const left = (folder: string): number | undefined => {
+  if (whatStays.hasBox(folder)) return undefined;
   const text = textIn(folder);
-  if (text === undefined) return;
-  if (!/^\d{1,9}\n?$/u.test(text)) {
-    throw new StartError(
-      `${pathIn(folder)} is not a file that fluxd wrote. Nothing was moved. Move it to another place and try again.`,
-    );
-  }
+  return text !== undefined && /^\d{1,9}\n$/u.test(text) ? Number(text) : undefined;
+};
+
+// Whatever else has that name is somebody's.
+const refuseOther = (folder: string): void => {
+  const text = textIn(folder);
+  if (text === undefined || /^\d{1,9}\n?$/u.test(text)) return;
+  throw new StartError(
+    `${pathIn(folder)} is not a file that fluxd wrote. Nothing was moved. Move it to another place and try again.`,
+  );
+};
+
+// For a folder without a box, to which one comes from the other folder. If it brings a number of its own, the
+// one here says nothing.
+const makeWay = (folder: string, from: string): void => {
+  if (textIn(from) === undefined || textIn(folder) === undefined) return;
+  refuseOther(folder);
   rmSync(pathIn(folder));
 };
 
-export const dataFormat: { read: typeof read; write: typeof write; remove: typeof remove } = {
-  read,
-  write,
-  remove,
-};
+export const dataFormat: {
+  read: typeof read;
+  left: typeof left;
+  write: typeof write;
+  refuseOther: typeof refuseOther;
+  makeWay: typeof makeWay;
+} = { read, left, write, refuseOther, makeWay };

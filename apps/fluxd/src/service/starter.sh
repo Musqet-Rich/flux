@@ -12,6 +12,8 @@ export PATH
 label=me.fluxagent.fluxd
 # In bytes. fluxd holds to the same while it runs (output-file.ts).
 most_output=1000000
+# The same, of what a version says when it is asked.
+most_shown=100000
 
 say() {
   printf 'fluxd: %s\n' "$1" >&2
@@ -49,12 +51,14 @@ is_node_version() {
   return 1
 }
 
-# Sets `current`, `before` and the lowest Node of each. Whatever is not as it should be stays empty.
+# Sets `current`, `before`, the lowest Node of each, and `back`, which is the version that it went back from. Whatever is not as it should be stays empty.
 read_in_force() {
-  current='' current_node='' before='' before_node=''
+  current='' current_node='' before='' before_node='' back=''
   [ -r "$program/in-force" ] || return 0
   while read -r name version node _ || [ -n "$name" ]; do
-    is_version "$version" && is_node_version "$node" || continue
+    is_version "$version" || continue
+    [ "$name" != back ] || back=$version
+    is_node_version "$node" || continue
     case $name in
     current) current=$version current_node=$node ;;
     before) before=$version before_node=$node ;;
@@ -160,7 +164,7 @@ take_lock() {
   own_start=$(start_of $$)
   [ -n "$own_start" ] || fail 'ps does not work here, so nothing was changed.'
   lock=$program/.lock-$$-$own_start
-  trap 'rm -f "$lock"' EXIT
+  trap 'rm -f "$lock" "$program/about-back.new" 2>/dev/null' EXIT
   trap 'exit 1' HUP INT TERM
   (umask 077 && : >"$lock") 2>/dev/null || fail "$program cannot be written, so nothing was changed."
   for other in "$program"/.lock-*-*; do
@@ -188,25 +192,158 @@ go_back() {
   take_lock
   # Somebody may have changed it until now.
   read_in_force
-  [ -n "$before" ] || fail "there is no version from before to go back to${current:+; $current is the only one}."
+  if [ -z "$before" ]; then
+    nothing_before
+    return
+  fi
   [ -f "$program/versions/$before/fluxd.mjs" ] ||
     fail "version $before is not there any more, so nothing was changed."
+  if ! is_whole "$before"; then
+    fail "version $before is not as it was when it was installed ($wrong), so nothing was changed.${current:+ $current stays in force.}"
+  fi
+  # Ahead of the switch, as a service that crashes again and again could have started it right after.
+  ask_about "$before" "$before_node"
   new=$program/in-force.new
   if ! { write_new && mv -f "$new" "$program/in-force"; } 2>/dev/null; then
     rm -f "$new" 2>/dev/null
     fail "$program/in-force could not be written, so nothing was changed. Is the disk full?"
   fi
   printf 'fluxd %s is in force again%s.\n' "$before" "${current:+, in place of $current}"
+  [ -n "$tool" ] ||
+    printf 'Whether its files are as they were could not be looked at, as there is neither sha256sum nor shasum here.\n'
+  [ -z "$about" ] || printf '%s\n' "$about"
   tell_service
 }
 
-# Writes `new`, and succeeds only if it is there whole and on the drive. Lines that it does not know stay
+# It can also be that one was cut off between the switch and telling the service.
+nothing_before() {
+  if runs_another; then
+    printf 'fluxd %s is in force already, but the service still ran another version.\n' "$current"
+    tell_service
+    return
+  fi
+  if [ -n "$current" ] && [ -n "$back" ]; then
+    fail "$current is in force, and it was gone back to from $back already, so nothing was changed. If the other one still runs, stop it and start fluxd again. To go on to a newer version: fluxd update"
+  fi
+  fail "there is no version from before to go back to, so nothing was changed.${current:+ $current stays in force.}"
+}
+
+# Sets `tool` to what gives the sha256 of a file here, or to nothing.
+find_sum_tool() {
+  tool=''
+  if command -v sha256sum >/dev/null; then
+    tool=sha256sum
+  elif command -v shasum >/dev/null; then
+    tool='shasum -a 256'
+  fi
+}
+
+# From the input, so that no odd sign in a path changes what is said. Nothing if it cannot be read.
+sum_of() {
+  # shellcheck disable=SC2086
+  sum=$({ $tool <"$1"; } 2>/dev/null) || sum=''
+  sum=${sum%% *}
+}
+
+# Whether version $1 has all files that its manifest names, as it names them. Otherwise `wrong` is the
+# first that is not so. The signature was looked at when the version was put there, and a script cannot do
+# that again. It tells a damaged folder, and not one that somebody changed on purpose with its manifest.
+is_whole() {
+  folder=$program/versions/$1 wrong=manifest.json has_program=''
+  [ -f "$folder/manifest.json" ] || return 1
+  find_sum_tool
+  # Nothing that is looked for has a space in it. Then each file is on a line of its own.
+  parts=$(tr -d ' \t\r\n' <"$folder/manifest.json" | tr '{' '\n')
+  case $parts in
+  *'"version":"'"$1"'"'*) ;;
+  *) return 1 ;;
+  esac
+  set -f
+  for part in $parts; do
+    case $part in
+    *'"name":"'*'"sha256":"'* | *'"sha256":"'*'"name":"'*) ;;
+    *) continue ;;
+    esac
+    name=${part#*'"name":"'} name=${name%%\"*}
+    hash=${part#*'"sha256":"'} hash=${hash%%\"*}
+    case $name in
+    *[!a-z0-9.-]* | .* | '') return 1 ;;
+    fluxd.mjs) has_program=yes ;;
+    esac
+    wrong=$name
+    [ -f "$folder/$name" ] || return 1
+    if [ -n "$tool" ]; then
+      sum_of "$folder/$name"
+      [ -n "$sum" ] && [ "$sum" = "$hash" ] || return 1
+    fi
+    wrong=manifest.json
+  done
+  set +f
+  [ -n "$has_program" ]
+}
+
+# Ends process $1 and all that it started. Those are looked for first, as nothing says it of them later.
+end_all() {
+  below=$(ps -A -o pid= -o ppid= 2>/dev/null | awk -v top="$1" '
+    { from[$1] = $2 }
+    END {
+      for (one in from) {
+        up = one
+        for (steps = 0; steps < 100 && up != top && up in from; steps++) up = from[up]
+        if (up == top && one != top) print one
+      }
+    }')
+  # shellcheck disable=SC2086
+  kill -9 "$1" $below 2>/dev/null
+}
+
+# Sets `about` to what version $1, which needs Node $2, says will become of the data. Going back never depends
+# on it: it may have no Node, not know the question, crash or hang. So the limit is around all of it, the look
+# for a Node too. The answer goes to a file, as one waits for a pipe until the last that has it open is gone.
+ask_about() {
+  asked_file=$program/about-back.new
+  rm -f "$asked_file" 2>/dev/null
+  (
+    # It names members, so nobody else can read it from the moment that it is there.
+    umask 077
+    exec >"$asked_file" || exit 1
+    # Many times what is shown. It is there so that nothing fills the disk.
+    ulimit -f 100000
+    find_node "$2" && cd / || exit 1
+    PATH=$given
+    exec "$real_node" "$program/versions/$1/fluxd.mjs" update about-back
+  ) >/dev/null 2>&1 </dev/null &
+  asked=$!
+  (sleep 10 && end_all "$asked") >/dev/null 2>&1 </dev/null &
+  timer=$!
+  if wait "$asked" 2>/dev/null; then
+    about=$(shown "$asked_file")
+  else
+    about="fluxd $1 did not say what becomes of the data. If that is of a later format, its next start puts back the box that was set aside, or says why it cannot start. The members of that box are as they were then, so one that was removed since may be in again: fluxd members"
+  fi
+  end_all "$timer"
+  wait "$timer" 2>/dev/null
+  rm -f "$asked_file" 2>/dev/null
+}
+
+# What is in file $1, for a terminal: whole lines up to a limit, and nothing that steers it.
+shown() {
+  if [ $(($(wc -c <"$1"))) -le "$most_shown" ]; then
+    cat "$1"
+  else
+    head -c "$most_shown" "$1" | sed '$d'
+    printf 'There is more, which is not shown here.\n'
+  fi | LC_ALL=C tr -d '\000-\011\013-\037\177'
+}
+
+# Writes `new`, and succeeds only if it is there whole and on the drive. `back` tells the version that it goes
+# to that somebody went back, and from which (went-back.ts). Lines that it does not know stay
 # as they are.
 write_new() {
   wanted="current $before $before_node"
   {
-    printf '%s\n' "$wanted" && {
-      grep -Ev '^(current|before)( |$)' "$program/in-force"
+    printf '%s\n' "$wanted" && { [ -z "$current" ] || printf 'back %s\n' "$current"; } && {
+      grep -Ev '^(current|before|back)( |$)' "$program/in-force"
       # 1 is that there is no other line.
       [ $? -le 1 ]
     }
@@ -230,25 +367,43 @@ is_from_file() {
   [ -z "$from" ] || [ "$from" = "$plist" ] || [ "$from" -ef "$plist" ]
 }
 
-not_own() {
-  printf 'If a fluxd of this program runs, stop it and start it again.\n'
+# Sets `whose` to `own`, `stopped` or `other`, and `state` to what launchd says of its own.
+look_at_service() {
+  plist=${HOME-}/Library/LaunchAgents/$label.plist service=gui/$(id -u)/$label whose=other
+  is_own_file || return 0
+  if ! state=$(/bin/launchctl print "$service" 2>/dev/null); then
+    whose=stopped
+  elif is_from_file; then
+    whose=own
+  fi
+}
+
+# Whether its own service has a fluxd that is not the version in force.
+runs_another() {
+  [ -n "$current" ] || return 1
+  look_at_service
+  [ "$whose" = own ] || return 1
+  pid=$(printf '%s\n' "$state" | sed -n '/^.pid = [0-9]*$/{s/^.pid = //p;q;}')
+  [ -n "$pid" ] || return 1
+  case $(ps -ww -o args= -p "$pid" 2>/dev/null) in
+  *"$program/versions/$current/"*) return 1 ;;
+  *"$program/versions/"*) return 0 ;;
+  esac
+  return 1
 }
 
 tell_service() {
-  plist=${HOME-}/Library/LaunchAgents/$label.plist
-  if ! is_own_file; then
-    not_own
+  look_at_service
+  case $whose in
+  other)
+    printf 'If a fluxd of this program runs, stop it and start it again.\n'
     return
-  fi
-  service=gui/$(id -u)/$label
-  if ! state=$(/bin/launchctl print "$service" 2>/dev/null); then
+    ;;
+  stopped)
     printf 'The service is stopped. To start it: fluxd service install\n'
     return
-  fi
-  if ! is_from_file; then
-    not_own
-    return
-  fi
+    ;;
+  esac
   # If it is down at this moment, there is nothing to end, and launchd starts it again by itself.
   if /bin/launchctl kill SIGTERM "$service" >/dev/null 2>&1 ||
     ! printf '%s\n' "$state" | grep -Eq '^.pid = '; then

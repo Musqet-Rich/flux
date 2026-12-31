@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { join } from 'node:path';
+import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { built } from './built.ts';
-import { emptyFolder } from './test/empty-folder.ts';
+import { type Installed, installFluxd } from './test/install-fluxd.ts';
 
 // The service with the real launchd, which knows one for each user and not one for each test. So this
 // runs on a machine of GitHub's that is thrown away afterwards, and refuses to run on any other. The
@@ -23,49 +22,6 @@ assert.ok(
 
 const service = `gui/${String(process.getuid?.())}/me.fluxagent.fluxd`;
 const file = join(homedir(), 'Library/LaunchAgents/me.fluxagent.fluxd.plist');
-const lowest = '24.11.0';
-
-interface Installed {
-  readonly program: string;
-  readonly data: string;
-  readonly output: () => Promise<string>;
-  readonly fluxd: (...args: readonly string[]) => { status: number | null; said: string };
-}
-
-// As an installer leaves it: two versions, of which the later one is in force.
-const install = async (t: TestContext): Promise<Installed> => {
-  const folder = await emptyFolder(t);
-  const program = join(folder, 'the program');
-  const data = join(folder, 'data');
-  for (const version of ['3.0.0-rc.1', '3.0.0-rc.2']) {
-    // oxlint-disable-next-line no-await-in-loop -- one after the other is as good
-    await cp(dirname(built('fluxd')), join(program, 'versions', version), { recursive: true });
-  }
-  const starter = join(program, 'fluxd');
-  await cp(join(dirname(built('fluxd')), 'starter.sh'), starter);
-  await chmod(starter, 0o700);
-  await writeFile(
-    join(program, 'in-force'),
-    `current 3.0.0-rc.2 ${lowest}\nbefore 3.0.0-rc.1 ${lowest}\nhighest 3.0.0-rc.2\n`,
-  );
-  await mkdir(data, { mode: 0o700 });
-  t.after(() => {
-    spawnSync('/bin/launchctl', ['bootout', service]);
-  });
-  return {
-    program,
-    data,
-    output: () => readFile(join(data, 'fluxd-output.txt'), 'utf8'),
-    fluxd: (...args) => {
-      const { status, stdout, stderr } = spawnSync(starter, args, {
-        encoding: 'utf8',
-        env: { ...env, FLUXD_DATA: data, FLUX_TOKEN: 'not for the service' },
-      });
-      return { status, said: `${stdout}${stderr}` };
-    },
-  };
-};
-
 const pause = 200;
 // Until it is so. launchd waits up to 10 seconds before it starts anything again.
 const until = async <T>(
@@ -127,23 +83,35 @@ const looksRight = async (installed: Installed, pid: number): Promise<void> => {
   assert.doesNotMatch(environment, /FLUX_TOKEN/u);
 };
 
-// The version in force ends at its first line from now on. Gives the fluxd of the one before.
+// An update to a version that ends at its first line. Gives the fluxd of the one before.
 const goesBack = async (installed: Installed, pid: number): Promise<number> => {
-  const broken = join(installed.program, 'versions/3.0.0-rc.2/fluxd.mjs');
-  await writeFile(broken, 'throw new TypeError("a broken one");\n');
+  await installed.updateToBroken('3.0.0-rc.3');
   process.kill(pid, 'SIGTERM');
   await until('it has failed more than once', async () =>
     (await installed.output()).split('TypeError: a broken one').length > 2 ? true : null,
   );
+  assert.match(await installed.output(), /starting fluxd 3\.0\.0-rc\.3\n/u);
+  // By the mark, the next start of the one before knows that it was an update and no crash.
+  assert.equal(await readFile(join(installed.data, 'updating'), 'utf8'), '3.0.0-rc.3\n');
   const said = succeeds(installed, 'update', '--back');
-  assert.match(said, /3\.0\.0-rc\.1 is in force again.*\nThe service goes on with it/u);
+  assert.match(
+    said,
+    /3\.0\.0-rc\.2 is in force again, in place of 3\.0\.0-rc\.3\.\nThe service goes on/u,
+  );
   const last = await pidOf(installed);
-  assert.match(await installed.output(), /starting fluxd 3\.0\.0-rc\.1\n/u);
+  assert.match(await installed.output(), /rc\.3\n[^]*starting fluxd 3\.0\.0-rc\.2\n/u);
+  const again = installed.fluxd('update', '--back');
+  assert.equal(again.status, 1);
+  assert.match(again.said, /gone back to from 3\.0\.0-rc\.3 already, so nothing was changed/u);
+  process.kill(last, 0);
   return last;
 };
 
 await test('launchd runs it, starts it again, and goes back with it', async (t) => {
-  const installed = await install(t);
+  const installed = await installFluxd(t);
+  t.after(() => {
+    spawnSync('/bin/launchctl', ['bootout', service]);
+  });
   assert.equal(installed.fluxd('service', 'status').status, 1);
   succeeds(installed, 'service', 'install');
   const first = await pidOf(installed);
