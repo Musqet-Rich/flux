@@ -1,4 +1,4 @@
-import { A } from './message-ids.ts';
+import { A, B, C } from './message-ids.ts';
 import type { Scenario } from './scenario.ts';
 import { scenarioParts } from './scenario-parts.ts';
 
@@ -87,4 +87,53 @@ const stoppedAfterHook: Scenario = {
   read: [A],
 };
 
-export const hookScenarios: readonly Scenario[] = [compactInside, cardInside, stoppedAfterHook];
+// Says the names that are set and empty, never a value, and whether one that is held at a value is there.
+const lookAround = shell(
+  `echo "empty:" $(env | sed -n 's/=$//p' | sort) "address:" $([ -n "$ANTHROPIC_BASE_URL" ] && echo kept)`,
+);
+const looked = ['tool-started Bash', 'tool-ended: empty: address: kept', 'text: done'];
+
+// What fluxd holds empty is not set for the commands of the agent: not at first, not after it compacted,
+// and not in a session that goes on in another process.
+const commandEnvironment: Scenario = {
+  name: 'command-environment',
+  answerTo: ({ result, summary }) => (result || summary ? { say: 'done' } : lookAround),
+  run: async (running) => {
+    await oneTurn(running);
+    const { ok } = await running.session.compact('the plan');
+    running.session.send({ id: B, text: 'MARK-two' });
+    await running.next('turn-ended');
+    return ok;
+  },
+  resumed: async ({ session, next }) => {
+    session.send({ id: C, text: 'MARK-three' });
+    await next('turn-ended');
+  },
+  expected: [
+    ...opened,
+    ...looked,
+    `finished [a] ${spent(2)} files=0`,
+    'compacted',
+    'b waiting',
+    'turn-opened message',
+    'b read',
+    ...looked,
+    // With what it used to compact.
+    `finished [b] ${spent(4)} files=0`,
+    'gave true',
+    'c waiting',
+    'turn-opened message',
+    'c read',
+    'model sonnet',
+    ...looked,
+    `finished [c] ${spent(2)} files=0`,
+  ],
+  read: [A, B, C],
+};
+
+export const hookScenarios: readonly Scenario[] = [
+  compactInside,
+  cardInside,
+  stoppedAfterHook,
+  commandEnvironment,
+];

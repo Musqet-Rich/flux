@@ -96,6 +96,14 @@ test('histories are kept, and it goes by the window that Flux gives it', async (
   expect((await start()).settings).not.toHaveProperty('autoCompactWindow');
 });
 
+test('what is held empty is taken out again for the commands of the agent, and nothing else', async () => {
+  const { settings } = await start({ env: { HTTPS_PROXY: 'http://own.example' } });
+  const held = settings['env'] as Record<string, string>;
+  expect(held).toMatchObject({ ANTHROPIC_API_KEY: '', HTTPS_PROXY: 'http://own.example' });
+  const names = Object.keys(held).filter((name) => held[name] === '');
+  expect(JSON.stringify(settings['hooks'])).toContain(`'unset ${names.join(' ')}'`);
+});
+
 test('a value that looks like an option stays a value', async () => {
   const { args } = await start({ model: '--resume', effort: 'low', resume: true });
   expect(args).toEqual(

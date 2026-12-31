@@ -1,6 +1,7 @@
 import type { AgentStart } from '../agent.ts';
 import { SignInChangedError } from '../sign-in-changed-error.ts';
 import type { Box } from './box.ts';
+import { commandsWithoutEmpty } from './commands-without-empty.ts';
 import { type JsonProcess, jsonProcess } from '../json-process.ts';
 import { holdSignIn } from './hold-sign-in.ts';
 import { settingsFile } from './settings-file.ts';
@@ -49,6 +50,7 @@ export const startClaude = async ({
       // Claude deletes histories after 30 days unless told otherwise. This is the longest.
       cleanupPeriodDays: 36_500,
       autoCompactEnabled: true,
+      hooks: commandsWithoutEmpty(held.settings.env),
       ...(window !== undefined && { autoCompactWindow: window }),
     },
     privateFolder,
