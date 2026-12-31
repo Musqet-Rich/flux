@@ -55,6 +55,33 @@ If the newest release cannot read your data, take the line of the version you ha
 
 If nothing says any more which version was in force, it says so and goes on, as the release may then be older than what you had.
 
+## Take it away
+
+```sh
+fluxd remove
+```
+
+It ends the service and takes away the program, the command and the folders that the installation made, if nothing else is in them. **Your data stays:** the box with its key, chats and devices, the worktrees, the shared files, and boxes that were set aside. It says where they are, that the worktrees may hold work that is nowhere else, and the line with which a new installation goes on with them.
+
+If sessions are at work, it names them and asks first. If none is, it does not ask, though programs that agents have left running, such as a server, are ended too. At the end it says how many of them were ended. One that still runs is named, with what to type to end it.
+
+What is not from the installer or was changed stays and is named, also in the folder of the program. Move it away before you install again. These are named too and stay: the service of another fluxd, and a program that you had moved aside to `~/.local/share/fluxd.damaged`. If the data folder is not there, such as on a disk that is out, it says which one it was. If a box was being set aside or put back when that was cut off, it says so and names the folders that it is in. No line goes on with such a box as it is, so it shows the line that installs with nothing behind it, and that one shows the way on. No box is lost by it.
+
+If anything stays that is not from the installer, or a program still runs, the command ends with the code 1.
+
+It changes nothing and says why if
+
+- a program uses the folder of fluxd outside of its service, such as a fluxd in a terminal, or an editor that has one of its files open,
+- somebody changed the file of the service. Keep a copy if you need it, and then type the two lines that it shows: the first takes the service with that file away without a question, and ends the turns in it,
+- the data folder is in the folder of the versions, which goes,
+- `FLUXD_DATA` in your terminal is not the folder of the service,
+- an update is under way,
+- it cannot read a folder that it has to look at. It says which one.
+
+It looks at all of this again once you have said yes. If the service became another one meanwhile, it removes nothing. Type it in a terminal window of your own, and not in a session.
+
+If it was cut off, type it again. If the command is gone by then but `~/.local/share/fluxd` is still there, type the line that installs once more, and then `fluxd remove`.
+
 ## What it makes
 
 | What                               | Where                                             |

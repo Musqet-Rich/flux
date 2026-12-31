@@ -1,6 +1,7 @@
 import { dataFolder } from '../data-folder.ts';
+import { removeHere } from '../remove/remove-here.ts';
 import { installedProgram } from '../service/installed-program.ts';
-import { launchd } from '../service/launchd.ts';
+import { launchd, type Launchd } from '../service/launchd.ts';
 import { serviceCommand } from '../service/service-command.ts';
 import { StartError } from '../start-error.ts';
 import { aboutBack } from '../update/about-back.ts';
@@ -10,7 +11,7 @@ import { terminalClient } from './terminal-client.ts';
 import { terminalCommand } from './terminal-command.ts';
 
 // launchd has the services of a Mac, and each user has their own.
-const launchdHere = (): ReturnType<typeof launchd> => {
+const launchdHere = (): Launchd => {
   const uid = process.getuid?.() ?? 0;
   if (process.platform !== 'darwin') {
     throw new StartError('fluxd can be a service only on a Mac so far.');
@@ -31,6 +32,7 @@ export const runCommand = async (
     dataCommand.run(ofData, at);
     return 0;
   }
+  if (args.join(' ') === 'remove') return removeHere(at);
   const ofService = serviceCommand.read(args);
   if (ofService !== undefined) {
     const program = installedProgram(import.meta.filename);

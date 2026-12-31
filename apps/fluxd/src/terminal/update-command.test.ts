@@ -4,6 +4,7 @@ import { type AtTerminal, atTerminal } from '../../test/at-terminal.ts';
 import { found, nextVersion as version, notPlaced } from '../../test/hand-update.ts';
 import { tempFolder } from '../../test/temp-folder.ts';
 import { aSession, type UpdateWorld, updateWorld } from '../../test/update-world.ts';
+import { askAtWork } from '../remove/ask-at-work.ts';
 import { terminalServer } from './terminal-server.ts';
 import { type UpdateCommandParts, updateCommand } from './update-command.ts';
 
@@ -18,8 +19,8 @@ const serve = async (updates?: UpdateCommandParts['updates']): Promise<() => voi
   return terminalServer({
     folder,
     run: async (command, terminal) => {
-      expect.assert(command.type === 'update');
-      await updateCommand(terminal, command.now, { updates, store: world.log.store });
+      expect.assert(command.type === 'update' || command.type === 'at-work');
+      await updateCommand(terminal, command, { updates, store: world.log.store });
     },
     fault,
   });
@@ -130,4 +131,14 @@ test('a fluxd that cannot be updated, or that is ending, says so', async () => {
   const never = type();
   expect(await never.code).toBe(1);
   expect(never.complaints).toEqual(['this fluxd cannot be updated.']);
+});
+
+test('`fluxd remove` is told which sessions are at work, and does nothing by that', async () => {
+  expect(await askAtWork(folder)).toEqual([]);
+  world.atWork = [aSession, `${aSession}2`];
+  expect(await askAtWork(folder)).toEqual([aSession, `${aSession}2`]);
+  expect(world.hand.did).toEqual([]);
+  await serve();
+  expect(await askAtWork(folder)).toBeUndefined();
+  expect(await askAtWork(`${folder}/none`)).toBeUndefined();
 });

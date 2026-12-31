@@ -44,8 +44,8 @@ export const serveTerminal = async (options: ServeTerminalOptions): Promise<() =
       membersCommand(terminal, members, self, command.id);
     } else if (command.type === 'relay') {
       await relayCommand(terminal, command.to, { self, members, store, relays, unset });
-    } else if (command.type === 'update') {
-      await updateCommand(terminal, command.now, { updates, store });
+    } else if (command.type === 'update' || command.type === 'at-work') {
+      await updateCommand(terminal, command, { updates, store });
     } else {
       await removeCommand(terminal, command.id, { self, members, tell, now });
     }

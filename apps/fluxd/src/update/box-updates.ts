@@ -84,6 +84,11 @@ export class BoxUpdates {
     return this.#isPaused;
   }
 
+  // The sessions that an update would wait for now.
+  get atWork(): readonly string[] {
+    return this.#parts.runs();
+  }
+
   // The version that the one under way is about, `null` if that is not known yet. Nothing if none is.
   get underWay(): { readonly version: string | null } | undefined {
     return this.#run && { version: this.#run.version ?? null };

@@ -10,7 +10,9 @@ export type TerminalCommand =
   // Shows it. With `to` it is set to that, or cleared.
   | { type: 'relay'; to?: string | null }
   // `now`: without waiting for the turns that run.
-  | { type: 'update'; now: boolean };
+  | { type: 'update'; now: boolean }
+  // Which sessions are at work. Only `fluxd remove` asks it, so it is not among the commands that are shown.
+  | { type: 'at-work' };
 
 const pairFor = new Map<string | undefined, MemberType>([
   [undefined, 'app'],
@@ -38,6 +40,7 @@ export const terminalCommand = (args: readonly string[]): TerminalCommand | unde
     const isNow = second === '--now';
     return args.length === (isNow ? 2 : 1) ? { type: 'update', now: isNow } : undefined;
   }
+  if (name === 'at-work' && args.length === 1) return { type: 'at-work' };
   if (name !== 'members') return undefined;
   if (args.length === 1) return { type: 'members' };
   if (args.length === 2 && ids.isMember(second)) return { type: 'members', id: second };
