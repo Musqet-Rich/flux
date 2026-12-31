@@ -9,6 +9,12 @@ export interface LineText {
   list?: string | undefined;
 }
 
+// A box of another format begins with an empty log.
+const toUpdate =
+  'Run fluxd update on that computer. Your list begins empty then, as what is there is set aside and not deleted. Let this app in again with fluxd pair.';
+const toReload =
+  'Reload this page for a newer app. If that changes nothing, your relay has to be updated.';
+
 const banner = (line: LineState): LineText['banner'] => {
   switch (line.state) {
     case 'connecting':
@@ -17,7 +23,7 @@ const banner = (line: LineState): LineText['banner'] => {
     case 'away':
       return { text: 'Disconnected. Trying again; messages you send will wait.', canTry: true };
     case 'refused': {
-      const text = `This app and Flux ${line.version} on your box do not fit together. Update Flux on the box, or reload this page for the newest app.`;
+      const text = `This app and Flux ${line.version} on your box do not fit together. ${line.isBoxOlder ? toUpdate : toReload}`;
       return { text, canTry: false };
     }
     case 'closed':

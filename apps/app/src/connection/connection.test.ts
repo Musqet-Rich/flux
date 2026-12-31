@@ -74,7 +74,11 @@ test('refuses a candidate of another format, and looks again later', () => {
   const { seam, connection } = start();
   expect(seam.line.sent[0]).toMatchObject({ rcFormat });
   seam.line.hello({ version: '3.0.0-rc.1', rcFormat: rcFormat + 1 });
-  expect(connection.now()).toEqual({ state: 'refused', version: '3.0.0-rc.1' });
+  expect(connection.now()).toEqual({
+    state: 'refused',
+    version: '3.0.0-rc.1',
+    isBoxOlder: false,
+  });
   expect(seam.line.isClosed).toBe(true);
   seam.line.events.closed();
   expect(connection.now().state).toBe('refused');

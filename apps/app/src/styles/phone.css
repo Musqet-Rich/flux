@@ -29,10 +29,10 @@
     min-height: calc(56px + env(safe-area-inset-top));
   }
   /* The banner has kept clear of the notch already. */
-  output:has(.banner) ~ .screens .left {
+  output:has(.banner, .newer-app) ~ .screens .left {
     padding-top: 0;
   }
-  output:has(.banner) ~ .screens .bar {
+  output:has(.banner, .newer-app) ~ .screens .bar {
     padding-top: 0;
     min-height: 56px;
   }

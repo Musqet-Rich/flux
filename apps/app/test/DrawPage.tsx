@@ -87,6 +87,7 @@ const fixed = <T,>(value: T): Watched<T> => ({ now: () => value, watch: () => no
 export interface DrawnPage {
   seam: HandSeam;
   parts: AppParts;
+  served: ReturnType<typeof plainDevice>['served'];
   draw: () => string;
 }
 
@@ -107,6 +108,7 @@ export const drawPage = (
   }: Options = {},
 ): DrawnPage => {
   const seam = new HandSeam(network);
+  const device = plainDevice();
   seam.leaves = leaves;
   const place = watched<Place>({ session: open, isChat: open !== undefined, isDetails, settings });
   const parts = appParts(
@@ -119,11 +121,16 @@ export const drawPage = (
       isVisible: fixed(isVisible),
       visible: fixed(null),
       lastMode: { now: () => lastMode, set: none },
-      ...plainDevice(),
+      ...device,
     },
     seam,
   );
   seam.line.hello({ features });
   seam.line.answer(seam.line.last('sessions.list'), { sessions });
-  return { seam, parts, draw: () => renderToStaticMarkup(<App parts={parts} />) };
+  return {
+    seam,
+    parts,
+    served: device.served,
+    draw: () => renderToStaticMarkup(<App parts={parts} />),
+  };
 };

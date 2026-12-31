@@ -48,6 +48,11 @@ export class AttachedFiles {
     return this.#list(place);
   }
 
+  // Whether there is one beside any draft.
+  hasAny(): boolean {
+    return [...this.#all.values()].some(({ now }) => now().length > 0);
+  }
+
   add(place: string, files: readonly File[]): void {
     const news = files.map((file) => ({ file, id: crypto.randomUUID() }));
     const list = this.#list(place);

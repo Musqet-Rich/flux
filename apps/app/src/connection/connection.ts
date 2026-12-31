@@ -29,7 +29,8 @@ export type LineState =
       features: readonly string[];
       ahead: number;
     }
-  | { state: 'refused'; version: string };
+  // `isBoxOlder`: the box is the one of the two that has to be updated.
+  | { state: 'refused'; version: string; isBoxOlder: boolean };
 
 export interface ConnectionOptions {
   version: string;
@@ -277,7 +278,7 @@ export class Connection implements Watched<LineState> {
       if (isNew) this.#avoid.add(box);
       // Another box may be of our format. Once it is one we have seen, there is none.
       this.#retryIn(isNew ? firstRetry : lastRetry);
-      this.#state.set({ state: 'refused', version });
+      this.#state.set({ state: 'refused', version, isBoxOlder: (theirs ?? 0) < rcFormat });
       return;
     }
     this.#isUp = true;

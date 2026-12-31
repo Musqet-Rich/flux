@@ -12,6 +12,8 @@ export interface BoxRow {
   presence: BoxPresence | undefined;
   // Of fluxd there.
   version: string | undefined;
+  // What it said last of its updates.
+  update: Extract<Value, { kind: 'box.update' }> | undefined;
   // Missing with a pretend box, which knows of no members.
   member: Member | undefined;
 }
@@ -44,6 +46,7 @@ const boxes = (
       name: nameOfId(values, members, box),
       presence: presences.find((one) => one.box === box),
       version: info?.kind === 'box.info' ? info.body.version : undefined,
+      update: values.filter((one) => one.kind === 'box.update').find((one) => one.box === box),
       member: members?.find(({ id }) => id === box),
     };
   });

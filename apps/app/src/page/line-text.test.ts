@@ -47,10 +47,15 @@ test('why there is no box is said instead of trying again, and only without a li
 });
 
 test('refused: names the version and what to do', () => {
-  const { banner } = lineText({ state: 'refused', version: '3.0.0-rc.2' }, loading);
+  const refused = { state: 'refused', version: '3.0.0-rc.2' } as const;
+  const { banner } = lineText({ ...refused, isBoxOlder: true }, loading);
   expect(banner?.canTry).toBe(false);
   expect(banner?.text).toContain('3.0.0-rc.2');
-  expect(banner?.text).toContain('Update Flux on the box');
+  expect(banner?.text).toContain('Run fluxd update on that computer.');
+  expect(banner?.text).toContain('set aside and not deleted');
+  const other = lineText({ ...refused, isBoxOlder: false }, loading).banner?.text;
+  expect(other).toContain('Reload this page');
+  expect(other).not.toContain('fluxd update');
   expect(lineText({ state: 'closed' }, loading).banner?.text).toContain('Reload');
 });
 

@@ -29,7 +29,7 @@ export const NewPlace = (props: Props): ReactElement => {
   const isInFolder = repo.chosen.choice.is === 'none';
   return (
     <>
-      <div className="opts">
+      <div className="opts" data-kept>
         <label>
           Box
           <select

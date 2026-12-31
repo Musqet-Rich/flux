@@ -25,7 +25,7 @@ test('the others can be tried again, and say what to do', () => {
   const none = troubleText({ state: 'no_box' }, nameless);
   expect(none).toMatchObject({ canTry: true, takesLink: true });
   expect(none?.text).toContain('the field Pairing link below');
-  expect(troubleText({ state: 'other_version' }, nameless)?.text).toContain('Update Flux');
+  expect(troubleText({ state: 'other_version' }, nameless)?.text).toContain('fluxd update');
 });
 
 test('that this device was removed is no fact while only some say so', () => {
