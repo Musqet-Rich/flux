@@ -8,13 +8,14 @@ import type { TestContext } from 'node:test';
 import { built } from './built.ts';
 import { leaveNothing } from './test/leave-nothing.ts';
 
-// The built relay on a free port, with these settings, and killed after the test if it is still
-// there.
+// The built relay, or another build of it, on a free port, with these settings. Killed after the
+// test if it is still there.
 export const startRelay = async (
   t: TestContext,
   settings: Record<string, string>,
+  file = built('relay'),
 ): Promise<{ relay: ChildProcess; address: string; exited: Promise<unknown[]> }> => {
-  const relay = spawn(process.execPath, [built('relay')], {
+  const relay = spawn(process.execPath, [file], {
     env: { ...process.env, FLUX3_RELAY_PORT: '0', FLUX3_APP_DIR: '', ...settings },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

@@ -1,9 +1,14 @@
 import { defineConfig } from 'tsdown';
 
-// One entry, one ESM file. `@flux/protocol` is bundled in; hono and @hono/node-server stay
+import { checkNames } from '../../scripts/check-names.ts';
+import { stampBuild } from '../../scripts/stamp-build.ts';
+
+// One entry, one ESM file. `@flux/protocol` is bundled in; ws, hono and @hono/node-server stay
 // external and are installed next to dist by `pnpm install`.
 export default defineConfig({
-  entry: { index: 'src/index.ts' },
+  entry: { relay: 'src/index.ts' },
   platform: 'node',
   deps: { alwaysBundle: ['@flux/protocol'] },
+  define: stampBuild(process.env),
+  plugins: [checkNames()],
 });

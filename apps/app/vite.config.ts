@@ -1,5 +1,8 @@
 import { defineConfig, type Plugin } from 'vite';
 
+import { checkNames } from '../../scripts/check-names.ts';
+import { stampBuild } from '../../scripts/stamp-build.ts';
+
 // Those that show the app on the pretend fluxd (ADR 0067). Named one by one, so that a mode nobody
 // thought of is a release.
 const pretending = new Set(['development', 'demo']);
@@ -16,8 +19,8 @@ const paintOnceStarted: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [paintOnceStarted],
-  define: { FLUX_PRETENDS: JSON.stringify(pretending.has(mode)) },
+  plugins: [paintOnceStarted, checkNames()],
+  define: { ...stampBuild(process.env), FLUX_PRETENDS: JSON.stringify(pretending.has(mode)) },
   // In a folder of its own, or a demo could be packed as a release.
   build: { outDir: pretending.has(mode) ? 'dist-demo' : 'dist' },
   // Not Vite's default 5173, which V2's dev server uses; strict, so a taken port is an error and

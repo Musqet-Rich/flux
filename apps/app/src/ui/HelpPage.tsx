@@ -1,3 +1,4 @@
+import { buildStamp } from '@flux/protocol';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 
@@ -5,7 +6,7 @@ import { useWatched } from '../hooks/useWatched.ts';
 import { boxInfo } from '../model/box-info.ts';
 import { boxChoices } from '../new/box-choices.ts';
 import type { AppParts } from '../page/app-parts.ts';
-import { fluxVersion } from '../page/flux-version.ts';
+import { versionText } from '../page/version-text.ts';
 import { HelpTeam } from './HelpTeam.tsx';
 import { OptField } from './OptField.tsx';
 import { ReportProblem } from './ReportProblem.tsx';
@@ -44,7 +45,7 @@ export const HelpPage = ({ parts: { connection } }: { parts: AppParts }): ReactE
       </p>
       <HelpTeam />
       <h4>Something does not work</h4>
-      <p className="muted">This app is Flux {fluxVersion}.</p>
+      <p className="muted">{versionText(buildStamp)}</p>
       {all.length > 1 ? (
         <div className="opts">
           <OptField

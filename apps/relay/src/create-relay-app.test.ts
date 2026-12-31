@@ -24,10 +24,15 @@ afterEach(async () => {
 
 const get = async (path: string): Promise<Response> => createRelayApp(folder).request(path);
 
-test('/healthz says it is up and which protocol it speaks', async () => {
+test('/healthz says it is up, which protocol it speaks and which build it is', async () => {
   const response = await get('/healthz');
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ok: true, protocol: 3 });
+  expect(await response.json()).toEqual({
+    ok: true,
+    protocol: 3,
+    version: '0.0.0-dev',
+    commit: null,
+  });
 });
 
 test('the page is asked for again each time, and its hashed files never', async () => {
