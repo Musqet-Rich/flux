@@ -3,11 +3,16 @@ import type { Script, Step } from '../src/agent/script.ts';
 import type { LogStore } from '../src/log/log-store.ts';
 import type { Random } from '../src/log/test/random.ts';
 import { rounds } from './rounds.ts';
+import { trialGives } from './trial-gives.ts';
 import { teamIn } from './team-world.ts';
 
-const minute = 60_000;
+// How many Leads there are, and Builders of each.
+export interface TeamSize {
+  readonly leads: 2 | 3;
+  readonly each: 2 | 3;
+}
 
-// A Director, another session that may become it, two Leads, and two Builders of each.
+// A Director, another session that may become it, some Leads, and some Builders of each.
 export interface TrialTeam {
   // All that may be Director. The first one is at the start.
   readonly directors: readonly string[];
@@ -18,14 +23,15 @@ export interface TrialTeam {
 }
 
 // Written into this log, each at rest.
-export const trialTeam = (log: LogStore): TrialTeam => {
+export const trialTeam = (log: LogStore, { leads, each }: TeamSize): TrialTeam => {
   const { add, direct } = teamIn(log);
   const directors = [add('boss'), add('next')];
   direct(directors[0] ?? null);
   const members = new Map<string, readonly string[]>();
-  for (const name of ['web', 'relay']) {
+  for (const name of ['web', 'relay', 'app'].slice(0, leads)) {
     const lead = add(name, 'director');
-    members.set(lead, [add(`${name} one`, lead), add(`${name} two`, lead)]);
+    const own = ['one', 'two', 'three'].slice(0, each).map((one) => add(`${name} ${one}`, lead));
+    members.set(lead, own);
   }
   const builders = [...members.values()].flat();
   const all = [...directors, ...members.keys(), ...builders];
@@ -38,11 +44,17 @@ export interface Acting {
   readonly dice: Random;
   // Of each manager its members, as it is now.
   readonly managers: () => ReadonlyMap<string, readonly string[]>;
-  readonly now: () => number;
   // Whose agent has this message.
   readonly sessionOf: (id: string) => string;
   // Whether the account of all is used up, so that every turn ends with that.
   readonly isOut: () => boolean;
+  readonly outUntil: () => number;
+  // Those that start their work again each time they are told that it is gone.
+  readonly stubborn: ReadonlySet<string>;
+  // Those that no manager gives an order to for now.
+  readonly leftAlone: ReadonlySet<string>;
+  // Work that lasts until this.
+  readonly forGood: () => Promise<unknown>;
   // Everybody does as asked from then on, and says so.
   readonly isCalm: () => boolean;
   // Of each message all that its agent got, by its id.
@@ -59,33 +71,32 @@ const done = [say('Done.'), report('done', 'none')];
 const over = (as: TurnEnd): Step => ({ do: 'end-turn', as });
 const broken = over({ how: 'failed', why: 'other', reason: 'It broke.' });
 
+// Enough to have something to compact, and a full context once in a while.
+const use: Step = { do: 'use', usage: { model: 'large', input: 20_000 } };
+
 // Whoever gets this message fails, also when all is calm.
 const failNow = 'fail now';
 
 // What each agent does with what it was given: works a while, writes orders if it leads somebody, and ends
 // in one of all the ways there are.
 export const trialScript = (acting: Acting): Script => {
-  const { dice, managers, now, sessionOf, isOut, isCalm, texts } = acting;
-  let [orders, works] = [0, 0];
-  const order = (session: string): Step[] => {
-    const members = managers().get(session);
-    if (members === undefined || dice.below(2) === 0) return [];
-    orders += 1;
-    const message = `order-${String(orders)}`;
-    const mode = dice.pick(['queue', 'steer']);
-    return [{ do: 'call', tool: 'flux_send', input: { to: dice.pick(members), message, mode } }];
-  };
+  const { dice, sessionOf, isOut, outUntil, isCalm, stubborn, forGood, texts } = acting;
+  const order = trialGives(acting);
+  let works = 0;
   // Something that outlives the turn, and that a kill may end.
-  const leaves = (): Step => {
+  const leaves = (until: Promise<unknown> = rounds(dice.below(400))): Step => {
     works += 1;
-    const until = rounds(dice.below(400));
     return { do: 'background', id: `work-${String(works)}`, until, reply: done };
   };
   const limit = (): Step =>
-    over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt: now() + 3 * minute });
+    over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt: outUntil() });
   const ends = (): readonly Step[] =>
     dice.pick([
       () => [leaves(), ...done],
+      () => done,
+      () => done,
+      () => done,
+      () => done,
       () => done,
       () => done,
       () => [say('At it.'), report('progress', 'none')],
@@ -95,7 +106,6 @@ export const trialScript = (acting: Acting): Script => {
       () => [{ do: 'crash' } as const],
       () => [{ do: 'crash', unsaved: true } as const],
       () => [broken],
-      () => [limit()],
     ])();
   const waits = (): Step => ({ do: 'wait', until: rounds(dice.below(12)) });
   return (messages: readonly AgentMessage[]) => {
@@ -103,8 +113,11 @@ export const trialScript = (acting: Acting): Script => {
     const [first] = messages;
     if (first?.text.includes(failNow) === true) return [broken];
     if (isCalm()) return done;
+    const session = sessionOf(first?.id ?? '');
+    if (stubborn.has(session))
+      return isOut() ? [leaves(forGood()), limit()] : [leaves(forGood()), ...done];
     if (first?.text.includes('leave it running') === true) return [leaves(), ...done];
     if (isOut()) return [waits(), limit()];
-    return [waits(), ...order(sessionOf(first?.id ?? '')), waits(), ...ends()];
+    return [use, waits(), ...order(session), waits(), ...ends()];
   };
 };

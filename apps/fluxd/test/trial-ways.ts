@@ -8,8 +8,12 @@ export interface Tried {
   readonly team: TrialTeam;
   // The ids of what the agents read and kept.
   readonly read: readonly string[];
+  // What they reported of the turns that they finished, by the ids of what they read in them.
+  readonly reported: ReadonlyMap<string, unknown>;
   // Of each message all that its agent got, by its id.
   readonly texts: ReadonlyMap<string, string>;
+  // The work that went with a process.
+  readonly lost: ReadonlySet<string>;
 }
 
 // One item of a queue through all of its entries.
