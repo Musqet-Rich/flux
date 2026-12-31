@@ -2,7 +2,7 @@ import type { ServerResponse } from 'node:http';
 import { setImmediate } from 'node:timers/promises';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-import { deskIn, type DeskIn } from '../../test/desk-in.ts';
+import { deskIn, type DeskIn, TURN } from '../../test/desk-in.ts';
 import { person } from '../../test/people.ts';
 import { pretendBrowser, type PretendBrowser } from '../../test/pretend-browser.ts';
 import { pushService, type PushService, toService } from '../../test/push-service.ts';
@@ -71,6 +71,20 @@ test('hears of a session from the log, and tells of it', async () => {
   await close();
   expect(service.got.map(({ body }) => browser.read(body).session)).toEqual([session]);
   expect(said).toEqual([]);
+});
+
+test('hears of what an agent says to the phone as well', async () => {
+  const { service, browser, start, begin, state, store } = await world();
+  const { close } = start();
+  const session = begin('A title');
+  state(session, { run: 'working' });
+  await setImmediate();
+  store.append([
+    { kind: 'note', session, term: 1, body: { text: 'To the phone: Look here', push: TURN } },
+  ]);
+  await service.until(1);
+  await close();
+  expect(service.got.map(({ body }) => browser.read(body).text)).toEqual(['Look here']);
 });
 
 test('also of what came while it did not run', async () => {

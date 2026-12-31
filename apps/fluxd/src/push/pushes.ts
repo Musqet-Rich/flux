@@ -7,7 +7,7 @@ import { askingPushes } from './asking-pushes.ts';
 import { inItsTime } from './in-its-time.ts';
 import type { PostParts, PushPost } from './post-push.ts';
 import { postPush } from './post-push.ts';
-import type { PushDesk, PushDeskOptions } from './push-desk.ts';
+import type { Changed, PushDesk, PushDeskOptions } from './push-desk.ts';
 import { pushDesk } from './push-desk.ts';
 import { pushFile } from './push-file.ts';
 import { pushTargets } from './push-targets.ts';
@@ -62,16 +62,19 @@ const telling = (post: Post, warn: PushesOptions['warn']): Post => {
 };
 
 // What has changed, from the log. All of it at first, and after a step that went wrong.
-const seeing = (desk: PushDesk): { add: (sessions: Iterable<string>) => void; see: () => void } => {
-  const changed = new Set<string>();
+const seeing = (
+  desk: PushDesk,
+): { add: (which: keyof Changed, sessions: Iterable<string>) => void; see: () => void } => {
+  const changed = { states: new Set<string>(), notes: new Set<string>() };
   let isAll = true;
   return {
-    add: (sessions) => {
-      for (const session of sessions) changed.add(session);
+    add: (which, sessions) => {
+      for (const session of sessions) changed[which].add(session);
     },
     see: () => {
-      const some = isAll ? undefined : [...changed];
-      changed.clear();
+      const some = isAll ? undefined : { states: [...changed.states], notes: [...changed.notes] };
+      changed.states.clear();
+      changed.notes.clear();
       isAll = true;
       desk.see(some);
       isAll = false;
@@ -102,9 +105,9 @@ export const pushes = ({ folder, pushParts, warn, ...options }: PushesOptions): 
     },
   });
   const unwatch = store.watch(({ kinds, sessions }) => {
-    if (!kinds.has('session.state')) return;
-    seen.add(sessions);
-    look();
+    if (kinds.has('session.state')) seen.add('states', sessions);
+    if (kinds.has('note')) seen.add('notes', sessions);
+    if (kinds.has('session.state') || kinds.has('note')) look();
   });
   members.watch(look);
   look();

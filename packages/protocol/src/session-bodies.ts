@@ -160,6 +160,8 @@ export interface SessionNote {
   text: string;
   // The context was cleared here, and from here on the agent has another history, with this id.
   history?: string | null | undefined;
+  // The agent had the phone of the operator rung with these words, in this turn.
+  push?: string | null | undefined;
 }
 
 export interface SessionBodies {
@@ -270,7 +272,11 @@ export const sessionBodies: Bodies = {
     fast: isMaybe(isBoolean),
     usage: isMaybe(isList(isUsage)),
   }),
-  note: isShape<SessionNote>({ text: isWords, history: isMaybe(ids.isRandom) }),
+  note: isShape<SessionNote>({
+    text: isWords,
+    history: isMaybe(ids.isRandom),
+    push: isMaybe(ids.isRandom),
+  }),
   visual: isShape<Visual>({ page: isText(200 * 1024), text: isWords }),
   'session.deleted': isShape<{ deleted: boolean }>({ deleted: isBoolean }),
   choices: isShape<Choices>({

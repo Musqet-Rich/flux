@@ -4,6 +4,7 @@ import type { PushFile } from './push-file.ts';
 import { pushJudge } from './push-judge.ts';
 import type { PushSenderOptions } from './push-sender.ts';
 import { pushSender } from './push-sender.ts';
+import { saidPushes } from './said-pushes.ts';
 import { seeSession } from './see-session.ts';
 import { stuckRings, type StuckRingsOptions } from './stuck-rings.ts';
 import { teamLook } from './team-look.ts';
@@ -16,9 +17,15 @@ export interface PushDeskOptions extends PushSenderOptions {
   patience: StuckRingsOptions['patience'];
 }
 
+// The sessions that may stand otherwise now, and those with a new word from Flux in their chat.
+export interface Changed {
+  states: Iterable<string>;
+  notes: Iterable<string>;
+}
+
 export interface PushDesk {
   // Sees what has become of these sessions, or of all.
-  see: (sessions?: Iterable<string>) => void;
+  see: (changed?: Changed) => void;
   // Does what is due. What it sends goes on after it.
   work: () => void;
   // Until all that is being sent now has an answer.
@@ -34,7 +41,8 @@ export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions)
   const sender = pushSender(options);
   const trouble = oneTrouble(store, file);
   const rings = stuckRings({ store, patience, trouble });
-  const { judge, forget } = pushJudge({ self, store, file, now, rings, trouble });
+  const said = saidPushes.from({ self, store, file, now });
+  const { judge, forget } = pushJudge({ self, store, file, now, rings, trouble, said });
 
   const see = (sessions: Iterable<string>): void => {
     for (const session of sessions)
@@ -44,8 +52,12 @@ export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions)
   const teams = teamLook({ store, file, now, see, stuck: rings.now });
 
   return {
-    see: (sessions) => {
-      see(sessions ?? store.values('session.state').flatMap(({ session }) => session ?? []));
+    see: (changed) => {
+      const all = changed
+        ? []
+        : store.values('session.state').flatMap(({ session }) => session ?? []);
+      see(changed?.states ?? all);
+      for (const session of changed?.notes ?? all) said.see(session);
     },
     work: () => {
       targets.renew();
