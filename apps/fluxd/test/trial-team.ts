@@ -7,39 +7,44 @@ import { teamIn } from './team-world.ts';
 
 const minute = 60_000;
 
-// A Director, two Leads, and two Builders of each.
+// A Director, another session that may become it, two Leads, and two Builders of each.
 export interface TrialTeam {
-  readonly boss: string;
-  // Of each manager its members.
+  // All that may be Director. The first one is at the start.
+  readonly directors: readonly string[];
+  // Of each Lead its Builders.
   readonly members: ReadonlyMap<string, readonly string[]>;
+  readonly builders: readonly string[];
   readonly all: readonly string[];
 }
 
 // Written into this log, each at rest.
 export const trialTeam = (log: LogStore): TrialTeam => {
   const { add, direct } = teamIn(log);
-  const boss = add('boss');
-  direct(boss);
+  const directors = [add('boss'), add('next')];
+  direct(directors[0] ?? null);
   const members = new Map<string, readonly string[]>();
   for (const name of ['web', 'relay']) {
     const lead = add(name, 'director');
     members.set(lead, [add(`${name} one`, lead), add(`${name} two`, lead)]);
   }
-  const leads = [...members.keys()];
-  const all = [boss, ...leads, ...[...members.values()].flat()];
+  const builders = [...members.values()].flat();
+  const all = [...directors, ...members.keys(), ...builders];
   const body = { run: 'finished', doing: 'none' } as const;
   log.append(all.map((session) => ({ kind: 'session.state', session, term: 1, body })));
-  return { boss, members: new Map([[boss, leads], ...members]), all };
+  return { directors, members, builders, all };
 };
 
 export interface Acting {
   readonly dice: Random;
-  readonly team: () => TrialTeam;
+  // Of each manager its members, as it is now.
+  readonly managers: () => ReadonlyMap<string, readonly string[]>;
   readonly now: () => number;
   // Whose agent has this message.
   readonly sessionOf: (id: string) => string;
   // Everybody does as asked from then on, and says so.
   readonly isCalm: () => boolean;
+  // Of each message all that its agent got, by its id.
+  readonly texts: Map<string, string>;
 }
 
 const say = (text: string): Step => ({ do: 'say', text });
@@ -57,10 +62,10 @@ const failNow = 'fail now';
 
 // What each agent does with what it was given: works a while, writes orders if it leads somebody, and ends
 // in one of all the ways there are.
-export const trialScript = ({ dice, team, now, sessionOf, isCalm }: Acting): Script => {
+export const trialScript = ({ dice, managers, now, sessionOf, isCalm, texts }: Acting): Script => {
   let orders = 0;
   const order = (session: string): Step[] => {
-    const members = team().members.get(session);
+    const members = managers().get(session);
     if (members === undefined || dice.below(2) === 0) return [];
     orders += 1;
     const message = `order-${String(orders)}`;
@@ -81,7 +86,9 @@ export const trialScript = ({ dice, team, now, sessionOf, isCalm }: Acting): Scr
       () => [over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt: now() + 3 * minute })],
     ])();
   const works = (): Step => ({ do: 'wait', until: rounds(dice.below(12)) });
-  return ([first]: readonly AgentMessage[]) => {
+  return (messages: readonly AgentMessage[]) => {
+    for (const { id, text } of messages) texts.set(id, text);
+    const [first] = messages;
     if (first?.text.includes(failNow) === true) return [broken];
     if (isCalm()) return done;
     return [works(), ...order(sessionOf(first?.id ?? '')), works(), ...ends()];

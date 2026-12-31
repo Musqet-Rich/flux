@@ -67,6 +67,39 @@ test('it is told once, also after a restart, until the Lead was given something'
   expect(team.due()).toEqual([boss]);
 });
 
+test('another Director is told of it once more, and only once', async () => {
+  const world = await asked();
+  const { add, state, direct, run, team } = world;
+  run(31);
+  tell(world, team);
+  const next = add('next');
+  state(next);
+  direct(next);
+  run(3);
+  expect(team.due()).toEqual([next]);
+  expect(tell({ ...world, boss: next }, team)).toContain('Lead "lead"');
+  run(180);
+  expect(team.due()).toEqual([]);
+});
+
+test('one that the operator stopped does not wake another Director either', async () => {
+  const world = await asked({});
+  const { add, lead, stop, ended, state, direct, run, team, report } = world;
+  stop(lead, 'turn-1');
+  ended(lead, 'turn-1', 'stopped');
+  run(120);
+  const next = add('next');
+  state(next);
+  direct(next);
+  run(120);
+  expect(team.due()).toEqual([]);
+  const other = add('other', 'director');
+  state(other);
+  report(other, 'own', question);
+  run(3);
+  expect(tell({ ...world, boss: next }, team)).toContain('as the operator stopped them.');
+});
+
 test('one that the operator stopped wakes nobody, and is told beside something else', async () => {
   const world = await asked({});
   const { boss, lead, stop, ended, run, team, report, add, state } = world;

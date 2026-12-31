@@ -9,6 +9,7 @@ import { newest, type NewestKind, type Older } from './newest.ts';
 import type { Place } from './place.ts';
 import type { Steps } from './steps.ts';
 import { stored } from './stored.ts';
+import { directors } from './directors.ts';
 
 // What a manager is still to hear of its team, what it heard already, and what was asked of whom
 // (6-director, 2 and 3.3).
@@ -27,8 +28,15 @@ export interface OrderNotTold {
 
 export interface ManagerReads {
   // The reports of these sessions that no item in the queue of this manager names as given, the oldest
-  // first (6-director, 2). Each is read only when somebody gets that far.
-  reportsNotGiven: (manager: string, sessions: readonly string[]) => ReportsNotGiven;
+  // first (6-director, 2). Each is read only when somebody gets that far. `nor`: none in the queues of
+  // these either.
+  reportsNotGiven: (
+    manager: string,
+    sessions: readonly string[],
+    nor?: readonly string[],
+  ) => ReportsNotGiven;
+  // Every version of the setting that names the Director, the newest first, also those that name none.
+  directors: () => OfKind<'setting'>[];
   // The one of this id that counts, whoever wrote it.
   report: (id: string) => OfKind<'report'> | undefined;
   // Every command to this session that counts, the newest first, whatever came of it. Each few are read
@@ -56,10 +64,10 @@ const reportsIn = (rows: readonly Record<string, unknown>[]): OfKind<'report'>[]
 const reportsNotGiven = (
   file: LogFile,
   run: Steps['run'],
-  manager: string,
+  managers: readonly string[],
   sessions: readonly string[],
 ): ReportsNotGiven => {
-  const places = run(() => namedReports(file).waiting(manager, sessions));
+  const places = run(() => namedReports(file).waiting(managers, sessions));
   const read = ({ log, seq }: Place): OfKind<'report'>[] => {
     // Once it is known to be damaged it has no facts, and is left out.
     const text = file.sql(
@@ -100,7 +108,9 @@ const ordersNotTold = (
     .toSorted((a, b) => stamps.inSession(a.command, b.command));
 
 export const managerReads = (file: LogFile, run: Steps['run'], orders: Orders): ManagerReads => ({
-  reportsNotGiven: (manager, sessions) => reportsNotGiven(file, run, manager, sessions),
+  reportsNotGiven: (manager, sessions, nor = []) =>
+    reportsNotGiven(file, run, [manager, ...nor], sessions),
+  directors: () => run(() => directors(file)),
   report: (id) => run(() => report(file, id)),
   commandsTo: (session) => commandsTo(file, run, orders.command, session),
   ordersNotTold: (manager) => run(() => ordersNotTold(file, orders, manager)),

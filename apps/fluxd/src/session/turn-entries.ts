@@ -25,6 +25,10 @@ export interface GivenMessage {
   readonly toKnow?: readonly ToKnow[];
   // What Flux says in front of an order: the reports and orders that its item names.
   readonly beside?: string | undefined;
+  // What a manager that begins anew was given with it.
+  handover?:
+    | { readonly text: string; readonly reports: NonNullable<QueueItem['reports']> }
+    | undefined;
   // Whether the agent was handed it, so that only the agent can say what became of it.
   sent: boolean;
   // The agent said that it read it. Its history outranks this, if it has one.

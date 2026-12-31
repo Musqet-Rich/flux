@@ -72,15 +72,25 @@ const aloneWords = ({ log, manager }: Reader): string[] => {
   return [`Open Builders whose Lead is settled or deleted: ${some(names)}.`];
 };
 
+interface How {
+  // In characters.
+  readonly room?: number;
+  // What is said of the reports that are new.
+  readonly counted?: typeof countWords;
+}
+
 // The team of a manager as it stands: all that are open, with their last reports (6-director, 2).
-export const readTeam = (reader: Reader): TeamAnswer => {
+export const readTeam = (
+  reader: Reader,
+  { room = readLimits.answer, counted = countWords }: How = {},
+): TeamAnswer => {
   const { log, box, manager } = reader;
   const { open, settled } = team.under(log, team.nameFor(log, manager));
   const members = membersOf(reader, open);
   const last = [settledWords(reader, settled), ...aloneWords(reader), boxLine.line(log, box)];
   const taken = last.join('\n').length + forRest + forEach * members.length;
   const parts = members.flatMap(({ head, builders, reports }) => [head, ...builders, ...reports]);
-  const fits = fitParts<Part>(parts, readLimits.answer - taken);
+  const fits = fitParts<Part>(parts, room - taken);
   const shown = members.filter(({ head }) => fits.has(head));
   const news = members.flatMap(({ reports }) => reports.filter((one) => isNew(one)));
   const shownNews = shown.flatMap(({ reports }) =>
@@ -102,7 +112,7 @@ export const readTeam = (reader: Reader): TeamAnswer => {
         ...(tooMany === 0
           ? []
           : [`Not shown for lack of room: ${String(tooMany)} more sessions of your team.`]),
-        countWords(reader, news.length, shownNews.length),
+        counted(reader, news.length, shownNews.length),
         ...last,
       ].join('\n'),
     ].join('\n\n'),

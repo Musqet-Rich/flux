@@ -10,8 +10,8 @@ export type { Place };
 export interface NamedReports {
   add: (entry: KnownEntry, key: string | null) => void;
   forget: (place: Place) => void;
-  // Where the reports of these sessions are that this manager was not given yet, the oldest first.
-  waiting: (manager: string, sessions: readonly string[]) => Place[];
+  // Where the reports of these sessions are that none of these managers was given yet, the oldest first.
+  waiting: (managers: readonly string[], sessions: readonly string[]) => Place[];
 }
 
 // What an entry names: a report itself, an item what its agent was given with it.
@@ -26,9 +26,10 @@ const namesOf = (entry: KnownEntry): { id: string; upTo: boolean }[] => {
 // `given.id`: compared as TEXT, SQLite would read all reports instead of taking the index of their ids.
 const notGiven = `
   WITH given AS MATERIALIZED (
-    SELECT r.id, max(r.part) AS part FROM d_in_force AS i
+    SELECT r.id, max(r.part) AS part FROM json_each(?1) AS m
+    CROSS JOIN d_in_force AS i ON i.kind = 'queue' AND i.session = m.value
     CROSS JOIN d_reports AS r ON r.log = i.log AND r.seq = i.seq AND r.part < 2
-    WHERE i.kind = 'queue' AND i.session = ?1 GROUP BY r.id
+    GROUP BY r.id
   ),
   ends AS MATERIALIZED (
     SELECT f.session, f.term, f.stamp, f.log, f.seq FROM given
@@ -69,8 +70,8 @@ export const namedReports = ({ sql }: LogFile): NamedReports => ({
     sql('DELETE FROM d_reports WHERE log = ? AND seq = ?').run(log, seq);
   },
 
-  waiting: (manager, sessions) =>
+  waiting: (managers, sessions) =>
     sql(notGiven)
-      .all(manager, JSON.stringify(sessions))
+      .all(JSON.stringify(managers), JSON.stringify(sessions))
       .map((row) => ({ log: String(row['log']), seq: Number(row['seq']) })),
 });

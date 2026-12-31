@@ -2,7 +2,7 @@ import { failedOrders } from './failed-orders.ts';
 import { lastGiven } from './last-given.ts';
 import { type Known, managerStands } from './manager-stands.ts';
 import { mayWake } from './may-wake.ts';
-import { memberRests } from './member-rests.ts';
+import { restsToTell } from './rests-to-tell.ts';
 import { stuckLeads } from './stuck-leads.ts';
 import { team } from './team.ts';
 import { waitingReports } from './waiting-reports.ts';
@@ -24,7 +24,7 @@ const now = (known: Known, manager: string, at: number): WhichWake => {
   const asks = stands.state?.run === 'needs_you' && stands.state.why === 'question';
   const mayRest = !hasCause && !last.wasRest && !asks;
   const waiting = new Set(reports.map(({ from }) => from.id));
-  const resting = mayRest ? memberRests(log, row, waiting) : [];
+  const resting = mayRest ? restsToTell(log, row, waiting) : [];
   const { at: given, wakes } = last;
   return whichWake.now({ stands, reports, orders, stuck, resting, lastGiven: given, wakes }, at);
 };

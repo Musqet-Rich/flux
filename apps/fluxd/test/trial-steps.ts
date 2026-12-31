@@ -1,7 +1,11 @@
 import type { Random } from '../src/log/test/random.ts';
+import { reportsWaiting } from '../src/team/reports-waiting.ts';
+import { team as teamOf } from '../src/team/team.ts';
 import type { DyingStore } from './dying-store.ts';
 import { rounds } from './rounds.ts';
 import type { RunningBox } from './start-box.ts';
+import { teamNow } from './team-now.ts';
+import { teamIn } from './team-world.ts';
 import type { TrialTeam } from './trial-team.ts';
 
 const second = 1000;
@@ -15,16 +19,21 @@ export interface TrialRun {
   readonly steps: string[];
 }
 
+const managers = ({ box, team }: TrialRun): string[] => [...teamNow(box().store, team).keys()];
+const membersOf = ({ box, team }: TrialRun, manager: string): readonly string[] =>
+  teamNow(box().store, team).get(manager) ?? [];
+
 const isAtRest = ({ box }: TrialRun, session: string): boolean =>
   box().state(session)?.doing === 'none' && box().queue(session).length === 0;
 
 // Managers that work on a wake now, or are about to get it.
-const wokenNow = ({ team, box }: TrialRun): string[] =>
-  [...team.members.keys()].filter((one) => {
-    const { doing, turn } = box().state(one) ?? {};
+const wokenNow = (run: TrialRun): string[] =>
+  managers(run).filter((one) => {
+    const { doing, turn } = run.box().state(one) ?? {};
     return (
       doing === 'turn' &&
-      box()
+      run
+        .box()
         .store.values('queue', one)
         .some(({ body }) => body.what === 'wake' && body.turn === turn?.id)
     );
@@ -41,13 +50,24 @@ const kill = ({ dice, dying, steps }: TrialRun, within: number): void => {
   dying.killAt(at, when);
 };
 
-const stop = ({ dice, team, box, steps }: TrialRun, one: string): void => {
+const stop = (run: TrialRun, one: string): void => {
+  const { dice, team, box, steps } = run;
   const { doing, turn } = box().state(one) ?? {};
   if (doing !== 'turn' || !turn) return;
-  const by = team.members.get(team.boss)?.includes(one) === true && dice.below(2) === 0;
-  const who = by ? { by: `session:${team.boss}`, term: 1 } : {};
+  const director = teamOf.director(box().store)?.session;
+  const by = director !== undefined && team.members.has(one) && dice.below(2) === 0;
+  const who = by ? { by: `session:${director}`, term: 1 } : {};
   steps.push(`stop ${one}, by ${by ? 'the Director' : 'the operator'}`);
   box().command('session.stop', { turn: turn.id }, { to: one, ...who });
+};
+
+// Somebody becomes the Director that is not, or for a while nobody is.
+const direct = ({ dice, team, box, steps }: TrialRun, mayBeNone: boolean): void => {
+  const { store } = box();
+  const others = team.directors.filter((one) => one !== teamOf.director(store)?.session);
+  const next = mayBeNone && dice.below(4) === 0 ? null : dice.pick(others);
+  steps.push(`the Director is ${String(next)}`);
+  teamIn(store).direct(next);
 };
 
 const times = [5, 5, 20, 60, 120, 31 * 60];
@@ -55,7 +75,7 @@ const times = [5, 5, 20, 60, 120, 31 * 60];
 // One thing that the operator does, or that happens to the box. Managers have half of it.
 const happen = (run: TrialRun): void => {
   const { dice, team, box, dying, steps } = run;
-  const one = dice.pick(dice.below(2) === 0 ? team.all : [...team.members.keys()]);
+  const one = dice.pick(dice.below(2) === 0 ? team.all : managers(run));
   const passes = (): void => {
     go(run, dice.pick(times) * second);
   };
@@ -72,9 +92,9 @@ const happen = (run: TrialRun): void => {
     },
     // Its members go on, and what they report may not wake it.
     () => {
-      const manager = dice.pick([...team.members.keys()]);
+      const manager = dice.pick(managers(run));
       stop(run, manager);
-      for (const member of team.members.get(manager) ?? []) {
+      for (const member of membersOf(run, manager)) {
         if (!dying.isDead()) box().send(member, 'go on');
       }
     },
@@ -85,10 +105,13 @@ const happen = (run: TrialRun): void => {
     },
     // An order of a manager that comes to nothing.
     () => {
-      const by = dice.pick([...team.members.keys()]);
-      const to = dice.pick(team.members.get(by) ?? []);
+      const by = dice.pick(managers(run));
+      const to = dice.pick(membersOf(run, by));
       steps.push(`a late order of ${by} to ${to}`);
       box().command('session.stop', { turn: 'gone' }, { to, by: `session:${by}`, term: 1 });
+    },
+    () => {
+      direct(run, true);
     },
     () => {
       kill(run, 12);
@@ -105,18 +128,9 @@ const happen = (run: TrialRun): void => {
 const comeToRest = async (run: TrialRun, left: number): Promise<void> => {
   const { box, team, pass } = run;
   await rounds(30);
-  const named = new Set(
-    box()
-      .store.values('queue')
-      .flatMap(({ body }) =>
-        body.status === 'given' ? (body.reports ?? []).map(({ id }) => id) : [],
-      ),
-  );
   const isOver =
     team.all.every((one) => isAtRest(run, one)) &&
-    box()
-      .bodies('report')
-      .every(({ id }) => named.has(id));
+    managers(run).every((one) => reportsWaiting(box().store, one).count === 0);
   if (isOver || left === 0) return;
   for (const one of team.all) {
     const isHeld = box()
@@ -129,4 +143,4 @@ const comeToRest = async (run: TrialRun, left: number): Promise<void> => {
   await comeToRest(run, left - 1);
 };
 
-export const trialSteps = { isAtRest, happen, comeToRest };
+export const trialSteps = { isAtRest, direct, happen, comeToRest };
