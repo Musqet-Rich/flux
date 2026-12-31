@@ -44,9 +44,12 @@ test('code and tables that scroll can be reached with the keys, and have a name'
 
 test('a link opens elsewhere, and a picture is never loaded', () => {
   const at = 'https://example.invalid/';
+  const site = '<bdi class="muted" dir="ltr">(example.invalid)</bdi></span>';
+  // The link and its site are one, so nothing can put the site beside another link.
+  const open = '<span class="link-and-site">';
   expect(drawn(`[a](${at}) ![b](${at}c.png)`)).toBe(
-    `<p class="words" dir="auto"><a href="${at}" target="_blank" rel="noopener noreferrer">a</a> ` +
-      `<a href="${at}c.png" target="_blank" rel="noopener noreferrer">b</a></p>`,
+    `<p class="words" dir="auto">${open}<a href="${at}" target="_blank" rel="noopener noreferrer">a</a> ${site} ` +
+      `${open}<a href="${at}c.png" target="_blank" rel="noopener noreferrer">b</a> ${site}</p>`,
   );
   expect(drawn('[a](javascript:alert(1))')).not.toContain('<a');
   expect(drawn('<img src=x onerror=alert(1)>')).not.toContain('<img');
@@ -58,8 +61,9 @@ test('shows the plain text of what cannot be read', () => {
   expect(page.textContent).toBe(text);
 });
 
-test('code is copied as it was written', async () => {
-  const page = mount(<Markdown text={'```sh\nnpm  test &amp;\n```'} />);
+test('code shows its hidden characters, and is copied as it was written', async () => {
+  const page = mount(<Markdown text={'```sh\nnpm  test &amp;\u200B\n```'} />);
+  expect(page.querySelector('pre')?.textContent).toBe('npm  test &amp;[U+200B]');
   const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
   const button = page.querySelector('button');
   expect(button?.getAttribute('aria-label')).toBe('Copy code');
@@ -67,7 +71,7 @@ test('code is copied as it was written', async () => {
     button?.click();
     await Promise.resolve();
   });
-  expect(writeText).toHaveBeenCalledWith('npm  test &amp;');
+  expect(writeText).toHaveBeenCalledWith('npm  test &amp;\u200B');
   expect(button?.textContent).toBe('Copied');
   expect(button?.hasAttribute('aria-label')).toBe(false);
   writeText.mockRejectedValue(new DOMException('no', 'NotAllowedError'));
@@ -77,6 +81,14 @@ test('code is copied as it was written', async () => {
   });
   expect(button?.textContent).toBe('Not copied');
   writeText.mockRestore();
+});
+
+test('code in a sentence shows its hidden characters, and they do nothing to the rest', () => {
+  const page = mount(
+    <Markdown text={'Run `rm \u202Eabc` then [x](https://example.invalid/) and more'} />,
+  );
+  expect(page.querySelector('code .hidden-mark')?.textContent).toBe('[U+202E]');
+  expect(page.textContent).toBe('Run rm [U+202E]abc then x (example.invalid) and more');
 });
 
 test('while a text is written, what is above its end stays the same', () => {

@@ -2,8 +2,8 @@
 export type Inline =
   | { kind: 'text' | 'code'; text: string }
   | { kind: 'strong' | 'em' | 'del'; inside: readonly Inline[] }
-  // `href` has been through `safeLink`.
-  | { kind: 'link'; href: string; inside: readonly Inline[] }
+  // `href` has been through `safeLink`. `leadsTo` is said behind it.
+  | { kind: 'link'; href: string; leadsTo?: string | undefined; inside: readonly Inline[] }
   | { kind: 'check'; isDone: boolean }
   | { kind: 'break' };
 

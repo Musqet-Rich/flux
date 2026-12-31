@@ -8,13 +8,13 @@ const Drawn = ({ text }: { text: string }): ReactElement | null => {
   const spans = textSpans(text);
   return spans.length === 0 ? null : (
     <p className="words" dir="auto">
-      {spans.map(({ text: span, link }, at) =>
+      {spans.map(({ text: span, link, leadsTo }, at) =>
         link === undefined ? (
           span
         ) : (
           // The parts of a text have no names, and only the last one ever changes.
           // oxlint-disable-next-line react/no-array-index-key
-          <SafeLink key={at} href={link}>
+          <SafeLink key={at} href={link} leadsTo={leadsTo}>
             {span}
           </SafeLink>
         ),

@@ -16,9 +16,9 @@ interface Place {
 
 const plain = (text: string): Block => ({
   kind: 'words',
-  inside: textSpans(text).map(({ text: span, link }): Inline => {
+  inside: textSpans(text).map(({ text: span, link, leadsTo }): Inline => {
     const words = { kind: 'text', text: span } as const;
-    return link === undefined ? words : { kind: 'link', href: link, inside: [words] };
+    return link === undefined ? words : { kind: 'link', href: link, leadsTo, inside: [words] };
   }),
 });
 

@@ -94,13 +94,16 @@ test('a link that may not be followed says where it would have led', () => {
   expect(inside('[a](javascript&#58;x)')).toEqual([text('a'), text(' (javascript:x)')]);
   expect(inside('[a](docs/b.md)')).toEqual([text('a'), text(' (docs/b.md)')]);
   const href = 'https://example.invalid/?a=1&b=2';
+  const leadsTo = 'example.invalid';
   expect(inside('[a](https://example.invalid/?a=1&amp;b=2)')).toEqual([
-    { kind: 'link', href, inside: [text('a')] },
+    { kind: 'link', href, leadsTo, inside: [text('a')] },
   ]);
   // A picture, also as the label of a link.
-  expect(inside(`![cat](${href})`)).toEqual([{ kind: 'link', href, inside: [text('cat')] }]);
+  expect(inside(`![cat](${href})`)).toEqual([
+    { kind: 'link', href, leadsTo, inside: [text('cat')] },
+  ]);
   expect(inside(`[![cat](https://other.invalid/c.png)](${href})`)).toEqual([
-    { kind: 'link', href, inside: [text('cat')] },
+    { kind: 'link', href, leadsTo, inside: [text('cat')] },
   ]);
   expect(inside(`![](${href})`)).toEqual([{ kind: 'link', href, inside: [text(href)] }]);
   expect(inside('![cat](data:image/png,x)')).toEqual([text('cat'), text(' (data:image/png,x)')]);
@@ -113,16 +116,35 @@ test('an address with a user name in it is text', () => {
   expect(inside(`[a](${address})`)).toEqual([text('a'), text(` (${address})`)]);
 });
 
-test('a label that says another site than the link leads to has the address behind it', () => {
-  const other = 'https://other.invalid/';
-  const says = (label: string): unknown => inside(`[${label}](${other})`);
-  const link = (label: string): object => ({ kind: 'link', href: other, inside: [text(label)] });
-  for (const label of ['https://bank.invalid/', 'at www.bank.invalid', 'bank.com', 'bank.com/a']) {
-    expect(says(label)).toEqual([link(label), text(` (${other})`)]);
+test('a link says where it leads, unless its label is its address', () => {
+  const href = 'https://other.invalid/';
+  const leadsTo = 'other.invalid';
+  for (const label of ['https://bank.invalid/', 'bank.ch', 'https://other.invalid/a', 'it']) {
+    expect(inside(`[${label}](${href})`)).toEqual([
+      { kind: 'link', href, leadsTo, inside: [text(label)] },
+    ]);
   }
-  for (const label of ['https://other.invalid/a', 'README.md', 'it', 'Node.js']) {
-    expect(says(label)).toEqual([link(label)]);
+  for (const written of [href, `<${href}>`, `[${href}](${href})`, `[other.invalid](${href})`]) {
+    expect(inside(written)).toMatchObject([{ kind: 'link', href, leadsTo: undefined }]);
   }
+});
+
+test('nothing in the label of a link turns the writing round', () => {
+  const href = 'https://other.invalid/';
+  expect(inside(`[\u202Ea **\u2067b** \`\u202Dc\`](${href})`)).toEqual([
+    {
+      kind: 'link',
+      href,
+      leadsTo: 'other.invalid',
+      inside: [
+        text('a '),
+        { kind: 'strong', inside: [text('b')] },
+        text(' '),
+        { kind: 'code', text: 'c' },
+      ],
+    },
+  ]);
+  expect(inside('[\u202Ea](docs/b.md)')).toEqual([text('a'), text(' (docs/b.md)')]);
 });
 
 test('an address kept for later is shown, and what uses it is drawn again', () => {
@@ -197,7 +219,12 @@ test('a very long run of backticks in a label is not looked through', () => {
   expect(readMarkdown(label(20_000))).toBeUndefined();
   expect(readMarkdown(Array.from({ length: 20 }, () => label(5000)).join('\n\n'))).toBeUndefined();
   expect(inside(label(500))).toEqual([
-    { kind: 'link', href: 'https://example.invalid/', inside: [text('`'.repeat(500))] },
+    {
+      kind: 'link',
+      href: 'https://example.invalid/',
+      leadsTo: 'example.invalid',
+      inside: [text('`'.repeat(500))],
+    },
   ]);
 });
 

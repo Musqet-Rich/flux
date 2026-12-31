@@ -4,10 +4,12 @@ import { memo } from 'react';
 
 import type { LineRun } from '../details/line-runs.ts';
 import { lineRuns } from '../details/line-runs.ts';
+import { CodeText } from './CodeText.tsx';
 
 const Run = ({ run: { is, text } }: { run: LineRun }): ReactElement => {
-  if (is === 'new') return <ins>{text}</ins>;
-  return is === 'gone' ? <del>{text}</del> : <span>{text}</span>;
+  const drawn = <CodeText text={text} />;
+  if (is === 'new') return <ins>{drawn}</ins>;
+  return is === 'gone' ? <del>{drawn}</del> : <span>{drawn}</span>;
 };
 
 // The changed lines of a file, each with its sign, and a few around them.

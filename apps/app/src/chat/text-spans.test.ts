@@ -20,6 +20,16 @@ test('an address of the web is a link, without the mark that ends the sentence',
   ]);
 });
 
+test('an address says its site in plain letters, and nothing in it turns the writing round', () => {
+  const link = 'https://xn--exmple-4nf.invalid/';
+  expect(textSpans('https://ex\u0430mple.invalid/')).toEqual([
+    { text: 'https://ex\u0430mple.invalid/', link, leadsTo: 'xn--exmple-4nf.invalid' },
+  ]);
+  expect(textSpans('https://example.invalid/\u202Emoc.knab')).toMatchObject([
+    { text: 'https://example.invalid/moc.knab', leadsTo: 'example.invalid' },
+  ]);
+});
+
 test('nothing else is ever a link', () => {
   for (const text of [
     'javascript:alert(1)',
