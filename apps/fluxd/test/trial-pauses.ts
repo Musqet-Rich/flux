@@ -41,11 +41,17 @@ const between = ({ entries, team }: Tried, ways: readonly Way[]): string[] => {
   });
 };
 
-// What nobody else asked for: "carry on", news of a pull request, and whatever may come later.
+// What nobody asked for: "carry on", and whatever may come later. News of a pull request its agent asked for,
+// each time anew, and `trial-waits.ts` has one message for each wait.
 const ofFlux = ({ read }: Tried, ways: readonly Way[]): string[] => {
   const known = new Set(read);
   const its = ways.filter(
-    (way) => known.has(way.id) && way.body.from === 'flux' && !isWake(way) && isGiven(way),
+    (way) =>
+      known.has(way.id) &&
+      way.body.from === 'flux' &&
+      way.body.what !== 'pull_request' &&
+      !isWake(way) &&
+      isGiven(way),
   );
   return [...Map.groupBy(its, ({ session }) => session)].flatMap(([session, all]) => {
     const isLoop = all.some(({ time }, at) => time - (all[at - mostOwn]?.time ?? -Infinity) < hour);

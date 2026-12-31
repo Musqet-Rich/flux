@@ -69,6 +69,8 @@ export interface Acting extends Pick<TrialAccounts, 'own' | 'isOut' | 'outUntil'
   readonly isCalm: () => boolean;
   // Of each message all that its agent got, by its id.
   readonly texts: Map<string, string>;
+  // When the account is there again, as an agent said at a limit, by the ids of what it was given.
+  readonly resets: Map<string, number>;
 }
 
 const say = (text: string): Step => ({ do: 'say', text });
@@ -87,22 +89,28 @@ const use: Step = { do: 'use', usage: { model: 'large', input: 20_000 } };
 // Whoever gets this message fails, also when all is calm.
 const failNow = 'fail now';
 
+// An agent with an account of its own knows of no limit, only that it gets no answer.
+const limitIn =
+  ({ own, outUntil, resets }: Acting) =>
+  (session: string, messages: readonly AgentMessage[]): Step => {
+    if (own.has(session))
+      return over({ how: 'out', why: 'service', reason: '503: Service Unavailable' });
+    const resetsAt = outUntil(session);
+    for (const { id } of messages) resets.set(id, resetsAt);
+    return over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt });
+  };
+
 // What each agent does with what it was given: works a while, writes orders if it leads somebody, and ends
 // in one of all the ways there are.
 export const trialScript = (acting: Acting): Script => {
-  const { dice, sessionOf, own, isOut, outUntil, isCalm, stubborn, forGood, texts } = acting;
-  const [order, about] = [trialGives(acting), trialRequests(dice)];
+  const { dice, sessionOf, isOut, isCalm, stubborn, forGood, texts } = acting;
+  const [order, about, limit] = [trialGives(acting), trialRequests(dice), limitIn(acting)];
   let works = 0;
   // Something that outlives the turn, and that a kill may end.
   const leaves = (until: Promise<unknown> = rounds(dice.below(400))): Step => {
     works += 1;
     return { do: 'background', id: `work-${String(works)}`, until, reply: done };
   };
-  // An agent with an account of its own knows of no limit, only that it gets no answer.
-  const limit = (session: string): Step =>
-    own.has(session)
-      ? over({ how: 'out', why: 'service', reason: '503: Service Unavailable' })
-      : over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt: outUntil(session) });
   const ends = (): readonly Step[] =>
     dice.pick([
       () => [leaves(), ...done],
@@ -129,11 +137,13 @@ export const trialScript = (acting: Acting): Script => {
     if (isCalm()) return done;
     const session = sessionOf(first?.id ?? '');
     if (stubborn.has(session))
-      return isOut(session) ? [leaves(forGood()), limit(session)] : [leaves(forGood()), ...done];
+      return isOut(session)
+        ? [leaves(forGood()), limit(session, messages)]
+        : [leaves(forGood()), ...done];
     if (first?.text.includes('leave it running') === true) return [leaves(), ...done];
     if (first?.text.includes('only report') === true) return done;
     if (first?.text.includes('work on') === true) return [use, longer(), ...done];
-    if (isOut(session)) return [waits(), limit(session)];
+    if (isOut(session)) return [waits(), limit(session, messages)];
     const request = about(first?.text ?? '');
     return [use, waits(), ...order(session), waits(), ...(request.length > 0 ? request : ends())];
   };
