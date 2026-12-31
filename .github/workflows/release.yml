@@ -1,9 +1,9 @@
 name: release
 
-# Makes the draft of a release candidate of V3 from a tag such as v3.0.0-rc.1, and nothing else
-# (ADR 0069). Only who may write here sees a draft, but the same files are kept with the run for a day,
-# where others can load them. They have no signature, so no box would take them: the operator builds
-# the same commit, compares, signs and publishes.
+# Makes the draft of a release candidate of V3 from a tag such as v3.0.0-rc.1, and pushes the relay's
+# image under that version (ADR 0069), and nothing else. Only who may write here sees a draft, but
+# the same files are kept with the run for a day, where others can load them. They have no signature,
+# so no box would take them: the operator builds the same commit, compares, signs and publishes.
 #
 # There is no cache, as another workflow run could have written to it.
 on:
@@ -11,6 +11,10 @@ on:
     tags: ['v3.*-rc.*']
 
 permissions: {}
+
+env:
+  # A package of its own, so that nothing here can move an image of V2.
+  IMAGE: ghcr.io/musqet-rich/flux-relay-v3
 
 concurrency:
   group: release-${{ github.ref }}
@@ -43,6 +47,18 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 1
+      # From the same build. Without a provenance, as that would make it a list of two images.
+      - name: Make the relay's image, and push it nowhere
+        run: |
+          image="$IMAGE:${GITHUB_REF_NAME#v}"
+          corepack pnpm run build:image --tag "$image" --platform linux/amd64 --provenance=false
+          docker save --output "$RUNNER_TEMP/image.tar" "$image"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar
           if-no-files-found: error
           retention-days: 1
 
@@ -80,3 +96,29 @@ jobs:
             --title "Flux ${GITHUB_REF_NAME#v}" \
             --notes "A release candidate of Flux V3, made from commit $GITHUB_SHA." \
             release/fluxd.mjs release/licences.txt release/manifest.json release/starter.sh
+
+  # May write packages, so it only passes on the image that it was handed, and never starts it. It
+  # waits for the draft, so a run for a tag that has a release already does not come this far. This job
+  # alone, run again, pushes the same file once more: the notes of the release name the image by its
+  # digest, and the operator's signing compares that one.
+  image:
+    name: image
+    needs: [build, draft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: image
+      - name: Push the image under its version, and under no other name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="$IMAGE:${GITHUB_REF_NAME#v}"
+          docker load --input image/image.tar
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+          docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}'

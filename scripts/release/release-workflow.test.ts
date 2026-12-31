@@ -22,6 +22,7 @@ const jobs = new Map(
 );
 
 const draft = jobs.get('draft') ?? '';
+const image = jobs.get('image') ?? '';
 
 test('only the tag of a candidate of V3 starts it', () => {
   expect(/^on:\n(?: .*\n)+/mu.exec(text)?.[0]).toBe("on:\n  push:\n    tags: ['v3.*-rc.*']\n");
@@ -29,9 +30,13 @@ test('only the tag of a candidate of V3 starts it', () => {
 
 test('each job has the one right it needs', () => {
   expect(text).toContain('\npermissions: {}\n');
-  expect([...jobs.keys()]).toEqual(['build', 'draft']);
+  expect([...jobs.keys()]).toEqual(['build', 'draft', 'image']);
   const rights = [...jobs.values()].map((job) => /permissions:\n((?: {6}.*\n)+)/u.exec(job)?.[1]);
-  expect(rights).toEqual(['      contents: read\n', '      contents: write\n']);
+  expect(rights).toEqual([
+    '      contents: read\n',
+    '      contents: write\n',
+    '      packages: write\n',
+  ]);
 });
 
 test('the job that may write runs nothing from npm or from the checkout', () => {
@@ -47,6 +52,7 @@ test('that job never stands in the folder it was handed, and says to gh which re
   expect(draft.indexOf('ls -A release')).toBeLessThan(draft.indexOf('gh release create'));
 });
 
+// They are written out there, as that job has nothing of ours. A new file of a release goes in too.
 test('it takes, shows and publishes just the files that a release has, and the manifest', () => {
   const names = [...releaseFiles.made, 'manifest.json'].toSorted();
   const paths = names.map((name) => `release/${name}`).join(' ');
@@ -61,9 +67,29 @@ test('what it makes is a draft of a candidate, and never the latest', () => {
   ]);
 });
 
+// It is handed on finished, so the job that may push builds nothing and starts nothing.
+test('the job that pushes the image does only that, once, under the version alone', () => {
+  expect(image).not.toMatch(/checkout|corepack|pnpm|npm|node |docker (?:run|build) /u);
+  expect(image).toContain('needs: [build, draft]\n');
+  expect(all(/docker push .*/gu)).toEqual(['docker push "$image"']);
+  expect(image).toContain('docker push "$image"');
+  expect(all(/image=.*/gu)).toEqual([
+    'image="$IMAGE:${GITHUB_REF_NAME#v}"',
+    'image="$IMAGE:${GITHUB_REF_NAME#v}"',
+  ]);
+  expect(all(/IMAGE: .*/gu)).toEqual(['IMAGE: ghcr.io/musqet-rich/flux-relay-v3']);
+  expect(text).not.toMatch(/:latest|--push/u);
+});
+
+test('the image is one alone, for the machine that it is compared for', () => {
+  expect(all(/build:image .*/gu)).toEqual([
+    'build:image --tag "$image" --platform linux/amd64 --provenance=false',
+  ]);
+});
+
 test('every action is pinned to a full commit, and nothing comes from a cache', () => {
   const used = all(/uses: .*/gu);
-  expect(used).toHaveLength(4);
+  expect(used).toHaveLength(6);
   for (const one of used)
     expect(one).toMatch(/^uses: actions\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/u);
   expect(all(/.*cache.*/gu)).toEqual(['          package-manager-cache: false']);

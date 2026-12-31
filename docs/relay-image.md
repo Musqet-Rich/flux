@@ -13,6 +13,8 @@ It needs Docker 28.0 or later. An older one does not know the modes of the files
 
 The base changes only when somebody changes its line in the Dockerfile, also for repairs in Debian or Node. Tag and digest change together, and the tag names the Node of `.node-version`, or `pnpm run e2e:image` fails. `docker buildx imagetools inspect <image>:<tag>` shows the digest.
 
+The tag of a candidate has the release workflow make the image and push it as `ghcr.io/musqet-rich/flux-relay-v3:<version>`, for linux/amd64 and under no other name. `scripts/release/check-image.ts` then reads it at the registry, without Docker and without starting it, and holds all of it against a build of the same commit: its lower layers are those of the base, the files above are the built ones and nothing else, the settings are those of the Dockerfile, and the labels name the version and commit that the built relay says at `/healthz`. It gives the digest that this is true of. It takes an image only in one of the two exact forms in which Docker writes one (`manifest-forms.ts`), and no mixture of them, and refuses whatever it does not know, since Docker could read that in another way. It reads as anybody can, so the package has to be public. A new one is not: its owner changes that once in the settings of the package, under "Danger Zone", and the signing says where. GitHub does not let a public package be made private again. The settings are written out a second time in `relay-image-settings.ts`: change them there too, or `pnpm run e2e:image` fails.
+
 ## Run it
 
 It is made to be **behind a proxy that has HTTPS**, and it believes that proxy about who is calling. The proxy and the container share a network, and only the proxy has open ports.
@@ -29,7 +31,7 @@ docker run --detach --name flux-relay-v3 --network <the proxy's network> \
   <image>@sha256:<digest>
 ```
 
-It listens on port 8797, does not run as root and needs no disk to write on. Take it by digest, as a tag can be moved.
+It listens on port 8797, does not run as root and needs no disk to write on. Take it by digest, as a tag can be moved: the notes of the release name the image with the digest that was compared with the build.
 
 | Variable            | In the image | What it is                                                                                                                         |
 | ------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
