@@ -1,3 +1,4 @@
+import { cloudKinds } from './cloud-kinds.ts';
 import type { PersonsOwn } from './persons-own.ts';
 import { signInNames } from './sign-in-names.ts';
 import { signInSettings } from './sign-in-settings.ts';
@@ -19,13 +20,15 @@ const isSetting = new Set<string>(Object.values(signInSettings).flat());
 const otherSpelling = (name: string): string =>
   name === name.toLowerCase() ? name.toUpperCase() : name.toLowerCase();
 
-const { folder: folders, proxy: proxies, trust, cloudLogin, ...asked } = signInNames;
+const { folder: folders, proxy: proxies, trust, cloudLogin, cloudAddress, ...asked } = signInNames;
 
 export interface ToHold {
   // The names that were found, which may be on no list.
   readonly found: readonly string[];
-  // Whether a cloud's switch was found, agreed to or not.
+  // Whether something was found that may turn a cloud on, agreed to or not.
   readonly hasCloud: boolean;
+  // Whether Claude may use one: it was agreed to, or cannot be held off.
+  readonly mayUseCloud: boolean;
   // What was agreed to of addresses and proxies.
   readonly routes: ReadonlyMap<string, string>;
   readonly accountFolder: string | undefined;
@@ -34,10 +37,16 @@ export interface ToHold {
 
 // The value each name is held at, as if nothing but addresses and proxies was agreed to.
 export const heldValues = (toHold: ToHold): Record<string, string> => {
-  const { found, hasCloud, routes, accountFolder, ownValue } = toHold;
+  const { found, hasCloud, mayUseCloud, routes, accountFolder, ownValue } = toHold;
   const held: Record<string, string> = {};
+  const always = [...Object.values(asked).flat(), ...compacting];
   const variables = found.filter((name) => !isSetting.has(name));
-  for (const name of [...Object.values(asked).flat(), ...compacting, ...variables]) held[name] = '';
+  for (const name of [...always, ...variables]) held[name] = '';
+  // With the cloud held off, Claude asks none of its addresses, but other programs of the person do.
+  const addresses = [...cloudAddress, ...found.filter((name) => cloudKinds.isAddress(name))];
+  for (const name of hasCloud ? addresses : []) {
+    held[name] = mayUseCloud ? '' : (ownValue(name) ?? '');
+  }
   for (const [name, value] of routes) held[name] = value;
   for (const name of folders) held[name] = accountFolder ?? '';
   for (const name of trust) held[name] = ownValue(name) ?? '';

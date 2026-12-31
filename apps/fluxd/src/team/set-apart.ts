@@ -1,5 +1,5 @@
-// All that ends a line somewhere.
-const lineEnd = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/u;
+import { lineEnd } from '../line-end.ts';
+
 // Signs that turn the writing round, also of what stands beside it.
 const turning = /[\u202A-\u202E\u2066-\u2069]/gu;
 

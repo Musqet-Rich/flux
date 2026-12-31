@@ -35,6 +35,17 @@ export const signInNames = {
     'AWS_ENDPOINT_URL_BEDROCK_RUNTIME',
     'CLAUDE_CODE_API_BASE_URL',
     'CLAUDE_CODE_CUSTOM_OAUTH_URL',
+    'CLAUDE_LOCAL_OAUTH_API_BASE',
+    'CLAUDE_LOCAL_OAUTH_APPS_BASE',
+    'CLAUDE_LOCAL_OAUTH_CONSOLE_BASE',
+  ],
+  // Where a cloud is asked for a login, or for anything. Without the switch of that cloud Claude asks
+  // none, and other programs go by these too, so they count only beside one.
+  cloudAddress: [
+    'AWS_ENDPOINT_URL',
+    'AWS_ENDPOINT_URL_SIGNIN',
+    'AWS_ENDPOINT_URL_SSO_OIDC',
+    'AWS_ENDPOINT_URL_STS',
   ],
   // What belongs to one of the above and does nothing alone, such as the key or the project of a
   // cloud, and what Claude's own launchers use. Not known who pays.
@@ -72,6 +83,8 @@ export const signInNames = {
     'CLAUDE_CODE_SKIP_FOUNDRY_AUTH',
     'CLAUDE_CODE_SKIP_MANTLE_AUTH',
     'CLAUDE_CODE_SKIP_VERTEX_AUTH',
+    'USE_LOCAL_OAUTH',
+    'USE_STAGING_OAUTH',
   ],
   // Which login of a cloud is used. They pay nothing without the switch of that cloud, so they
   // count only beside one, and the person's own are then used without a question.
