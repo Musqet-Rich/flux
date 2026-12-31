@@ -1,4 +1,5 @@
 import type { KnownEntry, TurnEnded } from '@flux/protocol';
+import { settings } from '@flux/protocol';
 
 import { ofKind } from './entries-in.ts';
 import type { Tried } from './trial-ways.ts';
@@ -8,12 +9,14 @@ interface Limit {
   readonly account: TurnEnded['account'];
 }
 
-// What the operator says of the accounts of a box, its limits among them.
+const ofAccounts = new Set<unknown>(['current', 'next', 'sign-in']);
+
+// What the operator says of who pays on a box.
 const isChoice = (one: KnownEntry): boolean =>
-  one.kind === 'setting' && one.body.name.startsWith('box/') && !one.body.name.endsWith('/name');
+  one.kind === 'setting' && ofAccounts.has(settings.readName(one.body.name)?.sort);
 
 // Nobody carries on before the account that ended its turn is there again, by what its agent was told and not by
-// what fluxd made of that, unless the operator chose anew or another one pays (5-accounts, 3.4).
+// what fluxd made of that, unless another one pays (5-accounts, 3.4) or the operator chose anew (5-accounts, 2).
 export const trialResets = ({ entries, resets }: Tried): string[] => {
   const paid = new Map(ofKind(entries, 'turn.ended').map(({ body }) => [body.turn, body.account]));
   const limits = new Map<string, Limit>();
@@ -24,9 +27,9 @@ export const trialResets = ({ entries, resets }: Tried): string[] => {
       const { how, reason, read, account } = one.body;
       const until = read.flatMap((id) => resets.get(id) ?? []).at(-1);
       if (how === 'out' && reason === 'limit' && until !== undefined) {
-        // The same account may be there sooner than another was told before.
+        // What was said of an account last holds for all that wait for it, sooner or later.
         for (const [other, its] of limits)
-          if (its.account === account && until < its.until) limits.set(other, { until, account });
+          if (its.account === account) limits.set(other, { until, account });
         limits.set(session, { until, account });
       }
       // One that the agent opened by itself says nothing of the account.

@@ -365,7 +365,8 @@ export class CurrentTurn {
     // person has to look. If the box was away, that person has to say so in any case.
     const cameOf = turnEntries.cameOf(turn, { given, history });
     const mayTryAgain = !away && how === 'cut' && cameOf === 'nothing' && !this.#isSecondTry;
-    const isEnough = !away && turn.openedBy === 'carry_on';
+    const isEnough =
+      !away && (turn.openedBy === 'carry_on' || this.#leftRunning.isLoop(turn, given));
     const mayCarryOn = how === 'cut' && cameOf === 'some' && !isEnough;
     const carryOn = mayCarryOn ? this.#parts.newId() : undefined;
     const isUnread = how === 'cut' && cameOf === 'nothing';

@@ -46,6 +46,14 @@ export const trialAnew = (tried: Tried, ways: readonly Way[]): string[] => {
       .toSorted((a, b) => a.last - b.last)[0];
     if (first === undefined) return [];
     const before = entries.slice(0, first.last);
+    // It is written once more as given, with the reports that it names, after its text was made.
+    const given = entries.findIndex(
+      (its) =>
+        its.kind === 'queue' &&
+        its.body.id === first.id &&
+        its.body.status === 'given' &&
+        its.body.turn === first.body.turn,
+    );
     const members = membersOf(tried, before, session);
     if (members === undefined) return [];
     const text = texts.get(first.id) ?? '';
@@ -54,11 +62,13 @@ export const trialAnew = (tried: Tried, ways: readonly Way[]): string[] => {
     const begun = ofKind(entries, 'session.state').find(
       (its) => its.session === session && its.body.card?.message === first.id,
     );
-    const meanwhile = begun === undefined ? [] : entries.slice(first.last, entries.indexOf(begun));
+    const start = begun === undefined ? -1 : entries.indexOf(begun);
+    const meanwhile = entries.slice(given, Math.max(first.last, start));
     const reports = members
       .filter((member) => !meanwhile.some((its) => its.kind === 'report' && its.session === member))
       .flatMap(
-        (member) => lastOf(before, 'report', (its) => its.session === member)?.body.id ?? [],
+        (member) =>
+          lastOf(entries.slice(0, given), 'report', (its) => its.session === member)?.body.id ?? [],
       );
     return [
       ...(text.includes(beginning) ? [] : ['its team']),
