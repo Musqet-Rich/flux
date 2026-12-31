@@ -65,7 +65,7 @@ const whatItIs = (
   { id: self, version, features }: Box,
   name: string | undefined,
   at: () => readonly string[],
-): Omit<Parameters<typeof sayBoxInfo>[0], 'store' | 'warn'> => {
+): Omit<Parameters<typeof sayBoxInfo>[0], 'store' | 'warn' | 'folder' | 'now'> => {
   const { platform } = process;
   return { self, name, version, platform, features, relays: at };
 };
@@ -91,7 +91,8 @@ const startAll = async (
 ): Promise<void> => {
   const { id: self, pair: own, members, log, version, features, warn } = box;
   const at = relays(log.store, env);
-  const info = sayBoxInfo({ ...whatItIs(box, await name?.(), at), store: log.store, warn });
+  const its = whatItIs(box, await name?.(), at);
+  const info = sayBoxInfo({ ...its, store: log.store, warn, folder, now });
   const { store } = info;
   started(info.close);
   const { close, ...held } = openHoldings(folder, { store, now, warn, self, env, home });

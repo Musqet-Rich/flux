@@ -1,6 +1,7 @@
 import { onTestFinished, expect, test, vi } from 'vitest';
 
 import { BOX, boxLog } from '../test/box-log.ts';
+import { freeRoom } from '../test/free-room.ts';
 import { open } from '../test/running-agent.ts';
 import { tempFolder } from '../test/temp-folder.ts';
 import { scriptedAgent } from './agent/scripted-agent.ts';
@@ -12,11 +13,16 @@ import { sayBoxInfo } from './say-box-info.ts';
 
 const setting: Draft = { kind: 'setting', body: { name: 'settle-after', value: 5 } };
 
+const gigabyte = 1024 ** 3;
+// Of a box on a disk with room, by a clock that stands.
+const where = { folder: '/data', now: (): number => 1000 };
+
 const oneRelay = (): string[] => ['http://127.0.0.1:9'];
 
 interface World {
   store: LogStore;
   disk: { isFull: boolean };
+  clock: { now: number };
   relays: string[];
   warnings: string[];
   say: () => BoxInfo;
@@ -26,9 +32,11 @@ interface World {
 }
 
 const world = async (): Promise<World> => {
+  freeRoom(5 * gigabyte);
   const { store } = boxLog(await tempFolder(), () => 1000);
   onTestFinished(store.close);
   const disk = { isFull: false };
+  const clock = { now: 1000 };
   const relays = ['http://127.0.0.1:9'];
   const warnings: string[] = [];
   const written = (): { kind: string; body: unknown }[] =>
@@ -43,10 +51,13 @@ const world = async (): Promise<World> => {
   return {
     store,
     disk,
+    clock,
     relays,
     warnings,
     say: () =>
       sayBoxInfo({
+        ...where,
+        now: () => clock.now,
         self: BOX,
         store: limited,
         version: '3.0.0',
@@ -71,6 +82,7 @@ test('says what its computer is called, also with an address that cannot be told
   const { store, infos } = await world();
   const relays = [`https://${'a'.repeat(3000)}.example.com`];
   const options = {
+    ...where,
     self: BOX,
     store,
     name: 'harbour',
@@ -118,7 +130,7 @@ test('a disk that is full for a moment is not taken for a wrong address', async 
   const warn = (sentence: string): void => {
     warnings.push(sentence);
   };
-  const box = { self: BOX, version: '3.0.0', features: [], relays: oneRelay, warn };
+  const box = { ...where, self: BOX, version: '3.0.0', features: [], relays: oneRelay, warn };
   sayBoxInfo({ ...box, store: { ...store, append } }).store.append([setting]);
   expect(infos()).toEqual([{ version: '3.0.0', features: [], relays: oneRelay() }]);
   expect(warnings).toEqual([expect.stringMatching(/^what this box is could not be written/u)]);
@@ -190,4 +202,84 @@ test('an offer that is too long for an entry keeps nobody from writing', async (
   expect(warnings).toEqual([expect.stringMatching(/^what the agents of this box offer/u)]);
   expect(infos().at(-1)).toEqual({ version: '3.0.0', features: ['x'], relays: oneRelay() });
   expect(store.values('setting')).toHaveLength(1);
+});
+
+test('a start with nothing new writes nothing until something else is written', async () => {
+  const { say, store, relays, kinds, infos } = await world();
+  say().close();
+  for (const _ of [1, 2, 3]) say().close();
+  expect(kinds()).toEqual(['box.info']);
+  const next = say();
+  next.store.append([setting]);
+  next.store.append([setting]);
+  expect(kinds()).toEqual(['box.info', 'box.info', 'setting', 'setting']);
+  next.close();
+  // What is new is written at once, and is what the start after that goes by.
+  relays[0] = 'http://127.0.0.1:10';
+  say().close();
+  say().close();
+  expect(infos().slice(2)).toEqual([expect.objectContaining({ relays })]);
+  expect(store.values('box.info')).toHaveLength(1);
+});
+
+test('an agent that names no version is nothing new at the next start', async () => {
+  const { say, infos } = await world();
+  const agent = scriptedAgent(() => [], { offers: { models: [large] } });
+  const here = new Map([['claude', { agent, ownModel: 'large' }]]);
+  const first = say();
+  await openWith(first.tellOf(here));
+  await Promise.resolve();
+  first.close();
+  expect(infos()).toHaveLength(2);
+  const second = say();
+  second.tellOf(here);
+  await Promise.resolve();
+  second.close();
+  expect(infos()).toHaveLength(2);
+});
+
+test('little room is written once over many starts, and at the terminal each says it', async () => {
+  const { say, clock, warnings, infos } = await world();
+  say().close();
+  freeRoom(gigabyte / 2);
+  for (const _ of [1, 2, 3]) {
+    say().close();
+    clock.now += 60_000;
+  }
+  expect(infos().slice(1)).toEqual([expect.objectContaining({ diskLow: 1000 })]);
+  expect(warnings).toHaveLength(3);
+});
+
+test('that a session was refused another one is written with the refusal, once', async () => {
+  const { say, infos } = await world();
+  const { store } = say();
+  const refusal: Draft = {
+    kind: 'command.result',
+    body: { id: 'x', state: 'refused', code: 'opened_enough' },
+  };
+  store.append([refusal]);
+  await Promise.resolve();
+  store.append([refusal]);
+  await Promise.resolve();
+  expect(infos().slice(1)).toEqual([expect.objectContaining({ opensRefused: 1000 })]);
+});
+
+test('little room that could not be written is tried again each minute, on a quiet box too', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { say, disk, warnings, infos } = await world();
+  onTestFinished(say().close);
+  freeRoom(gigabyte / 2);
+  disk.isFull = true;
+  await vi.advanceTimersByTimeAsync(3 * 60_000);
+  expect(infos()).toHaveLength(1);
+  // Once that the disk has little room, and once that it could not be written.
+  expect(warnings).toHaveLength(2);
+  disk.isFull = false;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(infos().slice(1)).toEqual([expect.objectContaining({ diskLow: 1000 })]);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(infos()).toHaveLength(2);
 });

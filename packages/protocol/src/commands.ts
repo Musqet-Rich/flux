@@ -127,6 +127,9 @@ export type RefusedCode =
   | 'not_a_lead'
   | 'team_full'
   | 'wrong_agent'
+  // Only of `session.open` that a session asked for: those of this box have opened as many within 24 hours as
+  // they may.
+  | 'opened_enough'
   // Only of `session.open` with `asDirector`: another was chosen since, or that there is none.
   | 'newer'
   // Only of `session.update` (6-director, 3.4), which can also be refused as `team_full` or `no_manager` if

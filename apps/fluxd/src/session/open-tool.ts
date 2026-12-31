@@ -1,4 +1,4 @@
-import type { CommandResult, TeamRole } from '@flux/protocol';
+import type { CommandResult } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { ToolAnswer } from '../agent/agent.ts';
@@ -8,15 +8,8 @@ import type { FluxTool, ToolPlace } from './flux-tool.ts';
 import { type OpenPlace, openPlace } from './open-place.ts';
 import { openWishes } from './open-wishes.ts';
 import { quotedName } from './quoted-name.ts';
-import { settingOf } from './setting-of.ts';
 import { tooLong } from './too-long.ts';
-
-// Whom a manager opens.
-interface Under {
-  readonly role: TeamRole;
-  readonly name: string;
-  readonly reportsTo: string;
-}
+import { openedWords, type Under } from './opened-words.ts';
 
 const refuse = (text: string): ToolAnswer => ({
   text: `Nothing was opened. ${text}`,
@@ -25,45 +18,11 @@ const refuse = (text: string): ToolAnswer => ({
 
 const notYours =
   'Only the main agent can open a session, as it is the one that the session reports to. Tell it what you would have opened.';
-const notManager =
-  'Only the Director and its Leads open sessions, and this session is neither. Do the work yourself, or say what else is needed at the end of your turn.';
 
 const underOf = ({ store, log: { session } }: ToolPlace): Under | undefined => {
   const role = team.roleNow(store, session);
   if (role === 'director') return { role: 'lead', name: 'Lead', reportsTo: 'director' };
   return role === 'lead' ? { role: 'builder', name: 'Builder', reportsTo: session } : undefined;
-};
-
-// How many of its places are taken.
-const placesOf = ({ store }: ToolPlace, { name, reportsTo }: Under): string => {
-  const open = team.openUnder(store, reportsTo).length;
-  const limit = settingOf(store, { sort: 'team-limit' });
-  const most = limit === null ? '' : ` of at most ${String(limit)}`;
-  return `Open ${name}s under you: ${String(open)}${most}.`;
-};
-
-const whyRefused = (place: ToolPlace, under: Under, code: string): string => {
-  const reasons = new Map([
-    [
-      'team_full',
-      `${placesOf(place, under)} Give the work to one of them, or ask the operator to settle one that is done.`,
-    ],
-    ['wrong_agent', `An agent of that kind may not be a ${under.name}. Leave "agent" out.`],
-    [
-      'no_manager',
-      'This session is settled or deleted, so none can report to it. Tell the operator.',
-    ],
-    ['not_a_lead', notManager],
-    ['not_allowed', notManager],
-    [
-      'not_possible',
-      'This box cannot start it like that: the folder is not there, or the message is too long.',
-    ],
-  ]);
-  return (
-    reasons.get(code) ??
-    'This box could not do it. Try it once more, and if that fails too, tell the operator.'
-  );
 };
 
 const answerFor = (
@@ -79,10 +38,10 @@ const answerFor = (
   }
   const { state, code, answer } = result;
   if (state !== 'done' || !commands.isAnswer('session.open', answer)) {
-    return refuse(whyRefused(place, under, code ?? ''));
+    return refuse(openedWords.whyRefused(place, under, code ?? ''));
   }
   return {
-    text: `Opened the ${under.name} ${quotedName(title)}. Its id is ${answer.session}. ${text} ${placesOf(place, under)}`,
+    text: `Opened the ${under.name} ${quotedName(title)}. Its id is ${answer.session}. ${text} ${openedWords.placesOf(place, under)}`,
     failed: false,
   };
 };
@@ -90,7 +49,7 @@ const answerFor = (
 const use: FluxTool['use'] = async (place, input) => {
   if (place.isSubagent) return refuse(notYours);
   const under = underOf(place);
-  if (!under) return refuse(notManager);
+  if (!under) return refuse(openedWords.notManager);
   const wishes = openWishes(place, under.role, input);
   if (typeof wishes === 'string') return refuse(wishes);
   const where: OpenPlace | { refused: string } = await openPlace(place, input);

@@ -17,6 +17,7 @@ const reasons: ReadonlyMap<string, string> = new Map([
   ['no_manager', 'the Director or Lead that it is to report to is not there'],
   ['not_a_lead', 'only the Director and its Leads can have others report to them'],
   ['team_full', 'as many are open there as the limit allows'],
+  ['opened_enough', 'agents have opened as many sessions there today as they may'],
   ['wrong_agent', 'this kind of agent cannot have that role yet'],
   ['needs_somebody', 'it needs somebody'],
   ['has_builders', 'it still has open Builders'],

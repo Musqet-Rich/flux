@@ -4,7 +4,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 ## 1. What this settles
 
-1. Only one box ever writes a log, and it starts a new log each time fluxd starts. Every other full box keeps a copy, and any box can pass on what it holds.
+1. Only one box ever writes a log, and it starts a new log each time fluxd starts, with the first entry that it has to write. Every other full box keeps a copy, and any box can pass on what it holds.
 2. A restored box therefore never reuses a number that others hold. It gets the entries it lost back by ordinary copying.
 3. Boxes copy whole logs, oldest entry first. A box catches up with every peer it reaches before it runs anything. Only the phone loads newest first.
 4. "Newest wins" does not depend on the clocks being right, except when two boxes changed the same thing without having seen each other.
@@ -188,8 +188,10 @@ First screen at 200 MB: about 0.2 s on a pretend phone link **[proved; not on a 
 
 Example: A had written up to 1200 in log X. It is restored to a backup in which X ends at 1000.
 
-1. A starts, so it writes to a new log Y and never adds to X again.
+1. A starts, so what it writes goes to a new log Y, and it never adds to X again.
 2. The next peer has X up to 1200. A copies 1001 to 1200 like any other missing entries.
+
+**A start that has nothing to say leaves no log.** Each log begins with a `box.info`. If that says the same as the last one of this box, it waits for the first other entry and goes in right before it. So a fluxd that ends soon after each start, and is started again by the system each time, does not fill the disk: 40 such starts leave what the first left. Nothing is deleted for that, so the log of the first stays. What is new is always written: a turn that was cut off, how an update went, another version or name, other agents or relays, little room. **A known limit:** with a relay address or an offer of its agents that cannot be told to others, each start still writes one, as only trying shows that it cannot. Why a start failed is not in the log, today as before: fluxd says it at the terminal, each time.
 
 **[proved]** in 33 restores, 22 of them with no peer in reach at first. A power cut is the same case (53 simulated).
 
@@ -205,7 +207,7 @@ If nobody holds the lost entries, they are gone. If nobody answers after the res
 2. fluxd ends the agents whose turns it can no longer record, and tells connected apps "disk full on (box)". New turns fail with that reason.
 3. It tries again every minute. When a write works, the stopped turns are treated as after a crash (4-session-life, 3.2), and copying goes on from `last`.
 
-Text that could not be stored may be missing from the chat. The box page warns when space is low.
+Text that could not be stored may be missing from the chat. **Little room is said before anything is refused.** Once less than 1 GB is free for fluxd it says so at the terminal, at each start too, the page of the boxes shows it, and one notification goes out (3-security, 3.8). It is over at 2 GB, so a disk just at the line is not told of again and again. fluxd looks once a minute. Since when it is so stands in `box.info` as `diskLow`, so a restart sends no second one. If that could not be written, fluxd tries again at each look.
 
 **A damaged file.** fluxd checks the log's file at each start. If it is damaged, fluxd puts it aside and never deletes it, says so, and starts a new one with every entry that can still be read. One that is missing between two others is put in as a damaged entry (2.4), so the other boxes are asked for it, and it is counted if it is lost. What was lost at the end of a log comes from the others as after a restore (3.4), and leaves no trace if they lack it. fluxd names what it put aside, with SQLite's side files, at every start until the operator deletes it.
 

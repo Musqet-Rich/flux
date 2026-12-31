@@ -1,9 +1,9 @@
-import type { OfferedAgent } from '@flux/protocol';
+import type { BoxInfo, OfferedAgent } from '@flux/protocol';
 
 import { EntryRefusedError } from './log/entry-refused-error.ts';
 import type { LogStore } from './log/log-store.ts';
 
-export interface SaidOfBox {
+export interface SaidOfBox extends Pick<BoxInfo, 'diskLow' | 'opensRefused'> {
   name?: string;
   version: string;
   features: string[];

@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { BOX } from '../../test/box-log.ts';
 import { failingLog } from '../../test/failing-log.ts';
 import { openWorld, type Role } from '../../test/open-world.ts';
+import { openedBy } from '../../test/opened-by.ts';
 import { quickRepos } from '../../test/quick-repos.ts';
 import type { Draft } from '../log/log-store.ts';
 import { RepoError } from '../repos/repo-error.ts';
@@ -186,4 +187,17 @@ test('one that cannot be written down now is opened later, and is not to be aske
     text: '"Do this" is asked for, and this box opens it as soon as it can. Do not ask for it again.',
   });
   expect(box.troubles).toContainEqual(new TypeError('not now'));
+});
+
+test('above 200 within 24 hours it says why, from when on it works again, and that this is not to be tried', async () => {
+  const { box, manager, ask, opened } = await openWorld();
+  openedBy(box.store, manager, 200);
+  const answer = await ask({ message: 'Do this.' });
+  expect(answer).toMatchObject(
+    refused(
+      'The sessions of this box have opened 200 new ones within 24 hours, which is as many as they may. One more can be opened in 24 h 0 min, from 1970-01-02T00:00Z on.',
+    ),
+  );
+  expect(answer.text).toContain('do not try again before');
+  expect(opened()).toEqual([]);
 });

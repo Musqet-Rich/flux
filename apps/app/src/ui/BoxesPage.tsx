@@ -6,6 +6,7 @@ import type { BoxRow } from '../page/member-rows.ts';
 import { memberRows } from '../page/member-rows.ts';
 import { removalChoices } from '../page/removal-choices.ts';
 import { BoxItem } from './BoxItem.tsx';
+import { BoxWorries } from './BoxWorries.tsx';
 import { MembersPage } from './MembersPage.tsx';
 
 // Every box, with its name, how it is, and the way to remove it.
@@ -30,6 +31,7 @@ export const BoxesPage = ({ parts }: { parts: AppParts }): ReactElement => {
             <ul>
               {rows.map((row) => (
                 <li key={row.box}>
+                  <BoxWorries view={view} box={row.box} />
                   <BoxItem
                     {...{ parts, view, row }}
                     remove={

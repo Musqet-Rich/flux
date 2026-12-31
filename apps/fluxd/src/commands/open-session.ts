@@ -65,7 +65,7 @@ export const openSession = (
   const { box, agents, newId, now } = parts;
   const { agent, title, message, repo, reportsTo } = args;
   if (!agents.has(agent)) return { refused: 'unsupported' };
-  const refused = whyNotOpened(parts.log, args, by);
+  const refused = whyNotOpened(parts.log, args, { by, now: now() });
   if (refused !== undefined) return { refused };
   const start = startOf(parts, args);
   if ('refused' in start) return start;

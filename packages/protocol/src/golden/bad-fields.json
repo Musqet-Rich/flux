@@ -38,9 +38,13 @@
               }
             ]
           }
-        ]
+        ],
+        "diskLow": 5,
+        "opensRefused": 5
       },
       "bad": {
+        "diskLow": [-1, "x"],
+        "opensRefused": [-1, "x"],
         "name": [""],
         "version": ["", null],
         "features": ["steer", [""], null],

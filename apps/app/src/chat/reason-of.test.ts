@@ -12,6 +12,7 @@ test.each([
   'not_a_lead',
   'team_full',
   'wrong_agent',
+  'opened_enough',
   'in_turn',
   'messages_wait',
   'needs_somebody',
