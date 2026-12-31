@@ -144,3 +144,16 @@ test('the Director hears of its Leads, even if it was settled before it became t
   pass(5 * second);
   expect(asks(boss)).toMatchObject({ do: 'wake', holds: { reports: ['of-the-lead'] } });
 });
+
+test('a Director not for its order that came to nothing, once another is Director', async () => {
+  const { add, state, direct, command, result, pass, asks, lead } = await world();
+  const [boss, next] = [add('boss'), add('next')];
+  state(boss);
+  direct(boss);
+  command({ id: 'late', to: lead, name: 'session.stop', by: `session:${boss}`, term: 1 });
+  result('late', 'refused');
+  pass(60 * second);
+  expect(asks(boss)).toMatchObject({ do: 'wake', holds: { orders: ['late'] } });
+  direct(next);
+  expect(asks(boss)).toEqual(nothing);
+});

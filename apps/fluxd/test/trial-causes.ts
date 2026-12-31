@@ -34,7 +34,10 @@ const causes = ({ entries }: Tried, ways: readonly Way[]): string[] => {
   );
   const texts = new Map(ofKind(entries, 'msg.user').map(({ body }) => [body.id, body.text]));
   const isOfRest = ({ body }: Way): boolean =>
-    (body.orders ?? []).length === 0 && !(body.reports ?? []).some(({ id }) => weighs.has(id));
+    (body.orders ?? []).length === 0 &&
+    // A Lead that is stuck is a cause for the Director.
+    (body.stuck ?? []).length === 0 &&
+    !(body.reports ?? []).some(({ id }) => weighs.has(id));
   const last = new Map<string, boolean>();
   const inTurn = ways.filter((way) => isGiven(way)).toSorted((a, b) => a.at - b.at);
   return inTurn.flatMap((way) => {
@@ -55,9 +58,30 @@ const first = ({ entries }: Tried): string[] => {
     now.set(body.id, { of: session, body });
     if (body.what !== 'wake' || body.status !== 'given') return [];
     return [...now.values()]
-      .filter((one) => one.of === session && one.body.status === 'waiting')
+      .filter((one) => one.of === session && ['waiting', 'held'].includes(one.body.status))
       .filter((one) => one.body.onlyToKnow !== true)
       .map((one) => `wake ${body.id} went before ${one.body.id}`);
+  });
+};
+
+// A Director is told once that a Lead gets nothing, until that one was given something again.
+const stuckAgain = ({ entries }: Tried, ways: readonly Way[]): string[] => {
+  // One that came back unread told it to nobody.
+  const told = new Set(ways.filter((way) => isGiven(way)).map(({ id }) => id));
+  // Of each Lead by which item each Director was told. One that takes a handover along is written twice.
+  const by = new Map<string, Map<string, string>>();
+  return ofKind(entries, 'queue').flatMap(({ session = '', body }) => {
+    const { id, status, stuck, onlyToKnow } = body;
+    if (status !== 'given') return [];
+    if (onlyToKnow !== true) by.delete(session);
+    if (!told.has(id)) return [];
+    return (stuck ?? []).flatMap((lead) => {
+      const its = by.get(lead.id) ?? new Map<string, string>();
+      by.set(lead.id, its);
+      const isAgain = (its.get(session) ?? id) !== id;
+      its.set(session, id);
+      return isAgain ? [`${id} tells again that ${lead.id} gets nothing`] : [];
+    });
   });
 };
 
@@ -66,4 +90,5 @@ export const trialCauses = (tried: Tried, ways: readonly Way[]): string[] => [
   ...orders(tried, ways),
   ...causes(tried, ways),
   ...first(tried),
+  ...stuckAgain(tried, ways),
 ];

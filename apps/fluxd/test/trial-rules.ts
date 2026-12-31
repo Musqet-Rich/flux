@@ -1,6 +1,10 @@
+import { commands } from '@flux/protocol';
+
 import { ofKind } from './entries-in.ts';
 import { trialCauses } from './trial-causes.ts';
 import { trialGoesOn } from './trial-goes-on.ts';
+import { trialLoops } from './trial-loops.ts';
+import { trialLostWork } from './trial-lost-work.ts';
 import { trialReports } from './trial-reports.ts';
 import { trialTold } from './trial-told.ts';
 import { handoverIn, isGiven, isWake, type Tried, type Way, waysOf } from './trial-ways.ts';
@@ -12,23 +16,27 @@ const twice = (ids: readonly string[]): string[] => [
 ];
 
 // Every order and every word of the operator came to its agent, or ran out before, and none came twice.
-const words = ({ entries, read }: Tried, ways: readonly Way[]): string[] => {
+const words = ({ entries, read, texts }: Tried, ways: readonly Way[]): string[] => {
   const results = new Map(
     ofKind(entries, 'command.result').map(({ body }) => [body.id, body] as const),
   );
   const known = new Set(read);
-  const sent = ofKind(entries, 'command')
-    .map(({ body }) => body)
-    .filter(({ name }) => name === 'session.send');
+  const sent = ofKind(entries, 'command').flatMap(({ body: { id, name, args } }) =>
+    name === 'session.send' && commands.understands(name, args)
+      ? [{ id, text: args.message.text }]
+      : [],
+  );
   const given = new Set(ways.filter((way) => isGiven(way)).map(({ id }) => id));
   return [
     ...twice(read).map((id) => `${id} was read twice`),
-    ...sent.flatMap(({ id }) => {
+    ...sent.flatMap(({ id, text }) => {
       const { state, code } = results.get(id) ?? {};
       // It ran out while fluxd was gone, and whoever sent it is told so.
       if (code === 'expired') return known.has(id) ? [`${id} ran out and was read`] : [];
       if (state !== 'done') return [`${id} came to ${String(state)}, ${String(code)}`];
-      return given.has(id) && known.has(id) ? [] : [`${id} was not read`];
+      if (!given.has(id) || !known.has(id)) return [`${id} was not read`];
+      const isWhole = texts.get(id)?.includes(text) === true;
+      return isWhole ? [] : [`${id} was read without its words`];
     }),
   ];
 };
@@ -46,7 +54,7 @@ const pauses = ({ team }: Tried, wakes: readonly Way[]): string[] =>
     });
   });
 
-// After a Stop somebody else has to write to a manager before it is woken again.
+// After a Stop somebody has to write to a manager, or have it go on, before it is woken again.
 const stops = ({ entries }: Tried, wakes: readonly Way[]): string[] =>
   wakes.flatMap(({ id, session, at }) => {
     const before = entries.slice(0, at);
@@ -61,7 +69,8 @@ const stops = ({ entries }: Tried, wakes: readonly Way[]): string[] =>
     const last = its.findLast(({ body }) => body.name === 'session.stop' && done.has(body.id));
     if (last === undefined) return [];
     const isLetGo = its.some(
-      ({ place, body }) => place > last.place && body.name === 'session.send',
+      ({ place, body }) =>
+        place > last.place && ['session.send', 'session.continue'].includes(body.name),
     );
     return isLetGo ? [] : [`wake ${id} came to ${session}, which was stopped`];
   });
@@ -107,5 +116,7 @@ export const trialRules = (tried: Tried): string[] => {
     ...turns(tried, ways),
     ...trialCauses(tried, ways),
     ...trialGoesOn(tried),
+    ...trialLoops(tried),
+    ...trialLostWork(tried),
   ];
 };
