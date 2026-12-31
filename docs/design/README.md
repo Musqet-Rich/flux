@@ -15,5 +15,6 @@ Six documents settle how V3 works. Each thing is defined in one of them, and the
 
 - **Settled.** Changing one takes an ADR, and the change to the document in the same pull request. One that turns out not to work is a reason to stop and say so.
 - **Frozen.** The eleven points in document 2, section 2.1 cannot change after 3.0. Everything else may be added to, by the rule in its section 2.6.
+- **Not built yet.** What the code does not do stands under these words, with the stage that builds it if one is planned: 5 other boxes, moving, taking over and limited members, 6 accounts, limits and prices, 7 visuals and themes. Search for "not built" to find them all.
 - **Marks.** Each document says at its top what its marks mean. P1, P2 and so on number the tests done during the design. Their scripts and notes are not in this repository.
 - **[V2]** and V2's ADRs, up to 0064, are about the code on the `main` branch.
