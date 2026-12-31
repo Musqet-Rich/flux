@@ -20,11 +20,22 @@ const wrongs = `(() => {
   // The whole of it can be had by a press, or is said in another way. A name around it, as of the whole
   // conversation, says nothing of its text.
   const isElsewhere = (one) => one.ariaLabel !== null || one.closest('button, a, summary, [title], .unseen') !== null;
+  // The line below the title of a session ends where there is no more room, as the name of a repo or a box
+  // can be of any length. Both stand in full in the details. How the session stands comes first, and has
+  // to be read whole. The line itself has to end on the screen.
+  const isShortened = (one) => {
+    const line = one.closest('output.chip');
+    if (line === null) return false;
+    const first = document.createRange();
+    first.selectNodeContents(line.firstChild);
+    const { right } = line.getBoundingClientRect();
+    return right <= innerWidth + 1 && first.getBoundingClientRect().right <= right;
+  };
   return [
     ...(document.documentElement.scrollWidth > innerWidth ? ['the page is wider than the screen'] : []),
-    ...seen.filter((one) => hasWords(one) && one.getBoundingClientRect().right > innerWidth + 1 && !scrolls(one.parentElement))
+    ...seen.filter((one) => hasWords(one) && one.getBoundingClientRect().right > innerWidth + 1 && !scrolls(one.parentElement) && !isShortened(one))
       .map((one) => 'over the edge: ' + named(one)),
-    ...seen.filter((one) => hasWords(one) && isCut(one) && !isElsewhere(one)).map((one) => 'cut off: ' + named(one)),
+    ...seen.filter((one) => hasWords(one) && isCut(one) && !isElsewhere(one) && !isShortened(one)).map((one) => 'cut off: ' + named(one)),
   ];
 })()`;
 
