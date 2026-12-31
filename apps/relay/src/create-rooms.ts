@@ -24,19 +24,12 @@ export interface Rooms {
   waiting: () => number;
 }
 
-export interface RoomsOptions extends RoomOptions, BacklogOptions {
-  firstGuest?: number;
-}
-
-const highestGuest = 0xff_ff_ff_ff;
+export type RoomsOptions = RoomOptions & BacklogOptions;
 
 // Every room with somebody in it. An empty one is forgotten: the relay remembers nothing.
 export const createRooms = (options: RoomsOptions): Rooms => {
   const rooms = new Map<string, RelayRoom>();
   const backlog = new Backlog(options);
-  // One count for the whole relay, since a room is forgotten once it is empty. No number is used
-  // twice: a late `drop` or frame would reach the wrong guest.
-  let nextGuest = options.firstGuest ?? 1;
 
   const forgetIfEmpty = (name: string, room: RelayRoom): void => {
     if (room.isEmpty() && rooms.get(name) === room) rooms.delete(name);
@@ -61,11 +54,11 @@ export const createRooms = (options: RoomsOptions): Rooms => {
 
   const joinGuest = (name: string, address: string, peer: Peer): GuestJoin => {
     const room = rooms.get(name) ?? new RelayRoom(options, backlog);
-    const refusal = nextGuest > highestGuest ? 'relay_full' : room.refusal(address);
+    const refusal = room.refusal(address);
     if (refusal !== undefined) return { ok: false, error: refusal };
+    const guest = room.addGuest(address, peer);
+    // Only now: it may have ended the host, and that may have been the only one there.
     rooms.set(name, room);
-    const guest = room.addGuest(nextGuest, address, peer);
-    nextGuest += 1;
     const member: Member = {
       receive: (data) => room.fromGuest(guest, data),
       drop: () => {},

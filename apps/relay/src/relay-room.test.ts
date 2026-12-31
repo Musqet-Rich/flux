@@ -155,7 +155,7 @@ test('hosts that take only a part pay for it themselves, and nobody elsewhere do
   expect(stuck.filter(({ peer }) => peer.got.includes('cut'))).toHaveLength(4);
   const host = addHost(rooms);
   const reader = addGuest(rooms, 'good');
-  for (const n of [1, 2, 3]) host.member.receive(frame(7, n));
+  for (const n of [1, 2, 3]) host.member.receive(frame(1, n));
   expect(reader.peer.got).toEqual([[1], [2], [3]]);
   expect(host.peer.got).not.toContain('cut');
   expect(rooms.waiting()).toBeLessThanOrEqual(6000);

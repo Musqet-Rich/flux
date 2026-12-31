@@ -36,6 +36,27 @@ test('a host proves its key, and frames go both ways', async () => {
   expect(await host.next()).toBe('{"type":"guest_left","guest":1}');
 });
 
+test('a room whose guest numbers are used up loses its host once, and works with the next', async () => {
+  const port = await startRelay({ guests: 1, lastGuest: 1 });
+  const old = await relayClient.host(port);
+  const gone = await relayClient.guest(port);
+  expect(await old.next()).toBe('{"type":"guest_joined","guest":1}');
+  old.send({ type: 'drop', guest: 1 });
+  await gone.closed;
+  expect(await old.next()).toBe('{"type":"guest_left","guest":1}');
+  const guest = await relayClient.connect(port);
+  guest.send({ v: 3, role: 'guest' });
+  expect(await guest.next()).toBe('{"ok":true}');
+  expect(await guest.next()).toBe('{"type":"no_host"}');
+  expect((await old.closed).code).toBe(1006);
+
+  const host = await relayClient.host(port);
+  expect(await host.next()).toBe('{"type":"guest_joined","guest":1}');
+  expect(await guest.next()).toBe('{"type":"host_joined"}');
+  host.send(new Uint8Array([0, 0, 0, 1, 5]));
+  expect(await guest.next()).toEqual(new Uint8Array([5]));
+});
+
 test('a wrong key or proof changes nothing for the host that is there', async () => {
   const port = await startRelay();
   const host = await relayClient.host(port);

@@ -1,8 +1,9 @@
 import { limits } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
+import type { Guest } from '../test/fake-rooms.ts';
 import { addGuest, addHost, fakePeer, frame, memberOf, numbers } from '../test/fake-rooms.ts';
-import type { GuestJoin } from './create-rooms.ts';
+import type { GuestJoin, Rooms } from './create-rooms.ts';
 import { createRooms } from './create-rooms.ts';
 
 test('a guest is told at once that there is no host, and later that one came and left', () => {
@@ -41,7 +42,7 @@ test("a guest's data goes to its host only, and the host's to the guest it names
 
   expect(second.member.receive(new Uint8Array([7]))).toBeUndefined();
   expect(host.member.receive(frame(1, 8, 9))).toBeUndefined();
-  // The third guest is in the other room.
+  // Nobody here has this number.
   expect(host.member.receive(frame(3, 6))).toBeUndefined();
 
   expect(host.peer.got).toEqual([[0, 0, 0, 2, 7]]);
@@ -100,18 +101,156 @@ test('the host drops a guest of its own room, and a guest drops nobody', () => {
   host.member.receive(frame(1, 5));
   expect(guest.peer.got).toEqual(['dropped']);
   expect(other.peer.got).toEqual([]);
+  // It has the same number in its own room.
+  expect(stranger.peer.got).toEqual([]);
 });
 
-test('no guest number is used twice, not even in a room that was empty in between', () => {
-  const rooms = createRooms({ ...numbers, firstGuest: 0xff_ff_ff_fe });
-  const first = addGuest(rooms);
-  first.member.leave();
-  expect(rooms.size()).toBe(0);
+// A room that has given number 3 has used up its numbers.
+const few = { ...numbers, lastGuest: 3 };
+
+const comeAndGo = (rooms: Rooms, times: number, room = 'room'): Guest[] =>
+  Array.from({ length: times }, () => {
+    const guest = addGuest(rooms, 'b', room);
+    guest.member.leave();
+    return guest;
+  });
+
+test('one host never hears the same number for two guests', () => {
+  const rooms = createRooms(numbers);
   const host = addHost(rooms);
+  comeAndGo(rooms, 1);
+  addGuest(rooms);
+  expect(host.peer.got).toEqual([
+    { type: 'guest_joined', guest: 1 },
+    { type: 'guest_left', guest: 1 },
+    { type: 'guest_joined', guest: 2 },
+  ]);
+});
+
+test('each room counts its own guests, so none uses up the numbers of another', () => {
+  const rooms = createRooms(few);
+  const [host, elsewhere] = [addHost(rooms), addHost(rooms, 'other')];
+  comeAndGo(rooms, 3, 'other');
+  elsewhere.peer.got.length = 0;
+  addGuest(rooms);
+  expect(host.peer.got).toEqual([{ type: 'guest_joined', guest: 1 }]);
+  comeAndGo(rooms, 3, 'other');
+  expect(elsewhere.peer.got).toEqual(['cut']);
+  expect(host.peer.got).toHaveLength(1);
+});
+
+test('a room whose numbers are used up ends its host, and counts from 1 for the next', () => {
+  const rooms = createRooms(few);
+  const old = addHost(rooms);
+  comeAndGo(rooms, 2);
+  const third = addGuest(rooms);
+  old.peer.got.length = 0;
+  const guest = fakePeer();
+  const guestMember = memberOf(rooms.joinGuest('room', 'a', guest));
+  // Not a word of the guest that would have a number of before.
+  expect(old.peer.got).toEqual(['cut']);
+  expect(third.peer.got).toEqual([{ type: 'host_left' }]);
+  expect(guest.got).toEqual([{ ok: true }, { type: 'no_host' }]);
+
+  // What the old host still says is meant for the guest that had the number before.
+  guest.got.length = 0;
+  old.member.drop(1);
+  old.member.receive(frame(1, 5));
+  old.member.leave();
+  expect(guest.got).toEqual([]);
+
+  const host = fakePeer();
+  const member = rooms.joinHost('room', 'host', host);
+  expect(host.got).toEqual([
+    { ok: true },
+    { type: 'guest_joined', guest: 3 },
+    { type: 'guest_joined', guest: 1 },
+  ]);
+  member.receive(frame(1, 6));
+  guestMember.receive(new Uint8Array([7]));
+  expect(guest.got).toEqual([{ type: 'host_joined' }, [6]]);
+  expect(host.got.at(-1)).toEqual([0, 0, 0, 1, 7]);
+});
+
+test('a count that starts again passes over the guests still there, and old ones touch no new', () => {
+  const rooms = createRooms(few);
+  const stays = addGuest(rooms);
+  const [old] = comeAndGo(rooms, 2);
+  const guest = addGuest(rooms);
+  const host = fakePeer();
+  const member = rooms.joinHost('room', 'host', host);
+  expect(host.got).toEqual([
+    { ok: true },
+    { type: 'guest_joined', guest: 1 },
+    { type: 'guest_joined', guest: 2 },
+  ]);
+  host.got.length = 0;
+  old?.member.receive(new Uint8Array([7]));
+  old?.member.leave();
+  expect(host.got).toEqual([]);
+  member.receive(frame(2, 5));
+  expect(guest.peer.got.at(-1)).toEqual([5]);
+  expect(stays.peer.got).toEqual([{ type: 'host_joined' }]);
+});
+
+test('a number that was passed over is not given to another once its guest has left', () => {
+  const rooms = createRooms(few);
+  addHost(rooms);
+  comeAndGo(rooms, 1);
   const second = addGuest(rooms);
-  expect(host.peer.got).toEqual([{ type: 'guest_joined', guest: 0xff_ff_ff_ff }]);
+  comeAndGo(rooms, 1);
+  // The count starts again here, while the second is there.
+  const first = addGuest(rooms, 'c');
+  const host = fakePeer();
+  const member = rooms.joinHost('room', 'host', host);
   second.member.leave();
-  expect(rooms.joinGuest('room', 'a', fakePeer())).toEqual({ ok: false, error: 'relay_full' });
+  const next = addGuest(rooms);
+  expect(host.got).toEqual([
+    { ok: true },
+    { type: 'guest_joined', guest: 2 },
+    { type: 'guest_joined', guest: 1 },
+    { type: 'guest_left', guest: 2 },
+    { type: 'guest_joined', guest: 3 },
+  ]);
+  // Late words for the one that left.
+  member.receive(frame(2, 5));
+  member.drop(2);
+  expect([first, next].map(({ peer }) => peer.got)).toEqual([[{ type: 'host_joined' }], []]);
+});
+
+test('a room whose host was alone in it is still found after its numbers are used up', () => {
+  const rooms = createRooms(few);
+  const old = addHost(rooms);
+  comeAndGo(rooms, 3);
+  // As its connection does when it is cut.
+  old.peer.cut = () => {
+    old.member.leave();
+  };
+  addGuest(rooms);
+  expect(rooms.size()).toBe(1);
+  const host = fakePeer();
+  rooms.joinHost('room', 'host', host);
+  expect(host.got).toEqual([{ ok: true }, { type: 'guest_joined', guest: 1 }]);
+});
+
+test('nobody of a room that was forgotten reaches anybody in the one made again', () => {
+  const rooms = createRooms(numbers);
+  const [oldHost, oldGuest] = [addHost(rooms), addGuest(rooms)];
+  oldGuest.member.leave();
+  oldHost.member.leave();
+  expect(rooms.size()).toBe(0);
+
+  const [host, guest] = [addHost(rooms), addGuest(rooms)];
+  // The same number as the guest before.
+  expect(host.peer.got).toEqual([{ type: 'guest_joined', guest: 1 }]);
+  host.peer.got.length = 0;
+  oldHost.member.drop(1);
+  oldHost.member.receive(frame(1, 5));
+  oldHost.member.leave();
+  oldGuest.member.receive(new Uint8Array([7]));
+  oldGuest.member.leave();
+  expect(guest.peer.got).toEqual([]);
+  expect(host.peer.got).toEqual([]);
 });
 
 test('a room holds so many guests, and so many from one address', () => {

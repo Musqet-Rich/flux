@@ -4,6 +4,7 @@ import { limits } from '@flux/protocol';
 export interface RelayNumbers {
   guests: number;
   guestsPerAddress: number;
+  lastGuest: number;
   connectionsPerMinute: number;
   openPerAddress: number;
   waitingForGuest: number;
@@ -21,6 +22,8 @@ export const relayNumbers: RelayNumbers = {
   // Per room, and how many of them from one address.
   guests: 32,
   guestsPerAddress: 16,
+  // The highest number for a guest that four bytes hold.
+  lastGuest: 0xff_ff_ff_ff,
   // Per address: new ones a minute, and open at one time. A home with ten boxes has about 60 open.
   connectionsPerMinute: 30,
   openPerAddress: 128,
