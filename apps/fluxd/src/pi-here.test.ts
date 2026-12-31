@@ -8,7 +8,7 @@ import { smallPi } from '../test/small-pi.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
 import { agentsHere } from './agents-here.ts';
 
-const here = (folder: string, env: NodeJS.ProcessEnv): ReturnType<typeof agentsHere> =>
+const here = (folder: string, env: Record<string, string>): ReturnType<typeof agentsHere> =>
   agentsHere({ folder, env, warn: () => {} });
 
 test('the Pi on the PATH is an agent too, with what the person has set up in it', async () => {

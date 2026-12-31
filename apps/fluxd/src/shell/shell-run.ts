@@ -1,6 +1,5 @@
 import type { CutShort, Requests, TerminalEnd } from '@flux/protocol';
-import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import type { Readable } from 'node:stream';
+import { type ChildProcess, spawn } from 'node:child_process';
 
 import { NamedTimers } from './named-timers.ts';
 import type { ShellLimits } from './shell-limits.ts';
@@ -14,23 +13,29 @@ export interface ShellRunOptions {
   readonly limits: ShellLimits;
 }
 
-type Child = ChildProcessByStdio<null, Readable, Readable>;
-
 // An answer that waits for something to say.
 interface Reader {
   readonly from: number;
   readonly answer: (said: Said) => void;
 }
 
+// Fluxd holds the other end of 3 and never writes to it, so reading it ends when fluxd does, however
+// that comes about. Then the group ends itself: nobody has to find it later, or prove whose it is.
+// The shell itself becomes the command, in the `sh` of the person, without 3. The helper is no child
+// of it, or some shells would wait for that too. The person's environment can set a time limit for
+// `read`, or have a shell end at the first failure: neither is to hold for the helper.
+const inFront = `( (TMOUT=0; set +e; trap '' HUP INT TERM; read -r _ <&3; kill -s KILL 0) >/dev/null 2>&1 & )
+exec 3<&- sh -c "$1"`;
+
 // Nothing for what no shell can even be given, such as a zero byte. `detached` makes a group of the
 // command and all that it starts, so that they can be ended together.
-const begin = ({ command, folder, env }: ShellRunOptions): Child | undefined => {
+const begin = ({ command, folder, env }: ShellRunOptions): ChildProcess | undefined => {
   try {
-    return spawn('sh', ['-c', command], {
+    return spawn('/bin/sh', ['-c', inFront, 'sh', command], {
       cwd: folder,
       env,
       detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
     });
   } catch {
     return undefined;
@@ -40,7 +45,7 @@ const begin = ({ command, folder, env }: ShellRunOptions): Child | undefined => 
 // One command of the operator, from its start until its output is forgotten. Neither the command nor
 // what it says goes anywhere but to the app that asks for it.
 export class ShellRun {
-  readonly #child: Child | undefined;
+  readonly #child: ChildProcess | undefined;
   readonly #limits: ShellLimits;
   readonly #timers = new NamedTimers<'run' | 'harder' | 'bundle' | 'unread'>();
   readonly #readers = new Set<Reader>();
@@ -100,24 +105,36 @@ export class ShellRun {
     this.#forget();
   }
 
-  #listen(child: Child): void {
+  #listen(child: ChildProcess): void {
     let code: number | null = null;
     let signal: string | null = null;
-    // Decoded by each stream, so a letter that comes in two pieces stays whole.
-    for (const stream of [child.stdout, child.stderr]) {
-      stream.setEncoding('utf8').on('data', (text: string) => {
-        this.#heard(text);
-      });
-    }
+    const open = new Set<unknown>([child]);
     child.on('error', () => {
       this.#over(null, null);
     });
+    // None are there if no file can be opened any more.
+    const { stdio: pipes }: Partial<ChildProcess> = child;
+    // Not sooner, as what it left running may still have something to say. Node's own `close` would
+    // wait for the helper too.
+    const closed = (one: unknown): void => {
+      open.delete(one);
+      if (open.size === 0) this.#over(code, signal);
+    };
+    // Decoded by each stream, so a letter that comes in two pieces stays whole.
+    for (const stream of [child.stdout, child.stderr]) {
+      open.add(stream);
+      stream?.setEncoding('utf8').on('data', (text: string) => {
+        this.#heard(text);
+      });
+      stream?.on('close', () => {
+        closed(stream);
+      });
+    }
+    // The helper was ended, which is no news.
+    pipes?.[3]?.on('error', () => {});
     child.on('exit', (...how) => {
       [code, signal] = how;
-    });
-    // Not sooner, as what it left running may still have something to say.
-    child.on('close', () => {
-      this.#over(code, signal);
+      closed(child);
     });
     this.#timers.after('run', this.#limits.run, () => {
       this.#cut('late', ['SIGTERM', 'SIGKILL']);
@@ -178,8 +195,7 @@ export class ShellRun {
     // Nobody could end what it has left running.
     this.#signal('SIGKILL');
     this.#timers.stop('run', 'harder', 'bundle');
-    this.#child?.stdout.destroy();
-    this.#child?.stderr.destroy();
+    for (const stream of this.#child?.stdio ?? []) stream?.destroy();
     this.#end = { code, signal, why: this.#why };
     this.#tell();
   }

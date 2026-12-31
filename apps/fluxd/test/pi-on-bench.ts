@@ -2,7 +2,6 @@ import { chmod, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { BoxOptions } from '../src/start-box.ts';
 import { agentsHere } from '../src/agents-here.ts';
 import { tempFolder } from './temp-folder.ts';
 
@@ -10,7 +9,9 @@ const program = fileURLToPath(import.meta.resolve('./stand-in-pi.ts'));
 
 // What a box is started with that has Pi and no other agent, all of it as in fluxd itself but the
 // program. That one is of `stand-in-pi.ts`.
-export const piOnBench = async (): Promise<Required<Pick<BoxOptions, 'runs'>>> => {
+export const piOnBench = async (): Promise<{
+  runs: (folder: string) => ReturnType<typeof agentsHere>;
+}> => {
   const bin = await tempFolder();
   // Its version comes from the shell, as that saves a start of Node for each check.
   const lines = [

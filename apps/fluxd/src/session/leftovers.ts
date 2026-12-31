@@ -53,13 +53,33 @@ const of = (session: string, rows: readonly ProcessRow[], self = process.pid): P
   return [...found.values()];
 };
 
-const tell = ({ pid }: ProcessRow, signal: NodeJS.Signals): void => {
+// Whether it may be told at all: one of another user may not.
+const tell = ({ pid }: ProcessRow, signal: NodeJS.Signals): boolean => {
   try {
-    process.kill(pid, signal);
+    return process.kill(pid, signal);
   } catch (error) {
+    const code = errorCode(error);
     // It ended meanwhile.
-    if (errorCode(error) !== 'ESRCH') throw error;
+    if (code !== 'ESRCH' && code !== 'EPERM') {
+      throw new LeftoversError(code ?? 'unknown');
+    }
+    return code === 'ESRCH';
   }
+};
+
+// Which they are, and what the person can do. Of a program only its name is told.
+const notAllowed = async (rows: readonly ProcessRow[]): Promise<LeftoversError> => {
+  const pids = rows.map(({ pid }) => String(pid));
+  const named = await Promise.all(
+    rows.map(async ({ pid }) => {
+      const program = await processTable.programOf(pid);
+      return `process ${String(pid)}${program === undefined ? '' : ` (${program})`}`;
+    }),
+  );
+  const [runs, them] = rows.length === 1 ? ['runs', 'it'] : ['run', 'them'];
+  return new LeftoversError(
+    `fluxd may not end ${named.join(' and ')}, which ${runs} as another user, such as root. On this box, \`sudo kill ${pids.join(' ')}\` ends ${them}. Then try again.`,
+  );
 };
 
 const readTable = async (): Promise<ProcessRow[]> => {
@@ -76,30 +96,33 @@ const readTable = async (): Promise<ProcessRow[]> => {
 // that ran it (4-session-life, 3.2). First each is asked to, so that an agent can put its things
 // in order. Resolves once all are gone, and rejects with LeftoversError if they do not go.
 const end = async (session: string, killAfterMs = 5000): Promise<void> => {
-  const asked = new Map<string, ProcessRow>();
+  // Each that was asked, and whether fluxd may end it. It ends all that it may first, and by then the
+  // others may be gone too.
+  const asked = new Map<string, boolean>();
   const begun = Date.now();
   let killedAt = Infinity;
+  const tellAll = (rows: readonly ProcessRow[], signal: NodeJS.Signals): void => {
+    for (const row of rows) asked.set(nameOf(row), tell(row, signal));
+  };
   const round = async (): Promise<void> => {
     const rows = await readTable();
     // What one of them had started shows no mark, and no parent either once that is gone.
-    const still = rows.filter((row) => asked.has(nameOf(row)));
+    const still = rows.filter((row) => asked.get(nameOf(row)) === true);
+    const others = rows.filter((row) => asked.get(nameOf(row)) === false);
     const found = of(session, rows).filter((row) => !asked.has(nameOf(row)));
-    if (still.length + found.length === 0) return;
+    const left = still.length + found.length;
+    if (left + others.length === 0) return;
     const now = Date.now();
+    if (left === 0 && now - begun > killAfterMs) throw await notAllowed(others);
     // Not before it was killed, however long nobody looked: the computer may have slept.
     if (now - killedAt > killAfterMs) throw new LeftoversError('it does not end');
-    try {
-      // By then new ones too, as a program may answer each request by starting another in its place.
-      const isLate = now - begun > killAfterMs && asked.size > 0;
-      for (const row of found) tell(row, isLate ? 'SIGKILL' : 'SIGTERM');
-      if (isLate) {
-        for (const row of still) tell(row, 'SIGKILL');
-        killedAt = Math.min(killedAt, now);
-      }
-    } catch (error) {
-      throw new LeftoversError(errorCode(error) ?? 'unknown');
+    // By then new ones too, as a program may answer each request by starting another in its place.
+    const isLate = now - begun > killAfterMs && asked.size > 0;
+    tellAll(found, isLate ? 'SIGKILL' : 'SIGTERM');
+    if (isLate) {
+      tellAll(still, 'SIGKILL');
+      killedAt = Math.min(killedAt, now);
     }
-    for (const row of found) asked.set(nameOf(row), row);
     await delay(100);
     await round();
   };

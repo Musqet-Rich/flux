@@ -414,6 +414,7 @@ Not tested: a real model's summary, and the 20,000. A manager is told to read it
 
 27. **After a crash in the middle of a turn the size that fluxd knows is that of the turn before.** The next turn may then start above the point. Claude still compacts by itself inside it.
 28. **An agent that does not say its size in 2 seconds is judged by the last one it gave,** so that no message waits for it.
+29. **What an agent started as another user, as with `sudo`, fluxd cannot end.** Such a program mostly ends with the agent. If it is still there after 5 seconds, no agent starts, and the chat says which process it is and the command that ends it. The next try may start one all the same: once whatever started that program is gone, fluxd cannot tell any more that it belongs to the session. **[proved, on Linux, with a real `sudo`]**
 
 ## 5. Left out on purpose
 

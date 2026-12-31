@@ -25,8 +25,8 @@ export interface BoxOptions {
   fault: (error: unknown) => void;
   // The agents of this box, and what they sign in with. Without it sessions can be opened, and
   // their messages wait for a fluxd that has their agent.
-  // Is called once no other fluxd has the folder, which it gets.
-  runs?: (folder: string) => Promise<Runs>;
+  // Is called once no other fluxd has the folder, which it gets, with the environment for its agents.
+  runs?: (folder: string, env: Readonly<Record<string, string>>) => Promise<Runs>;
   now?: () => number;
   // How notifications leave, for a test only.
   pushParts?: AnswerWithShellOptions['pushParts'];
@@ -93,7 +93,6 @@ const startAll = async (
     ...parts,
     folder,
     version,
-    env,
     home,
     pushParts,
     pairs: (line) => room.pairs(line),
@@ -101,7 +100,7 @@ const startAll = async (
   started(answering.close);
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
   const { desk, pass: tell, open } = room;
-  const here = await runs(folder);
+  const here = await runs(folder, held.env);
   const agents = info.tellOf(here.agents);
   const { hasCommand } = answering;
   started(runBox({ ...parts, ...here, agents, live, hasCommand, fault }));

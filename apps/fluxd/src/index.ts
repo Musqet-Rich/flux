@@ -40,10 +40,9 @@ const runBox = async (): Promise<void> => {
     told.resolve();
   };
   process.once('SIGINT', stop).once('SIGTERM', stop);
-  const { env } = process;
-  const runs: BoxOptions['runs'] = (folder) => agentsHere({ folder, env, warn });
+  const runs: BoxOptions['runs'] = (folder, env) => agentsHere({ folder, env, warn });
   const box = await startBox({
-    env,
+    env: process.env,
     home: homedir(),
     name: computerName,
     warn,

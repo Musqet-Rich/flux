@@ -8,11 +8,14 @@ import { type ProcessRow, processTable } from './process-table.ts';
 // No signal gets out of here: the processes are made up.
 const kill = vi.fn<typeof process.kill>();
 const read = vi.fn<typeof processTable.read>();
+const programOf = vi.fn<typeof processTable.programOf>();
 beforeEach(() => {
   kill.mockReset().mockReturnValue(true);
   read.mockReset();
+  programOf.mockReset().mockResolvedValue('node');
   vi.spyOn(process, 'kill').mockImplementation(kill);
   vi.spyOn(processTable, 'read').mockImplementation(read);
+  vi.spyOn(processTable, 'programOf').mockImplementation(programOf);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -102,11 +105,52 @@ test('another program that has the number of one that ended is left alone', asyn
   expect(signals()).toEqual(['SIGTERM']);
 });
 
-test('one that ends by itself just then is no trouble, and one of another user is', async () => {
+test('one that ends by itself just then is no trouble', async () => {
   read.mockResolvedValueOnce([mine]).mockResolvedValueOnce([]);
   kill.mockImplementation(refused('ESRCH'));
-  await leftovers.end('a');
-  read.mockResolvedValue([mine]);
+  await expect(leftovers.end('a')).resolves.toBeUndefined();
+});
+
+// What an agent started with `sudo` shows no mark and belongs to root, so nobody here may end it. The
+// others end when they are asked.
+const besideRoot = (...ofRoot: ProcessRow[]): void => {
+  let running = [...ofRoot, mine];
+  read.mockImplementation(() => Promise.resolve(running));
+  kill.mockImplementation((pid) => {
+    if (ofRoot.some((row) => row.pid === pid)) return refused('EPERM')();
+    running = ofRoot;
+    return true;
+  });
+};
+const root = (pid: number): ProcessRow => ({ pid, parent: 20, born: 'then' });
+
+test('of one that fluxd may not end, the person hears which it is and how to end it', async () => {
+  besideRoot(root(21));
+  const why =
+    'process 21 (node), which runs as another user, such as root. On this box, `sudo kill 21` ends it.';
+  await expect(leftovers.end('a', 150)).rejects.toThrow(LeftoversError);
+  besideRoot(root(21));
+  await expect(leftovers.end('a', 150)).rejects.toThrow(why);
+});
+
+test('of several, each is named, also one whose program is not known', async () => {
+  besideRoot(root(21), root(22));
+  const names = new Map([[21, 'node']]);
+  programOf.mockImplementation((pid) => Promise.resolve(names.get(pid)));
+  await expect(leftovers.end('a', 150)).rejects.toThrow(
+    'process 21 (node) and process 22, which run as another user, such as root. On this box, `sudo kill 21 22` ends them.',
+  );
+});
+
+test('all the others are ended all the same', async () => {
+  besideRoot(root(21));
+  await expect(leftovers.end('a', 150)).rejects.toThrow('sudo kill 21');
+  expect(kill.mock.calls).toContainEqual([20, 'SIGTERM']);
+});
+
+test('one that fluxd may not end and that ends by itself soon after is no trouble', async () => {
+  read.mockResolvedValueOnce([mine]).mockResolvedValueOnce([mine]).mockResolvedValue([]);
   kill.mockImplementation(refused('EPERM'));
-  await expect(leftovers.end('a')).rejects.toThrow('EPERM');
+  await leftovers.end('a', 1000);
+  expect(signals()).toEqual(['SIGTERM']);
 });
