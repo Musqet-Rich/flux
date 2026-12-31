@@ -1,4 +1,4 @@
-import { chmodSync, readdirSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -8,7 +8,8 @@ import { fluxdAt } from '../test/fluxd-program.ts';
 import { plainBox } from '../test/plain-box.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
 
-const program = fluxdAt(await bundledFluxd());
+const file = await bundledFluxd();
+const program = fluxdAt(file);
 
 let home = '';
 let folder = '';
@@ -182,4 +183,20 @@ test('says in one line that others could read the key, and only once', async () 
   chmodSync(join(folder, 'key'), 0o644);
   expect(await startAndStop()).toMatch(/^fluxd: the key in .* could be read by other users .*\n$/u);
   expect(await startAndStop()).toBe('');
+});
+
+test('an installed one marks its data folder, and a build from a checkout keeps out of it', async () => {
+  const versions = join(home, 'program', 'versions', '3.0.0-rc.1');
+  mkdirSync(versions, { recursive: true });
+  const installed = join(versions, 'fluxd.mjs');
+  copyFileSync(file, installed);
+  writeFileSync(join(home, 'program', 'fluxd'), '');
+  writeFileSync(join(home, 'program', 'in-force'), 'current 3.0.0-rc.1 24.11.0\n');
+  const { child, until, ended } = fluxdAt(installed).run(home, folder);
+  await until('data folder');
+  child.kill('SIGTERM');
+  expect(await ended).toMatchObject({ code: 0, error: '' });
+  const other = await fluxd().ended;
+  expect(other).toMatchObject({ code: 1, out: '' });
+  expect(other.error).toContain('is the data of the installed fluxd');
 });

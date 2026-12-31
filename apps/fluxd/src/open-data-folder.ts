@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { finishMove } from './aside/finish-move.ts';
 import { dataFolder } from './data-folder.ts';
 import { errorCode } from './error-code.ts';
-import { isOfAnotherUser } from './is-of-another-user.ts';
+import { refuseForeign } from './refuse-foreign.ts';
 import { refuseOthers } from './refuse-others.ts';
 import { StartError } from './start-error.ts';
 import { V2FolderError } from './v2-folder-error.ts';
@@ -19,14 +19,6 @@ const realPath = (path: string): string =>
   look(path) === undefined && dirname(path) !== path
     ? join(realPath(dirname(path)), basename(path))
     : realpathSync.native(path);
-
-const refuseAnotherUsers = (path: string): void => {
-  const found = statSync(path, { throwIfNoEntry: false });
-  if (found === undefined || !isOfAnotherUser(found)) return;
-  throw new StartError(
-    `${path} belongs to another user of this machine. Set FLUXD_DATA to a folder of your own.`,
-  );
-};
 
 // By the folders themselves and not by their names, so a link or another case hides nothing.
 const isIn = (path: string, folder: BigIntStats): boolean => {
@@ -84,7 +76,7 @@ export const openDataFolder = (
   try {
     const path = realPath(asked);
     refuseV2(path, env, home);
-    refuseAnotherUsers(path);
+    refuseForeign(path);
     mkdirSync(path, { recursive: true, mode: 0o700 });
     finishMove.first(path, warn);
     refuseOthers(path, isForBack);

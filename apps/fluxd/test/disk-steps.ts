@@ -8,6 +8,7 @@ export type DiskStep =
   | 'closeSync'
   | 'renameSync'
   | 'mkdirSync'
+  | 'mkdtempSync'
   | 'rmdirSync'
   | 'rmSync';
 

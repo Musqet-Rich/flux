@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { asideFolders } from './aside/aside-folders.ts';
 import { whatStays } from './aside/what-stays.ts';
 import { errorCode } from './error-code.ts';
+import { installedMark } from './installed-mark.ts';
 import { outputFile } from './service/output-file.ts';
 
 // Whether a folder is the data folder of a box, or empty enough to become one. Only looks.
@@ -45,6 +46,7 @@ const leftovers = new Map<string, (file: Buffer | 'gone' | undefined) => boolean
   // The starter opens the first before there is a fluxd.
   [outputFile.name, () => true],
   [outputFile.beforeName, () => true],
+  ...installedMark.names.map((name) => [name, () => true] as const),
   // Perhaps not written to the end, but it begins like one.
   [
     'key.new',

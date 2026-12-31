@@ -1,4 +1,5 @@
 import { holdFolder } from '../hold-folder.ts';
+import { installedMark } from '../installed-mark.ts';
 import { startTrouble } from '../start-trouble.ts';
 import { finishMove } from './finish-move.ts';
 import { matchFormat } from './match-format.ts';
@@ -11,6 +12,7 @@ export const takeFolder = (folder: string, warn: (sentence: string) => void): ((
     // Whoever was moving something may have been cut off since the folder was looked at.
     finishMove.held(folder, warn);
     matchFormat(folder, warn);
+    installedMark.write(folder);
     return release;
   } catch (error) {
     release();

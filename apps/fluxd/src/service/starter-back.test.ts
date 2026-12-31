@@ -5,6 +5,7 @@ import { beforeEach, expect, test } from 'vitest';
 
 import type { InstalledFluxd } from '../../test/installed-fluxd.ts';
 import { installedFluxd } from '../../test/installed-fluxd.ts';
+import { startOfProcess } from '../update/start-of-process.ts';
 import { serviceFile } from './service-file.ts';
 
 // `fluxd update --back`, which the starter does by itself.
@@ -136,4 +137,31 @@ test.each([
   isLoaded(runs);
   expect(await back()).toContain('If a fluxd of this program runs, stop it and start it again.');
   expect(fluxd.asked()).toEqual([]);
+});
+
+const busy =
+  'fluxd: an update or another way back is under way, so nothing was changed. Loading an update can take up to 15 minutes. Wait for it, or ';
+
+test.each([
+  ['stop fluxd first, then type this again.', 'typed by a person', 77],
+  // launchd starts it again whenever it ends, and this stops it too.
+  [
+    'start the service again, which ends the update: fluxd service install. Then type this again.',
+    'the service',
+    process.pid,
+  ],
+])('while an update loads it says to %s', async (says, _, pid) => {
+  serviceOf(fluxd.starter);
+  isLoaded(`x = {\n\tstate = running\n\tpid = ${String(pid)}\n}\n`);
+  // This process is the fluxd that has the lock.
+  const lock = `.lock-${String(process.pid)}-${String(startOfProcess(process.pid))}`;
+  writeFileSync(join(fluxd.program, lock), '');
+  const before = fluxd.read(join(fluxd.program, 'in-force'));
+  const { code, out, error } = await fluxd.run({}, 'update', '--back');
+  expect({ code, out, error }).toEqual({ code: 1, out: '', error: `${busy}${says}\n` });
+  expect(fluxd.read(join(fluxd.program, 'in-force'))).toBe(before);
+  // Once that fluxd has ended, its lock counts no longer.
+  rmSync(join(fluxd.program, lock));
+  writeFileSync(join(fluxd.program, lock.replace(/_\d+$/u, '_1970')), '');
+  expect((await fluxd.run({}, 'update', '--back')).code).toBe(0);
 });
