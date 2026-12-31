@@ -1,5 +1,12 @@
 // @full-writes
-import fs, { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import fs, {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -48,6 +55,8 @@ test.each<[string, Record<string, string>]>([
   ['a new key of another program', { 'key.new': 'x' }],
   ['a cut-off start and a letter', { 'fluxd.lock': '', 'letter.txt': 'x' }],
   ['a name that every object has', { constructor: '' }],
+  ['a format of another program', { 'data-format': 'csv' }],
+  ['a file called like the worktrees', { worktrees: 'x' }],
 ])('%s is somebody else, and is left as it was', (_, files) => {
   put(files);
   chmodSync(folder, 0o755);
@@ -67,9 +76,25 @@ test.each<[string, Record<string, string>]>([
   ['a start cut off in the key', { 'fluxd.lock': '', 'members.db': '', 'key.new': '{"i' }],
   ['a start cut off before the key', { 'members.db': '', 'key.new': '' }],
   ['a start cut off in the list', { 'members.db': '', 'members.db-journal': 'x', 'key.new': ours }],
+  ['a start cut off in the format', { 'fluxd.lock': '', 'data-format.new': '' }],
+  ['a start cut off after the format', { 'fluxd.lock': '', 'data-format': '1\n' }],
+  ['a move cut off before it began', { 'fluxd.lock': '', 'moving.new': '{"o' }],
 ])('%s is taken', (_, files) => {
   put(files);
   expect(open()).toContain('box');
+});
+
+test('what stays when a box is set aside is a place to begin, and nothing else beside it', () => {
+  for (const name of ['worktrees', 'files']) mkdirSync(join(folder, name));
+  put({ 'files/letter.txt': 'x', 'worktrees/one': 'x' });
+  expect(open()).toContain('box');
+  put({ 'letter.txt': 'x' });
+  expect(open).toThrow('has other files in it');
+});
+
+test('a link called like the worktrees is somebody else', () => {
+  symlinkSync(join(folder, '..'), join(folder, 'worktrees'));
+  expect(open).toThrow('has other files in it');
 });
 
 test("another program's SQLite file is not our list", () => {

@@ -3,11 +3,9 @@ import { homedir } from 'node:os';
 
 import { agentsHere } from './agents-here.ts';
 import { computerName } from './computer-name.ts';
-import { dataFolder } from './data-folder.ts';
 import { type BoxOptions, startBox } from './start-box.ts';
 import { StartError } from './start-error.ts';
-import { terminalClient } from './terminal/terminal-client.ts';
-import { terminalCommand } from './terminal/terminal-command.ts';
+import { runCommand } from './terminal/run-command.ts';
 import { versionLine } from './version-line.ts';
 
 // Entry point. Without a word behind it, it is this box and runs until it is told to stop. With one
@@ -23,10 +21,17 @@ fluxd members remove <id>   remove one for good
 fluxd relay                 show the relay, and the setting for it
 fluxd relay set <address>   set it, for all boxes
 fluxd relay clear           clear the setting
+fluxd data                  show the data folder, and what was set aside from it
+fluxd data aside            set this box aside and begin as a new one, while fluxd is stopped
+fluxd data back [name]      put back the last one that was set aside, or the one of this name
 fluxd --version             say which one this is`;
 
 const warn = (sentence: string): void => {
   console.error(`fluxd: ${sentence}`);
+};
+
+const print = (text: string): void => {
+  process.stdout.write(text);
 };
 
 const runBox = async (): Promise<void> => {
@@ -50,27 +55,16 @@ const runBox = async (): Promise<void> => {
   await box.close();
 };
 
-const runCommand = (args: readonly string[]): Promise<number> =>
-  terminalClient(dataFolder(process.env, homedir()), args, {
-    input: process.stdin,
-    isPerson: process.stdin.isTTY && process.stdout.isTTY,
-    print: (text) => {
-      process.stdout.write(text);
-    },
-    complain: warn,
-  });
-
 const args = process.argv.slice(2);
 try {
   if (args.length === 0) {
     await runBox();
   } else if (args.length === 1 && args[0] === '--version') {
     console.log(versionLine(buildStamp));
-  } else if (terminalCommand(args) === undefined) {
-    console.error(usage);
-    process.exitCode = 2;
   } else {
-    process.exitCode = await runCommand(args);
+    const code = await runCommand(args, { env: process.env, home: homedir(), print, warn });
+    if (code === undefined) console.error(usage);
+    process.exitCode = code ?? 2;
   }
 } catch (error) {
   if (!(error instanceof StartError)) throw error;

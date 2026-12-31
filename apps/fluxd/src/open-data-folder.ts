@@ -3,10 +3,11 @@ import { chmodSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
+import { finishMove } from './aside/finish-move.ts';
 import { dataFolder } from './data-folder.ts';
 import { errorCode } from './error-code.ts';
 import { isOfAnotherUser } from './is-of-another-user.ts';
-import { isOurFolder } from './is-our-folder.ts';
+import { refuseOthers } from './refuse-others.ts';
 import { StartError } from './start-error.ts';
 import { V2FolderError } from './v2-folder-error.ts';
 
@@ -42,15 +43,6 @@ const refuseV2 = (path: string, env: NodeJS.ProcessEnv, home: string): void => {
   }
 };
 
-// A folder with other things in it is somebody else's, such as a home folder given by mistake, or
-// it is ours and has lost what says who this box is. Neither is a place to begin as a new box.
-const refuseOthers = (path: string): void => {
-  if (isOurFolder(path)) return;
-  throw new StartError(
-    `${path} has other files in it, but no key and no member list of a box. If it is this box's data folder, put both back from a backup. If not, set FLUXD_DATA to an empty folder.`,
-  );
-};
-
 const modeOf = (path: string): number => statSync(path, { throwIfNoEntry: false })?.mode ?? 0;
 const isOpen = (path: string): boolean => modeOf(path) % 0o100 !== 0;
 
@@ -80,11 +72,13 @@ const warnOfOpen = (path: string, warn: (sentence: string) => void): void => {
 };
 
 // Makes the data folder if it is not there, for this user only, and gives its real path. Nothing is
-// made or changed before it is sure that the folder is not V2's and nobody else's.
+// made or changed before it is sure that the folder is not V2's and nobody else's. `isForBack`: a box that
+// was set aside is to be put back into it.
 export const openDataFolder = (
   env: NodeJS.ProcessEnv,
   home: string = homedir(),
   warn: (sentence: string) => void = () => {},
+  isForBack = false,
 ): string => {
   const asked = dataFolder(env, home);
   try {
@@ -92,7 +86,8 @@ export const openDataFolder = (
     refuseV2(path, env, home);
     refuseAnotherUsers(path);
     mkdirSync(path, { recursive: true, mode: 0o700 });
-    refuseOthers(path);
+    finishMove.first(path, warn);
+    refuseOthers(path, isForBack);
     warnOfOpen(path, warn);
     closeToOthers(path);
     return path;

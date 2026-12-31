@@ -1,9 +1,9 @@
 import { buildStamp, type KeyPair } from '@flux/protocol';
 import { join } from 'node:path';
 
+import { takeFolder } from './aside/take-folder.ts';
 import { featuresOf } from './features-of.ts';
 import { findKey } from './find-key.ts';
-import { holdFolder } from './hold-folder.ts';
 import type { Members } from './members/members.ts';
 import { members } from './members/members.ts';
 import type { MembersFile } from './members/members-file.ts';
@@ -35,7 +35,6 @@ export const openBox = async (
   warn: (sentence: string) => void = () => {},
 ): Promise<Box> => {
   const { version } = buildStamp;
-  const release = holdFolder(folder);
   let file: MembersFile | undefined;
   let log: BoxLog | undefined;
   let isClosed = false;
@@ -43,6 +42,7 @@ export const openBox = async (
   const say = (sentence: string): void => {
     if (!isClosed) warn(sentence);
   };
+  const release = takeFolder(folder, say);
   const close = (): void => {
     isClosed = true;
     log?.store.close();

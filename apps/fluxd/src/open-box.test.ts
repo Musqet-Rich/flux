@@ -61,7 +61,7 @@ test('what a killed start left of the lock is no trouble, and a lock leaves noth
   const clean = await tempFolder();
   const box = await openBox(clean);
   const files = (await filesIn(clean)).filter((name) => !name.startsWith('log.db'));
-  expect(files.toSorted()).toEqual(['fluxd.lock', 'key', 'members.db']);
+  expect(files.toSorted()).toEqual(['data-format', 'fluxd.lock', 'key', 'members.db']);
   box.close();
 });
 

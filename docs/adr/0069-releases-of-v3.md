@@ -16,6 +16,11 @@ V3 is to run every day beside V2, as release candidates first. A box fetches a r
 6. **The order of the check** is: size, signature over the bytes as they came, then reading those same bytes, then the version against the one asked for, and at last each file against its size and hash. Whatever is odd is refused: a field or a file named twice, no files, a file that the manifest does not name, a hash in capitals. A name is small letters, digits, dots and hyphens, so none leads out of its folder.
 7. **A later release can say more.** A box passes over a field it does not know, and takes a file it does not know if `fluxd.mjs` is there too. It still has to keep to the limits of point 5, or every older box refuses it. Whoever makes a release is held to the exact list of files instead. No file is ever called like one of V2's.
 8. **`rcFormat` is raised only if it cannot be avoided,** and the operator is told first. A raised one means an empty list and pairing again. Everything in the data folder is then set aside, into a folder beside it, except `worktrees` and `files`, which stay where they are, as the repos point to the worktrees by path.
+   - The file `data-format` in the data folder says with which `rcFormat` its data was written. Data without it is of format 1.
+   - A start that finds data of an earlier format sets it aside by itself, says where it is, and begins as a new box. Nothing is deleted. Data of a later format is left alone, and the start is refused.
+   - With fluxd stopped, `fluxd data aside` does the same by hand, and `fluxd data back` puts back the last box that this fluxd can read. The one that was there until then is set aside in its turn. `fluxd data` shows what there is.
+   - A move that is cut off is finished by the next start, before any box is opened. One that fails on the way out is undone, and the box starts as before.
+   - Where the data folder is a disk of its own, or nothing can be made beside it, the box is not set aside and a start on earlier data is refused. The operator then moves all but `worktrees` and `files` elsewhere by hand, or goes on with the fluxd that wrote it.
 9. **If a key is lost or copied,** the next release is signed with another of the three and carries a new list without it. The list is shared, so it changes for both versions. A box that has taken it no longer trusts the old key. One that has not still does, so it is updated at once, or installed anew if somebody else may have the key. If all are gone, every box is installed anew.
 
 ## Consequences
@@ -25,4 +30,6 @@ V3 is to run every day beside V2, as release candidates first. A box fetches a r
 3. Tests give releases of V3 to V2's own code of 2.0.3, and releases of V2 to fluxd, with a key that both trust, with each other's file names and with higher versions. Each refuses the other's.
 4. Who signs has to be there for each release. Nothing can be published by a tag alone.
 5. A box can go back past the release that dropped a key, and then trusts that key again. Closing that needs a memory outside the release, before others than the operator run V3.
-6. The signature says who made a release, not that it works. A bad one is taken back at the box's terminal.
+6. A box that is put back has the member list of the day it was set aside, so a device that was removed since is a member again. The command says so.
+7. What was set aside stays until the operator deletes it, with the key and the chats of that box in it.
+8. The signature says who made a release, not that it works. A bad one is taken back at the box's terminal.
