@@ -253,7 +253,7 @@ And these rules hold:
 
 ### 3.5 How a limited member is held to its limits
 
-Full boxes enforce all of it.
+**Not built yet (stage 5).** Today a full box refuses a limited member at the door, so nothing of a limited member's gets in and none of this is applied. **All of it must be there before a second box or a limited member is let in.** Then full boxes enforce all of it.
 
 **What it is given** (`give`, 2-messages-versions, 2.4): commands for it with their attachments; its own lost entries; the list of full boxes **and what was removed**; names, limits **and this month's spending by other boxes** of the accounts it holds; that one of its sessions was deleted or brought back; the marks `place` and `seen` of its own sessions, without which it could not tell that one is settled; settings for it by name, and the shared settings marked with an asterisk in 4-session-life, 3.8. Model, effort and agent instructions are among them, since it runs agents on its own box; notifications and theme are not. Changes follow at once. Never an unmarked setting, a log, anything of a shared files folder, the session list, or anything else about another box.
 
@@ -261,11 +261,11 @@ Full boxes enforce all of it.
 
 **What counts in its logs.** Everything else is stored and has no effect:
 
-| Kind                                                                                                                                  | Only if                                                                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `box.info`, `account.state`, `account.using`                                                                                          | about itself. They act on itself only                                                                                                                              |
-| `command.result`                                                                                                                      | the command was for it                                                                                                                                             |
-| `session.created`, `session.state`, `queue`, `msg.user`, `msg.agent`, `msg.file`, `turn.ended`, `choices`, `note`, `visual`, `report` | the session's id starts with its box id. Each count and cost in `usage` counts only if it is not below zero and the account is one the operator chose for that box |
+| Kind                                                                                                                                  | Only if                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `box.info`, `account.state`, `account.using`                                                                                          | about itself. They act on itself only                                                                                                                                                                                                                        |
+| `command.result`                                                                                                                      | the command was for it                                                                                                                                                                                                                                       |
+| `session.created`, `session.state`, `queue`, `msg.user`, `msg.agent`, `msg.file`, `turn.ended`, `choices`, `note`, `visual`, `report` | the session's id starts with its box id. **Not built; must be there before a second box or a limited member is let in (stage 5):** each count and cost in `usage` counts only if it is not below zero and the account is one the operator chose for that box |
 
 All of this serves (a). So it cannot claim another session, take part in ownership, delete, or change a setting.
 
@@ -277,7 +277,7 @@ All of this serves (a). So it cannot claim another session, take part in ownersh
 
    A manager that reads its text on purpose gets it marked as untrusted.
 
-3. At most 50 new logs and 100 MB of entries a day. Above that, full boxes stop copying from it and say so. Otherwise it could fill every box's disk, or make the list of logs that boxes exchange endless.
+3. **Not built; must be there before a second box or a limited member is let in (stage 5):** at most 50 new logs and 100 MB of entries a day. Above that, full boxes stop copying from it and say so. Otherwise it could fill every box's disk, or make the list of logs that boxes exchange endless.
 4. Its stamps raise nobody's.
 
 ### 3.6 Who may ask for what
@@ -286,10 +286,10 @@ All of this serves (a). So it cannot claim another session, take part in ownersh
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | App                                                   | everything, the shared files folder of each box too. A limited member may ask nothing of it                                                                                                 |
 | Session on a full box                                 | its Flux tools as 4 and 6 define them: on any box if it is the Director, on its own team if a Lead. By what it is when the command is done, not when it was written                         |
-| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_choices`, `flux_show`, `flux_send_file`                                                                 |
+| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_push`, `flux_send_file`, and `flux_choices` and `flux_show`, which are not built yet                    |
 | Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), what a box is called, taking over a session, deleting one, updating a box, API accounts, agreeing to a sign-in that was found (5-accounts, 3.6) |
 
-The accepting box fills in who asked, and other full boxes believe it. It also refuses what only an app may ask for. Between full boxes this guards only against agents' mistakes.
+The accepting box fills in who asked, and other full boxes believe it (between boxes: not built yet, stage 5). It also refuses what only an app may ask for. Between full boxes this guards only against agents' mistakes.
 
 ### 3.7 Visuals in the chat
 
@@ -305,7 +305,7 @@ Why two frames: a page can send data out by going to another address. Only the p
 
 ### 3.8 Notifications
 
-A full box sends straight to the browser maker's push service, encrypted for that phone **[V2: ADR 0013]**. **The session's owner sends,** or the box whose account it is about. Another full box sends only for a limited member, which has no push key, or for something about a box that is away, including what that box wrote in its last minute before it went. Nobody sends about a turn already seen, or about anything more than 10 minutes old that it learnt while catching up, except a limited member's session that is still in Needs you. The rings of 6-director, 3.5 and 3.7 have their own rule. A notification says the title of the session and what it needs in fixed words, or the words of the agent if it rang itself (6-director, 3.7). What several may send carries one tag, so the phone shows one: session and turn, session and when its agent rang, a waiting report's id, or an account and its reset time. The push service sees when, not what.
+A full box sends straight to the browser maker's push service, encrypted for that phone **[V2: ADR 0013]**. **The session's owner sends.** Not built yet: that the box sends whose account it is about (stage 6), and that another full box sends (stage 5). It will only for a limited member, which has no push key, or for something about a box that is away, including what that box wrote in its last minute before it went. Nobody sends about a turn already seen, or about anything more than 10 minutes old that it learnt while catching up, except a limited member's session that is still in Needs you. The rings of 6-director, 3.5 and 3.7 have their own rule. A notification says the title of the session and what it needs in fixed words, or the words of the agent if it rang itself (6-director, 3.7). What several may send carries one tag, so the phone shows one: session and turn, session and when its agent rang, a waiting report's id, `stuck/` and the id of a Lead that the Director could not be told of, or, once that is built, an account and its reset time. The push service sees when, not what.
 
 A browser gives notifications only to a page that came over https, or from this computer. An iPhone or iPad gives them only to the app on its home screen, which is a member of its own and is paired by itself, with the field for a link (3.1). _Not tried on a real iPhone or iPad, or with a real push service._
 

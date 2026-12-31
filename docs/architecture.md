@@ -4,14 +4,14 @@ How the parts fit. The six documents in [`design/`](design/) say how each works 
 
 ## Parts
 
-| part                | runs                       | does                                                                                 |
-| ------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
-| `apps/fluxd`        | on each box, Node          | runs the agents, writes this box's log, keeps copies of the others'                  |
-| `apps/relay`        | on a server, Node and Hono | passes sealed frames between apps and boxes, serves the app                          |
-| `apps/app`          | in a browser, React        | shows and steers every session through any one box that is awake                     |
-| `packages/protocol` | inside all three           | the message definitions: types, guards, framing, encryption. No runtime dependencies |
+| part                | runs                       | does                                                                                     |
+| ------------------- | -------------------------- | ---------------------------------------------------------------------------------------- |
+| `apps/fluxd`        | on each box, Node          | runs the agents, writes this box's log. Copies of the others': stage 5                   |
+| `apps/relay`        | on a server, Node and Hono | passes sealed frames between apps and boxes, serves the app                              |
+| `apps/app`          | in a browser, React        | shows and steers every session on the box it is connected to; through any other: stage 5 |
+| `packages/protocol` | inside all three           | the message definitions: types, guards, framing, encryption. No runtime dependencies     |
 
-Boxes reach each other directly when they can and through the relay when they cannot. The app always goes through the relay.
+**Not built yet (stage 5):** boxes reach each other directly when they can and through the relay when they cannot. The app always goes through the relay.
 
 ## Trust
 
@@ -79,7 +79,7 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 - **`worker/`** is the service worker, which runs while no page is open. It shows a notification for each message, also while the session is on screen, as browsers want one for each, and opens the session when it is tapped. It answers no request and keeps no copy of the app. `vite.worker.config.ts` builds it alone into `dist/service-worker.js`, in a release only.
 - **`hooks/useWatched.ts`** is the only way a component listens to a `Watched`.
 - **`ui/`** has the components. They show what they are given. Each session of the list, each message and the open chat is in an `ItemGuard`, so a fault in one leaves the rest.
-- **`styles/theme.css`** has every colour. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.
+- **`styles/theme.css`** has the colours of the app. Only shadows, what dims the page behind a window, the code to scan (`QrCode.tsx`) and what a command says in colours of its own (`ansi-style.ts`) have others. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.
 
 `start/` is what the page shows first. In a release that is the app if this browser has a key, a pairing if the page was opened with a pairing link, and else how to get one. `pair/` is the app's side of a pairing (3-security, 3.1): `take-link.ts` takes the link out of the address before anything else happens, `typed-link.ts` reads one that was put in the field for it (`ui/LinkField.tsx`), which `AppStart` then treats the same, and `pairing.ts` is one try with one link, one new key and one connection. The old key is replaced only once the box has let the new one in. The kept key is read again for each link, and if another tab was paired meanwhile the person is asked before that one is replaced.
 
@@ -98,13 +98,13 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 - the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`;
 - `rc-format`: the number both ends of a release candidate send, and refuse each other over if it differs (document 2, section 3.5).
 
-`needs-operator` is the one place that says whether a session needs the operator or its manager. The app counts by it and fluxd rings by it, so the two never differ.
+`needs-operator` says whether a session needs the operator or its manager, and the app counts by it. fluxd has a rule of its own for the phone, `src/push/whose-it-is.ts`: a session with a manager never rings, also if only the operator can put it right, as its manager asks for that.
 
 An entry that a box does not understand is kept as its text and passed on.
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-`scripts/start.ts` (`pnpm start`) runs the built relay and fluxd together on one machine, for a trial: [try-it.md](try-it.md) has the steps. It always sends fluxd to that relay, by `FLUXD_RELAY` and with `FLUXD_RELAY_ONLY=1`, which leaves the setting `relays` aside. It leaves V2's variables out of its environment, and refuses to start in a session of V2. `scripts/fluxd.ts` (`pnpm fluxd`) hands a command to that fluxd, and never starts one.
+`scripts/start.ts` (`pnpm start`) runs the built relay and fluxd together on one machine, for a trial: [try-it.md](try-it.md) has the steps. It always sends fluxd to that relay, by `FLUXD_RELAY` and with `FLUXD_RELAY_ONLY=1`, which leaves the setting `relays` aside. It leaves V2's variables out of its environment, but for `FLUX_DATA_DIR`, by which fluxd knows V2's folder and refuses it, and refuses to start in a session of V2. `scripts/fluxd.ts` (`pnpm fluxd`) hands a command to that fluxd, and never starts one.
 
 The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SIGTERM, and takes the commands typed at its terminal. It is in its room at the relay, answers its apps and does what they ask. Its agents are the Claude Code and the Pi that are installed on the box. If there is no Claude Code on the PATH when it starts, or it does not do what Flux needs, it says so, a message waits and its session says why. Whoever opens a link of `fluxd pair` can be let in, and the app opens one.
 
@@ -114,7 +114,7 @@ In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1
 
 `src/start-box.ts` is the whole of fluxd in the order in which its parts need each other: the data folder, the box in it with its key, members and log, the `box.info` that begins each log (`say-box-info.ts`), with what this computer is called (`computer-name.ts`) and the models and efforts its agents list (`offered-agents.ts`, which listens to each check and each start of an agent), what mends damage, the answers, the sessions, the relay, so that whoever calls finds all that answers there, and last the terminal. It ends in the opposite order, so an open pairing is over before the relay is left, and waits until the agents are gone, so what they did last is in the log and no other fluxd gets the folder before. If one part cannot start, those before it are ended again. Agents, what they sign in with and the name of the computer are given to it from outside, by `index.ts`.
 
-`src/shared-checks.test.ts` runs the checks that the pretend fluxd passes against all of this, through a real relay and with the scripted agent, and names those that fluxd cannot pass yet.
+`src/shared-checks.test.ts` runs the checks that the pretend fluxd passes against all of this, through a real relay and with the scripted agent, but for those that fluxd cannot pass yet, which `test/check-with.ts` names.
 
 In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/open-box.ts` opens this box in it. One fluxd at a time has the folder, by a lock that ends with the process. In it are:
 
@@ -212,6 +212,6 @@ After a crash or a restart, `left-open.ts` reads in the log what the last fluxd 
 
 `src/open-log.ts` opens it after the members, in `log.db`, and has it work itself out again when somebody turns out to be a full box or not.
 
-`src/log/copier.ts` keeps the logs of connected boxes the same: which logs each has, pages of what is lacking, new entries as they are written. It only takes and gives messages; whoever holds the connections passes them on, and minds silence and the wait. `asking.ts` knows what each connected box holds, and asks for what is lacking. `repairing.ts` asks every box that could have it for a good copy of a damaged entry, and gives the entry up when none has. `test/net.ts` joins boxes without a network. `test/model.ts` lets anything happen to a few of them in any order: connections that come and go, kills, backups put back, joining, removal, erasing. In the end all must hold the same. `clean-up.ts` erases deleted sessions, and what a box that joins must leave behind; who calls it first deletes what the session has outside the log. `about.ts` finds the commands that go with a session, `damage.ts` the entries that the disk has spoilt, and `holding.ts` says what the box has of each log.
+`src/log/copier.ts` is to keep the logs of connected boxes the same: which logs each has, pages of what is lacking, new entries as they are written. It only takes and gives messages; whoever holds the connections passes them on, and minds silence and the wait. `asking.ts` knows what each connected box holds, and asks for what is lacking. `repairing.ts` asks every box that could have it for a good copy of a damaged entry, and gives the entry up when none has. `test/net.ts` joins boxes without a network. `test/model.ts` lets anything happen to a few of them in any order: connections that come and go, kills, backups put back, joining, removal, erasing. In the end all must hold the same. `clean-up.ts` erases deleted sessions, and what a box that joins must leave behind; who calls it first deletes what the session has outside the log. `about.ts` finds the commands that go with a session, `damage.ts` the entries that the disk has spoilt, and `holding.ts` says what the box has of each log.
 
 The copier has no connections to work on yet. `src/mend-from-others.ts` starts it all the same, as it is what gives up a damaged entry that no other box can have.

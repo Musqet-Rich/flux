@@ -6,8 +6,8 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 1. One shared value names the Director's session. Whatever happens to boxes, at most one session is the Director.
 2. Leads report to "the Director", not to a session id, so a replaced or taken-over Director keeps its team.
-3. Orders and reports are entries in a log. They wait for a sleeping box, and each is acted on once.
-4. Nothing takes over by itself. When the Director's box sleeps, the team works on, its reports wait, and the operator is told and can take over with one tap.
+3. Orders and reports are entries in a log. They wait for a sleeping box, and each is acted on once. Those that go to another box are not built yet (stage 5).
+4. **Not built yet (stage 5).** Nothing takes over by itself. When the Director's box sleeps, the team works on, its reports wait, and the operator is told and can take over with one tap.
 5. V2's tiers, limits and report fields stay. Its wake rules changed (ADR 0068): what only informs starts no turn, each report is given once, and wakes are spaced and never stopped.
 
 ## 2. Records and states
@@ -20,7 +20,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 | `queue` item from Flux (4-session-life, 2.1) | the manager's owner                  | what it is (`wake` or `reports_read`), the wake text until it is given, and **the ids of the reports in it**                                          |
 | `notes`, one per manager                     | the Director's or Lead's owner       | its notes file, up to 64 KB, written if changed, at most once an hour, and at a clear, when a Director is replaced, when fluxd ends and before a move |
 
-**A report is waiting until a `given` queue item of its manager names it.** For the Director an item of any Director before it counts as well, so what a former one was given is not new to the next: that gets it once, in its handover (3.1). None replaces another. That one rule stops a report being lost or given twice. Only for a Director that is new to its Leads (3.1) an item can also name a report as "up to and including", which counts the earlier ones of that session too. A wake is put together when its turn starts and written as `given`, so it never waits in the queue. One that comes back unread (a Stop, a crash, a takeover) is removed, so its reports are waiting again. Reports that a manager read with `flux_read` are named by a `given` item without a text, `reports_read`, once that turn has ended `finished`.
+**A report is waiting until a `given` queue item of its manager names it.** For the Director an item of any Director before it counts as well, so what a former one was given is not new to the next: that gets it once, in its handover (3.1). None replaces another. That one rule stops a report being lost or given twice. Only the handover to a Director that comes after another (3.1) can also name a report as "up to and including", which counts the earlier ones of that session too. A wake is put together when its turn starts and written as `given`, so it never waits in the queue. One that comes back unread (a Stop, a crash, a takeover) is removed, so its reports are waiting again. Reports that a manager read with `flux_read` are named by a `given` item without a text, `reports_read`, once that turn has ended `finished`.
 
 **An order that came to nothing** (3.2, step 4) waits to be told in the same way, until a `given` item of that manager names its id in `orders`: a wake, or `reports_read` if the answer of the tool said it already. Its result can come from another box long after it was written, so no later entry can show that the manager knows of it.
 
@@ -34,21 +34,21 @@ A report of Flux's own has a `code` that says why it was written: one of the cod
 
 A report has at most 4,000 characters, its status and its next together. A longer one is refused, and the tool says so. If a turn has several, the last one counts.
 
-**Tools.** V2's eight, with small changes, and three new ones:
+**Tools.** V2's eight, with small changes, and four new ones. Three of the twelve are not built yet: `flux_choices`, `flux_show` and `flux_account`.
 
-| Tool                          | Who                         | Change from V2                                                                                                                                                                                                                |
-| ----------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `flux_report`, `flux_choices` | as in V2                    | none                                                                                                                                                                                                                          |
-| `flux_push`                   | Director, ordinary sessions | one sooner than 5 minutes after the last is refused, also after a restart of fluxd and in quiet hours. The words stand in the chat too. What it does is in 3.7                                                                |
-| `flux_pr`                     | every session               | never holds up a turn. May name a commit, and a check that must be among those that passed; `stop` ends the wait and `look` only looks (4-session-life, 2.1)                                                                  |
-| `flux_open`                   | Director, Lead              | optional `box`; the default is the caller's own. What it takes and answers is below                                                                                                                                           |
-| `flux_send`                   | Director, Lead              | also takes the id of an order to withdraw, and can say that an order is only to be known (3.2)                                                                                                                                |
-| `flux_read`                   | Director, Lead              | with no target it shows what a wake would, so no text from a limited member (3.3), and also lists the boxes: awake or away since when, load, account in use. The reports it showed count as given once that turn has finished |
-| `flux_update`                 | Director, Lead              | `title`, `stop`, `close` and `open` (3.4). `close` replaces archive: it settles the session. `box` moves it (Director only)                                                                                                   |
-| `flux_worktree`               | every session               | new (4-session-life, 3.5)                                                                                                                                                                                                     |
-| `flux_show`                   | every session               | new: puts a visual in its own chat (3-security, 3.7)                                                                                                                                                                          |
-| `flux_send_file`              | every session               | new: gives the person a file from the shared files folder of the box, and copies it there if it is elsewhere (4-session-life, 2.1)                                                                                            |
-| `flux_account`                | Director                    | new: sets a box's current and next subscription (5-accounts, 3.2)                                                                                                                                                             |
+| Tool                          | Who                         | Change from V2                                                                                                                                                                                                                                                                            |
+| ----------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flux_report`, `flux_choices` | as in V2                    | none. **`flux_choices` is not built yet**                                                                                                                                                                                                                                                 |
+| `flux_push`                   | Director, ordinary sessions | one sooner than 5 minutes after the last is refused, also after a restart of fluxd and in quiet hours. The words stand in the chat too. What it does is in 3.7                                                                                                                            |
+| `flux_pr`                     | every session               | never holds up a turn. May name a commit, and a check that must be among those that passed; `stop` ends the wait and `look` only looks (4-session-life, 2.1)                                                                                                                              |
+| `flux_open`                   | Director, Lead              | always on the caller's own box; `box`, for another one, is not built yet (stage 5). What it takes and answers is below                                                                                                                                                                    |
+| `flux_send`                   | Director, Lead              | also takes the id of an order to withdraw, and can say that an order is only to be known (3.2)                                                                                                                                                                                            |
+| `flux_read`                   | Director, Lead              | with no target it shows what a wake would, so no text from a limited member (3.3), and also has a line for its own box: load and account in use. The other boxes, awake or away since when, are not built yet (stage 5). The reports it showed count as given once that turn has finished |
+| `flux_update`                 | Director, Lead              | `title`, `stop`, `close` and `open` (3.4). `close` replaces archive: it settles the session. `box`, which moves it (Director only), is not built yet (stage 5)                                                                                                                            |
+| `flux_worktree`               | every session               | new (4-session-life, 3.5)                                                                                                                                                                                                                                                                 |
+| `flux_show`                   | every session               | **not built yet (stage 7).** New: puts a visual in its own chat (3-security, 3.7)                                                                                                                                                                                                         |
+| `flux_send_file`              | every session               | new: gives the person a file from the shared files folder of the box, and copies it there if it is elsewhere (4-session-life, 2.1)                                                                                                                                                        |
+| `flux_account`                | Director                    | **not built yet (stage 6).** New: sets a box's current and next subscription (5-accounts, 3.2)                                                                                                                                                                                            |
 
 **The card of a role.** Flux tells the agent of a Director, a Lead or a Builder what it is, under whom, how a turn ends, and what it is to leave alone. An ordinary session gets none, and what it is sent stays as it was.
 
@@ -66,7 +66,7 @@ A report has at most 4,000 characters, its status and its next together. A longe
 
 **An agent is told only of the tools for its role,** when its process starts. If the session gets or loses a role, the process is started anew before the next turn, with its history. While work of it goes on in the background that waits, as it would end with the process; the one that runs is then told that its tools are others now, right before its next turn, if the agent can take that. Claude Code then has the new ones, and keeps those that are gone. Each call looks at the role again, so a former Director that still has a tool can do nothing with it.
 
-**`flux_open` takes** the first message, and if wanted a title, repo, branch, whether it gets a worktree, kind of agent, model and effort. What is left out is as in the operator's own form for a new session. A few things are checked before anything is opened, and refused in words that say what to do:
+**`flux_open` takes** the first message, and if wanted a title, repo, branch, whether it gets a worktree, kind of agent, model and effort. What is left out is as in the operator's own form for a new session. Only the kind of agent is always Claude if it is left out: on a box without Claude the tool refuses, and names the agents that can be opened there. A few things are checked before anything is opened, and refused in words that say what to do:
 
 - **The repo** can be a full name, an address, a folder, or the last part of a name if only one repo of the box ends in it. A name that is only like one is never taken: the answer has up to five that are near.
 - **Whether a worktree can be made of it,** with that branch. If it still fails later, the new session is in Needs you and says why.
@@ -112,7 +112,7 @@ A subagent cannot give orders, as the main agent has to know what its team was t
 
 **The former Director** is an ordinary session at once: it is woken no more, its tools are gone, and its card says so with its next message. A turn that runs goes on. Its orders that wait stay, and say "a former Director".
 
-When a box joins the network, its own Director becomes an ordinary session, and its Leads report to the network's Director. That one's next wake gives, as in step 3, each of those Leads' last report and any not yet given, and names the last as "up to and including", so older ones are dealt with.
+**Not built yet (stage 5).** When a box joins the network, its own Director becomes an ordinary session, and its Leads report to the network's Director. That one's next wake gives, as in step 3, each of those Leads' last report and any not yet given, and names the last as "up to and including", so older ones are dealt with.
 
 If two phones do this at once through boxes that cannot reach each other, one wins once the logs meet, and the other session becomes an ordinary one. Very unlikely with one operator.
 
@@ -120,7 +120,9 @@ A session checks that it is still the Director before each turn, and the target 
 
 ### 3.2 An order to a session on any box
 
-1. The tool call makes a `command` in the log of the manager's box, naming the target session, good for 24 hours. The tool answers at once: "delivered", or "saved, (box) has been away since 14:05, it gets this when it wakes".
+**Not built yet (stage 5):** an order to a session on another box. What follows holds within one box.
+
+1. The tool call makes a `command` in the log of the manager's box, naming the target session, good for 24 hours. The tool answers within a few seconds: "delivered", or "saved, and it gets it as soon as this box can", with the advice not to send it again.
 2. The target's owner checks that the sender is this session's manager now, or the Director if this is a Builder, that the sender's real owner wrote the order (a late one is refused; 4-session-life, 2.4), and that it is in time. For a session on a limited member, the full box that passes the order on makes these checks.
 3. It writes the queue item and the result in one go. The order runs as a turn, or steers a running one: managers steer by default, whatever the operator has set for their own sends (4-session-life, 3.3).
 4. If the order was refused, failed or not done in time, that goes into the manager's next wake, and causes one.
@@ -131,7 +133,7 @@ A session checks that it is still the Director before each turn, and the target 
 - **They share what becomes of that message.** If it was read, so were they. If it comes back unread, as at a Stop, they wait again, but not held.
 - **In the chat for an agent without its history** each is marked `(only for you to know)`, also if nobody knows whether it was read, so that it is not acted on.
 - **A Stop does not hold them, and one that comes lets go of nothing that is held.** So a session that the operator stopped stays stopped, and "all" has it too.
-- **The operator sees them** beside the queue, by `onlyToKnow` in the item, and can edit and remove them. "Send now" is refused as `only_to_know`. The number of waiting messages in the list of sessions does not have them.
+- **The operator sees them** beside the queue, by `onlyToKnow` in the item, and can remove them. The app does not offer to change one, as it is the word of the manager. "Send now" is refused as `only_to_know`. The number of waiting messages in the list of sessions does not have them.
 
 **Withdrawing an order** is the command `cancel` (2-messages-versions, 2.5). It works until the agent was given the order, also while that is in the queue. After that the answer is that it came too late, also for a steer that the agent has not read yet. One that comes back unread, as at a Stop, can be withdrawn again. A session can withdraw only orders, and only as the manager that the target has now (step 2). So a new Director can withdraw what the former one sent, and no session what the operator sent.
 
@@ -141,7 +143,7 @@ A session checks that it is still the Director before each turn, and the target 
 - **It is refused, and nothing is cleared or sent,** while the session is at work or left something running, while messages wait for it, while its worktree has changes without a commit, or while a pull request of it is open. The first two are judged by the log. For the others the box asks git and GitHub at that moment, only about what the session has, and judges all once more right before it writes. If GitHub does not answer, that is a reason to refuse too.
 - **If it has no worktree of its own, nobody looks for changes without a commit,** and the answer says so. The same for the pull requests of an agent that does not say which it opened, as Pi. Commits that were not pushed are no reason to refuse: nothing of them is removed.
 - **If the agent has read nothing yet, there is nothing to clear.** It gets the order like any other, and the answer says so.
-- **The manager waits up to 40 seconds for the answer.** After that it hears that it is not decided yet, and can withdraw the order. Several sessions in one call are judged each by itself.
+- **The manager waits up to 40 seconds for the answer.** After that it hears that it is not decided yet, and can withdraw the order. If it is refused later, its next wake says so (step 4). Several sessions in one call are judged each by itself.
 - **Reports from before are still given** to the manager, as they are in the log.
 - **A fluxd that goes down while it looks** has changed nothing, and the next one looks anew.
 
@@ -150,9 +152,9 @@ If it fails here:
 - **The manager's box dies before 1 is on disk:** nothing was sent. **After it:** the order is sent, and the "carry on" message lists the orders saved in the cut turn, so that they are not repeated: the last 20 by name. It also names the orders that the agent asked to withdraw in that turn, and what came of each. One that was refused stands apart, as it did not arrive and may be given again. The id of a command comes from the session, the turn and the agent's own id of that call, so a call that the agent makes twice is one order.
 - **The target's box sleeps:** the order waits. On waking the box does all waiting commands before starting a turn, so an order and its withdrawal cancel out. Friday's order does not run on Monday.
 - **The target's box dies during 3:** all or none of it is on disk. The same id is done once.
-- **The target moved or was taken over:** the command names the session, so the new owner acts on it.
+- **Not built yet (stage 5). The target moved or was taken over:** the command names the session, so the new owner acts on it.
 
-`flux_open` is the same with a box as its target, and the result carries the new session's id. The manager's box checks the limit on open sessions first, counting opens not yet answered. A missing repo is cloned by its name (4-session-life, 2.1). If the result is not there within a few seconds, the answer is that it is asked for and not to be asked for again. An order to several sessions is one command each, and all of them are on the disk before the first is done, or none is.
+`flux_open` is the same with a box as its target, and the result carries the new session's id. The limit on open sessions is judged when the command is done. Commands are done one after the other, so two that come together are both counted. A missing repo is cloned by its name (4-session-life, 2.1). If the result is not there within a few seconds, the answer is that it is asked for and not to be asked for again. An order to several sessions is one command each, and all of them are on the disk before the first is done, or none is.
 
 ### 3.3 Reports and wakes
 
@@ -180,13 +182,13 @@ If it fails here:
 - **Only a message of the operator goes in place of "carry on"** (5-accounts, 3.4). An order, a wake and all other news wait behind it.
 - **Tries that may cost money** (5-accounts, 3.4, point 6) begin anew with a message or an order, never with a wake or other news from Flux.
 
-A late report (4-session-life, 2.4) is shown in the chat and wakes nobody. In a removed box's log a report wakes nobody and a command is not started (1-log, 3.8).
+A late report (4-session-life, 2.4) is shown in the chat and wakes nobody. In a removed box's log a command is not started (1-log, 3.8). That a report in it wakes nobody is not built yet (stage 5).
 
 If it fails here:
 
 - **Before 3 is written:** the reports are still waiting. **After it:** the crash table (4-session-life, 3.2).
-- **The manager moves:** the new owner has the queue items, so it knows what was given.
-- **The manager is taken over:** the sleeping box may have given a report in a wake nobody else saw. It is given again. Each line carries its id, and the role card says to skip one already dealt with **[V2]**.
+- **Not built yet (stage 5). The manager moves:** the new owner has the queue items, so it knows what was given.
+- **Not built yet (stage 5). The manager is taken over:** the sleeping box may have given a report in a wake nobody else saw. It is given again. Each report carries its id. The role card has to say then that one already dealt with is to be skipped **[V2]**; today it does not.
 
 After a long absence the reports come in the same way. The wake says how many more wait, and only those that it names count as given.
 
@@ -201,7 +203,7 @@ After a long absence the reports come in the same way. The wake says how many mo
 
 **In the chat** of the app a wake is one short row: how many reports, how many of them need somebody, and from whom. It opens to the reports. What else Flux told the agent is such a row too. An order says who gave it, by role and title, and stands apart from what the operator wrote. A sender that is not in the list is called "another session", never by its id. An order that is only to be known stands apart in the queue too, and can be removed but not sent now. A report stands in the chat of its own session, and does not repeat what the agent has just said there.
 
-**From a limited member** no words of its own go into a wake: 3-security, 3.5, point 2 says what may. The wake adds "text not shown, it comes from (box)".
+**From a limited member** (not built yet, stage 5) no words of its own go into a wake: 3-security, 3.5, point 2 says what may. The wake adds "text not shown, it comes from (box)".
 
 ### 3.4 Changing and moving team members
 
@@ -216,15 +218,17 @@ After a long absence the reports come in the same way. The wake says how many mo
 
 If fluxd goes down after a session was closed and before the answer, it stays closed, and the next fluxd ends what is left of its agent. A manager whose turn was cut is told what it had asked for.
 
-`flux_update` with `box` is a normal move after the current turn (4-session-life, 3.6). The Director may move its Leads and their Builders. Flux puts a row in the Director's chat, "Moved (title) from A to B". A Lead and its Builders may be on different boxes. Closing, settling and deleting a Lead are all refused while it has open Builders (snoozing it is not); the app offers to close them too: it names each and what becomes of it, closes the Builders first and the Lead last, each as any single session, and one undo brings all of them back. One that was opened meanwhile is never closed unseen. A Lead that is brought back alone leaves its Builders settled. A Lead never settles by itself (4-session-life, 2.3).
+**Not built yet (stage 5).** `flux_update` with `box` is a normal move after the current turn (4-session-life, 3.6). The Director may move its Leads and their Builders. Flux puts a row in the Director's chat, "Moved (title) from A to B". A Lead and its Builders may be on different boxes. The Director cannot take over from a sleeping box, because that loses unsent work. It asks the operator.
 
-The Director cannot take over from a sleeping box, because that loses unsent work. It asks the operator.
+**Close and settle are the same.** A manager's tool says `close`, and the app says "settle". Closing, settling and deleting a Lead are all refused while it has open Builders (snoozing it is not); the app offers to close them too: it names each and what becomes of it, closes the Builders first and the Lead last, each as any single session, and one undo brings all of them back. One that was opened meanwhile is never closed unseen. A Lead that is brought back alone leaves its Builders settled. A Lead never settles by itself (4-session-life, 2.3).
 
 ### 3.5 The Director's box is asleep
 
+**Not built yet (stage 5),** but for the ring and points 1, 2 and 4: with one box, everybody sleeps when it does.
+
 Leads and Builders on awake boxes go on working. Reports for the Director wait. Its row says "Away since 14:05 on (box), 3 reports waiting", and opening it lists them.
 
-**The ring.** If a report that would wake the Director (3.3, point 2) has waited 30 minutes **for any reason** (away, out of accounts, a full context), the phone rings once: "(Title) needs an answer, and the Director is (waiting for an account)". It rings again only once the Director was given something and gets nothing anew. **Not if the operator stopped the Director:** they know. Time in a running turn does not count, but a turn of 2 hours does **[V2]**. Only the time counts in which the box was awake and fluxd ran, as nobody could have been woken in any other. It stands in no log, so **a restart of fluxd begins the 30 minutes anew.** Any full box may send it, with the report's id as the tag, so the phone shows one. Quiet hours and mute hold it like any other notification (4-session-life, 3.8). A box judges this only once it has been awake for 5 minutes, as managers are only being woken then, and has caught up with another box, if there is one in reach.
+**The ring.** If a report that would wake the Director (3.3, point 2) has waited 30 minutes **for any reason** (out of accounts, a full context), the phone rings once: "(Title) needs an answer, and the Director is (waiting for an account)". It rings again only once the Director was given something and gets nothing anew. **Not if the operator stopped the Director:** they know. Time in a running turn does not count, but a turn of 2 hours does **[V2]**. Only the time counts in which the box was awake and fluxd ran, as nobody could have been woken in any other. It stands in no log, so **a restart of fluxd begins the 30 minutes anew.** The Director's own box sends it, with the report's id as the tag, so the phone shows one; for a Lead that the Director could not be told of, the tag is `stuck/` and the id of that Lead. That it also rings if the Director's box is away, and that any full box may send it, is not built yet (stage 5). Quiet hours and mute hold it like any other notification (4-session-life, 3.8). A box judges this only once it has been awake for 5 minutes, as managers are only being woken then. Once there are other boxes, it must have caught up with one of them too, if one is in reach.
 
 **What the operator can do:**
 
@@ -237,7 +241,9 @@ It never happens by itself: a box cannot tell sleep from a broken network, and g
 
 ### 3.6 The Director's account has run out
 
-Its box switches to the next account and the Director carries on (5-accounts, 3.3). With none left it is Waiting for account: "Waiting for an account until 14:05, 3 reports waiting", with the ring of 3.5. The operator can wait for the reset, pick another account for that box, move the Director to a box with an account to spare, or answer a Lead directly.
+It is Waiting for account. Its row in the list says so, the open session says until when, and after 30 minutes the phone rings as in 3.5. How many reports wait is not shown. The operator can wait for the reset, pick another account for that box, or answer a Lead directly.
+
+**Not built yet:** that its box switches to the next account and the Director carries on (5-accounts, 3.3; stage 6), and that it is moved to a box with an account to spare (stage 5).
 
 ### 3.7 When a Lead or the Director is stuck
 
@@ -253,16 +259,43 @@ If a report that would wake a Lead has waited as long as in 3.5, the Director is
 
 ## 4. Known limits
 
+Points 1 to 3 come with the takeover, which is not built yet (stage 5).
+
 1. **A Director taken over by force forgets what it did not write down.** Its notes may be an hour old. Notes, reports and chat cover most of it. Copying the agent's own history everywhere would cure it; 1-log rules that out for size.
 2. **A report can be given twice after a takeover.** Rare; the id lets the agent skip it.
 3. **An order acted on just before a box slept** can look unanswered. After a takeover it shows as held, and the operator may send it a second time. Rare.
 4. **Everyone's box asleep:** nothing runs and nothing rings.
 
+What follows is about the team as it works today. All of it is rare, or costs a wake or a ring too many, and not one too few, unless it says so.
+
+| What happens                                                                                                                                                                                                                                                            | Since |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| **Restart.** How long something has waited for a manager stands in no log, so the 30 minutes of 3.5 begin anew                                                                                                                                                          | #523  |
+| **fluxd is killed as a ring goes out.** Before it was sent, it comes once 30 minutes have gone by again. After it, but before that was written, it comes twice, and the phone shows one                                                                                 | #523  |
+| **One trouble, one ring.** Once the session that rang for it is closed or put right, another of the team that has the same trouble does not ring for that. **That is a ring too few.** If something waits for a manager among them, its own ring comes after 30 minutes | #523  |
+| **A held ring of an agent goes out though the operator had the session open,** if it still works: a turn is marked as seen only once it has ended                                                                                                                       | #524  |
+| **An agent's own ring is lost** if fluxd ends in the moment between writing and noticing it and stays off for over 10 minutes. The end of that turn rings as usual                                                                                                      | #524  |
+| **More than 20 failed orders, or 20 reports that need nobody, for one wake:** the rest waits for the next one, and the wake says how many                                                                                                                               | #516  |
+| **The disk is full as the last result of a `close` is written.** The session is closed, and its command stays `started` until fluxd starts again                                                                                                                        | #510  |
+| **Conflicts end a wait for a pull request after one look.** An agent that has just pushed what settles them, and waits without naming the commit, can be woken for ones that are gone                                                                                   | #519  |
+| **More than 100 checks on one commit:** GitHub gives the first 100, and the message says so                                                                                                                                                                             | #519  |
+| **A Stop on a session that does nothing is refused,** so it does not keep its manager from giving it work                                                                                                                                                               | #495  |
+| **The notes of a manager can be an hour old** when its history is lost, and those of the last turn can come into the log a turn late if that was only a command and fluxd is killed                                                                                     | #522  |
+| **The search does not find the words of a wake, an order or a report.** They are found by opening the row                                                                                                                                                               | #511  |
+| **After a command or a changed setting all managers are worked out anew,** once: about 0.4 s with 110 Leads, 25 ms with 10                                                                                                                                              | #523  |
+| **A, B, then A again as the Director:** if B was given no report, A gets no handover, and so not the notes of B                                                                                                                                                         | #527  |
+| **An order of a former Director that comes to nothing after the handover,** such as one that expires later, is told to nobody. It stands in the chat of that one. **That is a word too few**                                                                            | #527  |
+| **fluxd is killed in a turn of a manager.** Nobody can tell what the agent still has, so its card and the handover come again                                                                                                                                           | #527  |
+| **A Director that notes nothing down** gets the notes of the one before again after a clear                                                                                                                                                                             | #527  |
+| **A question that the former Director was given and left without an answer** wakes nobody at the new one. It stands in the handover, which comes with the first message to it. **That is a wake too few**                                                               | #527  |
+| **A session that nobody writes to stops after its third loss of background work,** and a restart of fluxd that ends such work counts as one (4-session-life, 3.2). It is in Needs you then, or its manager gets a report                                                | #528  |
+| **Nothing of the app was tried in Safari or on a real iPhone**                                                                                                                                                                                                          |       |
+
 ## 5. Left out on purpose
 
 - Automatic takeover, a stand-in Director, voting. More than one Director, or one per box.
 - Changing what a session reports to after it is opened. A chain deeper than three.
-- Choosing a box by load. The Director sees the load and decides.
+- Choosing a box by load. The Director sees the load and decides, once it can choose a box (stage 5).
 - V2's hold on orders while the operator is talking to a session.
 
 ## 6. Open questions for the operator
