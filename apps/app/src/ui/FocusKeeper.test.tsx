@@ -1,13 +1,20 @@
 // @vitest-environment happy-dom
 import type { ReactElement } from 'react';
 import { act, useState } from 'react';
-import { expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
-import { idOf, madeRow, madeState } from '../../test/made-row.ts';
+import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
 import { mount } from '../../test/mount.ts';
 import { FocusKeeper } from './FocusKeeper.tsx';
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: noon });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const working = madeState({ run: 'working' });
 

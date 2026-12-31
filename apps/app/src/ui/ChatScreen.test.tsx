@@ -1,12 +1,19 @@
 // @vitest-environment happy-dom
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
 import { made } from '../../test/hand-line.ts';
-import { idOf, madeRow, madeState } from '../../test/made-row.ts';
+import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
 import { openChat as chat } from '../../test/open-chat.ts';
 import { madeValue } from '../../test/made-value.ts';
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: noon });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const open = idOf('one');
 

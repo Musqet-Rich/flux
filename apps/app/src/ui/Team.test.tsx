@@ -1,12 +1,19 @@
 // @vitest-environment happy-dom
 import type { SessionRow } from '@flux/protocol';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { idOf, madeRow, madeState } from '../../test/made-row.ts';
+import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
 import { madeValue } from '../../test/made-value.ts';
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: noon });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const asking = { state: madeState({ run: 'needs_you', why: 'question' }) };
 const rows: readonly SessionRow[] = [
