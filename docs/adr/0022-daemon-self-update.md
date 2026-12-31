@@ -1,6 +1,6 @@
 # 0022: Daemon self-update: a signed bundle, verified with node:crypto, installed then exited for the supervisor to restart; supervised by systemd or launchd
 
-Status: accepted, 2026-08-30. §§ 3 and 5 are amended by 0048: between the verify and the swap the daemon waits, up to 10 minutes, for busy sessions, warning each first and telling each after the restart what was stopped, and reports the wait as a `draining` phase.
+Status: accepted, 2026-08-30. § 7 was added on 2026-12-31. §§ 3 and 5 are amended by 0048: between the verify and the swap the daemon waits, up to 10 minutes, for busy sessions, warning each first and telling each after the restart what was stopped, and reports the wait as a `draining` phase.
 
 ## Context
 
@@ -24,6 +24,8 @@ The daemon must also _stay_ running: always-on, restart on crash, start on reboo
    - **Linux → systemd.** The existing hardened unit (`deploy/flux-daemon.service`), a system service running as the `flux` user, `enable --now`, `WantedBy=multi-user.target` for start-on-boot.
    - **macOS → launchd.** A **LaunchAgent** at `~/Library/LaunchAgents/com.flux.daemon.plist` with `RunAtLoad` and `KeepAlive`, run as the logged-in user so the agents inherit that user's keychain, PATH and `claude`/`gh` logins. It runs while that user is logged in; a headless Mac that must run before login uses a root LaunchDaemon instead, documented with the caveat that it loses the user's GUI session and keychain. launchd offers almost none of systemd's confinement knobs, so the macOS install is "runs as you, lightly sandboxed" — acceptable because the agents sandbox themselves and the systemd unit already forgoes syscall filtering for the same reason.
    - **No init system (typical devcontainer).** The subcommand writes a restart-loop wrapper (`while true; do node .../index.mjs daemon; sleep 1; done`, or the container's own restart policy) so that the daemon's exit-to-update is followed by a restart into the new code. Without such a wrapper a bare daemon can still be updated but stays down after the update's exit until started again.
+
+7. **Signing starts from the signer's own build.** The signature says that a release is what its tag builds, so the one who signs checks that first. `scripts/sign-and-publish.mjs` builds the tag in a clean checkout, with the Node and pnpm the tag pins, and compares every file and the manifest with the draft CI made, byte for byte. It shows the version, the commit and the hashes, and stops at any difference: a build that does not repeat is a fault to find, never a reason to compare less. Only then does it ask for the key, once. The Keychain item asks for the keychain password at each read, so nothing on the signing machine signs unattended. The key must be one of the trusted set, the bytes signed are those that were compared, and the draft is read back and compared again before it is published. The installer also holds the signed version against the one asked for, as the daemon does.
 
 ## Consequences
 

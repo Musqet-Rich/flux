@@ -10,6 +10,7 @@ import {
   defaultRelayUrl,
   detectDistDir,
   claudeAccountReader,
+  cleanPath,
   runHelp,
 } from './create-daemon.ts';
 import { controlClient } from './control-client.ts';
@@ -43,6 +44,8 @@ import { runUpdateCheck } from './update/run-update-check.ts';
 // notification triggers are changed there, the environment only sets their starting values.
 
 const { isString } = guards;
+// First, so whatever runs from here on, or is handed this environment, gets the clean PATH.
+cleanPath(process.env);
 const env = process.env;
 const home = env['HOME'] ?? '/';
 const dataDir = env['FLUX_DATA_DIR'] ?? join(home, '.flux');

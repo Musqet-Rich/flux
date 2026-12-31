@@ -5,6 +5,8 @@ import type { Ephemeral, ShellStream } from '@flux/protocol';
 
 import { DaemonError } from './daemon-error.ts';
 import { inside } from './inside.ts';
+import type { ShellRecords } from './shell-records.ts';
+import { shellRecords } from './shell-records.ts';
 
 // The operator command runner (ADR 0026): one-off, non-interactive command execution. Each run
 // is an independent `sh -c <command>` child; nothing persists between commands. Output streams as
@@ -41,6 +43,10 @@ export interface ShellClock {
 export interface ShellRunnerOptions {
   reposDir: string;
   emitEphemeral: (data: Ephemeral) => void;
+  // Where a running command is noted, so the next daemon ends one this daemon was killed over
+  // (shell-records.ts).
+  dataDir: string;
+  records?: ShellRecords;
   env?: Record<string, string | undefined>;
   spawn?: ShellSpawn;
   clock?: ShellClock;
@@ -54,6 +60,9 @@ export interface ShellRunner {
   disconnect: (deviceId: string) => void;
   // Kills every run; the daemon calls it on shutdown.
   stopAll: () => void;
+  // Ends the commands a killed daemon left running; the daemon calls it at start, under its lock,
+  // before a device can run another.
+  endLeft: () => Promise<void>;
 }
 
 interface Run {
@@ -76,6 +85,7 @@ interface State {
   clock: ShellClock;
   uuid: () => string;
   env: Record<string, string | undefined>;
+  records: ShellRecords;
   runs: Map<string, Run>;
 }
 
@@ -92,13 +102,18 @@ const realClock: ShellClock = {
 
 // The child inherits a COPY of the daemon env with every FLUX_* variable removed (so a command
 // cannot trivially read Flux's secrets, ADR 0026 § 5) plus FORCE_COLOR=1 (so tools emit ANSI
-// colour the client renders, since there is no PTY).
-const childEnv = (env: Record<string, string | undefined>): Record<string, string> => {
+// colour the client renders, since there is no PTY) and the run's id, by which the next daemon
+// knows what the command started (shell-records.ts).
+const childEnv = (
+  env: Record<string, string | undefined>,
+  runId: string,
+): Record<string, string> => {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
     if (!key.startsWith('FLUX_') && value !== undefined) out[key] = value;
   }
   out['FORCE_COLOR'] = '1';
+  out[shellRecords.marker] = runId;
   return out;
 };
 
@@ -206,7 +221,34 @@ const onExit = (state: State, run: Run, code: number | null, signal: string | nu
   run.flushTimer?.();
   flush(state, run);
   state.runs.delete(run.runId);
+  state.records.remove(run.runId);
   state.emit({ type: 'shell.exited', runId: run.runId, code, signal, truncated: run.truncated });
+};
+
+// A command whose note cannot be written (a full disk) still runs.
+const note = (
+  state: State,
+  run: { runId: string; pid: number | undefined; from: number; to: number },
+): void => {
+  const { pid } = run;
+  if (pid === undefined) return;
+  try {
+    state.records.add({ ...run, pid });
+  } catch (error) {
+    console.error(`flux daemon: command ${run.runId} is not noted: ${String(error)}`);
+  }
+};
+
+const endLeft = async (state: State): Promise<void> => {
+  try {
+    const ended = await state.records.endLeft();
+    if (ended.length > 0) {
+      console.error(`flux daemon: ended ${ended.length} command(s) the last daemon left running`);
+    }
+  } catch (error) {
+    // The notes stay for the next start.
+    console.error(`flux daemon: could not look for commands left running: ${String(error)}`);
+  }
 };
 
 const start = (state: State, params: { command: string; cwd?: string; deviceId: string }) => {
@@ -217,7 +259,9 @@ const start = (state: State, params: { command: string; cwd?: string; deviceId: 
     }
   }
   const runId = state.uuid();
-  const child = state.spawn(params.command, cwd, childEnv(state.env));
+  const from = Date.now();
+  const child = state.spawn(params.command, cwd, childEnv(state.env, runId));
+  note(state, { runId, pid: child.pid, from, to: Date.now() });
   const run: Run = {
     runId,
     deviceId: params.deviceId,
@@ -270,6 +314,7 @@ export const createShellRunner = (options: ShellRunnerOptions): ShellRunner => {
     clock: options.clock ?? realClock,
     uuid: options.uuid ?? randomUUID,
     env: options.env ?? process.env,
+    records: options.records ?? shellRecords.open(options.dataDir),
     runs: new Map(),
   };
   return {
@@ -283,5 +328,6 @@ export const createShellRunner = (options: ShellRunnerOptions): ShellRunner => {
     stopAll: () => {
       killWhere(state, () => true);
     },
+    endLeft: () => endLeft(state),
   };
 };

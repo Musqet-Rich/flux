@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import type { ShellChild, ShellClock, ShellSpawn } from './create-shell-runner.ts';
 import { createShellRunner } from './create-shell-runner.ts';
 import { DaemonError } from './daemon-error.ts';
+import type { ShellRecord } from './shell-records.ts';
 
 // The runner drives an injected process boundary and clock, so every path — streaming, the
 // 256 KiB and 10-minute bounds, interrupt escalation, per-device isolation and disconnect — is
@@ -93,7 +94,8 @@ interface Spawned {
   ctl: Ctl;
 }
 
-const harness = (reposDir = '/repos') => {
+const harness = (reposDir = '/repos', failing = false) => {
+  const noted: ShellRecord[] = [];
   const events: Ephemeral[] = [];
   const spawns: Spawned[] = [];
   const clock = fakeClock();
@@ -105,6 +107,17 @@ const harness = (reposDir = '/repos') => {
   };
   const runner = createShellRunner({
     reposDir,
+    dataDir: '/data',
+    records: {
+      add: (record) => {
+        if (failing) throw new Error('no space left');
+        noted.push(record);
+      },
+      remove: (runId) => {
+        noted.splice(0, noted.length, ...noted.filter((r) => r.runId !== runId));
+      },
+      endLeft: () => (failing ? Promise.reject(new Error('no ps')) : Promise.resolve(['r'])),
+    },
     emitEphemeral: (data) => {
       events.push(data);
     },
@@ -113,7 +126,7 @@ const harness = (reposDir = '/repos') => {
     clock: clock.clock,
     uuid: () => `run-${(n += 1)}`,
   });
-  return { runner, events, spawns, fire: clock.fire };
+  return { runner, events, spawns, noted, fire: clock.fire };
 };
 
 const outputs = (events: Ephemeral[]): ShellOutput[] =>
@@ -121,15 +134,20 @@ const outputs = (events: Ephemeral[]): ShellOutput[] =>
 const exits = (events: Ephemeral[]): ShellExited[] =>
   events.filter((e): e is ShellExited => e.type === 'shell.exited');
 
-test('spawns sh -c with cwd defaulting to reposDir, a scrubbed env and FORCE_COLOR', () => {
+test('spawns sh -c with cwd defaulting to reposDir, a scrubbed env, FORCE_COLOR and the run id', () => {
   const { runner, spawns } = harness('/repos');
   const { runId } = runner.run({ command: 'echo hi', deviceId: 'd1' });
   expect(runId).toBe('run-1');
   const spawned = spawns[0];
   expect(spawned?.command).toBe('echo hi');
   expect(spawned?.cwd).toBe('/repos');
-  // The exact match already proves no FLUX_* key survived the scrub and that FORCE_COLOR was set.
-  expect(spawned?.env).toEqual({ PATH: '/bin', HOME: '/home', FORCE_COLOR: '1' });
+  // The exact match already proves no FLUX_* key of the daemon's survived the scrub and that FORCE_COLOR was set.
+  expect(spawned?.env).toEqual({
+    PATH: '/bin',
+    HOME: '/home',
+    FORCE_COLOR: '1',
+    FLUX_SHELL_RUN: 'run-1',
+  });
 });
 
 test('an optional cwd inside reposDir resolves; one outside is bad_params', () => {
@@ -275,4 +293,21 @@ test('stopAll kills every active run', () => {
   runner.stopAll();
   expect(spawns[0]?.ctl.kills).toEqual(['SIGKILL']);
   expect(spawns[1]?.ctl.kills).toEqual(['SIGKILL']);
+});
+
+test('a run is noted while it runs, and no longer', () => {
+  const { runner, spawns, noted } = harness();
+  runner.run({ command: 'a', deviceId: 'd1' });
+  expect(noted).toEqual([
+    { runId: 'run-1', pid: 1, from: expect.any(Number), to: expect.any(Number) },
+  ]);
+  spawns[0]?.ctl.exit(0, null);
+  expect(noted).toEqual([]);
+});
+
+test('a command that cannot be noted still runs, and a failed look at the start stops nothing', async () => {
+  const { runner, spawns } = harness('/repos', true);
+  runner.run({ command: 'a', deviceId: 'd1' });
+  expect(spawns).toHaveLength(1);
+  await expect(runner.endLeft()).resolves.toBeUndefined();
 });

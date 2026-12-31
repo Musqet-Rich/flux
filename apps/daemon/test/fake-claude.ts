@@ -3,7 +3,8 @@
 // message on stdin plays the next turn (fixture lines up to and including a `result`), and
 // end of stdin ends the process. Flags are accepted and ignored so the real spawn args work.
 // FLUX_FAKE_FIXTURE names the fixture; FLUX_FAKE_EXIT_AFTER_TURNS makes it die early;
-// FLUX_FAKE_ARGS_FILE records the spawn args for the spawn test.
+// FLUX_FAKE_ARGS_FILE records the spawn args for the spawn test, and FLUX_FAKE_SETTINGS_FILE keeps a
+// copy of the `--settings` file, which is gone once the process ends.
 // For the nudge sequence (ADR 0042 § 20): FLUX_FAKE_BY_KIND plays the fixture's `/compact` turns
 // (those with no model call) for `/compact` inputs and its other turns for the rest, each in
 // order; FLUX_FAKE_INPUTS_FILE appends each input's text as a JSON line; FLUX_FAKE_HANG_PREFIX
@@ -25,6 +26,12 @@ import { appendFileSync, existsSync, readFileSync, watch, writeFileSync } from '
 import { spawnSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
+
+const settingsFile = process.env['FLUX_FAKE_SETTINGS_FILE'];
+if (settingsFile !== undefined) {
+  const given = process.argv[process.argv.indexOf('--settings') + 1] ?? '';
+  writeFileSync(settingsFile, readFileSync(given, 'utf8'));
+}
 
 const argsFile = process.env['FLUX_FAKE_ARGS_FILE'];
 if (argsFile !== undefined) writeFileSync(argsFile, JSON.stringify(process.argv.slice(2)));

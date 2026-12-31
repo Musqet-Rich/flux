@@ -75,14 +75,17 @@ const startedAt = (lstart: string): string => {
   return at.toISOString();
 };
 
-const marker = /(?:^|\s)FLUX_SESSION=(\S+)/u;
+// The variable that says which session a process belongs to; a caller may read another
+// (shell-records.ts).
+const sessionMarker = 'FLUX_SESSION';
 
 // `ps -E` prints the environment after the command line, space-joined. The command the listing
 // gave is cut off first, so a command line that names the variable is not taken for it; a
 // process whose command line changed between the two calls is skipped. A process whose
 // environment `ps` cannot read (an Apple platform binary under System Integrity Protection)
 // prints only its command line, so it carries no marker here.
-const parseEnviron = (text: string, rows: PsRow[]): Map<number, string> => {
+const parseEnviron = (text: string, rows: PsRow[], name = sessionMarker): Map<number, string> => {
+  const marker = new RegExp(`(?:^|\\s)${name}=(\\S+)`, 'u');
   const commands = new Map(rows.map((r) => [r.pid, r.command]));
   const markers = new Map<number, string>();
   for (const line of text.split('\n')) {
@@ -91,27 +94,32 @@ const parseEnviron = (text: string, rows: PsRow[]): Map<number, string> => {
     const rest = m?.[2] ?? '';
     const command = commands.get(pid);
     if (command === undefined || !rest.startsWith(command)) continue;
-    const session = marker.exec(rest.slice(command.length))?.[1];
-    if (session !== undefined) markers.set(pid, session);
+    const value = marker.exec(rest.slice(command.length))?.[1];
+    if (value !== undefined) markers.set(pid, value);
   }
   return markers;
 };
 
 // Linux keeps each environment NUL-separated in /proc; one that cannot be read (another user's,
 // or gone already) carries no marker.
-const procMarker = async (pid: number): Promise<string | undefined> => {
+const procMarker = async (pid: number, name: string): Promise<string | undefined> => {
   try {
     const environ = await readFile(`/proc/${pid}/environ`, 'utf8');
-    const entry = environ.split('\0').find((e) => e.startsWith('FLUX_SESSION='));
-    return entry?.slice('FLUX_SESSION='.length);
+    const entry = environ.split('\0').find((e) => e.startsWith(`${name}=`));
+    return entry?.slice(name.length + 1);
   } catch {
     return undefined;
   }
 };
 
-const env = { ...process.env, LC_ALL: 'C' };
+// The environment is read at each call: this module loads before index.ts has cleaned PATH.
 const ps = (args: string[]): Promise<string> =>
-  runCommand('ps', args, { cwd: '/', env, code: 'internal', timeoutMs: 10_000 });
+  runCommand('ps', args, {
+    cwd: '/',
+    env: { ...process.env, LC_ALL: 'C' },
+    code: 'internal',
+    timeoutMs: 10_000,
+  });
 
 export interface PsSample {
   rows: PsRow[];
@@ -120,14 +128,19 @@ export interface PsSample {
 
 const listing = async (): Promise<PsRow[]> => parseListing(await ps(listingArgs));
 
-const sample = async (platform: NodeJS.Platform = process.platform): Promise<PsSample> => {
+const sample = async (
+  name = sessionMarker,
+  platform: NodeJS.Platform = process.platform,
+): Promise<PsSample> => {
   const rows = await listing();
-  if (platform === 'darwin') return { rows, markers: parseEnviron(await ps(environArgs), rows) };
-  const found = await Promise.all(rows.map(async (r) => procMarker(r.pid)));
+  if (platform === 'darwin') {
+    return { rows, markers: parseEnviron(await ps(environArgs), rows, name) };
+  }
+  const found = await Promise.all(rows.map(async (r) => procMarker(r.pid, name)));
   const markers = new Map<number, string>();
   for (const [i, row] of rows.entries()) {
-    const session = found[i];
-    if (session !== undefined) markers.set(row.pid, session);
+    const value = found[i];
+    if (value !== undefined) markers.set(row.pid, value);
   }
   return { rows, markers };
 };

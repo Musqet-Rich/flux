@@ -17,6 +17,16 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: '2.0.4',
+    bullets: [
+      "A Claude session always uses the operator's own sign-in and address. One in a project's .claude settings files is no longer used: put it in your own Claude settings or the daemon's environment, then restart the session.",
+      'The sign-in names you have not set are held empty for Claude. The commands an agent runs do not see them; MCP servers and hooks do. Start one with env -u NAME if it needs the name not set.',
+      "Git, gh, the agents and typed commands are looked up only in PATH's absolute folders, never in the folder they run in.",
+      'A command typed in the app that was still running when the daemon was killed is ended at the next start.',
+      'The installer stops when the release it fetched is not the version that was asked for.',
+    ],
+  },
+  {
     version: '2.0.3',
     bullets: [
       "On a phone, reopening a session with messages this device has not loaded yet goes to its end, not part-way up with the 'new' button showing.",

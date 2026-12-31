@@ -9,6 +9,7 @@ import { fluxPrompt } from '../flux-prompt.ts';
 import { killChildGroup } from '../kill-child-group.ts';
 import { splitLines } from '../split-lines.ts';
 import { compileClaudeTools } from './compile-claude-tools.ts';
+import { startSettings } from './start-settings.ts';
 
 // Write side of the Claude adapter, StreamJsonInput (ADR 0007): one long-lived headless process
 // per session, user turns written as JSON lines to stdin, output read as JSON lines. The
@@ -52,8 +53,11 @@ export interface SpawnClaudeOptions {
   // available in every mode (§ 5).
   tools?: AgentTools;
   // The agent hooks (agent-hook-settings.ts: the compaction guard's PreToolUse hook and the report
-  // gate's Stop hook), passed as `--settings`, which adds to the operator's own settings.
+  // gate's Stop hook) as JSON. They go into the `--settings` file with the held sign-in
+  // (start-settings.ts), which adds to the operator's own settings.
   settings?: string;
+  // Where that file is written; the system's temporary folder by default.
+  settingsDir?: string;
   env?: NodeJS.ProcessEnv;
   close?: CloseChildOptions;
 }
@@ -76,13 +80,14 @@ const baseArgs = [
 const systemPrompt = (role: string | undefined, managed = false): string =>
   fluxPrompt.system(role, { managed });
 
-const claudeArgs = (options: SpawnClaudeOptions): string[] => [
+const claudeArgs = (options: SpawnClaudeOptions, settings: string): string[] => [
   ...baseArgs,
   ...(options.resume === undefined ? [] : ['--resume', options.resume]),
   ...(options.model === undefined ? [] : ['--model', options.model]),
   ...(options.effort === undefined ? [] : ['--effort', options.effort]),
   ...compileClaudeTools(options.tools),
-  ...(options.settings === undefined ? [] : ['--settings', options.settings]),
+  '--settings',
+  settings,
   ...(options.mcpConfig === undefined
     ? []
     : [
@@ -106,16 +111,20 @@ const content = (text: string, images: ImageBlock[]): unknown =>
         })),
       ];
 
+// The one place that starts Claude, for a new session, a resume, a restart and a fresh start alike,
+// so none runs without the held sign-in.
 export const spawnClaude = (options: SpawnClaudeOptions): AgentProcess => {
-  const child = spawn(options.command ?? 'claude', claudeArgs(options), {
+  const env = options.env ?? process.env;
+  const settings = startSettings.write(options.settingsDir, env, options.settings);
+  const child = spawn(options.command ?? 'claude', claudeArgs(options, settings.path), {
     cwd: options.cwd,
-    env: options.env ?? process.env,
+    env,
     stdio: ['pipe', 'pipe', 'ignore'],
     // Its own process group, so closing it can reach the MCP server it spawned.
     detached: true,
   });
   const lineListeners: ((line: string) => void)[] = [];
-  const exitListeners: ((code: number | null) => void)[] = [];
+  const exitListeners: ((code: number | null) => void)[] = [settings.remove];
   const exited = childExit(child, exitListeners);
   // An EPIPE on stdin after the agent died is reported through `exit`, not as a crash here.
   child.stdin.on('error', () => {});

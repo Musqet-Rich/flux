@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -255,4 +255,46 @@ test('a last line with no newline arrives when the agent leaves', async () => {
   const closed = agent.close();
   expect(await line).toBe('{"last":true}');
   expect(await closed).toBe(0);
+});
+
+// The `--settings` file (start-settings.ts): Flux's hooks and the held sign-in, readable by this
+// user only, on the command line by its path alone, and gone with the process.
+test('the settings file holds the hooks and the sign-in, is private, and goes with the agent', async () => {
+  const settingsDir = join(mkdtempSync(join(tmpdir(), 'flux-settings-')), 'agent-settings');
+  const copy = `${settingsDir}-copy.json`;
+  const env = {
+    PATH: process.env['PATH'],
+    HOME: settingsDir,
+    FLUX_FAKE_FIXTURE: fixture,
+    FLUX_FAKE_SETTINGS_FILE: copy,
+    ANTHROPIC_API_KEY: 'made-up-key', // secrets-allow: made up
+  };
+  const hooks = '{"hooks":{"Stop":[]}}';
+  const agent = spawnClaude({
+    cwd: tmpdir(),
+    command: fake,
+    env,
+    close: exitGrace,
+    settings: hooks,
+    settingsDir,
+  });
+  const done = turn(agent);
+  agent.send('go');
+  await done;
+  const [name] = readdirSync(settingsDir);
+  const path = join(settingsDir, String(name));
+  expect([statSync(settingsDir).mode & 0o777, statSync(path).mode & 0o777]).toEqual([0o700, 0o600]);
+  const written = readFileSync(copy, 'utf8');
+  expect(JSON.parse(written)).toMatchObject({
+    hooks: { Stop: [], SessionStart: [{ hooks: [{ type: 'command' }] }] },
+    apiKeyHelper: '',
+    env: { ANTHROPIC_API_KEY: 'made-up-key', ANTHROPIC_BASE_URL: '' }, // secrets-allow: made up
+  });
+  await agent.close();
+  expect(existsSync(path)).toBe(false);
+});
+
+test('an agent whose settings cannot be written does not start', () => {
+  const settingsDir = join(fake, 'not-a-folder');
+  expect(() => spawnClaude({ cwd: tmpdir(), command: fake, settingsDir })).toThrow(/ENOTDIR/u);
 });

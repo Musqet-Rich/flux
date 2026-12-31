@@ -1,6 +1,6 @@
 # 0026: Command runner — operator-only, ephemeral one-off command execution
 
-Status: accepted, 2026-08-31.
+Status: accepted, 2026-08-31. § 6 was added to on 2026-12-31.
 
 ## Context
 
@@ -19,6 +19,8 @@ Operators sometimes need to run a one-off command on the box that isn't agent wo
 5. **The exec context is deliberate and least-privilege-leaning.** The child runs as the daemon's user with `cwd` defaulting to the repos dir; an optional `cwd` is validated to be **inside the repos dir** (the ADR-0018 `inside` guard) — arbitrary paths are refused. The daemon's own secret environment (every `FLUX_*` variable and anything granting signing/keychain access) is **scrubbed from the child env** so a command cannot trivially read Flux's secrets. (A command can still read the data dir on disk; a single-operator trusted box accepts this, and it is documented, not hidden.)
 
 6. **Interrupt and lifecycle.** `shell.interrupt { runId }` escalates SIGINT→SIGTERM→SIGKILL within a bounded budget (ADR 0017). At most one run is active per device at a time; a `shell.run` while one is active is refused (`conflict`). A run is killed if its device disconnects — no orphaned processes.
+
+   A daemon that is itself killed cannot do that, so the next one does (`shell-records.ts`). While a command runs, `<dataDir>/shell-runs/<runId>.json` holds its pid and the time it was started, and the command's environment holds the run's id as `FLUX_SHELL_RUN`. At its start, under the lock and before a device can connect, the daemon ends the process group of each record it finds, but only when the group is proved to be that run's: its leader has that pid and started at that time, or a process in it carries that id. A pid alone proves nothing, since it may be another program's by then. What cannot be proved is left alone, as is a group the daemon itself is in.
 
 7. **UI: a distinct entry point, not a session tab.** The runner opens from its own top-bar button beside Settings and Help, into a dedicated view — kept out of the agent tab strip so it is visually and conceptually separate from agents. The view renders the command + streamed output (ANSI-coloured), a Stop control while running, and a one-tap **Copy** on each run's output.
 

@@ -65,6 +65,8 @@ export interface SupervisorPoolOptions {
   // compaction guard's and the report gate's), decided from the store at each spawn and resume;
   // undefined leaves the spawn as it always was.
   hookSettings?: (sessions: Pick<SessionStore, 'get'>, session: string) => string | undefined;
+  // Where each Claude start's `--settings` file is written (claude/start-settings.ts).
+  settingsDir?: string;
   // Records the account Claude Code is logged in as for the session, at each Claude spawn and
   // resume (account/create-account-usage.ts); absent in tests that skip it.
   claudeAccount?: (session: string) => void;

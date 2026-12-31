@@ -7,6 +7,10 @@ import { stopHookSettings } from './report-gate/stop-hook-settings.ts';
 // Stop hook (§ 4.1) when the gate covers the session. `--settings` adds them alongside the
 // operator's own hooks (fixtures/claude/README-routing.md). Pi and opencode have no such hooks.
 
+// Re-exported so create-agent-commands.ts, which places the file both end up in, stays within its
+// dependency budget.
+export { startSettings } from './claude/start-settings.ts';
+
 export interface HookGroup {
   hooks: { type: 'command'; command: string }[];
 }
