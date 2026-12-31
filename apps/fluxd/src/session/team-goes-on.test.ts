@@ -5,10 +5,12 @@ import { signIns } from '../../test/sign-ins.ts';
 import { wholeTeam, type WholeTeam } from '../../test/whole-team.ts';
 import type { TurnEnd } from '../agent/agent.ts';
 
-// A Director, two Leads and four Builders whom one thing stops at the same moment: a limit, a restart, a
+// A Director, two Leads and their Builders whom one thing stops at the same moment: a limit, a restart, a
 // sleep. Each that was in a turn goes on by itself, one after the other, and nobody else begins anything.
 
-const places = 7;
+// With one Builder for each Lead, as each place in the row takes a look at all of them.
+const small = { each: 1 } as const;
+const places = 5;
 const steps = Array.from({ length: places }, (_, at) => at + 1);
 
 const limit: TurnEnd = {
@@ -39,7 +41,7 @@ const outOfAccount = async (team: WholeTeam, sessions: readonly string[]): Promi
 const once = (sessions: readonly string[]): number[] => sessions.map(() => 1);
 
 test('at a limit all of them stop and nobody is told, and after it each carries on in its place', async () => {
-  const team = await wholeTeam();
+  const team = await wholeTeam(small);
   const { box, all, wakes, pass, inTime, carried } = team;
   await outOfAccount(team, all);
   expect(box().bodies('report')).toEqual([]);
@@ -64,7 +66,7 @@ test('after a limit those that were at rest stay so, and take no place', async (
 });
 
 test('after a limit the operator is answered at once, and moves nobody', async () => {
-  const team = await wholeTeam();
+  const team = await wholeTeam(small);
   const { all, leads, buildersOf, box, pass, inTime } = team;
   await outOfAccount(team, all);
   const [last] = buildersOf(leads[1]).slice(-1) as [string];
@@ -80,7 +82,7 @@ test('after a limit the operator is answered at once, and moves nobody', async (
 });
 
 test('what a person stopped does not go on after a limit, nor after a start', async () => {
-  const team = await wholeTeam();
+  const team = await wholeTeam(small);
   const { all, box, work, endAll, pass, again, inTime, carried } = team;
   const [stopped, ...others] = all as [string, ...string[]];
   await work(all);
@@ -98,7 +100,7 @@ test('what a person stopped does not go on after a limit, nor after a start', as
 });
 
 test('after a start each that was cut carries on, in its place', async () => {
-  const team = await wholeTeam();
+  const team = await wholeTeam(small);
   const { all, work, again, inTime, carried } = team;
   await work(all);
   await again();
@@ -122,7 +124,7 @@ test('fluxd ends once more in the middle of the row: nobody is lost, and nobody 
 });
 
 test('a restart in the middle of a limit: the row comes once that is over', async () => {
-  const team = await wholeTeam();
+  const team = await wholeTeam(small);
   const { all, pass, again, inTime, carried } = team;
   await outOfAccount(team, all);
   await again();

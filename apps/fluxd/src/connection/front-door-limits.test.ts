@@ -1,3 +1,4 @@
+// @full-writes
 import type { Frame } from '@flux/protocol';
 import { handshake } from '@flux/protocol';
 import { DatabaseSync } from 'node:sqlite';

@@ -42,10 +42,7 @@ export const handRoom = (): HandRoom => {
     visitors.set(number, { got, drop });
     events.joined(number);
     const data = (bytes: Bytes): Promise<void> => events.data(number, bytes);
-    const send = (bytes: Bytes): void => {
-      void data(bytes);
-    };
-    const words = talk(who.pair, box, { send, got });
+    const words = talk(who.pair, box, { send: data, got });
     return { ...words, number, got, dropped, isDropped: () => isDropped, data };
   };
   return {

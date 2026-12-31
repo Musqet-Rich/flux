@@ -7,7 +7,7 @@ import { say } from './running-agent.ts';
 import { signIns } from './sign-ins.ts';
 
 export interface WholeTeam extends GivingWorld {
-  // A Director, two Leads and two Builders for each, in the order of their ids.
+  // A Director, two Leads and the Builders of each, in the order of their ids.
   readonly all: readonly string[];
   readonly leads: readonly [string, string];
   readonly buildersOf: (lead: string) => string[];
@@ -53,7 +53,24 @@ const untilTold = (): { script: Script; endAll: (as: TurnEnd) => void } => {
 interface Uses {
   readonly leads?: 'claude' | 'pi';
   readonly builders?: 'claude' | 'pi';
+  // How many Builders each Lead has, two if nothing else is said.
+  readonly each?: 1 | 2;
 }
+
+// The Builders of each Lead, by the id of that one.
+const buildersFor = (
+  { add }: GivingWorld,
+  leads: readonly string[],
+  uses: Uses,
+): Map<string, string[]> =>
+  new Map(
+    leads.map((lead, at) => [
+      lead,
+      builders
+        .slice(0, uses.each)
+        .map((name) => add(`${'kq'.charAt(at)} ${name}`, lead, uses.builders)),
+    ]),
+  );
 
 // A whole team at one box, and at one account if nothing else is said.
 export const wholeTeam = async (uses: Uses = {}): Promise<WholeTeam> => {
@@ -69,12 +86,7 @@ export const wholeTeam = async (uses: Uses = {}): Promise<WholeTeam> => {
     add('a lead', 'director', uses.leads),
     add('z lead', 'director', uses.leads),
   ] as const;
-  const under = new Map(
-    leads.map((lead, at) => [
-      lead,
-      builders.map((name) => add(`${'kq'.charAt(at)} ${name}`, lead, uses.builders)),
-    ]),
-  );
+  const under = buildersFor(world, leads, uses);
   const all = [boss, ...leads, ...[...under.values()].flat()].toSorted();
   for (const one of all) state(one);
   const carried = (session: string): number =>

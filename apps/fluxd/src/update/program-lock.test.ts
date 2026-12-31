@@ -1,3 +1,4 @@
+// @full-writes
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readdirSync, writeFileSync } from 'node:fs';

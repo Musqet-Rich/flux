@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { type PretendPi, pretendPi, said, settled, user } from '../../../test/pretend-pi.ts';

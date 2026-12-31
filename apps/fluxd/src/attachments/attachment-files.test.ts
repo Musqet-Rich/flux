@@ -1,3 +1,4 @@
+// @full-writes
 import {
   chmodSync,
   readdirSync,
@@ -7,11 +8,12 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
 
 import { type AFile, aFile, partOf, pathOf, putFile, textOf } from '../../test/a-file.ts';
 import { filesIn } from '../../test/files-in.ts';
+import { flushedIn } from '../../test/flushed-in.ts';
 import { pictures } from '../../test/pictures.ts';
 import { tempFolder } from '../../test/temp-folder.ts';
 
@@ -144,4 +146,27 @@ test('if they cannot be read the box still starts, says so once, and tries again
   rmSync(join(folder, 'attachments'));
   putFile(files, file);
   expect(files.path(file.named)).toBeDefined();
+});
+
+test('what came is on the drive before it is said to be here, and so are the names', async () => {
+  const folder = await tempFolder();
+  const files = filesIn(folder);
+  const file = aFile('0123456789');
+  const steps = await flushedIn(folder, () => {
+    files.put('app', partOf(file, 0, 4));
+    files.put('app', partOf(file, 4));
+  });
+  const place = basename(placeOf(folder));
+  expect(steps).toEqual([
+    'write about.json.new',
+    'flush about.json.new',
+    'name about.json',
+    `flush ${place}`,
+    'write part',
+    'flush part',
+    'write part',
+    'flush part',
+    'name file',
+    `flush ${place}`,
+  ]);
 });

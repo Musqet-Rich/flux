@@ -20,7 +20,9 @@ export interface Talk {
 export const talk = (
   pair: KeyPair,
   box: string,
-  { send, got }: { send: (data: Bytes) => void; got: Inbox<Bytes> },
+  // `say` waits for what `send` gives. In a room without a relay that is until the box has dealt with it,
+  // or a test could go on while the box is still at it.
+  { send, got }: { send: (data: Bytes) => void | Promise<void>; got: Inbox<Bytes> },
 ): Talk => {
   let called: Called | undefined;
   const channel = (): Called['channel'] => {
@@ -29,7 +31,7 @@ export const talk = (
   };
   const call = async (): Promise<Called> => {
     const calling = await handshake.call(pair, box);
-    send(calling.hello);
+    void send(calling.hello);
     const result = await calling.finish(await got.next());
     if (result.type !== 'secured') throw new TypeError(result.type);
     called = result;
@@ -37,7 +39,7 @@ export const talk = (
   };
   const seal = (message: object): Promise<Bytes> => channel().seal(JSON.stringify(message));
   const say = async (message: object): Promise<void> => {
-    send(await seal(message));
+    await send(await seal(message));
   };
   const read = async (): Promise<Record<string, unknown>> =>
     JSON.parse(await channel().open(await got.next())) as Record<string, unknown>;

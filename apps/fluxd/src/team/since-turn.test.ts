@@ -81,15 +81,17 @@ test.each([1, 2, 3, 4, 5, 6])(
     const [world, dice] = [await newWorld(), random(seed)];
     const { log, builder, state, ended } = world;
     const seen = new Set<string | undefined>();
-    const compare = (last: number, stopping?: string): void => {
-      const [now, plain] = [log, unbounded(log)].map((one) => ({
-        last: whoStopped(one, builder, stopping),
-        each: [last - 2, last - 1, last].map((at) => stopperOf(one, builder, turnAt(at))),
-      }));
-      expect(now).toEqual(plain);
+    const same = <Read>(read: (one: LogStore) => Read): Read => {
+      const now = read(log);
+      expect(now).toEqual(read(unbounded(log)));
+      return now;
+    };
+    const compare = (last: number): void => {
+      const turns = [last - 2, last - 1, last].map((at) => turnAt(at));
+      const each = same((one) => turns.map((turn) => stopperOf(one, builder, turn)));
       const [some, all] = [sinceTurn.commands(log, builder, turnAt(last)), log.commandsTo(builder)];
       expect(stopsOf(some, turnAt(last))).toEqual(stopsOf(all, turnAt(last)));
-      seen.add(now?.last?.did).add(now?.each.at(-1));
+      seen.add(same((one) => whoStopped(one, builder))?.did).add(each.at(-1));
     };
     for (let at = 0; at < 9; at += 1) {
       const turn = turnAt(at);
@@ -97,7 +99,7 @@ test.each([1, 2, 3, 4, 5, 6])(
       for (const part of ['a', 'b']) {
         ask(world, dice, `${turn}-${part}`, at);
         compare(at);
-        compare(at, turn);
+        same((one) => whoStopped(one, builder, turn));
       }
       ended(builder, turn, dice.pick(['stopped', 'stopped', 'finished', 'cut']));
       compare(at);

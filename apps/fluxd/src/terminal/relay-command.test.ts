@@ -1,3 +1,4 @@
+// @full-writes
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { AtTerminal } from '../../test/at-terminal.ts';

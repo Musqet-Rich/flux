@@ -1,3 +1,4 @@
+// @full-writes
 import type { BoxUpdate, EntryBodies } from '@flux/protocol';
 import { setImmediate as round } from 'node:timers/promises';
 import { beforeEach, expect, test } from 'vitest';

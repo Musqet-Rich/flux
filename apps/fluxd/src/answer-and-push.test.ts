@@ -1,3 +1,4 @@
+// @full-writes
 import type { PushSignUp } from '@flux/protocol';
 import { expect, test } from 'vitest';
 

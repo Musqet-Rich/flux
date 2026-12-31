@@ -1,3 +1,4 @@
+// @full-writes
 import { attachmentLimits } from '@flux/protocol';
 import { expect, test } from 'vitest';
 

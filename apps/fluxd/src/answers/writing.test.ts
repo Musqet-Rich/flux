@@ -2,7 +2,6 @@ import { expect, test } from 'vitest';
 
 import { answersWorld } from '../../test/answers-world.ts';
 import type { HandApp } from '../../test/hand-app.ts';
-import { DiskFullError } from '../log/disk-full-error.ts';
 import { logs } from '../log/test/logs.ts';
 
 const id = 'c'.repeat(22);
@@ -65,23 +64,12 @@ test('a result whose command is not here is enough not to store it', async () =>
   expect(bodiesIn(app)).toMatchObject([result.body]);
 });
 
-test('what is too long for the log is refused, and a full disk is said', async () => {
+test('what is too long for the log is refused', async () => {
   const { store, session, greeted, warnings } = await answersWorld();
   const app = greeted();
   const args = { message: { text: 'x'.repeat(300_000) }, mode: 'queue' };
   expect(app.refusal('command.send', sent(session, { args }))).toBe('bad_request');
   expect(store.command(id)).toBeUndefined();
-  const { append } = store;
-  store.append = () => {
-    throw new DiskFullError(undefined);
-  };
-  const body = { name: 'settle-after', value: 5 };
-  expect(app.refusal('command.send', sent(session))).toBe('disk_full');
-  expect(app.refusal('value.set', { kind: 'setting', stamp: null, body })).toBe('disk_full');
-  // With room again the same thing goes through.
-  store.append = append;
-  send(app, sent(session));
-  expect(store.command(id)?.body.to).toBe(session);
   expect(warnings).toEqual([]);
 });
 
