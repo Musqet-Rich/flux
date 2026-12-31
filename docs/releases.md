@@ -18,7 +18,8 @@ curl -fsSL https://raw.githubusercontent.com/Musqet-Rich/flux/main/scripts/insta
 `scripts/install.sh` downloads a release's five assets, then **verifies the ed25519 signature over
 the manifest bytes and every file's SHA-256 against the trusted keys before it places or runs a
 single byte** (the same check the daemon's self-update makes; the trusted keys are copied verbatim
-from `apps/daemon/src/update/trusted-keys.ts`). Only on success does it place the three `.mjs` into
+from `apps/daemon/src/update/trusted-keys.ts`). It also stops when the signed version is not the one
+asked for, or the one GitHub names as the latest. Only on success does it place the three `.mjs` into
 `~/.flux/bin` (override with `FLUX_INSTALL_DIR`), write a `flux` launcher and link it onto `PATH`
 (a dir already on `PATH` and writable, else `~/.local/bin`), and run `flux service install` to set
 up the supervisor. Prerequisites are Node 24.11+ and `curl`. Override the target with `FLUX_VERSION`,
@@ -72,8 +73,9 @@ a fixed **set** of three ed25519 public keys (`apps/daemon/src/update/trusted-ke
 manifest signed by any one of them — one live signer, two offline spares (ADR 0022).
 
 CI writes the manifest but never holds the key: the release workflow runs `scripts/sign-release.mjs`
-in its `--manifest-only` mode, which writes `manifest.json` and no signature. The operator produces
-the signature offline over those exact bytes with `scripts/sign-and-publish.mjs`. Both the CI manifest
+in its `--manifest-only` mode, which writes `manifest.json` and no signature. The operator's
+`scripts/sign-and-publish.mjs` builds the same files and manifest again, stops unless they are those
+exact bytes, and signs them. Both the CI manifest
 and the operator's signature go through one serialisation (`apps/daemon/src/update/build-manifest.ts`),
 so they always cover byte-identical manifest bytes.
 
@@ -84,20 +86,29 @@ The operator will forget between releases. Follow these steps in order.
 ### Prerequisites (once)
 
 1. **Signing key in the macOS Keychain.** The offline ed25519 private key (ADR 0022 § key handling)
-   is stored as a generic password named `flux-release-signing`. Load a PEM you already hold with:
+   is stored as a generic password named `flux-release-signing`, set so that macOS asks for the
+   keychain password at every read. Load a PEM you already hold with (`-T ''` lets no program read it
+   unasked):
 
    ```sh
-   security add-generic-password -s flux-release-signing -a "$USER" -w "$(cat release-key.pem)"
+   security add-generic-password -s flux-release-signing -a "$USER" -T '' -w "$(cat release-key.pem)"
    ```
 
+   Then, in Keychain Access, open the item's **Access Control**: choose "Confirm before allowing
+   access", tick "Ask for Keychain password", and leave the list of applications empty. An item that
+   is there already is changed in the same place. (Not tried: these steps and the prompt itself are
+   the operator's; the tests use a stand-in for the Keychain.)
+
    `scripts/sign-and-publish.mjs` reads it back with
-   `security find-generic-password -s flux-release-signing -w`. Keep the PEM offline (a hardware
-   token or an encrypted volume); the Keychain copy is the working convenience. To sign from a
-   one-off PEM path instead of the Keychain, pass `--key <path-to-pem>`.
+   `/usr/bin/security find-generic-password -s flux-release-signing -w`. Keep the PEM offline (a
+   hardware token or an encrypted volume); the Keychain copy is the working convenience. To sign with
+   a spare key from a PEM file instead of the Keychain, pass `--key <path-to-pem>`.
 
 2. **`gh` authenticated.** `gh auth login` as an account with write access to `Musqet-Rich/flux`
    releases. The scripts and the workflow both drive the `gh` CLI.
-3. **Coolify pointed at the image.** Coolify pulls `ghcr.io/musqet-rich/flux-relay` and is set to
+3. **The pinned Node, with corepack.** The Node version in the tag's `.node-version` (`nvm install`
+   in the checkout). The script builds the release itself and refuses to run on another.
+4. **Coolify pointed at the image.** Coolify pulls `ghcr.io/musqet-rich/flux-relay` and is set to
    redeploy on a new tag (or the operator clicks redeploy). The relay holds no state (ADR 0003), so
    a redeploy is safe at any time.
 
@@ -120,15 +131,24 @@ The operator will forget between releases. Follow these steps in order.
    ahead of GitHub's generated list of PRs, carrying the three daemon `.mjs` files and `manifest.json`, and pushes
    `ghcr.io/musqet-rich/flux-relay:X.Y.Z` and `:latest`. The release is a **draft** — it has no
    signature yet, so it is not public.
-4. **Sign and publish.** One command downloads CI's manifest, signs it offline, uploads the
-   signature and flips the draft to published:
+4. **Sign and publish.** One command, in your own terminal, from a checkout that has the tag:
 
    ```sh
+   nvm use "$(git show vX.Y.Z:.node-version)"
    node scripts/sign-and-publish.mjs vX.Y.Z
    ```
 
-   Add `--key <path-to-pem>` to sign from a PEM file instead of the Keychain. The command fails
-   loudly (non-zero) if the tag, its draft or the key is missing, and prints each step.
+   It checks that the tag is the same commit here and on GitHub, builds it in a clean checkout, and
+   compares every file and the manifest with the draft, byte for byte. It shows the version, the
+   commit and the hashes. Only then does macOS ask for your keychain password, once: type it and
+   press **Allow**, never **Always Allow**, which would end the asking. There is no time limit. The
+   script checks that the key is one the daemons trust, signs the manifest it built, uploads the
+   signature, reads the draft back and compares again, and publishes.
+
+   Any difference, a cancelled prompt or a wrong password stops it with a reason and a non-zero exit;
+   before the upload nothing has changed on GitHub, and the command can be run again. **If the files
+   differ, do not sign**: find out why the build did not repeat. Add `--key <path-to-pem>` to sign
+   from a PEM file instead of the Keychain.
 
 5. **Redeploy the relay.** In Coolify, redeploy the relay service (or let it auto-pull) so the relay
    and the PWA baked into the image both move to `X.Y.Z`.

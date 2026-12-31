@@ -27,6 +27,7 @@ const fakeShell = (overrides: Partial<ShellRunner> = {}): { shell: ShellRunner; 
     },
     disconnect: () => {},
     stopAll: () => {},
+    endLeft: () => Promise.resolve(),
     ...overrides,
   };
   return { shell, spy };

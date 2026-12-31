@@ -70,6 +70,7 @@ const claudeSpawn =
       managed,
       ...(record.tools === undefined ? {} : { tools: record.tools }),
       ...(settings === undefined ? {} : { settings }),
+      ...(options.settingsDir === undefined ? {} : { settingsDir: options.settingsDir }),
       // `FLUX_SESSION` marks every process the agent starts (ADR 0063 § 14.1), as pi's and
       // opencode's already were. The control socket stays in `.mcp.json` only: the shells need
       // no way to reach it.

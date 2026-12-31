@@ -78,3 +78,15 @@ test('forget removes the pi session file of an archived session and nothing else
     claudeDir: '/c',
   }).forget('s1');
 });
+
+test('prepare clears the settings files a killed daemon left and writes the manual', () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'flux-agent-commands-'));
+  const commands = createAgentCommands({ dataDir, controlSocket: '/s', claudeDir: '/c' });
+  const settings = join(dataDir, 'agent-settings');
+  expect(commands.pool.settingsDir).toBe(settings);
+  mkdirSync(settings);
+  writeFileSync(join(settings, 'left.json'), '{}');
+  commands.prepare();
+  expect(existsSync(settings)).toBe(false);
+  expect(existsSync(join(dataDir, 'manual.md'))).toBe(true);
+});

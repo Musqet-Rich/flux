@@ -77,3 +77,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0062 | An interrupt always stops the turn it was sent to                                                  | accepted           |
 | 0063 | Agent tools for v2.0.0: Director, Lead, Builder, one report tool, daemon-owned waits               | accepted           |
 | 0064 | The app holds a window of a session's log, not all of it                                           | accepted           |
+| 0070 | A session's start holds the sign-in and its address                                                | accepted           |

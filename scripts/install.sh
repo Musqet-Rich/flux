@@ -14,7 +14,8 @@
 #   1. Check prerequisites: node (>= 24.11) and curl.
 #   2. Resolve the target version (releases/latest, or $FLUX_VERSION).
 #   3. Download the five release assets to a private temp dir.
-#   4. Verify the signature and every hash against the vendored trusted keys.
+#   4. Verify the signature and every hash against the vendored trusted keys, and that the
+#      signed version is the one asked for (or the one `latest` named).
 #   5. Only then place the three .mjs into the install dir, write a `flux` launcher
 #      and link it onto PATH, and run `flux service install` (ADR 0022 supervision).
 #
@@ -117,16 +118,15 @@ TRUSTED_KEYS_PEM
 # The verifier is written here (never downloaded) so no unsigned byte is fed to
 # node as code. It mirrors apps/daemon/src/update/verify-manifest.ts exactly:
 # detached ed25519 over the raw manifest bytes under any trusted key, then the
-# manifest shape, then each listed file's SHA-256. It reads its trusted keys
-# from argv so the offline unit test can inject an ephemeral key (as
-# verify-manifest.test.ts injects `keys`); production always passes the vendored
-# set above. It prints a reason and exits non-zero on any failure.
+# manifest shape, then each listed file's SHA-256. It also holds the signed
+# version against the one asked for, as the daemon does.
+# It prints a reason and exits non-zero on any failure.
 cat >"$work/verify.mjs" <<'VERIFY_MJS'
 import { createHash, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const [workdir, keysFile] = process.argv.slice(2);
+const [workdir, keysFile, wanted] = process.argv.slice(2);
 const bundleFiles = ['index.mjs', 'flux-mcp.mjs', 'flux-pi-extension.mjs'];
 const hex64 = /^[0-9a-f]{64}$/u;
 
@@ -199,12 +199,13 @@ for (const f of manifest.files) {
   if (bytes === undefined) fail('malformed');
   if (createHash('sha256').update(bytes).digest('hex') !== f.sha256) fail('bad_hash');
 }
+if (manifest.version !== wanted) fail(`wrong_version: asked for ${wanted}, the signed release is ${JSON.stringify(manifest.version)}`);
 process.stdout.write(`verified ${manifest.version}\n`);
 VERIFY_MJS
 
 say 'verifying the signature and file hashes against the trusted keys'
-node "$work/verify.mjs" "$work" "$work/trusted-keys.pem" ||
-  die 'signature/hash verification FAILED; nothing was installed'
+node "$work/verify.mjs" "$work" "$work/trusted-keys.pem" "$version" ||
+  die 'signature, hash or version verification FAILED; nothing was installed'
 
 # --- 5. Place the verified bundle and set up supervision -------------------
 mkdir -p "$install_dir"

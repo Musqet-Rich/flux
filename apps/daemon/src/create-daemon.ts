@@ -29,6 +29,8 @@ export { defaultRelayUrl } from './default-relay-url.ts';
 // The account reader (account/create-account-usage.ts) rides the same channel: index.ts hands it
 // the environment the agent inherits, so a test daemon never reads the real home.
 export { claudeAccountReader } from './claude/claude-account-reader.ts';
+// The PATH the daemon hands on (clean-path.ts) rides the same channel.
+export { cleanPath } from './clean-path.ts';
 
 // Composition root: wires the stores, the git service, the session supervisors, the device
 // channels and the relay transport together (architecture.md § Daemon).
@@ -108,8 +110,9 @@ interface Parts {
   // Tells each session a self-update stopped, after its start (ADR 0048).
   // `recordStop`: before any agent is closed, a stop records what it stops, for the next start.
   update: Pick<DaemonUpdate, 'tell' | 'recordStop'>;
-  // Writes the manual every role card names (help/manual-file.ts), before any agent spawns.
-  writeManual: () => void;
+  // Writes the manual every role card names and clears a killed daemon's agent settings files
+  // (create-agent-commands.ts), before any agent spawns.
+  prepare: () => void;
   // The push schedule's tick (ADR 0060 § 2), run from the start until the stop.
   pushes: Pick<PushSchedule, 'start' | 'stop'>;
 }
@@ -137,7 +140,9 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     // First-run seed of the default Agents (Help); idempotent, daemon-only (ADR 0008).
     parts.services.settings.seedDefaults();
     // Under the lock, so a second daemon refused it never rewrites the running one's manual.
-    parts.writeManual();
+    parts.prepare();
+    // Before a device can type another, so only the last daemon's commands are looked at.
+    await parts.shell.endLeft();
     // Settling, then ADR 0042 § 12's routing work, before any held write is resumed.
     const settled = parts.services.settle(parts.push);
     // Writes a self-update left held are delivered once settling is done (ADR 0042 § 20).
@@ -306,7 +311,11 @@ const signals = (
   const { context, router, attention } = services;
   const emitEphemeral = (data: Ephemeral): void =>
     void transport().broadcast({ kind: 'ephemeral', data });
-  const shell = createShellRunner({ reposDir: config.reposDir, emitEphemeral });
+  const shell = createShellRunner({
+    reposDir: config.reposDir,
+    dataDir: config.dataDir,
+    emitEphemeral,
+  });
   const emit = emitter(notifier, transport, services);
   const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
   router.connect({ emit, push: notifier.push, ...gate });
@@ -448,7 +457,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     ctx: () => ctx,
   });
   const commands = createAgentCommands({ ...config, controlSocket: control.path });
-  const { agents, pool, forget, writeManual } = commands;
+  const { agents, pool, forget, prepare } = commands;
   const supervisors = buildSupervisors(sinks, pool, emit, emitEphemeral, config.closeGraceMs);
   connectDelivery(services, { emit, supervisor: supervisors.get, push: notifier.push }, config);
   connectPrWakes(services, () => supervisors);
@@ -472,6 +481,6 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     onChannelGone: presence.gone,
   });
   const parts = { services, supervisors, transport, control, gate, agents, shell, update, pushes };
-  const daemon = assemble({ ...parts, push: notifier.push, writeManual });
+  const daemon = assemble({ ...parts, push: notifier.push, prepare });
   return daemon;
 };

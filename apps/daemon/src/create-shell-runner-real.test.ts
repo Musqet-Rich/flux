@@ -38,6 +38,7 @@ test('runs a real command end to end on the default spawn and clock', async () =
   });
   const runner = createShellRunner({
     reposDir,
+    dataDir: join(reposDir, 'data'),
     env: { PATH: realPath },
     emitEphemeral: (data) => {
       collect(events, data, settle);
