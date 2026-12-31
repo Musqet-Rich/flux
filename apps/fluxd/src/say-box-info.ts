@@ -1,5 +1,7 @@
 import { ids } from '@flux/protocol';
+import { isDeepStrictEqual } from 'node:util';
 
+import { boxWorries } from './box-worries.ts';
 import type { LogStore } from './log/log-store.ts';
 import { type OfferedAgents, offeredAgents } from './offered-agents.ts';
 import { type SaidOfBox, writeBoxInfo } from './write-box-info.ts';
@@ -15,6 +17,9 @@ export interface BoxInfoOptions {
   platform?: NodeJS.Platform;
   features: readonly string[];
   relays: () => readonly string[];
+  // The data folder, whose disk is watched.
+  folder: string;
+  now: () => number;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
 }
@@ -33,11 +38,17 @@ export interface BoxInfo {
 
 const notWritten = 'what this box is could not be written to its log. It is tried again.';
 
-// Writes a `box.info` if it is another than the last one, and says once if that does not work.
+// As the log gives it back: a field that is `undefined`, as the version of an agent can be, is not there.
+const asRead = (info: SaidOfBox): unknown => JSON.parse(JSON.stringify(info));
+
+// Writes a `box.info` if it is another than the last one, and says once if that does not work. `last`: what was
+// said before this start. The log of this start begins with one also if that is the same, but not before there
+// is something else to write: a fluxd that ends at once, again and again, would leave a log each time.
 const writer = (
   { store, warn }: Pick<BoxInfoOptions, 'store' | 'warn'>,
   infoNow: () => SaidOfBox,
-): { say: () => void; trySay: () => void } => {
+  last: unknown,
+): { say: () => void; trySay: () => void; isUnwritten: () => boolean } => {
   let said = '';
   let isTrouble = false;
   const say = (): void => {
@@ -51,43 +62,53 @@ const writer = (
     say,
     trySay: () => {
       try {
-        say();
+        if (said !== '' || !isDeepStrictEqual(asRead(infoNow()), last)) say();
         isTrouble = false;
       } catch {
         if (!isTrouble) warn(notWritten);
         isTrouble = true;
       }
     },
+    isUnwritten: () => isTrouble,
   };
 };
 
-// Writes what this box is: at every start, and again when its relays change or what its agents
-// offer.
-export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
-  const { self, store, name, version, platform, features, relays } = options;
+type Always = Pick<BoxInfoOptions, 'name' | 'version' | 'platform' | 'features' | 'relays'>;
+
+const infoOf = ({ name, version, platform, features, relays }: Always): SaidOfBox => {
   const system = platform && systems[platform];
-  const last = store.values('box.info').find(({ log }) => ids.boxOf(log) === self)?.body.agents;
+  return {
+    ...(name !== undefined && { name }),
+    version,
+    features: [...features],
+    ...(system !== undefined && { system }),
+    relays: [...relays()],
+  };
+};
+
+// Writes what this box is: at a start if it is another than before, and again when its relays change, what its
+// agents offer, or what the operator should know of it.
+export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
+  const { self, store, folder, now, warn } = options;
+  const before = store.values('box.info').find(({ log }) => ids.boxOf(log) === self)?.body;
+  const last = before?.agents;
   // Until its agents are looked for, it says of them what it said last.
   let offered: Pick<OfferedAgents, 'list'> = { list: () => last ?? undefined };
-  const { say, trySay } = writer(options, () => {
-    const agents = offered.list();
-    return {
-      ...(name !== undefined && { name }),
-      version,
-      features: [...features],
-      ...(system !== undefined && { system }),
-      relays: [...relays()],
-      ...(agents && { agents }),
-    };
-  });
   let isOver = false;
   // Later, as whoever calls is in the middle of a step. If it does not work, the next entry of this
-  // box brings it along.
+  // box brings it along, or the next look at its worries.
   const again = (): void => {
     queueMicrotask(() => {
       if (!isOver) trySay();
     });
   };
+  const infoNow = (): SaidOfBox => {
+    const agents = offered.list();
+    return { ...infoOf(options), ...(agents && { agents }), ...worries.now() };
+  };
+  const { say, trySay, isUnwritten } = writer(options, infoNow, before);
+  const worries = boxWorries({ folder, now, last: before, changed: again, isUnwritten, warn });
+  worries.look();
   trySay();
   store.watch(({ kinds }) => {
     if (kinds.has('setting')) again();
@@ -97,7 +118,9 @@ export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
       ...store,
       append: (drafts) => {
         say();
-        return store.append(drafts);
+        const written = store.append(drafts);
+        worries.saw(drafts);
+        return written;
       },
     },
     tellOf: (agents) => {
@@ -108,6 +131,7 @@ export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
     },
     close: () => {
       isOver = true;
+      worries.close();
     },
   };
 };

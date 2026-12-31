@@ -74,7 +74,7 @@ test(
       whole.folder,
       "CREATE TRIGGER full BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT, 'full'); END",
     );
-    const running = await whole.start();
+    const running = await whole.start({ name: () => Promise.resolve('Harbour') });
     expect(whole.said).toEqual([expect.stringMatching(/^what this box is could not be written/u)]);
     logs.edit(whole.folder, 'DROP TRIGGER full');
     const app = await checkApp(whole);

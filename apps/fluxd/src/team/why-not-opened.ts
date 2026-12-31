@@ -1,6 +1,7 @@
 import type { CommandArgs, RefusedCode } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
+import { openLimit } from './open-limit.ts';
 import { team } from './team.ts';
 import { whyNoPlace } from './why-no-place.ts';
 import { whyNotDirector } from './why-not-director.ts';
@@ -33,8 +34,15 @@ const whyNotInstead = (
 };
 
 // Why a session may not be opened as the Director, or under the one it is to report to, if it may not
-// (6-director, 2). `by`: who asks, as in the command.
-export const whyNotOpened = (log: LogStore, asked: Asked, by: string): RefusedCode | undefined => {
+// (6-director, 2). `by`: who asks, as in the command. The operator can always open one.
+export const whyNotOpened = (
+  log: LogStore,
+  asked: Asked,
+  { by, now }: { readonly by: string; readonly now: number },
+): RefusedCode | undefined => {
   if (!isTheirs(log, by, asked.reportsTo)) return 'not_allowed';
-  return asked.asDirector ? whyNotInstead(log, asked, asked.asDirector) : whyNoPlace(log, asked);
+  if (asked.asDirector) return whyNotInstead(log, asked, asked.asDirector);
+  const why = whyNoPlace(log, asked);
+  if (why !== undefined || !by.startsWith(asSession)) return why;
+  return openLimit.until(log, now) === undefined ? undefined : 'opened_enough';
 };

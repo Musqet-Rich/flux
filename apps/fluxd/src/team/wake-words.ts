@@ -14,6 +14,10 @@ const reasons = new Map([
   ['no_manager', 'refused, as nobody can report to you now'],
   ['not_a_lead', 'refused, as you lead nobody'],
   ['team_full', 'refused, as as many are open under you as may be'],
+  [
+    'opened_enough',
+    'refused, as the sessions of its box opened as many within 24 hours as they may',
+  ],
   ['wrong_agent', 'refused, as that kind of agent may not hold the role'],
   ['interrupted', 'cut off, so nobody can say how far it came'],
 ]);

@@ -224,12 +224,13 @@ A `command.result` entry, in the log of the box that acted on it:
 
 With `reportsTo` the session joins the team: `director` makes it a Lead, the id of a Lead makes it a Builder of that one (6-director, 2). The box that opens it checks that when it does the command, against the log, and refuses it with a code that only this has:
 
-| Code          | Why                                                                       |
-| ------------- | ------------------------------------------------------------------------- |
-| `no_manager`  | there is no Director, or the Lead is not there, was deleted or is settled |
-| `not_a_lead`  | the session it is to report to is no Lead, so nobody can report to it     |
-| `wrong_agent` | this kind of agent may not have that role                                 |
-| `team_full`   | as many are open there as the setting `team-limit` allows                 |
+| Code            | Why                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `no_manager`    | there is no Director, or the Lead is not there, was deleted or is settled                  |
+| `not_a_lead`    | the session it is to report to is no Lead, so nobody can report to it                      |
+| `wrong_agent`   | this kind of agent may not have that role                                                  |
+| `team_full`     | as many are open there as the setting `team-limit` allows                                  |
+| `opened_enough` | the sessions of this box have opened 200 within 24 hours (6-director, 2). Never for an app |
 
 A session can open only what reports to itself. Anything else is `not_allowed`. An app that does not know one of these codes says that it was refused.
 
@@ -270,6 +271,8 @@ Together with `onlyToKnow` it makes no sense, and is `only_to_know`.
 ### 2.6 Features and unknown things
 
 `features` is a list of names. The same list, the version, the name of the box's computer, its direct addresses and its relays are in its `box.info` entry, so a sleeping box's features are known too. So is `system`, the kind of system it runs on: `mac` or `linux`, and missing on any other.
+
+Two times in it say what the operator should know of the box as a whole, and are missing when there is nothing: `diskLow`, since when it has little room on its disk (1-log, 3.5), and `opensRefused`, when a session was refused another one because those of the box had opened as many as they may (6-director, 2). An app shows both on the page of the boxes.
 
 **`agents`** in `box.info` lists what the agents installed on the box let a person choose, as the agents themselves list it. A box writes it again when it changes: when a session starts under an account that has other models, or after an update of the agent. It is left out until the box knows it, and an older box never has it, so an app cannot count on it. An agent that cannot be used, as it is too old or does not start, is listed with its `trouble`, also if it never said what it has. That goes with the first look that finds it in order.
 

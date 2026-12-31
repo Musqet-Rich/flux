@@ -32,6 +32,11 @@ export interface BoxInfo {
   relays?: string[] | null | undefined;
   // The agents it can run. Missing if it does not know yet.
   agents?: OfferedAgent[] | null | undefined;
+  // Since when it has had little room on its disk. Missing while it has enough (1-log, 3.5).
+  diskLow?: number | null | undefined;
+  // When a session was refused another one, as those of this box had opened as many as they may
+  // (6-director, 2). Missing again a day later.
+  opensRefused?: number | null | undefined;
 }
 
 // The pair of keys that signs notifications. Full boxes only (3-security, 2.2).
@@ -181,6 +186,8 @@ export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]
     addresses: isAddresses,
     relays: isAddresses,
     agents: isMaybe(isList(offeredAgent)),
+    diskLow: isMaybe(isTime),
+    opensRefused: isMaybe(isTime),
   }),
   'box.update': boxUpdate,
   'push.key': isShape<PushKey>({ public: isText(200), private: isText(200) }),

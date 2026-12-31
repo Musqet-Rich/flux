@@ -289,3 +289,21 @@ test('the terminal of a box runs there and not in a session, and what it said is
   one.click('Open terminal');
   expect(text(one)).toContain('Workshop:~$ uptime');
 });
+
+test('what is wrong with a box as a whole shows on its row, closed or not, until it is over', () => {
+  const one = begin();
+  const info = { version: '3.0.1', features: [] };
+  const worries = (): string[] =>
+    [...one.page.querySelectorAll('dialog li > p.bad')].map(({ textContent }) => textContent);
+  one.box(() => {
+    one.seam.line.entries(madeValue(1, 'box.info', { ...info, diskLow: 1, opensRefused: 1 }));
+  });
+  expect(worries()).toEqual([
+    expect.stringContaining('Little disk space is left.'),
+    expect.stringContaining('as many new sessions within 24 hours as they may'),
+  ]);
+  one.box(() => {
+    one.seam.line.entries(madeValue(2, 'box.info', info));
+  });
+  expect(worries()).toEqual([]);
+});

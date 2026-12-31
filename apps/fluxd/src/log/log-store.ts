@@ -124,7 +124,7 @@ export const logStore = (options: LogOptions): LogStore => {
     ...holds,
     after: (of, seq) => run(() => holds.after(of, seq)),
     shown: (of, seq, upTo) => run(() => holds.shown(of, seq, upTo)),
-    ...reads(file, known, clock.toOurs, run),
+    ...reads(file, known, clock.toOurs, run, box),
     log,
     met: (other, theirs) => {
       run(() => {

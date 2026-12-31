@@ -1,6 +1,7 @@
 import type { LogStore } from '../log/log-store.ts';
+import { boxNotices } from './box-notices.ts';
 import { oneTrouble } from './one-trouble.ts';
-import type { PushFile } from './push-file.ts';
+import type { Noticed, PushFile } from './push-file.ts';
 import { pushJudge } from './push-judge.ts';
 import type { PushSenderOptions } from './push-sender.ts';
 import { pushSender } from './push-sender.ts';
@@ -42,7 +43,10 @@ export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions)
   const trouble = oneTrouble(store, file);
   const rings = stuckRings({ store, patience, trouble });
   const said = saidPushes.from({ self, store, file, now });
-  const { judge, forget } = pushJudge({ self, store, file, now, rings, trouble, said });
+  const ofBox = boxNotices({ self, store, file, now });
+  const ofSession = pushJudge({ self, store, file, now, rings, trouble, said });
+  const judge = (one: Noticed): ReturnType<typeof ofSession.judge> =>
+    ofBox.judge(one) ?? ofSession.judge(one);
 
   const see = (sessions: Iterable<string>): void => {
     for (const session of sessions)
@@ -61,18 +65,19 @@ export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions)
     },
     work: () => {
       targets.renew();
+      ofBox.see();
       teams();
       for (const one of file.toJudge(now())) {
         const verdict = judge(one);
         if (verdict === 'wait') file.wait(one, now() + minute);
         else file.settle(one, verdict === 'nothing' ? [] : [...targets.goals().keys()], now());
-        if (verdict === 'nothing') forget(one);
+        if (verdict === 'nothing') ofSession.forget(one);
       }
       for (const one of file.toSend(now())) {
         const verdict = judge(one);
         if (verdict === 'nothing') {
           file.over(one);
-          forget(one);
+          ofSession.forget(one);
         } else if (verdict === 'wait') file.again(one, now() + minute);
         else sender.start(one, verdict);
       }

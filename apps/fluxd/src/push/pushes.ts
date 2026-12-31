@@ -107,7 +107,7 @@ export const pushes = ({ folder, pushParts, warn, ...options }: PushesOptions): 
   const unwatch = store.watch(({ kinds, sessions }) => {
     if (kinds.has('session.state')) seen.add('states', sessions);
     if (kinds.has('note')) seen.add('notes', sessions);
-    if (kinds.has('session.state') || kinds.has('note')) look();
+    if (['session.state', 'note', 'box.info'].some((kind) => kinds.has(kind))) look();
   });
   members.watch(look);
   look();

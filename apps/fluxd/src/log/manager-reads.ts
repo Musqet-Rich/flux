@@ -5,6 +5,7 @@ import { commandsTo } from './commands-to.ts';
 import type { Facts } from './facts.ts';
 import type { LogFile } from './log-file.ts';
 import { newest, type NewestKind, type Older } from './newest.ts';
+import { openedBySessions } from './opened-by-sessions.ts';
 import type { Place } from './place.ts';
 import type { Steps } from './steps.ts';
 import { stored } from './stored.ts';
@@ -44,6 +45,8 @@ export interface ManagerReads {
   // Those by this manager that came to nothing, with how, and that no item in its queue names, the
   // oldest first (6-director, 2).
   ordersNotTold: (manager: string) => OrderNotTold[];
+  // When sessions of this box opened others, by its clock, oldest first. Only those later than `after`.
+  openedBySessions: (after: number) => number[];
   // Those of a session that count, the newest first, and of a value only the version in force. Each few
   // are read only when somebody gets that far. `before`: only those older than this one of that session.
   newest: <K extends NewestKind>(kind: K, session: string, before?: Older) => Iterable<OfKind<K>>;
@@ -52,6 +55,8 @@ export interface ManagerReads {
 interface Orders {
   readonly command: (id: string) => OfKind<'command'> | undefined;
   readonly results: (id: string) => readonly OfKind<'command.result'>[];
+  // This one.
+  readonly box: string;
 }
 
 const reportsIn = (rows: readonly Record<string, unknown>[]): OfKind<'report'>[] =>
@@ -115,5 +120,6 @@ export const managerReads = (
   report: (id) => run(() => report(file, id)),
   commandsTo: (session) => commandsTo(file, run, orders.command, session),
   ordersNotTold: (manager) => run(() => ordersNotTold(orders, notTold(manager))),
+  openedBySessions: (after) => run(() => openedBySessions(file, orders.box, after)),
   newest: (kind, session, before) => newest(file, run, { kind, session, before }),
 });
