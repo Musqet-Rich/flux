@@ -50,11 +50,12 @@ const isCauseOrder = (log: LogStore, id: string): boolean => {
   return order !== undefined && !isOnlyToKnow(order.body);
 };
 
+// What is named as "up to and including" came with a handover in front of it, and was no cause (3.1).
 const isRest = (log: LogStore, manager: string, { stamp, item }: Given): boolean =>
   item.what === 'wake' &&
   (item.stuck ?? []).length === 0 &&
   !(item.orders ?? []).some(({ id }) => isCauseOrder(log, id)) &&
-  !(item.reports ?? []).some(({ id }) => isCause(log, manager, id, stamp));
+  !(item.reports ?? []).some(({ id, upTo }) => upTo !== true && isCause(log, manager, id, stamp));
 
 // What this manager was given last. One that came back unread is not `given` any more, so it is none.
 export const lastGiven = (log: LogStore, manager: string, now: number): LastGiven => {

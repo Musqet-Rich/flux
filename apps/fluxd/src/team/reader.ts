@@ -13,6 +13,9 @@ export interface Reader {
   readonly news: NewReports;
   // Whether what is shown counts as given once the turn is over.
   readonly counts: boolean;
+  // Of one that begins anew: a question that waits for an answer is shown as well, and first, though it
+  // was given before. These are not, as they come with something else.
+  readonly elsewhere?: ReadonlySet<string>;
 }
 
 export interface TeamAnswer {

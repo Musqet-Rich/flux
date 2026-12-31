@@ -239,7 +239,12 @@ test('a command that begins a new history does not keep them from the message af
     ...sessionLog({ box: ids.boxOf(session), log: box.store, now: () => 0 }, session),
     chat: () => [],
   };
-  const parts = { log: box.store, attachments: box.attachments, notes: bareBox.notes };
+  const parts = {
+    box: ids.boxOf(session),
+    log: box.store,
+    attachments: box.attachments,
+    notes: bareBox.notes,
+  };
   const first = wordsForAgent(parts, log, {
     id: 'c1',
     from: 'operator',

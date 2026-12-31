@@ -3,10 +3,10 @@ import { type Away, sessionLog } from '../session/session-log.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { NotesKeeper } from '../notes/notes-keeper.ts';
-import { TeamWakes } from '../team/team-wakes.ts';
 import { hasMore } from './has-more.ts';
 import { isToEnd } from './is-to-end.ts';
 import { keepTrying } from './keep-trying.ts';
+import { type WhatIsDue, whatIsDue } from './what-is-due.ts';
 import { WithoutAgent } from './without-agent.ts';
 
 const next = (runner: SessionRunner): void => {
@@ -23,7 +23,7 @@ export class SessionRunners {
   readonly #withoutAgent: WithoutAgent;
   // The box was away, and the person is asked before a session goes on.
   #away: Away | undefined;
-  readonly #wakes: TeamWakes;
+  readonly #due: WhatIsDue;
   readonly #notes: NotesKeeper;
   readonly #unwatch: () => void;
   #isClosed = false;
@@ -31,10 +31,13 @@ export class SessionRunners {
   constructor(parts: SessionParts) {
     this.#parts = parts;
     this.#withoutAgent = new WithoutAgent(parts);
-    this.#wakes = new TeamWakes(parts);
+    this.#due = whatIsDue(parts, {
+      canRun: (session) => this.#agentOf(session) !== undefined,
+      isHere: (session) => this.of(session) !== undefined,
+    });
     this.#notes = new NotesKeeper(parts);
     this.#unwatch = parts.log.watch((change) => {
-      this.#wakes.changed(change);
+      this.#due.wakes.changed(change);
       this.#notes.changed(change);
     });
     this.#poking = keepTrying((session) => {
@@ -66,7 +69,7 @@ export class SessionRunners {
   made(session: string): SessionRunner | undefined {
     const here = this.#agentOf(session);
     if (here === undefined || this.#isClosed) return undefined;
-    const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session, this.#wakes);
+    const runner = this.of(session) ?? new SessionRunner(this.#parts, here, session, this.#due);
     this.#runners.set(session, runner);
     return runner;
   }
@@ -93,7 +96,8 @@ export class SessionRunners {
   // `away`: the person is asked first.
   takeUp(away?: Away): void {
     this.#away = away;
-    this.#wakes.started();
+    this.#due.wakes.started();
+    this.#due.row.started();
     this.#notes.started();
     for (const session of this.#sessions()) this.#takingUp.now(session);
   }
@@ -124,7 +128,7 @@ export class SessionRunners {
   // Those that wait only for a time, once that is over. Oftener than all that `next` does.
   retry(): void {
     this.#tryIt(() => {
-      this.#wakes.beat();
+      this.#due.wakes.beat();
     });
     for (const runner of this.#makeDue())
       this.#tryIt(() => {
@@ -173,7 +177,7 @@ export class SessionRunners {
   // Of the managers that are to be woken now. The runner of one looks at all else that it takes.
   #makeDue(): SessionRunner[] {
     try {
-      return this.#wakes.due().flatMap((session) => this.made(session) ?? []);
+      return this.#due.wakes.due().flatMap((session) => this.made(session) ?? []);
     } catch (error) {
       this.#parts.trouble(error);
       return [];

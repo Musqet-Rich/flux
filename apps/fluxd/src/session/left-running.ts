@@ -1,8 +1,12 @@
 import type { BackgroundWork } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
 import { backgroundEntry } from './background-entry.ts';
+import { carriedOnEnough } from './carried-on-enough.ts';
+import { lostWork } from './lost-work.ts';
 import type { SessionLog } from './session-log.ts';
+import type { SessionParts } from './session-parts.ts';
 import type { Turn } from './turn.ts';
+import { type GivenMessage, turnEntries } from './turn-entries.ts';
 import { UsageLeft } from './usage-left.ts';
 
 // From the end of the work until the agent opens a turn about it, in milliseconds. That mostly comes
@@ -13,13 +17,15 @@ const patience = 10_000;
 // that is in no turn yet.
 export class LeftRunning {
   readonly usage = new UsageLeft();
+  readonly #parts: Pick<SessionParts, 'log' | 'newId'>;
   readonly #log: SessionLog;
   // When some of it was over last, until the agent has heard of it.
   #over: number | undefined;
   // The turn in which it hears of it.
   #telling: Turn | undefined;
 
-  constructor(log: SessionLog) {
+  constructor(parts: Pick<SessionParts, 'log' | 'newId'>, log: SessionLog) {
+    this.#parts = parts;
     this.#log = log;
   }
 
@@ -32,6 +38,27 @@ export class LeftRunning {
   // What the log is to say of what is left.
   entry(work: readonly BackgroundWork[]): Draft {
     return backgroundEntry(this.#log, work);
+  }
+
+  // The same once all of it went with the process. `isTold`: no turn begins with that, so the agent is to
+  // hear of it.
+  lost(isTold: boolean): Draft[] {
+    const { log: store, newId } = this.#parts;
+    const gone = this.entry([]);
+    if (!isTold) return [...turnEntries.lost(this.#log), gone];
+    return lostWork({ log: this.#log, store, newId }, gone);
+  }
+
+  // Under this id the agent is told what went with a process that died before it read `given`. Not if the
+  // operator wrote, or once it was told so often in a row.
+  idToTell(given: readonly GivenMessage[]): string | undefined {
+    const { log, newId } = this.#parts;
+    const items = [...given.map(({ item }) => item), ...this.#log.waiting()];
+    const isLeftOut =
+      !this.#isAny() ||
+      items.some(({ from }) => from === 'operator') ||
+      carriedOnEnough(this.#log, log);
+    return isLeftOut ? undefined : newId();
   }
 
   // `write`: puts what is left into the log.

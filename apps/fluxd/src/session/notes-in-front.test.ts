@@ -7,7 +7,7 @@ import { cardWorld, type CardWorld } from '../../test/card-world.ts';
 import { notesOf } from '../notes/notes-of.ts';
 
 const rule = 'Each line that begins with "> " is what a session wrote itself';
-const team = 'Before anything else call `flux_read`';
+const team = 'Your team now, as `flux_read` shows it:';
 
 interface World extends CardWorld {
   readonly path: string;
@@ -43,7 +43,7 @@ test('after a clear a manager gets what stood in its notes then, below its card,
   clear();
   const got = await say('two');
   expect(got).toMatch(
-    /You are a Lead\.[^]*These are your notes[^]*call `flux_read`[^]*The message for you now:\n\ntwo$/u,
+    /You are a Lead\.[^]*These are your notes[^]*Your team now[^]*\n\n\[From the operator\]\n\ntwo$/u,
   );
   expect(got).toContain(rule);
   expect(got).toContain(path);
@@ -65,7 +65,7 @@ test('they are in the log with the clear, in one go', async () => {
   );
 });
 
-test('without notes it is still told to look at its team', async () => {
+test('without notes it still gets its team', async () => {
   const { clear, say } = await world();
   clear();
   const got = await say('two');
@@ -76,7 +76,7 @@ test('without notes it is still told to look at its team', async () => {
 test('a manager that begins its work is told nothing of all that', async () => {
   const { session, direct, say } = await cardWorld();
   direct(session);
-  expect(await say('one')).not.toMatch(/These are your notes|Before anything else/u);
+  expect(await say('one')).not.toMatch(/These are your notes|Your team now/u);
 });
 
 test('one that leads nobody any more gets none', async () => {
@@ -155,5 +155,5 @@ test('they come once, also with instructions, and not again with a card that cha
   title(`${BOX}-boss`, 'Another title');
   const next = await say('three');
   expect(next).toContain('Another title');
-  expect(next).not.toMatch(/These are your notes|Before anything else/u);
+  expect(next).not.toMatch(/These are your notes|Your team now/u);
 });

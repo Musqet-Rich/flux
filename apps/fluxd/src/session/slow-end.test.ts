@@ -241,7 +241,7 @@ test('nothing starts any more when fluxd ends while an agent is being ended', as
 
 test('no turn begins before what went wrong between turns is put right', async () => {
   const { agent, gave, tell } = handAgent();
-  const disk = fullDisk((kinds) => /^(?:note )?session\.state$/u.test(kinds.join(' ')));
+  const disk = fullDisk((kinds) => /^(?:note )?(?:queue )?session\.state$/u.test(kinds.join(' ')));
   disk.full = false;
   const box = await runningBox(agent, { around: disk.around });
   const { session, id } = box.open('hello');

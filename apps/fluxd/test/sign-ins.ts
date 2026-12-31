@@ -28,6 +28,8 @@ export const signIns = {
   subscription,
   api,
   nobody: { pays: 'nobody', others: [] } as SignInFound,
+  // Of an agent that looks after its accounts by itself.
+  itsOwn: { pays: 'unknown', isItsOwn: true, others: [] } as SignInFound,
   key: { kind: 'key', name: 'A_KEY', from: 'environment' } as Found,
   repoKey: { kind: 'key', name: 'A_KEY', from: 'repo', file } as Found,
   cloud: { kind: 'cloud', name: 'A_CLOUD', from: 'person', file } as Found,

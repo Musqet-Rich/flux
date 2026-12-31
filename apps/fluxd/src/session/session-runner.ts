@@ -6,7 +6,7 @@ import { type Away, type CameBack, type SessionLog, sessionLog } from './session
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type RemovalAsked, type StepsBetween, stepsBetween } from './steps-between.ts';
 import { type Step, stopTask } from './stop-task.ts';
-import { TurnStart, type Wakes } from './turn-start.ts';
+import { type Dues, TurnStart } from './turn-start.ts';
 import { type WordsAfterCompact, wordsAfterCompact } from './words-after-compact.ts';
 
 interface Cutting {
@@ -39,6 +39,7 @@ export class SessionRunner {
   readonly #choice: ModelChoice;
   readonly #afterCompact: WordsAfterCompact;
   readonly #start: TurnStart;
+  readonly #row: Dues['row'];
   readonly #between: StepsBetween;
   readonly #events: AgentEvents;
   // From when a turn goes wrong until it is closed in the log.
@@ -57,7 +58,8 @@ export class SessionRunner {
   // Every step that waits for the agent. It never rejects.
   #step: Promise<void> = Promise.resolve();
 
-  constructor(parts: SessionParts, here: AgentHere, session: string, wakes: Wakes) {
+  constructor(parts: SessionParts, here: AgentHere, session: string, dues: Dues) {
+    this.#row = dues.row;
     this.#parts = parts;
     this.#log = sessionLog(parts, session);
     this.#current = new CurrentTurn(parts, here, this.#log);
@@ -86,7 +88,7 @@ export class SessionRunner {
       current: this.#current,
       process: this.#process,
       compacting: this.#between.compacting,
-      wakes,
+      ...dues,
       features: here.agent.features,
       started: (started) => {
         this.#choice.started(started);
@@ -178,6 +180,7 @@ export class SessionRunner {
   // The person lets go of what is held. If a turn that went wrong is still to be closed, that is not
   // to hold it again. A new message is no such word, as that person may not know what went wrong.
   goOn(): void {
+    this.#row.goOn(this.#log.session);
     this.#isWanted = this.#isCutting || !this.#hasTakenUp;
     this.next(true);
   }
@@ -190,7 +193,7 @@ export class SessionRunner {
 
   // Goes on with what waited only for a time, if that is over by now.
   retry(): void {
-    if (this.#current.isTimeUp) this.next();
+    if (this.#current.isTimeUp || this.#row.isUp(this.#log.session)) this.next();
   }
 
   // Until that is written. A fluxd that ends before has to ask again.
@@ -297,7 +300,7 @@ export class SessionRunner {
       return;
     }
     try {
-      this.#current.noBackground();
+      this.#current.noBackground(true);
     } catch (error) {
       this.#broken = broken;
       this.#parts.trouble(error);
@@ -334,14 +337,14 @@ export class SessionRunner {
       this.#alsoWait(this.#cut('cut', { text: 'Who pays was changed, so the agent was ended.' }));
       return true;
     }
-    this.#dropAgent();
+    this.#dropAgent(true);
     return true;
   }
 
   // Ends the agent, and all that it had left running.
-  #dropAgent(): void {
+  #dropAgent(isTold = false): void {
     try {
-      this.#current.noBackground();
+      this.#current.noBackground(isTold);
       this.#end();
     } catch (error) {
       this.#giveUp(error);

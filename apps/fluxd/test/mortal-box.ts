@@ -14,16 +14,21 @@ interface Life {
   readonly kill: () => Promise<void>;
 }
 
+const minute = 60_000;
+
 // A box whose fluxd can be killed. It then writes nothing more, whatever it still tries, and its
-// agent goes with it. The next one starts in the same folder.
+// agent goes with it. The next one starts in the same folder, and by then its clock is a minute on, so that
+// each session has had its place in the row.
 export const mortalBox = async (
   agent: Agent,
   around: (store: Box['store']) => Box['store'],
 ): Promise<MortalBox> => {
+  let time = 1000;
   const live = async (folder?: string): Promise<Life> => {
     let isDead = false;
     const box = await runningBox(agent, {
       ...(folder !== undefined && { in: folder }),
+      now: () => time,
       around: (store) => {
         const inner = around(store);
         return {
@@ -41,13 +46,15 @@ export const mortalBox = async (
     };
     return { box, kill };
   };
-  let now = await live();
+  let last = await live();
   return {
-    box: () => now.box,
+    box: () => last.box,
     killAndStart: async () => {
-      await now.kill();
-      now = await live(now.box.folder);
-      now.box.sessions.look();
+      await last.kill();
+      last = await live(last.box.folder);
+      last.box.sessions.look();
+      time += minute;
+      last.box.sessions.retry();
     },
   };
 };

@@ -1,30 +1,15 @@
 import { ofKind } from './entries-in.ts';
 import { trialCauses } from './trial-causes.ts';
-import { isGiven, isWake, type Tried, type Way, waysOf } from './trial-ways.ts';
+import { trialGoesOn } from './trial-goes-on.ts';
+import { trialReports } from './trial-reports.ts';
+import { trialTold } from './trial-told.ts';
+import { handoverIn, isGiven, isWake, type Tried, type Way, waysOf } from './trial-ways.ts';
 
 const minute = 60_000;
 
 const twice = (ids: readonly string[]): string[] => [
   ...new Set(ids.filter((id, at) => ids.indexOf(id) !== at)),
 ];
-
-// Each report is named by exactly one item that its manager was given and read.
-const reports = (tried: Tried, ways: readonly Way[]): string[] => {
-  const ends = ofKind(tried.entries, 'turn.ended').map(({ body }) => body);
-  const settled = new Set(ends.flatMap(({ read, unsure }) => read.concat(unsure ?? [])));
-  const managerOf = new Map(
-    [...tried.team.members].flatMap(([lead, all]) => all.map((one) => [one, lead] as const)),
-  );
-  return ofKind(tried.entries, 'report').flatMap(({ body: { id }, session = '' }) => {
-    const naming = ways.filter(
-      (way) => isGiven(way) && (way.body.reports ?? []).some((one) => one.id === id),
-    );
-    const isRight =
-      naming.length === 1 &&
-      naming.every((way) => way.session === managerOf.get(session) && settled.has(way.id));
-    return isRight ? [] : [`report ${id} of ${session} is named by ${String(naming.length)}`];
-  });
-};
 
 // Every order and every word of the operator came to its agent, or ran out before, and none came twice.
 const words = ({ entries, read }: Tried, ways: readonly Way[]): string[] => {
@@ -49,8 +34,8 @@ const words = ({ entries, read }: Tried, ways: readonly Way[]): string[] => {
 };
 
 // Two minutes lie between any two that a manager read, or whose turn failed.
-const pauses = (tried: Tried, wakes: readonly Way[]): string[] =>
-  [...tried.team.members.keys()].flatMap((manager) => {
+const pauses = ({ team }: Tried, wakes: readonly Way[]): string[] =>
+  [...team.directors, ...team.members.keys()].flatMap((manager) => {
     const its = wakes.filter(
       ({ session, body }) =>
         session === manager && (body.status === 'given' || (body.turn ?? null) !== null),
@@ -89,11 +74,14 @@ const names = ({ entries }: Tried): string[] =>
       : [],
   );
 
-// A wake opens a turn of its own, never waits, and never shares a turn that the operator opened.
-const turns = (ways: readonly Way[]): string[] =>
+// A wake opens a turn of its own, never waits, and never shares a turn that the operator opened. Only a
+// handover brings reports together with the operator's words.
+const turns = ({ texts }: Tried, ways: readonly Way[]): string[] =>
   ways.flatMap((way) => {
     const { id, body, was, at } = way;
-    if (body.from === 'operator' && (body.reports ?? []).length > 0) return [`${id} has reports`];
+    const hasReports = (body.reports ?? []).length > 0;
+    if (body.from === 'operator' && hasReports && handoverIn(texts.get(id) ?? '') === undefined)
+      return [`${id} has reports`];
     if (!isWake(way)) return [];
     const isWrong = was[0] !== 'given' || was.some((one) => one === 'waiting' || one === 'held');
     const beside = ways.filter(
@@ -110,12 +98,14 @@ export const trialRules = (tried: Tried): string[] => {
   const ways = waysOf(tried);
   const wakes = ways.filter((way) => isWake(way) && way.was.includes('given'));
   return [
-    ...reports(tried, ways),
+    ...trialReports(tried, ways),
+    ...trialTold(tried, ways),
     ...words(tried, ways),
     ...pauses(tried, wakes),
     ...stops(tried, wakes),
     ...names(tried),
-    ...turns(ways),
+    ...turns(tried, ways),
     ...trialCauses(tried, ways),
+    ...trialGoesOn(tried),
   ];
 };

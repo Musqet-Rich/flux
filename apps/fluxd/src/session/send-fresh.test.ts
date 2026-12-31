@@ -140,7 +140,8 @@ test.each<[string, Partial<SessionState>, (world: World) => void, RegExp]>([
   expect(text).toMatch(words);
   expect(text).not.toMatch(/from GitHub|secret/u);
   expect(cleared(web)).toBe(0);
-  expect([givenTo(box, web), box.queue(web)]).toEqual([[], []]);
+  // Flux may tell it something of its own.
+  expect(JSON.stringify([givenTo(box, web), box.queue(web)])).not.toContain('New work.');
 });
 
 test('one in the middle of a turn goes on with all that it knows', async () => {

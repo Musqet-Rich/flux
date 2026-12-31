@@ -1,20 +1,28 @@
 import { expect, test } from 'vitest';
 
 import type { SignInFound } from '../agent/agent.ts';
-import { type GivingWorld, givingWorld, minute, second } from '../../test/giving-world.ts';
+import {
+  type GivingOptions,
+  type GivingWorld,
+  givingWorld,
+  minute,
+  second,
+} from '../../test/giving-world.ts';
 import { rounds } from '../../test/rounds.ts';
 import { signIns } from '../../test/sign-ins.ts';
 
-// Many managers can be due at one moment. They do not all start at once then, each in its own part of a
-// minute. No other wake is held up by that.
+// Many managers can be due at one moment. They do not all start at once then, but one after the other. No
+// other wake is held up by that.
 
 const leads = ['web', 'relay', 'docs', 'login', 'phone', 'notes', 'search', 'push'];
 
-const many = async (): Promise<{
+const many = async (
+  options: GivingOptions = {},
+): Promise<{
   world: GivingWorld;
   all: string[];
 }> => {
-  const world = await givingWorld();
+  const world = await givingWorld(options);
   const all = leads.map((name) => {
     const lead = world.add(name, 'director');
     const builder = world.add(`${name} builder`, lead);
@@ -46,17 +54,15 @@ const startedInTime = async (
 const signInOf = ({ isOut }: { readonly isOut: boolean }): SignInFound =>
   isOut ? signIns.nobody : signIns.subscription;
 
-test('after a start they are spread over a minute, by the ids of the sessions', async () => {
+test('after a start they go one after the other, five seconds apart', async () => {
   const { world, all } = await many();
   const { pass, again } = world;
   reportsOfAll(world, all, 'one');
   await world.box().sessions.close();
   pass(minute);
   await again();
-  const started = await startedInTime(world, all, 13);
+  expect(await startedInTime(world, all, 9)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 8]);
   await Promise.all(all.map((lead) => world.woken(1, lead)));
-  expect(started[0]).toBeLessThan(3);
-  expect(new Set(started).size).toBeGreaterThan(3);
   expect(all.flatMap((lead) => world.wakes(lead))).toHaveLength(all.length);
 });
 
@@ -71,27 +77,23 @@ test('an ordinary wake is not held up, not even in the minute after a start', as
   expect(all.flatMap((lead) => world.wakes(lead))).toHaveLength(all.length);
 });
 
-test('without an account it waits for that, and is spread as well once it comes', async () => {
+test('without an account they wait for that, and go one after the other once it comes', async () => {
   const account = { isOut: true };
-  const world = await givingWorld({
-    signIn: () => signInOf(account),
-  });
-  const { box, lead, report, pass, wakes, woken } = world;
-  report('one');
+  const { world, all } = await many({ signIn: () => signInOf(account) });
+  const { box, pass } = world;
+  reportsOfAll(world, all, 'one');
   pass(5 * second);
-  await box().until(() => box().state(lead)?.run === 'waiting_for_account');
-  expect(wakes()).toEqual([]);
+  await box().until(() => all.every((lead) => box().state(lead)?.run === 'waiting_for_account'));
+  expect(all.flatMap((lead) => world.wakes(lead))).toEqual([]);
   account.isOut = false;
-  // The next look, and then its part of the minute.
+  // The next look.
   pass(5 * minute);
-  await rounds(20);
-  expect(wakes()).toEqual([]);
-  pass(minute);
-  await woken(1);
-  expect(wakes()).toMatchObject([{ status: 'given', reports: [{ id: 'one' }] }]);
+  expect(await startedInTime(world, all, 9)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 8]);
+  await Promise.all(all.map((lead) => world.woken(1, lead)));
+  expect(all.flatMap((lead) => world.wakes(lead))).toHaveLength(all.length);
 });
 
-test('without an account the operator does not wait for that minute', async () => {
+test('without an account the operator does not wait for a place', async () => {
   const account = { isOut: true };
   const world = await givingWorld({
     signIn: () => signInOf(account),

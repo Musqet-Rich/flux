@@ -1,17 +1,20 @@
 import { scriptedAgent } from '../src/agent/scripted-agent.ts';
 import type { Random } from '../src/log/test/random.ts';
 import { dyingStore } from './dying-store.ts';
-import { lookAlways } from './look-always.ts';
 import { oddStart } from './odd-start.ts';
-import { startBox } from './start-box.ts';
+import { teamNow } from './team-now.ts';
+import { trialClock } from './trial-clock.ts';
 import type { TrialRun } from './trial-steps.ts';
 import { trialScript, trialTeam } from './trial-team.ts';
+import { watchedBox } from './watched-box.ts';
 import { whatItRead } from './what-it-read.ts';
 
 export interface MortalTeam {
   readonly run: TrialRun;
   // The ids of what the agents read and kept.
   readonly read: readonly string[];
+  // Of each message all that its agent got, by its id.
+  readonly texts: ReadonlyMap<string, string>;
   readonly kills: () => number;
   // The next fluxd, in the same folder, so long after the last one.
   readonly startAgain: (after: number) => Promise<void>;
@@ -23,13 +26,16 @@ export interface MortalTeam {
 // A box in this folder with a team on it, whose time stands still and whose fluxd can be killed.
 export const mortalTeam = (dice: Random, folder: string): MortalTeam => {
   const [dying, read, steps] = [dyingStore(), [] as string[], [] as string[]];
-  let [time, isCalm, kills] = [1_800_000_000_000, false, 0];
-  const now = (): number => time;
+  const texts = new Map<string, string>();
+  let [isCalm, kills] = [false, 0];
+  const { now, add, runOut, isOut } = trialClock();
   const script = trialScript({
     dice,
     now,
     isCalm: () => isCalm,
-    team: () => team,
+    isOut,
+    managers: () => teamNow(box.store, team),
+    texts,
     sessionOf: (id) => box.store.values('queue').find(({ body }) => body.id === id)?.session ?? '',
   });
   const agent = whatItRead(
@@ -37,11 +43,10 @@ export const mortalTeam = (dice: Random, folder: string): MortalTeam => {
     read,
   );
   const options = { now, around: dying.around };
-  let box = startBox(agent, folder, options);
-  lookAlways(box);
+  let box = watchedBox(agent, folder, options);
   const team = trialTeam(box.store);
   const pass = (passed: number): void => {
-    time += passed;
+    add(passed);
     box.sessions.retry();
   };
   const close = async (): Promise<void> => {
@@ -50,16 +55,16 @@ export const mortalTeam = (dice: Random, folder: string): MortalTeam => {
   };
   return {
     close,
-    run: { dice, team, dying, pass, steps, box: () => box },
+    run: { dice, team, dying, pass, steps, runOut, box: () => box },
     read,
+    texts,
     kills: () => kills,
     startAgain: async (after) => {
       kills += 1;
       steps.push(`it starts again after ${String(after / 1000)} s`);
       await close();
-      time += after;
-      box = startBox(agent, folder, options);
-      lookAlways(box);
+      add(after);
+      box = watchedBox(agent, folder, options);
       box.sessions.look();
     },
     calmDown: () => {

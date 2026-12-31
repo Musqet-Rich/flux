@@ -3,19 +3,24 @@ import type { QueueItem } from '@flux/protocol';
 import { ofKind } from './entries-in.ts';
 import { isGiven, isWake, type Tried, type Way } from './trial-ways.ts';
 
-// Each order of a manager that came to nothing is told to that manager, and only once.
-const orders = ({ entries }: Tried, ways: readonly Way[]): string[] => {
+// Each order of a manager that came to nothing is told to that manager, and only once. One that is Director
+// no more may not have been: the next one reads of it.
+const orders = ({ entries, team }: Tried, ways: readonly Way[]): string[] => {
   const ended = new Map<string, string>();
   for (const { body } of ofKind(entries, 'command.result')) {
     if (body.state !== 'started' && !ended.has(body.id)) ended.set(body.id, body.state);
   }
+  const last = ofKind(entries, 'setting').findLast(({ body }) => body.name === 'director')?.body
+    .value;
   return ofKind(entries, 'command').flatMap(({ body: { id, by } }) => {
     if (!by.startsWith('session:') || (ended.get(id) ?? 'done') === 'done') return [];
     const naming = ways.filter(
       (way) => isGiven(way) && (way.body.orders ?? []).some((one) => one.id === id),
     );
+    const isFormer = team.directors.some((one) => one !== last && by === `session:${one}`);
     const isRight =
-      naming.length === 1 && naming.every(({ session }) => by === `session:${session}`);
+      (naming.length === 1 || (isFormer && naming.length === 0)) &&
+      naming.every(({ session }) => by === `session:${session}`);
     return isRight ? [] : [`order ${id} of ${by} is told ${String(naming.length)} times`];
   });
 };

@@ -8,6 +8,7 @@ import { lookAlways } from './look-always.ts';
 import { runningBox } from './running-box.ts';
 import type { BoxOptions, RunningBox } from './start-box.ts';
 import { teamIn, type TeamWorld } from './team-world.ts';
+import { twoAgents } from './two-agents.ts';
 
 export interface GivingWorld extends Omit<TeamWorld, 'log'> {
   // The one that runs now.
@@ -23,6 +24,8 @@ export interface GivingWorld extends Omit<TeamWorld, 'log'> {
   readonly state: (session: string, state?: Partial<SessionState>) => void;
   // Its clock goes on by so much, and then comes the look of every few seconds.
   readonly pass: (time: number) => void;
+  // The computer sleeps for so long, and wakes.
+  readonly sleep: (time: number) => void;
   // The wakes of a session as they stand now, also those that came back, in the order that this was written.
   readonly wakes: (session?: string) => QueueItem[];
   // Until it was given so many, and is at rest again.
@@ -33,9 +36,12 @@ export interface GivingWorld extends Omit<TeamWorld, 'log'> {
 
 export const second = 1000;
 export const minute = 60 * second;
+// What its clock says at first.
+export const firstTime = 1_800_000_000_000;
 
 export interface GivingOptions extends Pick<ScriptedOptions, 'compact' | 'stop'> {
   readonly script?: Script;
+  // It throws if the agent cannot be used.
   readonly signIn?: () => SignInFound | 'no answer';
   // Before each start of an agent, by which it is of all. Left out, nothing holds it.
   readonly starting?: (attempt: number) => Promise<unknown>;
@@ -70,6 +76,10 @@ const noting = (
   }, more);
   return {
     ...inner,
+    signIn: async (place) => {
+      const found = await inner.signIn(place);
+      return found;
+    },
     start: async (start) => {
       starts += 1;
       await starting(starts);
@@ -93,20 +103,49 @@ const aTeam = ({ add, direct }: Pick<TeamWorld, 'add' | 'direct'>): [string, str
   return [boss, lead, add('its builder', lead)];
 };
 
+// The box, its clock and what moves both.
+type Moving = Pick<GivingWorld, 'box' | 'read' | 'pass' | 'sleep' | 'again'>;
+
+const movingBox = async (given: GivingOptions, options: BoxOptions): Promise<Moving> => {
+  let time = firstTime;
+  const read: string[] = [];
+  const agent = noting(read, given);
+  const now = (): number => time;
+  const start = (its: Parameters<typeof runningBox>[1] = {}): Promise<RunningBox> =>
+    runningBox(agent, { now, agents: twoAgents(agent), ...options, ...its });
+  let running = await start();
+  lookAlways(running);
+  const box = (): RunningBox => running;
+  return {
+    box,
+    read,
+    pass: (passed) => {
+      time += passed;
+      box().sessions.retry();
+    },
+    sleep: (slept) => {
+      time += slept;
+      box().sessions.woke();
+      box().sessions.look();
+    },
+    again: async (its = {}) => {
+      await box().sessions.close();
+      running = await start({ in: box().folder, ...its });
+      lookAlways(running);
+      running.sessions.look();
+    },
+  };
+};
+
 // A box with a clock that stands still, a Director, its Lead and a Builder of that one. What the Builder
 // reports is written by hand, and the Lead is given it.
 export const givingWorld = async (
   given: GivingOptions = {},
   options: BoxOptions = {},
 ): Promise<GivingWorld> => {
-  let time = 1_800_000_000_000;
-  const read: string[] = [];
-  const agent = noting(read, given);
-  const now = (): number => time;
-  let running = await runningBox(agent, { now, ...options });
-  lookAlways(running);
-  const box = (): RunningBox => running;
-  const team = teamIn(running.store);
+  const moving = await movingBox(given, options);
+  const { box } = moving;
+  const team = teamIn(box().store);
   const state: GivingWorld['state'] = (session, of = {}) => {
     box().store.append([write.state(session, of)]);
   };
@@ -115,20 +154,15 @@ export const givingWorld = async (
   const wakes = (session = lead): QueueItem[] => wakesIn(box(), session);
   return {
     ...team,
-    box,
+    ...moving,
     boss,
     lead,
     builder,
-    read,
     state,
     wakes,
     report: (id, its = {}, session = builder) => {
       box().store.append([write.report(session, id, its)]);
       box().sessions.look();
-    },
-    pass: (passed) => {
-      time += passed;
-      box().sessions.retry();
     },
     woken: (count, session = lead) =>
       box().until(
@@ -136,11 +170,5 @@ export const givingWorld = async (
           wakes(session).filter(({ status }) => status === 'given').length >= count &&
           box().state(session)?.doing === 'none',
       ),
-    again: async (its = {}) => {
-      await box().sessions.close();
-      running = await runningBox(agent, { in: box().folder, now, ...options, ...its });
-      lookAlways(running);
-      running.sessions.look();
-    },
   };
 };

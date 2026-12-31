@@ -7,6 +7,7 @@ import { refusingStore } from '../../test/refusing-store.ts';
 import { never, say } from '../../test/running-agent.ts';
 import { runningBox } from '../../test/running-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
+import type { RunningBox } from '../../test/start-box.ts';
 import { scriptedAgent } from '../agent/scripted-agent.ts';
 
 // What Flux itself reports is there once, also if fluxd ended meanwhile or could not write it.
@@ -52,6 +53,48 @@ test('fluxd ends in the middle: it carries on, and once that is cut as well some
   last.sessions.look();
   expect(last.state(session)?.why).toBe('cut');
   expect(told(last)).toEqual(['cut manager']);
+});
+
+const managed = (box: RunningBox): string => {
+  const { session, order } = managedIn(box);
+  order('wait');
+  return session;
+};
+
+test.each([
+  ['one with a manager hears that a report of the turn that was cut is lost', managed, true],
+  [
+    'one without a manager makes no reports, so it hears nothing of them',
+    (box: RunningBox): string => box.open('wait').session,
+    false,
+  ],
+])('%s', async (_, begins, isTold) => {
+  const agent = scriptedAgent(obeys);
+  const box = await runningBox(agent);
+  const session = begins(box);
+  await box.until(() => box.bodies('msg.agent', session).length > 0);
+  await box.sessions.close();
+  const next = await runningBox(agent, { in: box.folder });
+  next.sessions.look();
+  const told = (): string[] =>
+    next
+      .bodies('msg.user', session)
+      .filter(({ from }) => from === 'flux')
+      .map(({ text }) => text);
+  await next.until(() => told().length > 0);
+  expect(told()).toEqual([expect.stringContaining('look before you run it again')]);
+  expect(told()[0]?.includes('a report in that turn, it was not kept')).toBe(isTold);
+});
+
+test('told to go on after a turn that finished, it hears nothing of a report', async () => {
+  const box = await runningBox(scriptedAgent(obeys));
+  const { session, orderAll } = managedIn(box);
+  await orderAll('do it');
+  box.command('session.continue', {}, { to: session });
+  await box.turns(session, 2);
+  const text = box.bodies('msg.user', session).at(-1)?.text;
+  expect(text).toContain('The person wants you to go on.');
+  expect(text).not.toContain('it was not kept');
 });
 
 test('fluxd ends in the middle of a Stop: it is told by the next one', async () => {

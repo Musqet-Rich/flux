@@ -32,30 +32,13 @@ const started = async (state: Partial<SessionState> = {}, box = BOX): Promise<St
   return { ...world, lead, starting };
 };
 
-test('it waits for its part of the minute, and then it is due', async () => {
-  const { lead, starting, pass } = await started();
-  expect(starting.of(lead).do).toBe('look');
-  expect(starting.due()).toEqual([]);
-  pass(minute);
+test('it is due at once, and its place among all others is not for this to say', async () => {
+  const { lead, starting } = await started();
   expect(starting.due()).toEqual([lead]);
 });
 
-test('a clock that is put back does not hold it for longer', async () => {
-  const { lead, starting, pass } = await started();
-  expect(starting.of(lead).do).toBe('look');
-  pass(-60 * minute);
-  expect(starting.of(lead).do).toBe('wake');
-});
-
-test('one that waits for an account is spread when that comes, and not here too', async () => {
-  const { lead, starting } = await started({ run: 'waiting_for_account' });
-  expect(starting.of(lead).do).toBe('wake');
-});
-
 test('one of another box is not for this one to wake', async () => {
-  const { lead, starting, pass } = await started({}, 'other-box'.padEnd(22, '_'));
-  expect(starting.of(lead).do).toBe('look');
-  pass(minute);
+  const { lead, starting } = await started({}, 'other-box'.padEnd(22, '_'));
   expect(starting.of(lead).do).toBe('wake');
   expect(starting.due()).toEqual([]);
 });
