@@ -169,7 +169,10 @@ export class PretendRunner {
     if (this.compacting.next(session)) return;
     const { clock, pace, stream, tool, write } = this.#parts;
     const [first, ...rest] = this.#due(session);
-    if (first === undefined) return;
+    if (first === undefined) {
+      this.settled(session);
+      return;
+    }
     const steers = rest.filter(({ mode }) => mode === 'steer');
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
@@ -236,6 +239,15 @@ export class PretendRunner {
   // The owner stops what is deleted, and bringing it back does not start it (1-log, 3.7).
   deleted(session: string): void {
     if (this.#parts.sessions.isDeleted(session)) this.#parts.write(this.stop(session));
+  }
+
+  // Settled by hand, its agent ends once no turn runs and nothing waits, with what it had left running
+  // (4-session-life, 2.3).
+  settled(session: string): void {
+    const { sessions, write } = this.#parts;
+    const { doing, background } = sessions.state(session) ?? {};
+    if (doing !== 'none' || !background || this.#queued(session, 'waiting').length > 0) return;
+    if (sessions.team.isSettled(session)) write([this.state(session, { background: null })]);
   }
 
   // The entries that begin a turn, and the ids of what its agent reads first. Nothing goes in front of a

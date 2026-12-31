@@ -237,7 +237,13 @@ export class SessionRunner {
     return this.#isOver;
   }
 
-  // Its session is closed. Ends the agent and all that it left running, so nothing may be under way.
+  // Whether an agent of it runs, at work or not.
+  get hasAgent(): boolean {
+    return this.#process.session !== undefined;
+  }
+
+  // Its session is closed or settled by hand. Ends the agent and all that it left running, so nothing may be
+  // under way.
   // Resolves once they are gone, and never rejects.
   async letGo(): Promise<void> {
     this.#dropAgent();

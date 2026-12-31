@@ -53,6 +53,11 @@ export class PretendTeam {
     return teamRole.of(row, settings.resolve('director', this.#setting('director'), 'full'));
   }
 
+  // Whether it was settled by hand, and still is.
+  isSettled(session: string): boolean {
+    return this.#sessions.row(session).some((row) => isSettled(row));
+  }
+
   // Those that count for the limit.
   #openUnder(reportsTo: string): SessionRow[] {
     return this.#sessions.rows().filter((row) => row.reportsTo === reportsTo && isOpen(row));

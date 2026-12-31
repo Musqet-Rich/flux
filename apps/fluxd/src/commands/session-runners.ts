@@ -1,24 +1,13 @@
 import { agentHistory } from '../session/agent-history.ts';
 import { backgroundGone } from '../session/background-gone.ts';
-import { worktreeDue } from '../session/worktree-due.ts';
-import { leftOpen } from '../session/left-open.ts';
-import { type Away, type SessionLog, sessionLog } from '../session/session-log.ts';
+import { type Away, sessionLog } from '../session/session-log.ts';
 import type { AgentHere, SessionParts } from '../session/session-parts.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { sayNoAgent } from '../session/say-no-agent.ts';
 import { TeamWakes } from '../team/team-wakes.ts';
+import { hasMore } from './has-more.ts';
+import { isToEnd } from './is-to-end.ts';
 import { keepTrying } from './keep-trying.ts';
-
-// Whether anything is left to do in a session that no agent runs. If it is another box's, its runner
-// leaves it alone.
-const hasMore = (log: SessionLog): boolean => {
-  const { background, doing, afterTurn } = log.state() ?? {};
-  if (log.queue().length > 0 || background || doing === 'compact' || afterTurn?.compact)
-    return true;
-  if (worktreeDue.isDue(log, false)) return true;
-  const { turn, given } = leftOpen(log);
-  return turn !== undefined || given.length > 0;
-};
 
 const next = (runner: SessionRunner): void => {
   runner.next(true);
@@ -131,9 +120,11 @@ export class SessionRunners {
     this.#poking.again();
     this.#freeing.again();
     this.#makeDue();
-    for (const runner of this.#runners.values()) {
+    for (const [session, runner] of this.#runners) {
       this.#tryIt(() => {
         runner.next();
+        // What waits goes first, so that a new message keeps the agent.
+        if (isToEnd(this.#parts, session, runner)) void runner.letGo();
       });
     }
   }
