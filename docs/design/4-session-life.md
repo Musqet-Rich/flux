@@ -170,7 +170,15 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 
 **When it asks,** nothing carries on by itself: a paused or open turn is written as `cut`, and what was already in the queue is held. A session with work due goes to Needs you: "(Box) was away since (time). Go on?" One tap carries on and releases the queue. Messages sent since then run as usual.
 
-**Carry on** is one message from Flux: what stopped, which background work was lost, that an unfinished command may or may not have taken effect, then continue. A cut "carry on" goes to Needs you, so a crash loop costs two turns.
+**Carry on** is one message from Flux: what stopped, which background work was lost, that an unfinished command may or may not have taken effect, then continue. To a session that reports to another it also says that a report made in that turn was not kept (6-director, 3.3). A cut "carry on" goes to Needs you, so a crash loop costs two turns. After a start many carry on one after the other (6-director, 3.3).
+
+**Background work that is lost between two turns** is told to the agent in the same way, as no end of a turn would: its process ended while the session was at rest, with fluxd or by itself. The session begins a turn with that. Not if it is in Needs you, was stopped or was put away: then only a `note` says it. Nor if a message of the operator waits, which goes in its place.
+
+- One without an account is told once there is one. If a "carry on" waits already, that says it too.
+- If the last turn that it was given was such a "carry on" and ended less than an hour ago, it gets no other: it is in Needs you (`cut`), and its manager gets a report. Or an agent that always dies at rest would start its work again for ever.
+- However far apart they are, it gets at most 3 in a row, and then the same. The count starts anew once the operator or its manager writes, "Go on" is tapped, or a turn finishes on something else that it was given, such as a wake. A turn that the agent opens by itself, as when some of its work is over, counts neither way. So a session that nobody writes to stops after its third loss of work, and a restart of fluxd that ends such work counts as one.
+
+**Background work that is lost with a turn that was cut** is named by the "carry on" after it. If there is none, as after a Stop, a turn that failed or a second cut in a row, a `note` always names it. If the agent died before it had read what the turn was begun with, that message goes again, and the agent is told of the work in front of it as above: not if the operator wrote the message, nor after 3 in a row. Then only the note says it.
 
 ### 3.3 Steer and queue
 

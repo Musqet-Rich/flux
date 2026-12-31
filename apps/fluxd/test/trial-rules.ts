@@ -1,5 +1,6 @@
 import { ofKind } from './entries-in.ts';
 import { trialCauses } from './trial-causes.ts';
+import { trialGoesOn } from './trial-goes-on.ts';
 import { trialReports } from './trial-reports.ts';
 import { trialTold } from './trial-told.ts';
 import { handoverIn, isGiven, isWake, type Tried, type Way, waysOf } from './trial-ways.ts';
@@ -105,5 +106,6 @@ export const trialRules = (tried: Tried): string[] => {
     ...names(tried),
     ...turns(tried, ways),
     ...trialCauses(tried, ways),
+    ...trialGoesOn(tried),
   ];
 };

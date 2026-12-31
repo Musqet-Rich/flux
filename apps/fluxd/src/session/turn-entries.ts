@@ -73,6 +73,8 @@ export interface Cut {
   readonly usage?: readonly ModelUsage[] | undefined;
   // Under this id the agent is told to carry on, once what is held may go.
   readonly carryOn?: string | undefined;
+  // Without that, under this id the agent is told what it had left running before this turn.
+  readonly tellLost?: string | undefined;
 }
 
 const longestNote = 2000;
@@ -313,6 +315,10 @@ const stopping = (log: SessionLog): Draft[] => [log.change({ doing: 'stop' }), .
 const titlesOf = (log: SessionLog): string =>
   (log.state()?.background ?? []).map(({ title }) => title).join(', ');
 
+// The report of a turn is kept only if that turn finished.
+const notKept =
+  'If you had made a report in that turn, it was not kept, so make one again once you are done.';
+
 interface CarryOn {
   // What stopped the last turn.
   readonly why?: string | undefined;
@@ -322,25 +328,14 @@ interface CarryOn {
   readonly isHeld?: boolean;
 }
 
-// From Flux, and before all others (`queueOrder`).
-const carryOn = (
+// Before all others (`queueOrder`).
+const fromFlux = (
   log: SessionLog,
   id: string,
-  { why = 'Your last turn was stopped.', isGone, isHeld = false }: CarryOn,
+  isHeld: boolean,
+  words: readonly string[],
 ): Draft => {
-  const titles = isGone ? titlesOf(log) : '';
-  const { turn } = log.state() ?? {};
-  // Of one that ended in order the agent knows what it did. At a Stop it may lack the last answer.
-  const isDoubted = isGone || ['cut', 'failed', 'stopped'].includes(turn?.how ?? '');
-  const asked = turn && isDoubted ? log.askedIn(turn.id) : undefined;
-  const text = [
-    'This is from Flux.',
-    why,
-    ...(titles === '' ? [] : [`What you had left running has ended with it: ${titles}.`]),
-    ...(asked === undefined ? [] : [asked]),
-    'A command that was running may or may not have taken effect, so look before you run it again.',
-    folderMessage.goOn,
-  ].join(' ');
+  const text = ['This is from Flux.', ...words].join(' ');
   return log.entry('queue', {
     id,
     from: 'flux',
@@ -353,12 +348,61 @@ const carryOn = (
   });
 };
 
+const carryOn = (
+  log: SessionLog,
+  id: string,
+  { why = 'Your last turn was stopped.', isGone, isHeld = false }: CarryOn,
+): Draft => {
+  const titles = isGone ? titlesOf(log) : '';
+  const { turn } = log.state() ?? {};
+  // Of one that ended in order the agent knows what it did. At a Stop it may lack the last answer.
+  const isDoubted = isGone || ['cut', 'failed', 'stopped'].includes(turn?.how ?? '');
+  const asked = turn && isDoubted ? log.askedIn(turn.id) : undefined;
+  return fromFlux(log, id, isHeld, [
+    why,
+    ...(titles === '' ? [] : [`What you had left running has ended with it: ${titles}.`]),
+    ...(asked === undefined ? [] : [asked]),
+    'A command that was running may or may not have taken effect, so look before you run it again.',
+    ...(turn && turn.how !== 'finished' && log.isManaged() ? [notKept] : []),
+    folderMessage.goOn,
+  ]);
+};
+
+// The same if it was at rest, so there is no turn to go on with.
+const workLost = (log: SessionLog, id: string, isHeld = false): Draft =>
+  fromFlux(log, id, isHeld, [
+    `Your process ended after your last turn was over, and what you had left running has ended with it: ${titlesOf(log)}.`,
+    'It may or may not have taken effect. Look what came of it, start it again if it is still needed, and go on with what you wanted it for.',
+  ]);
+
+// A "carry on" that waits already, and that knew nothing of this.
+const alsoLost = (log: SessionLog, item: QueueItem): Draft => {
+  const { text = '', ...message } = item.message ?? {};
+  const more = `What you had left running has ended since: ${titlesOf(log)}.`;
+  return log.entry('queue', { ...item, message: { ...message, text: `${text} ${more}` } });
+};
+
 // What an agent had left running, and that ended with it.
 const lost = (log: SessionLog): Draft[] => {
   const titles = titlesOf(log);
   if (titles === '') return [];
   const text = 'The agent was ended, and with it what it had left running:';
   return [noteText(log, `${text} ${titles}`)];
+};
+
+// The same if that was in a turn after which no "carry on" says it. The person hears of it in any case, and
+// the agent if it did not even read what that turn was begun with.
+const lostInCut = (
+  log: SessionLog,
+  unread: readonly GivenMessage[],
+  { tellLost, hold }: Cut,
+): Draft[] => {
+  const drafts = lost(log);
+  if (drafts.length === 0 || tellLost === undefined) return drafts;
+  const back = unread.map(({ item, message }) => ({ ...item, turn: null, message }));
+  const told = [...log.queue(), ...back].find((one) => fluxItem.isOfItsWork(one));
+  const status = hold ? 'held' : 'waiting';
+  return [...drafts, told ? alsoLost(log, { ...told, status }) : workLost(log, tellLost, hold)];
 };
 
 // For a turn that the agent did not close itself, once its process is gone. Its history says what
@@ -387,7 +431,7 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
     ...(hold ? holdAll(log) : []),
     // In place of one that waited already, or it would be told twice.
     ...(next === undefined
-      ? []
+      ? lostInCut(log, unread, ending)
       : [
           ...ours.map((one) => drop(log, one)),
           carryOn(log, next, { why: text, isGone: true, isHeld: hold }),
@@ -430,5 +474,7 @@ export const turnEntries = {
   stopping,
   lost,
   carryOn,
+  workLost,
+  alsoLost,
   note: noteText,
 };

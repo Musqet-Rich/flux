@@ -17,6 +17,8 @@ export interface TrialRun {
   readonly dying: DyingStore;
   readonly pass: (time: number) => void;
   readonly steps: string[];
+  // The account of all is used up for so long.
+  readonly runOut: (time: number) => void;
 }
 
 const managers = ({ box, team }: TrialRun): string[] => [...teamNow(box().store, team).keys()];
@@ -24,7 +26,9 @@ const membersOf = ({ box, team }: TrialRun, manager: string): readonly string[] 
   teamNow(box().store, team).get(manager) ?? [];
 
 const isAtRest = ({ box }: TrialRun, session: string): boolean =>
-  box().state(session)?.doing === 'none' && box().queue(session).length === 0;
+  box().state(session)?.doing === 'none' &&
+  (box().state(session)?.background ?? []).length === 0 &&
+  box().queue(session).length === 0;
 
 // Managers that work on a wake now, or are about to get it.
 const wokenNow = (run: TrialRun): string[] =>
@@ -61,6 +65,22 @@ const stop = (run: TrialRun, one: string): void => {
   box().command('session.stop', { turn: turn.id }, { to: one, ...who });
 };
 
+const limitForAll = (run: TrialRun) => (): void => {
+  const { team, box, dying, steps, runOut } = run;
+  steps.push('all work, and the account is used up');
+  runOut(60 * second);
+  for (const one of team.all) if (!dying.isDead()) box().send(one, 'work');
+  kill(run, 60);
+};
+
+// It is at rest for a while before the kill, or not yet.
+const leaveWork = (run: TrialRun) => (): void => {
+  const { dice, team, box, steps } = run;
+  const one = dice.pick(team.all);
+  steps.push(`${one} leaves something running: ${box().send(one, 'leave it running')}`);
+  kill(run, 30);
+};
+
 // Somebody becomes the Director that is not, or for a while nobody is.
 const direct = ({ dice, team, box, steps }: TrialRun, mayBeNone: boolean): void => {
   const { store } = box();
@@ -68,6 +88,15 @@ const direct = ({ dice, team, box, steps }: TrialRun, mayBeNone: boolean): void 
   const next = mayBeNone && dice.below(4) === 0 ? null : dice.pick(others);
   steps.push(`the Director is ${String(next)}`);
   teamIn(store).direct(next);
+};
+
+// An order of a manager that comes to nothing.
+const orderLate = (run: TrialRun): void => {
+  const { dice, box, steps } = run;
+  const by = dice.pick(managers(run));
+  const to = dice.pick(membersOf(run, by));
+  steps.push(`a late order of ${by} to ${to}`);
+  box().command('session.stop', { turn: 'gone' }, { to, by: `session:${by}`, term: 1 });
 };
 
 const times = [5, 5, 20, 60, 120, 31 * 60];
@@ -103,12 +132,8 @@ const happen = (run: TrialRun): void => {
       steps.push(`${name} ${one}`);
       box().command(name, {}, { to: one });
     },
-    // An order of a manager that comes to nothing.
     () => {
-      const by = dice.pick(managers(run));
-      const to = dice.pick(membersOf(run, by));
-      steps.push(`a late order of ${by} to ${to}`);
-      box().command('session.stop', { turn: 'gone' }, { to, by: `session:${by}`, term: 1 });
+      orderLate(run);
     },
     () => {
       direct(run, true);
@@ -116,6 +141,9 @@ const happen = (run: TrialRun): void => {
     () => {
       kill(run, 12);
     },
+    // One limit for the whole team, and the kill can come in the row after it.
+    limitForAll(run),
+    leaveWork(run),
     // Right when wakes are given.
     () => {
       kill(run, 4);

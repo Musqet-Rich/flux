@@ -41,6 +41,8 @@ export interface Acting {
   readonly now: () => number;
   // Whose agent has this message.
   readonly sessionOf: (id: string) => string;
+  // Whether the account of all is used up, so that every turn ends with that.
+  readonly isOut: () => boolean;
   // Everybody does as asked from then on, and says so.
   readonly isCalm: () => boolean;
   // Of each message all that its agent got, by its id.
@@ -62,8 +64,9 @@ const failNow = 'fail now';
 
 // What each agent does with what it was given: works a while, writes orders if it leads somebody, and ends
 // in one of all the ways there are.
-export const trialScript = ({ dice, managers, now, sessionOf, isCalm, texts }: Acting): Script => {
-  let orders = 0;
+export const trialScript = (acting: Acting): Script => {
+  const { dice, managers, now, sessionOf, isOut, isCalm, texts } = acting;
+  let [orders, works] = [0, 0];
   const order = (session: string): Step[] => {
     const members = managers().get(session);
     if (members === undefined || dice.below(2) === 0) return [];
@@ -72,8 +75,17 @@ export const trialScript = ({ dice, managers, now, sessionOf, isCalm, texts }: A
     const mode = dice.pick(['queue', 'steer']);
     return [{ do: 'call', tool: 'flux_send', input: { to: dice.pick(members), message, mode } }];
   };
+  // Something that outlives the turn, and that a kill may end.
+  const leaves = (): Step => {
+    works += 1;
+    const until = rounds(dice.below(400));
+    return { do: 'background', id: `work-${String(works)}`, until, reply: done };
+  };
+  const limit = (): Step =>
+    over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt: now() + 3 * minute });
   const ends = (): readonly Step[] =>
     dice.pick([
+      () => [leaves(), ...done],
       () => done,
       () => done,
       () => [say('At it.'), report('progress', 'none')],
@@ -83,14 +95,16 @@ export const trialScript = ({ dice, managers, now, sessionOf, isCalm, texts }: A
       () => [{ do: 'crash' } as const],
       () => [{ do: 'crash', unsaved: true } as const],
       () => [broken],
-      () => [over({ how: 'out', why: 'limit', reason: 'No more.', resetsAt: now() + 3 * minute })],
+      () => [limit()],
     ])();
-  const works = (): Step => ({ do: 'wait', until: rounds(dice.below(12)) });
+  const waits = (): Step => ({ do: 'wait', until: rounds(dice.below(12)) });
   return (messages: readonly AgentMessage[]) => {
     for (const { id, text } of messages) texts.set(id, text);
     const [first] = messages;
     if (first?.text.includes(failNow) === true) return [broken];
     if (isCalm()) return done;
-    return [works(), ...order(sessionOf(first?.id ?? '')), works(), ...ends()];
+    if (first?.text.includes('leave it running') === true) return [leaves(), ...done];
+    if (isOut()) return [waits(), limit()];
+    return [waits(), ...order(sessionOf(first?.id ?? '')), waits(), ...ends()];
   };
 };

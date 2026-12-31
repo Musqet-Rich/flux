@@ -92,7 +92,7 @@ export class CurrentTurn {
     this.#parts = parts;
     this.#log = log;
     this.gate = new SignInGate(parts, here, log);
-    this.#leftRunning = new LeftRunning(log);
+    this.#leftRunning = new LeftRunning(parts, log);
     this.heard = new HeardInTurn({
       parts,
       log,
@@ -368,6 +368,8 @@ export class CurrentTurn {
     const isEnough = !away && turn.openedBy === 'carry_on';
     const mayCarryOn = how === 'cut' && cameOf === 'some' && !isEnough;
     const carryOn = mayCarryOn ? this.#parts.newId() : undefined;
+    const isUnread = how === 'cut' && cameOf === 'nothing';
+    const tellLost = isUnread ? this.#leftRunning.idToTell(given) : undefined;
     // Whoever wrote meanwhile wants it to go on, but may not know that a message was perhaps not
     // read. After a Stop that person did.
     const isNew = ({ id }: QueueItem): boolean => waited.every((one) => one.id !== id);
@@ -376,7 +378,7 @@ export class CurrentTurn {
       this.#log.waiting().some((item) => isNew(item));
     const goesOn = mayTryAgain || (mayCarryOn && !away);
     const hold = !goOn && !goesOn && !hasNew;
-    const ending = { how, text, given, history, hold, account, carryOn, away };
+    const ending = { how, text, given, history, hold, account, carryOn, tellLost, away };
     this.#leftRunning.usage.takeCut(account, (usage) => {
       this.write([
         ...turnEntries.cut(this.#log, turn, { ...ending, usage }),
@@ -390,10 +392,10 @@ export class CurrentTurn {
     this.#close(turn);
   }
 
-  // Its background work went with the process.
-  noBackground(): void {
+  // Its background work went with the process. `isTold`: no turn begins with that, so the agent is told.
+  noBackground(isTold = false): void {
     if (!this.#log.state()?.background) return;
-    this.write([...turnEntries.lost(this.#log), this.#leftRunning.entry([])]);
+    this.write(this.#leftRunning.lost(isTold));
   }
 
   // No process runs, and the next one hears nothing of what this one left.

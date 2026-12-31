@@ -105,7 +105,7 @@ export class AgentEvents {
   #exited(reason: string): void {
     const { isBusy, isStopping } = this.#its.current;
     if (!isBusy) {
-      this.#its.current.noBackground();
+      this.#its.current.noBackground(true);
       return;
     }
     const text = isStopping ? 'The agent did not stop, so all it had started was ended.' : reason;

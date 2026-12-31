@@ -6,14 +6,13 @@ import { messageOf } from './message-of.ts';
 import { type Judged, type Looked, type MayGo, type MustWait, SignInGate } from './sign-in-gate.ts';
 import { Steering, type SteeringParts } from './steering.ts';
 import { type GivenMessage, turnEntries } from './turn-entries.ts';
-import { type Wakes, WakeStep } from './wake-step.ts';
+import { type Dues, WakeStep } from './wake-step.ts';
 import { whyItWaits } from './why-it-waits.ts';
 
-export type { Wakes };
+export type { Dues };
 
-export interface TurnStartParts extends SteeringParts {
+export interface TurnStartParts extends SteeringParts, Dues {
   readonly compacting: CompactStep;
-  readonly wakes: Wakes;
   // Whether nothing may be written any more.
   readonly isOver: () => boolean;
   // Whether something could not be written, and has to be put right first.
@@ -86,9 +85,16 @@ export class TurnStart {
   }
 
   #mayLook(isAsked: boolean): boolean {
-    const isFree = this.#parts.current.gate.isDue(isAsked);
-    const item = this.#due();
-    return item && this.#wake.isOne(item) ? this.#wake.mayGo(isFree) : isFree;
+    const { current, log, row } = this.#parts;
+    if (!current.gate.isDue(isAsked)) return false;
+    const isHeld = row.isHeld(log.session) && this.#due() !== undefined && !this.#isAwaited();
+    this.#isAsked ||= isHeld && isAsked;
+    return !isHeld;
+  }
+
+  // The operator does not wait for other sessions.
+  #isAwaited(): boolean {
+    return this.#parts.log.waiting().some(({ from }) => from === 'operator');
   }
 
   #isReady(): boolean {
@@ -131,7 +137,7 @@ export class TurnStart {
       const verdict = current.judge(looked, process.agreed);
       if (verdict.go) {
         this.#isAsked = false;
-        await this.#goOn(verdict, looked);
+        if (this.#mayBegin()) await this.#goOn(verdict, looked);
         return;
       }
       this.#wait(verdict, looked);
@@ -139,6 +145,12 @@ export class TurnStart {
     } catch (error) {
       this.#parts.parts.trouble(error);
     }
+  }
+
+  // Who has an account may still have to wait for its place among all that got one just now.
+  #mayBegin(): boolean {
+    const { log, row } = this.#parts;
+    return this.#due() === undefined || this.#isAwaited() || row.mayBegin(log);
   }
 
   // Compacts first if that is due. The session looks again once it is over.
@@ -166,8 +178,9 @@ export class TurnStart {
 
   // Nothing was sent, and the message still waits.
   #wait({ state, entries, isManaged }: MustWait, { trouble, isUnusable }: Looked): void {
-    const { log, current, end } = this.#parts;
+    const { log, current, end, row } = this.#parts;
     if (isManaged) end();
+    if (state.run === 'waiting_for_account') row.refused(log.session);
     const change = { ...state, ...(isManaged && { background: null }) };
     // What is wrong with its agent the box says with that, and only for as long as it is so.
     const drafts = [
@@ -194,7 +207,9 @@ export class TurnStart {
     const entries = [...verdict.entries, ...lost, ...old.map((one) => turnEntries.drop(log, one))];
     const { note } = files;
     const given = current.begin({ ...verdict, item, entries, isStart, note, toKnow, beside });
-    if (given) await this.#give(given, { agreed, payer, looked }, isStart);
+    if (!given) return;
+    this.#parts.row.leave(log.session);
+    await this.#give(given, { agreed, payer, looked }, isStart);
   }
 
   async #give(given: GivenMessage, how: Judged, isStart: boolean, isFresh = false): Promise<void> {

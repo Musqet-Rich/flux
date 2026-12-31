@@ -89,7 +89,7 @@ If fluxd dies here: after 1, restart sees `out` and does 2 and 3 (for a found ke
 ### 3.4 Resets, and going back
 
 1. One minute after `out until`, and when it wakes, the box looks again.
-2. **Sessions waiting for an account** carry on by themselves (only as 4-session-life, 3.2 allows): on current if usable, else on next.
+2. **Sessions waiting for an account** carry on by themselves (only as 4-session-life, 3.2 allows): on current if usable, else on next. They begin one after the other, 5 seconds apart, and the last within a minute (6-director, 3.3).
 3. **Going back** means returning to current as soon as it is usable. Running turns finish first. With going back off, the box stays on the account in use until that runs out or reaches its limit. If the account in use is no longer current or next, the box leaves it before the next turn, whatever the two settings say: current if usable, else next, else none. The one exception is a box with no current set, for the subscription that the rule in section 2 gives. With no current set, next counts as usual, and going back means going back to the subscription that the rule in section 2 gives. The type of the account in use decides which setting counts:
 
    | In use                             | Setting that counts                        | Default                                     |

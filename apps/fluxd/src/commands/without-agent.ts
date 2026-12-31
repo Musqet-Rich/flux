@@ -49,7 +49,8 @@ export class WithoutAgent {
     const end = async (): Promise<void> => {
       try {
         await this.#parts.endLeftovers(session);
-        backgroundGone(this.#parts, session);
+        // Its agent may be to hear of that now, and nothing here runs it.
+        if (backgroundGone(this.#parts, session)) sayNoAgent(this.#parts, session);
       } catch (error) {
         this.#untidied.set(session, this.#parts.now());
         this.#parts.trouble(error);

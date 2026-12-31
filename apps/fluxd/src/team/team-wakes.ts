@@ -9,9 +9,6 @@ import type { Waiting } from './patience.ts';
 import { wakeOf } from './wake-of.ts';
 import type { WakeHolds, WhichWake } from './which-wake.ts';
 
-// After a start many can be due at once, and they are spread over this time.
-const spread = 60_000;
-
 // What is written all the time and tells nothing of whether a manager is to be woken.
 const saysNothing = new Set(['msg.agent', 'msg.user', 'msg.file', 'note', 'notes', 'box.info']);
 // Those that are about their own session, and so only about the managers above it.
@@ -67,10 +64,6 @@ export class TeamWakes {
   // What each leaves waiting, kept as long as what is asked of it.
   readonly #waiting = new Map<string, Waiting | undefined>();
   #teams: Teams | undefined;
-  // Those that were not looked at since the start.
-  #isNew = new Set<string>();
-  // Until when one that was due at the start waits for its turn.
-  readonly #held = new Map<string, number>();
 
   constructor(parts: Parts) {
     this.#parts = parts;
@@ -79,9 +72,7 @@ export class TeamWakes {
   // After a start or a wake of the computer.
   started(): void {
     this.#forget();
-    this.#held.clear();
     this.#parts.patience.started();
-    this.#isNew = new Set(this.#all.managers);
   }
 
   // What may read differently in the log now.
@@ -122,29 +113,14 @@ export class TeamWakes {
 
   of(session: string): WhichWake {
     if (!this.#all.managers.includes(session)) return nothing;
-    const now = this.#parts.now();
-    const what = this.#kept(session, now) ?? this.now(session);
-    if (what.do !== 'wake') {
-      this.#held.delete(session);
-      return what;
-    }
-    const until = this.#held.get(session) ?? now;
-    // A clock that was put back holds nothing up.
-    return until > now && until <= now + spread ? { do: 'look', at: until } : what;
+    return this.#kept(session, this.#parts.now()) ?? this.now(session);
   }
 
   // The same, asked anew: what a wake that begins this moment is to say.
   now(session: string): WhichWake {
-    const { now, log } = this.#parts;
-    const at = now();
+    const at = this.#parts.now();
     const what = wakeOf.now(this.#parts, session, at);
     this.#asked.set(session, { at, what });
-    // One without an account waits for that, and is spread when that comes.
-    const isFirst = this.#isNew.delete(session);
-    const run = log.values('session.state', session)[0]?.body.run;
-    if (isFirst && what.do === 'wake' && run !== 'waiting_for_account') {
-      this.#held.set(session, at + sessionLog(this.#parts, session).part * spread);
-    }
     return what;
   }
 

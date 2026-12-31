@@ -216,7 +216,9 @@ test('what was ended that way is not listed as running any more, and a note says
   expect(box.state(session)?.background).toHaveLength(1);
   resolve();
   await round();
-  expect(box.state(session)).toMatchObject({ run: 'finished', background: null });
+  // Its agent is to hear of that, and nothing here runs it.
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'no_agent', background: null });
+  expect(box.queue(session)).toMatchObject([{ from: 'flux', status: 'waiting' }]);
   expect(box.bodies('note', session)).toMatchObject([
     { text: expect.stringContaining('a server') },
   ]);
