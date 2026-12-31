@@ -39,3 +39,11 @@ test('bytes that are no text are refused', () => {
   bytes[6] = 0xff;
   expect(() => exactJson(bytes, 'This')).toThrow('This is not JSON');
 });
+
+test('the refusal says where it is written in another way, and nothing of it that a screen obeys', () => {
+  expect(() => read('{"a":[1,2, 3]}')).toThrow(
+    `This is not JSON as Docker writes it. At sign 10 it has "{\\"a\\":[1,2, 3]}", and not "{\\"a\\":[1,2,3]}".`,
+  );
+  expect(() => exactJson(indented(2), 'This', [0, 3])).toThrow('At sign 4 it has');
+  expect(() => read('{"a":"\\u001b[2J"} ')).toThrow(String.raw`\\u001b[2J`);
+});

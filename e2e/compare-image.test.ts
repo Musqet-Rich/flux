@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { askBuiltRelay } from '../scripts/ask-built-relay.ts';
 import { checkImage } from '../scripts/release/check-image.ts';
+import type { Registry } from '../scripts/release/open-registry.ts';
 import { serveImage } from './serve-image.ts';
 import { makeImage } from './test/make-image.ts';
 import { pushImage } from './test/push-image.ts';
+import { showImage } from './test/show-image.ts';
 
 // Whether the signer finds an image made by Docker, as the release workflow makes it, to be that of
 // this build, and one with a small change not. Run by `pnpm run e2e:image`. The image is served by a
@@ -17,24 +19,29 @@ const limit = { timeout: 180_000 };
 
 const built = () => askBuiltRelay(join(root, 'apps/relay/dist/relay.mjs'));
 
+// Another version of Docker may write another form. If one is refused, all of it is shown.
+const passes = async (t: TestContext, image: Registry, reference: string): Promise<void> => {
+  const { digest, type, bytes } = await image.manifest(reference);
+  t.diagnostic(`Docker wrote it as ${type}`);
+  try {
+    assert.equal(
+      await checkImage(root, await built(), reference, image),
+      `ghcr.io/musqet-rich/flux-relay-v3@${digest}`,
+    );
+  } catch (error) {
+    await showImage(t, image, bytes);
+    throw error;
+  }
+};
+
 await test('an image as the workflow makes it passes', limit, async (t) => {
   const image = await serveImage(t, makeImage.make(t));
-  const { digest } = await image.manifest('the-version');
-  assert.equal(
-    await checkImage(root, await built(), digest, image),
-    `ghcr.io/musqet-rich/flux-relay-v3@${digest}`,
-  );
+  await passes(t, image, (await image.manifest('the-version')).digest);
 });
 
 // `docker save` and `docker push` need not write the same manifest, and the pushed one counts.
 await test('what a real `docker push` sends passes', limit, async (t) => {
-  const image = await pushImage(t, makeImage.make(t), 'the-version');
-  const { digest, type } = await image.manifest('the-version');
-  t.diagnostic(`Docker pushed it as ${type}`);
-  assert.equal(
-    await checkImage(root, await built(), 'the-version', image),
-    `ghcr.io/musqet-rich/flux-relay-v3@${digest}`,
-  );
+  await passes(t, await pushImage(t, makeImage.make(t), 'the-version'), 'the-version');
 });
 
 const refuses = (what: string, line: string, message: RegExp) =>
