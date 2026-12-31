@@ -1,5 +1,6 @@
 import type { TeamWakes } from '../team/team-wakes.ts';
-import { leftOpen } from './left-open.ts';
+import { type IsLeft, leftOnce } from './left-once.ts';
+import { isLeftOpen } from './is-left-open.ts';
 import { type SessionLog, sessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 
@@ -44,12 +45,15 @@ export class StartRow {
     this.#parts = parts;
   }
 
-  // After a start or a wake of the computer.
-  started(): void {
+  // After a start or a wake of the computer. Gives whether the last fluxd left something open in a session, for
+  // whoever takes them up right after this: it is not read again of those that were looked at here.
+  started(): IsLeft {
+    const isLeft = leftOnce();
     this.#places.clear();
     this.#wanted.clear();
     this.#back = undefined;
-    this.#line(this.#those((log) => this.#hasToBegin(log)));
+    this.#line(this.#those((log) => this.#hasToBegin(log, isLeft)));
+    return isLeft;
   }
 
   // Whether it has a place that is still to come.
@@ -138,7 +142,7 @@ export class StartRow {
   }
 
   // Whether something begins in it by itself.
-  #hasToBegin(log: SessionLog): boolean {
+  #hasToBegin(log: SessionLog, isLeft: IsLeft = isLeftOpen): boolean {
     const { session } = log;
     if (!this.#parts.canRun(session) || !log.isOurs() || log.isDeleted() || isAwaited(log))
       return false;
@@ -147,7 +151,6 @@ export class StartRow {
     const { doing, run, background } = log.state() ?? {};
     // Its agent is told what became of that work.
     if (background && doing === 'none') return run === 'finished';
-    const { turn, given } = leftOpen(log);
-    return doing !== 'stop' && (turn !== undefined || given.length > 0);
+    return doing !== 'stop' && isLeft(log);
   }
 }

@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest';
 
 import { BOX } from '../../test/box-log.ts';
+import { countedLog } from '../../test/counted-log.ts';
 import { fullDisk } from '../../test/full-disk.ts';
 import { runningBox } from '../../test/running-box.ts';
 import { scriptedAgent } from '../agent/scripted-agent.ts';
@@ -67,4 +68,15 @@ test('of a session whose context was cleared it is the history that it goes on w
   box.command('session.clear', {}, { to: session });
   await box.sessions.renewHistories();
   expect(renewed).toEqual([box.state(session)?.history?.id]);
+});
+
+test('at a start the chat of a session at rest is read once, for the row and for what is left to do', async () => {
+  const box = await runningBox(agent);
+  const sessions = [box.open('one').session, box.open('two').session, box.open('three').session];
+  await Promise.all(sessions.map((one) => box.turns(one, 1)));
+  await box.sessions.close();
+  const { around, calls } = countedLog();
+  await runningBox(agent, { in: box.folder, around });
+  // The page with all of it, and the one before that, which is empty.
+  expect(calls().filter((one) => one.startsWith('page'))).toHaveLength(sessions.length * 2);
 });

@@ -23,6 +23,8 @@ export class SessionRunners {
   readonly #withoutAgent: WithoutAgent;
   // The box was away, and the person is asked before a session goes on.
   #away: Away | undefined;
+  // Only while all are taken up: after that it is another answer.
+  #isLeft: ReturnType<WhatIsDue['row']['started']> | undefined;
   readonly #due: WhatIsDue;
   readonly #notes: NotesKeeper;
   readonly #unwatch: () => void;
@@ -49,7 +51,7 @@ export class SessionRunners {
       });
     }, parts);
     this.#takingUp = keepTrying((session) => {
-      if (!hasMore(sessionLog(parts, session))) return;
+      if (!hasMore(sessionLog(parts, session), this.#isLeft)) return;
       const away = this.#away;
       this.#run(
         session,
@@ -97,9 +99,10 @@ export class SessionRunners {
   takeUp(away?: Away): void {
     this.#away = away;
     this.#due.wakes.started();
-    this.#due.row.started();
+    this.#isLeft = this.#due.row.started();
     this.#notes.started();
     for (const session of this.#sessions()) this.#takingUp.now(session);
+    this.#isLeft = undefined;
   }
 
   // Whether that is written for all of them. Only then a later start may take the box for one that was
