@@ -1,11 +1,18 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { detailsPage } from '../../test/details-page.ts';
 import type { DetailsPage } from '../../test/details-page.ts';
-import { idOf } from '../../test/made-row.ts';
+import { idOf, noon } from '../../test/made-row.ts';
 import { madeValue } from '../../test/made-value.ts';
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: noon });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const beside = { isRoomy: true };
 const costs = ({ seam }: DetailsPage): number => seam.line.asked('session.cost').length;
