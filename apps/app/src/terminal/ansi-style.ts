@@ -59,9 +59,12 @@ const chosen = ([sort, ...rest]: readonly number[]): { colour?: string; took: nu
   return { took: 0 };
 };
 
+// More numbers than any real code has. Terminals pass over the rest too.
+const mostNumbers = 64;
+
 // The style after the numbers of one code, such as `1;31`. Nothing is as good as 0.
 const after = (style: AnsiStyle, code: string): AnsiStyle => {
-  const numbers = code.split(';').map(Number);
+  const numbers = code.split(';', mostNumbers).map(Number);
   let now = style;
   while (numbers.length > 0) {
     const one = numbers.shift() ?? 0;

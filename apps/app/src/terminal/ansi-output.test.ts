@@ -47,6 +47,13 @@ test.each([
   expect(look(`${esc}[${code}mx`)).toEqual([['x', style]]);
 });
 
+test('of a code with very many numbers only the first count', () => {
+  expect(look(`${esc}[${'1;'.repeat(63)}31mx`)).toEqual([
+    ['x', { color: 'var(--ansi-1)', fontWeight: 'bold' }],
+  ]);
+  expect(look(`${esc}[${'1;'.repeat(100_000)}31mx`)).toEqual([['x', { fontWeight: 'bold' }]]);
+});
+
 test('a code works wherever it is cut in two, and stays out of the text', () => {
   const text = `a${esc}[31mb${esc}]8;;https://example.invalid\u0007c${esc}(Bd`;
   const cuts = Array.from({ length: text.length }, (_, at) => [text.slice(0, at), text.slice(at)]);
