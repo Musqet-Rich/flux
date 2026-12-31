@@ -8,6 +8,9 @@ export interface Steps {
   // then has the version before. In the end those who watch are told what changed.
   run: <T>(step: () => T) => T;
   watch: (listener: (change: Change) => void) => () => void;
+  // How often a step may have changed what is read of this session, since the log was opened. As long as
+  // that is the same, so is all that is read of it.
+  timesChanged: (session: string) => number;
 }
 
 // More than once only if the disk goes on damaging what is read.
@@ -15,6 +18,7 @@ const tries = 3;
 
 export const steps = (known: Facts, version: string): Steps => {
   const listeners = new Set<(change: Change) => void>();
+  const times = new Map<string, number>();
   const withoutDamaged = <T>(step: () => T, left: number): T => {
     try {
       return step();
@@ -24,15 +28,20 @@ export const steps = (known: Facts, version: string): Steps => {
       return withoutDamaged(step, left - 1);
     }
   };
+  const run: Steps['run'] = (step) => {
+    const result = withoutDamaged(step, tries);
+    const change = known.changes();
+    // Before anybody is told, as whoever hears of it reads.
+    for (const session of change.sessions) times.set(session, (times.get(session) ?? 0) + 1);
+    if (change.sessions.size + change.kinds.size > 0) {
+      for (const listener of listeners) listener(change);
+    }
+    return result;
+  };
   return {
-    run: (step) => {
-      const result = withoutDamaged(step, tries);
-      const change = known.changes();
-      if (change.sessions.size + change.kinds.size > 0) {
-        for (const listener of listeners) listener(change);
-      }
-      return result;
-    },
+    run,
+    // A step that was undone may have left something to be told.
+    timesChanged: (session) => run(() => times.get(session) ?? 0),
     watch: (listener) => {
       listeners.add(listener);
       return () => {

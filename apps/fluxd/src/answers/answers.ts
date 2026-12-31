@@ -4,13 +4,13 @@ import type { Live } from '../session/live.ts';
 import type { AppLineOptions } from './app-line.ts';
 import { AppLine } from './app-line.ts';
 import { boxPresences } from './box-presences.ts';
-import { changedRows } from './changed-rows.ts';
+import { keptRows } from './kept-rows.ts';
 import { LateSessions } from './late-sessions.ts';
 import type { ReadsFrom } from './reading.ts';
 import { SoFar } from './so-far.ts';
 import { valuesInForce } from './values-in-force.ts';
 
-export interface AnswersOptions extends ReadsFrom {
+export interface AnswersOptions extends Omit<ReadsFrom, 'rows'> {
   // As in the `box.info` of this box.
   version: string;
   features: readonly string[];
@@ -29,7 +29,7 @@ const mostKept = 32 * 1_048_576;
 // What this box says to the apps that are connected: answers, and by itself what is new
 // (2-messages-versions, 2.3 and 2.4).
 export class Answers {
-  readonly #options: AnswersOptions;
+  readonly #options: AnswersOptions & ReadsFrom;
   readonly #apps = new Set<AppLine>();
   readonly #soFar = new SoFar();
   // The last number of each log that was given to the apps.
@@ -40,8 +40,8 @@ export class Answers {
   readonly #late = new LateSessions();
 
   constructor(options: AnswersOptions) {
-    this.#options = options;
     const { store, members } = options;
+    this.#options = { ...options, rows: keptRows(store) };
     this.#given = new Map(Object.keys(store.held()).map((log) => [log, store.last(log)]));
     this.#boxes = new Set(this.#presences().map(({ box }) => box));
     store.watch((change) => {
@@ -58,7 +58,7 @@ export class Answers {
 
   // For the front door.
   readonly serve: Serve = (line) => {
-    const { version, features, now, warn, more } = this.#options;
+    const { version, features, rows, now, warn, more } = this.#options;
     const app = new AppLine({
       line,
       hello: { version, features: [...features], clock: now() },
@@ -66,9 +66,9 @@ export class Answers {
       soFar: (session) => this.#soFar.of(session),
       // Not of one that was deleted: whoever finds it in a search that is older has nothing to open.
       unlisted: (session) =>
-        changedRows(this.#options, new Set([session])).find(
-          ({ unlisted, deleted }) => unlisted === true && typeof deleted !== 'number',
-        ),
+        rows
+          .changed(new Set([session]), now())
+          .find(({ unlisted, deleted }) => unlisted === true && typeof deleted !== 'number'),
       isLate: (session) => this.#late.has(session),
       waits: () => {
         this.#limit(line.id);
@@ -121,7 +121,7 @@ export class Answers {
 
   // An entry goes before the row and the queue that follow from it.
   #changed({ logs, sessions, mended }: Change): void {
-    const { store } = this.#options;
+    const { store, rows, now } = this.#options;
     const late = mended.map(({ log, seq }) => store.shown(log, seq - 1, seq));
     for (const one of late) {
       // Before a wake go its reports, and those are not late in their own sessions.
@@ -143,7 +143,7 @@ export class Answers {
       return;
     }
     this.#tell([...late.flat(), ...fresh].map(({ text }) => text));
-    for (const row of changedRows(this.#options, sessions)) {
+    for (const row of rows.changed(sessions, now())) {
       for (const app of this.#apps) app.row(row);
     }
     for (const session of sessions) for (const app of this.#apps) app.queue(session);

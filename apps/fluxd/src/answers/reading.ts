@@ -4,10 +4,10 @@ import type { LogStore } from '../log/log-store.ts';
 import type { Members } from '../members/members.ts';
 import type { Holdings } from '../open-holdings.ts';
 import { inParts } from './in-parts.ts';
+import type { KeptRows } from './kept-rows.ts';
 import { longSettled } from './long-settled.ts';
 import { refusal as no } from './refusal.ts';
 import { sessionCost } from './session-cost.ts';
-import { sessionRows } from './session-rows.ts';
 import { valuesAnswer } from './values-answer.ts';
 
 // An answer in one or more parts, or why there is none. `later`: it takes a while, and the questions
@@ -24,6 +24,7 @@ export interface ReadsFrom {
   // This box.
   self: string;
   store: LogStore;
+  rows: KeptRows;
   members: Members;
   details: Pick<Holdings['details'], 'piece'>;
   attachments: Pick<Holdings['attachments'], 'piece' | 'put'>;
@@ -37,13 +38,15 @@ export interface ReadsFrom {
 // For so long a deleted one can be brought back (1-log, 3.7).
 const deletedFor = 7 * 24 * 60 * 60 * 1000;
 
-const list = ({ store, now }: ReadsFrom): Answered<'sessions.list'> => {
+const list = ({ rows: kept, now }: ReadsFrom): Answered<'sessions.list'> => {
   const time = now();
-  const rows = sessionRows(store).filter((row) =>
-    typeof row.deleted === 'number'
-      ? row.deleted + deletedFor > time
-      : longSettled(row, time).unlisted !== true,
-  );
+  const rows = kept
+    .all()
+    .filter((row) =>
+      typeof row.deleted === 'number'
+        ? row.deleted + deletedFor > time
+        : longSettled(row, time).unlisted !== true,
+    );
   return { parts: inParts(rows).map((sessions) => ({ sessions })) };
 };
 

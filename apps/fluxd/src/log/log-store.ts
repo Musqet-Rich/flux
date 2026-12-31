@@ -13,6 +13,7 @@ import type { Use } from './mend.ts';
 import { mend } from './mend.ts';
 import type { Reads } from './reads.ts';
 import { reads } from './reads.ts';
+import type { Steps } from './steps.ts';
 import { steps } from './steps.ts';
 import { writing } from './writing.ts';
 
@@ -84,6 +85,8 @@ export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   // whoever wrote takes the step for undone. If one of them writes, the others hear of that before
   // they hear of the step it answers. Gives what ends it.
   watch: (listener: (change: Change) => void) => () => void;
+  // See `Steps`.
+  timesChanged: Steps['timesChanged'];
   close: () => void;
 }
 
@@ -113,7 +116,7 @@ export const logStore = (options: LogOptions): LogStore => {
   const log = `${box}.${logName()}`;
   const clock = clocks(file, box, now);
   const holds = holding(file);
-  const { run, watch } = steps(known, version);
+  const { run, watch, timesChanged } = steps(known, version);
   const clean = cleanUp(file, known, clock.toOurs, { box, version, now });
   const { append, take } = writing({ file, known, log, version, now });
   return {
@@ -144,6 +147,7 @@ export const logStore = (options: LogOptions): LogStore => {
       });
     },
     watch,
+    timesChanged,
     close: () => {
       file.db.close();
     },
