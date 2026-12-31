@@ -56,6 +56,7 @@ const brings = (all: [from: string, needs: 'none' | 'manager'][], more: object =
   })),
   lacking: 0,
   orders: 0,
+  stuck: 0,
   ...more,
 });
 
@@ -89,6 +90,10 @@ test('a wake says how many reports, how many need somebody, and from whom', () =
   ).toBe('Flux: 2 reports. From 2 other sessions');
   expect(wakeText.wake(brings([], { orders: 2 }), false, names)).toBe(
     'Flux: 2 orders came to nothing',
+  );
+  expect(wakeText.wake(brings([], { stuck: 1 }), false, names)).toBe('Flux: 1 Lead gets nothing');
+  expect(wakeText.wake(brings([['lead', 'none']], { stuck: 2 }), false, names)).toBe(
+    'Flux: 2 Leads get nothing, 1 report. From “Docs”',
   );
 });
 

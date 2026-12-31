@@ -2,8 +2,7 @@ import type { SessionState } from '@flux/protocol';
 import { onTestFinished } from 'vitest';
 
 import type { LogStore } from '../src/log/log-store.ts';
-import type { SessionLog } from '../src/session/session-log.ts';
-import { sessionLog } from '../src/session/session-log.ts';
+import { type SessionLog, sessionLog } from '../src/session/session-log.ts';
 import type { SessionParts } from '../src/session/session-parts.ts';
 import { WorktreeStep } from '../src/session/worktree-step.ts';
 import { BOX, boxLog, type BoxLog } from './box-log.ts';
@@ -47,6 +46,11 @@ const partsWith = (
   repos,
   github: { ask: () => Promise.resolve('no_program') },
   features: [],
+  patience: {
+    started: () => {},
+    beat: () => [],
+    stuckSince: (one) => new Map<string, number>().get(one),
+  },
   endLeftovers: () => Promise.resolve(),
   hasCommand: (at) => commandsIn.has(at),
   live: () => {},

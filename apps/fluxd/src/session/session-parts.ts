@@ -6,6 +6,7 @@ import type { Notes } from '../notes/open-notes.ts';
 import type { Github } from '../pull-requests/open-github.ts';
 import type { PullRequestLooks } from '../pull-requests/pull-request-looks.ts';
 import type { Repos } from '../repos/open-repos.ts';
+import type { Patience } from '../team/patience.ts';
 import type { Live } from './live.ts';
 
 export interface AgentHere {
@@ -54,6 +55,8 @@ export interface SessionParts {
   readonly notes: Pick<Notes, 'path' | 'begin' | 'read'>;
   // What was last seen of pull requests, and a look at one that no session has.
   readonly pullRequests: Pick<PullRequestLooks, 'last' | 'look'>;
+  // Which managers of this box get nothing of what waits for them.
+  readonly patience: Pick<Patience, 'started' | 'beat' | 'stuckSince'>;
   // Something could not be written, so it was not done either. For the person at this box.
   readonly trouble: (error: unknown) => void;
   // To be asked before anything is given to an agent: nothing goes out before it is known how long the

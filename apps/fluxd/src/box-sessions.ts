@@ -26,6 +26,7 @@ export interface BoxSessionsOptions extends Pick<
   | 'hasCommand'
   | 'pullRequests'
   | 'github'
+  | 'patience'
   | 'now'
 > {
   // This box.

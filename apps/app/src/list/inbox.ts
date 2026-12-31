@@ -1,10 +1,10 @@
 import type { SessionRow } from '@flux/protocol';
+import { needsOperator } from '@flux/protocol';
 
 import type { SessionsView } from '../connection/session-list.ts';
 import { mayPlace } from './may-place.ts';
 import type { GroupName } from './group-of.ts';
 import { groupOf } from './group-of.ts';
-import { needsOperator } from './needs-operator.ts';
 import { placeKey } from './place-key.ts';
 import { sinceOf } from './since-of.ts';
 import type { RowNotes } from './row-line.ts';

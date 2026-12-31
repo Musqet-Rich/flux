@@ -56,6 +56,7 @@ test.each([
   ],
   ['one that is not here', ['r1'], [], {}, false],
   ['an order that came to nothing', [], [], { orders: named('o1') }, false],
+  ['a Lead that gets nothing', [], [], { stuck: [{ id: `${box}-lead` }] }, false],
 ])('a wake at rest asks nothing new: %s', (_name, names, held, more, isAtRest) => {
   expect(wakeOf(names, held, more)).toMatchObject({ kind: 'wake', isAtRest });
 });

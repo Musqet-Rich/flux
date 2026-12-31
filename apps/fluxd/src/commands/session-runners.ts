@@ -123,6 +123,9 @@ export class SessionRunners {
 
   // Those that wait only for a time, once that is over. Oftener than all that `next` does.
   retry(): void {
+    this.#tryIt(() => {
+      this.#wakes.beat();
+    });
     for (const runner of this.#makeDue())
       this.#tryIt(() => {
         runner.next();

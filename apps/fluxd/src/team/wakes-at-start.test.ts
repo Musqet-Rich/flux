@@ -26,8 +26,8 @@ const started = async (state: Partial<SessionState> = {}, box = BOX): Promise<St
   world.report(builder, 'one');
   // Reports that come together are told together, so it is due only a little later.
   world.pass(minute);
-  const { log, now } = world;
-  const starting = new TeamWakes({ box, log, now, attachments: { path } });
+  const { log, now, patience } = world;
+  const starting = new TeamWakes({ box, log, now, patience, attachments: { path } });
   starting.started();
   return { ...world, lead, starting };
 };

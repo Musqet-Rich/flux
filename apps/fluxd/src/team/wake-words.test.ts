@@ -41,9 +41,14 @@ test('an id that could be words of its own is left out', () => {
     now,
   );
   expect(text).toMatch(/^Report, just now, from the Builder "Fix it": question/u);
-  const rests = wakeWords.all({ orders: [], reports: [], more: { orders: 0, reports: 0 } }, [
-    { of: from(words), since: now, asks: words },
-  ]);
+  const rests = wakeWords.all(
+    { orders: [], reports: [], more: { orders: 0, reports: 0 } },
+    {
+      stuck: [],
+      resting: [{ of: from(words), since: now, asks: words }],
+      now,
+    },
+  );
   expect(rests).toBe('Still waiting for your answer:\n- Builder "Fix it"');
   expect(text + rests).not.toContain(words);
 });
@@ -56,7 +61,10 @@ test('of any other session the same words are shown', () => {
 });
 
 const more = (orders: number, reports: number): string =>
-  wakeWords.all({ orders: [], reports: [], more: { orders, reports } }, []);
+  wakeWords.all(
+    { orders: [], reports: [], more: { orders, reports } },
+    { stuck: [], resting: [], now },
+  );
 
 test('how many more wait', () => {
   expect(more(0, 0)).toBe('');
