@@ -6,6 +6,7 @@ const telling = ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'des
 const ownTools: ReadonlyMap<string, string> = new Map([
   ['mcp__flux__flux_worktree', 'Asked for its own worktree'],
   ['mcp__flux__flux_pr', 'Asked Flux about a pull request'],
+  ['mcp__flux__flux_push', 'Asked Flux to ring your phone'],
   ['mcp__flux__flux_read', 'Looked at its team'],
 ]);
 

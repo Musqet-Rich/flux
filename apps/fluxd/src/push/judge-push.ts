@@ -11,6 +11,8 @@ export interface JudgeOptions {
   since: number;
   whose: Whose;
   setting: Notifications;
+  // Its agent told the phone itself in its last turn what it wanted to be known.
+  hasTold?: boolean;
   now: number;
 }
 
@@ -57,13 +59,15 @@ const isSeen = ({ seen, stamps }: SessionRow, { turn }: SessionState, since: num
 // answer, what it needs is for the operator, but nobody asked to hear that it has finished.
 export const judgePush = (
   row: SessionRow,
-  { self, since, whose, setting, now }: JudgeOptions,
+  { self, since, whose, setting, hasTold = false, now }: JudgeOptions,
 ): 'nothing' | 'wait' | PushNotice => {
   const { session, state, owner, deleted } = row;
   if (!state || owner !== self) return 'nothing';
   if (typeof deleted === 'number' || whose === 'manager') return 'nothing';
   if (isSeen(row, state, since)) return 'nothing';
   const sorts = sortsOf(row, state).filter((one) => whose === 'operator' || one === 'needs-you');
+  // Nobody chose that it fails, so that is told in any case.
+  if (hasTold && (state.run === 'finished' || state.why === 'question')) return 'nothing';
   const sort = sorts.find((one) => setting[one] === true);
   if (sort === undefined) return 'nothing';
   // What only tells that something went well is no use hours later.

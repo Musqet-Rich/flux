@@ -530,8 +530,9 @@
     {
       "reader": "entry",
       "of": "note",
-      "good": { "text": "Cleared", "history": "h2" },
+      "good": { "text": "Cleared", "history": "h2", "push": "t1" },
       "bad": {
+        "push": ["a b", 5],
         "text": [5, null],
         "history": ["a b", 5]
       }
