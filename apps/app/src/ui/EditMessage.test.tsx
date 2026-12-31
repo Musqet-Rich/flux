@@ -139,6 +139,7 @@ test('nothing at all is no message, and Cancel leaves it as it was', () => {
   type(one, '  ');
   one.click('Save');
   expect(asked(one)).toEqual([]);
+  expect(queueText(one)).toContain('There is nothing to save. Write something, or cancel');
   one.click('Cancel');
   expect(queueText(one)).toContain('First');
 });

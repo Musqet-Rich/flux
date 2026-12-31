@@ -172,17 +172,60 @@ test('that the picked account costs per use is there before each start', () => {
 test('nothing begins before the box has said what it knows of its sign-in', () => {
   const one = newScreen({ leaves: 'values.list' });
   one.type('Message', 'Go');
+  // A press would come to nothing, so the button says that it cannot be used.
+  expect(one.button('Start').getAttribute('aria-disabled')).toBe('true');
+  expect(one.button('Start').previousElementSibling?.textContent).toBe('Waiting for your box');
   one.click('Start');
   expect(said(one)).toContain('Waiting for your box to say who pays.');
   expect(one.opens()).toEqual([]);
+  expect(one.field('Message').readOnly).toBe(false);
   one.box(() => {
     const boxes = [{ box: home, awake: true }];
     one.seam.line.answer(one.seam.line.last('values.list'), { entries: [], boxes });
   });
   expect(said(one)).toContain('it asks you first');
   expect(written(one)).toEqual(['Go', '']);
+  expect(one.button('Start').getAttribute('aria-disabled')).toBe('false');
+  expect(one.button('Start').previousElementSibling?.textContent).toBe('');
   one.click('Start');
   expect(one.opens()).toHaveLength(1);
+});
+
+// What a screen reader says of it after its name.
+const about = (one: NewPage, name: string): string => {
+  const ids = one.button(name).getAttribute('aria-describedby')?.split(' ') ?? [];
+  return ids.map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent).join(' ');
+};
+const isOff = (one: NewPage): string | null => one.button('Start').getAttribute('aria-disabled');
+
+test('Start stays usable while the line is away, and says why if the box then does not say who pays', () => {
+  const one = newScreen({ leaves: 'values.list' });
+  const lastAsked = (): Parameters<typeof one.seam.line.answer>[0] =>
+    one.seam.line.last('values.list');
+  const says = (): void => {
+    one.box(() => {
+      one.seam.line.answer(lastAsked(), { entries: [], boxes: [{ box: home, awake: true }] });
+    });
+  };
+  says();
+  one.type('Message', 'Go');
+  goAway(one);
+  expect(isOff(one)).toBe('false');
+  comeBack(one);
+  expect(isOff(one)).toBe('false');
+  one.box(() => {
+    one.seam.line.refuse(lastAsked(), 'failed');
+  });
+  expect(isOff(one)).toBe('true');
+  expect(about(one, 'Start')).toBe('Waiting for your box to say who pays.');
+  expect(one.field('Message').readOnly).toBe(false);
+  // It is asked again by itself.
+  one.box(() => {
+    vi.advanceTimersByTime(30_000);
+  });
+  says();
+  expect(isOff(one)).toBe('false');
+  expect(written(one)).toEqual(['Go', '']);
 });
 
 test('the boxes are there by name, one that is away cannot be chosen, and the first awake is meant', () => {

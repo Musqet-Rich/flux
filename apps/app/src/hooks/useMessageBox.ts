@@ -15,6 +15,8 @@ export interface WrittenParts {
   attach: FilesFor;
   // What is written is on its way and cannot be changed.
   isStill: boolean;
+  // It can be written, but not sent yet.
+  isWaiting: boolean;
   // Whether there was anything to send. `isOther`: the other way.
   send: (text: string, isOther: boolean) => boolean;
   ways: SendWays | undefined;
@@ -39,14 +41,14 @@ export interface Written extends HeldButton {
 
 // What is written in a message box with its files, and what sends it.
 export const useMessageBox = (parts: WrittenParts): Written => {
-  const { draft, attach, isStill, send, ways, toField } = parts;
+  const { draft, attach, isStill, isWaiting, send, ways, toField } = parts;
   const says = useId();
   const text = useWatched(draft);
   const files = useFiles(attach);
   const add = (more: readonly File[]): void => {
     if (!isStill) files.add(more);
   };
-  const isOff = isStill || !files.isReady;
+  const isOff = isStill || isWaiting || !files.isReady;
   const go = (isOther: boolean): void => {
     if (isOff) return;
     if (send(text, isOther)) draft.set('');

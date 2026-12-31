@@ -11,6 +11,12 @@
   color: var(--need);
   overflow-wrap: anywhere;
 }
+/* Why nothing can be sent yet, beside the button. */
+.cbox > .until {
+  flex: 1;
+  align-self: center;
+  text-align: end;
+}
 /* Files are held over the page. */
 .cbox.drop {
   border-color: var(--accent);
