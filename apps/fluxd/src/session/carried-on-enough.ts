@@ -1,6 +1,7 @@
 import { fluxItem } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
+import { sinceTurn } from '../team/since-turn.ts';
 import { whoStopped } from '../team/who-stopped.ts';
 import { isItsOwn } from './is-its-own.ts';
 import type { SessionLog } from './session-log.ts';
@@ -14,7 +15,7 @@ export const carriedOnEnough = (log: SessionLog, store: LogStore): boolean => {
   const word = whoStopped(store, log.session);
   const since = word?.did === 'started' ? word.at : 0;
   let count = 0;
-  for (const turn of store.turns(log.session).toReversed()) {
+  for (const turn of sinceTurn.ends(store, log.session)) {
     const { body, time } = turn;
     if (time < since) break;
     if (isItsOwn(turn)) continue;

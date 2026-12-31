@@ -34,7 +34,8 @@ interface BigTeam {
   readonly leads: readonly string[];
 }
 
-// A Director, 8 Leads and 64 Builders, each with a finished turn and a report that only informs.
+// A Director, 8 Leads and 64 Builders, each with a finished turn and a report that only informs. The first Lead
+// is woken for its Builders at rest. That is a whole turn, so of the others the log says that they were told.
 const bigTeam = async (): Promise<BigTeam> => {
   const counted = countedLog();
   const world = await givingWorld({}, { around: counted.around });
@@ -58,6 +59,14 @@ const bigTeam = async (): Promise<BigTeam> => {
       const body = { id: `r${String(at)}`, kind: 'progress', needs: 'none', status: 'At it.' };
       return { kind: 'report', session, term: 1, body } as const;
     }),
+    ...all.slice(1).map((session, at) => {
+      const reports = letters.map((_, nth) => ({
+        id: `r${String((at + 1) * letters.length + nth)}`,
+      }));
+      const its = { id: `told-${String(at)}`, from: 'flux', what: 'wake', reports };
+      const body = { ...its, mode: 'queue', status: 'given', message: null } as const;
+      return { kind: 'queue', session, term: 1, body } as const;
+    }),
   ]);
   await comeToRest(world);
   counted.calls();
@@ -71,14 +80,15 @@ const asked = (calls: readonly string[]): string[] => [
 
 test('a quiet team of 1, 8 and 64 writes nothing in an hour, and hardly reads', async () => {
   const { world, counted, leads: all } = await bigTeam();
-  // Each Lead was told once of its Builders at rest.
+  // Each Lead was told once of its Builders at rest, and then no more.
   expect(all.map((one) => world.wakes(one).length)).toEqual(all.map(() => 1));
   await looks(world, 720);
-  // At each look the runner of each manager sees what state it is in. That is all.
+  // Only the two that had a turn have a runner, and at each look that sees what state its session is in. That
+  // is all, also of the seven others.
   const calls = counted.calls();
-  expect(calls).toHaveLength(720 * 9);
+  expect(calls).toHaveLength(720 * 2);
   expect(new Set(calls)).toEqual(
-    new Set([world.boss, ...all].map((one) => `values session.state ${one}`)),
+    new Set([world.boss, world.lead].map((one) => `values session.state ${one}`)),
   );
 });
 
@@ -98,7 +108,11 @@ test('it asks again only of those above a session that something came of', async
   // Who leads whom may be another now.
   world.add('new', world.lead);
   await looks(world, 1);
-  expect(asked(counted.calls())).toHaveLength(9);
+  const calls = counted.calls();
+  expect(asked(calls)).toHaveLength(9);
+  // All sessions that ever were are read for all nine together: for who leads whom, for who is due, and for
+  // what each leaves waiting.
+  expect(calls.filter((one) => one === 'values session.created')).toHaveLength(3);
 });
 
 test('of a Lead that is settled nothing is asked at each look', async () => {

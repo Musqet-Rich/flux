@@ -35,7 +35,12 @@ const isNews = (item: Item): boolean =>
 
 // Whether the operator had stopped it by then, whatever anybody asked of it since.
 const wasStopped = (log: LogStore, session: string, stamp: number): boolean => {
-  const older = [...log.commandsTo(session)].filter((one) => one.stamp < stamp);
+  // Read only as far back as `stoppedBy` asks: over a month a Builder gets more than a thousand.
+  const older: ReturnType<LogStore['commandsTo']> = {
+    *[Symbol.iterator]() {
+      for (const one of log.commandsTo(session)) if (one.stamp < stamp) yield one;
+    },
+  };
   return stoppedBy({ ...log, commandsTo: () => older }, session) === 'operator';
 };
 
