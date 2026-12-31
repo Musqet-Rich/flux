@@ -109,7 +109,7 @@ const named = (reader: string): string[] => [
 ];
 
 test('there are such examples of every kind, topic and method, and every command that takes something', () => {
-  const none = ['box.update', 'session.clear', 'session.continue'];
+  const none = ['session.clear', 'session.continue'];
   const ofTerminal = ['terminal.run', 'terminal.stop'];
   const ofPairing = ['pairing.answer', 'pairing.cancel'];
   const anyRecord = [

@@ -72,7 +72,14 @@ const left = (box = network.harbour): Answered<'box.left'> => {
 // Everything in force that is not about a session, but for what notifications are signed with and
 // sent to.
 const values = ({ log, boxes, partSize }: AnswersFrom): Answered<'values.list'> => {
-  const kinds = ['setting', 'box.info', 'account', 'account.state', 'account.using'] as const;
+  const kinds = [
+    'setting',
+    'box.info',
+    'box.update',
+    'account',
+    'account.state',
+    'account.using',
+  ] as const;
   const texts = kinds.flatMap((kind) => log.inForce(kind).map((one) => textOf(one)));
   return {
     parts: inParts(texts, partSize).map((entries, at) => ({

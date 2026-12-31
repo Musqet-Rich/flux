@@ -1,3 +1,4 @@
+import { buildStamp } from '@flux/protocol';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -184,15 +185,35 @@ test('the first note of all is written at once, also if nobody is ever asked', a
 test('the mark of an update counts for one start', async () => {
   const { folder, clock, pass, noted } = await world((here) => {
     lastAwake(here).write(noon - minute);
-    lastAwake(here).markUpdate();
+    lastAwake(here).markUpdate(buildStamp.version);
   });
   expect(clock.asks('ask')).toBeUndefined();
   clock.up();
   // At once, though the note waits: a crash in the next minutes is no update.
-  expect(lastAwake(folder).isUpdate()).toBe(false);
+  expect(lastAwake(folder).hasMark()).toBe(false);
   expect(noted()).toBe(noon - minute);
   pass(minute);
   expect(awakeClock(folder, () => noon + minute).asks('ask')).toEqual({ since: noon - minute });
+});
+
+test('a sleep after an update is asked about like any other', async () => {
+  const { clock, pass } = await world((here) => {
+    lastAwake(here).write(noon - minute);
+    lastAwake(here).markUpdate(buildStamp.version);
+  });
+  expect(clock.asks('ask')).toBeUndefined();
+  clock.up();
+  pass(5 * minute, 0);
+  expect(clock.asks('ask')).toEqual({ since: noon - minute });
+});
+
+test('it is known that an update ended the last fluxd, also once its mark is gone', async () => {
+  const { folder, clock } = await world((here) => {
+    lastAwake(here).markUpdate(buildStamp.version);
+  });
+  clock.up();
+  expect(clock.isUpdated).toBe(true);
+  expect(awakeClock(folder).isUpdated).toBe(false);
 });
 
 test('a note that cannot be written is tried again in a minute', async () => {

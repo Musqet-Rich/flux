@@ -63,6 +63,11 @@ export interface SessionParts {
   // computer slept (4-session-life, 3.7). Nothing if it did not sleep. Else this resolves once every
   // session was looked at after it, and asked about if need be.
   readonly waking: () => Promise<void> | undefined;
+  // Whether no turn may begin, as fluxd is about to end for an update. What runs goes on, and what is sent
+  // waits.
+  readonly isPaused: () => boolean;
+  // Whether the last fluxd was ended by an update, and so was what it left open.
+  readonly isUpdated?: boolean;
   readonly now: () => number;
   // A uuid.
   readonly newId: () => string;

@@ -71,6 +71,7 @@ test('the kinds that count from a limited member are those of 3-security, 3.5, a
     'account.state',
     'account.using',
     'box.info',
+    'box.update',
     'choices',
     'command.result',
     'msg.agent',

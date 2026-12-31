@@ -1,4 +1,4 @@
-import type { SettingValues } from '@flux/protocol';
+import { buildStamp, type SettingValues } from '@flux/protocol';
 
 import type { Away } from '../session/session-log.ts';
 import { type LastAwake, lastAwake } from './last-awake.ts';
@@ -10,6 +10,8 @@ interface Parts {
   readonly now: () => number;
   // How long the processors of this computer have been there for, busy or idle: `processorTime`.
   readonly processors: () => number | undefined;
+  // Of this fluxd.
+  readonly version: string;
 }
 
 const second = 1000;
@@ -24,10 +26,14 @@ const longerThanANap = 10 * minute;
 
 // Knows how long this box was away, by the wall clock (4-session-life, 3.2 and 3.7).
 class Clock {
+  // Whether the last fluxd was ended by an update to this one.
+  readonly isUpdated: boolean;
   readonly #parts: Parts;
   // When it was last awake, as far as it is noted.
   #last: number | undefined;
   #hasMark: boolean;
+  // Whether it still counts.
+  #isUpdate: boolean;
   // Since when it is awake in one stretch, if it was too short yet to count.
   #napSince: number | undefined;
   // When the last call of `beat` was, and what the processors had counted then.
@@ -37,7 +43,9 @@ class Clock {
   constructor(parts: Parts) {
     this.#parts = parts;
     this.#last = parts.note.read();
-    this.#hasMark = parts.note.isUpdate();
+    this.#hasMark = parts.note.hasMark();
+    this.isUpdated = parts.note.isUpdate(parts.version);
+    this.#isUpdate = this.isUpdated;
   }
 
   // Whether to ask before anything goes on. To be called once after every start and every wake.
@@ -48,7 +56,7 @@ class Clock {
   asks(setting: SettingValues['away'] | null): Away | undefined {
     const last = this.#last;
     const now = this.#parts.now();
-    const isAsking = mustAsk({ setting, last, now, isUpdate: this.#hasMark });
+    const isAsking = mustAsk({ setting, last, now, isUpdate: this.#isUpdate });
     this.#napSince = isAsking || last === undefined ? undefined : now;
     return isAsking ? { since: last ?? null } : undefined;
   }
@@ -84,6 +92,7 @@ class Clock {
       // At once, and before any new note, or it would count for a crash as well.
       if (this.#hasMark) note.removeMark();
       this.#hasMark = false;
+      this.#isUpdate = false;
     } catch {
       return;
     }
@@ -111,11 +120,12 @@ class Clock {
   }
 }
 
-export type AwakeClock = Pick<Clock, 'asks' | 'beat' | 'up'>;
+export type AwakeClock = Pick<Clock, 'asks' | 'beat' | 'up' | 'isUpdated'>;
 
 // Of the box with this data folder.
 export const awakeClock = (
   folder: string,
   now: () => number = Date.now,
   processors = processorTime,
-): AwakeClock => new Clock({ note: lastAwake(folder), now, processors });
+  { version } = buildStamp,
+): AwakeClock => new Clock({ note: lastAwake(folder), now, processors, version });

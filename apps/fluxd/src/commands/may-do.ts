@@ -4,9 +4,12 @@ import { commands, features, ids } from '@flux/protocol';
 import { sessionLog } from '../session/session-log.ts';
 import type { SessionParts } from '../session/session-parts.ts';
 import { mayManage } from '../team/may-manage.ts';
+import type { Updating } from './box-update-command.ts';
 import type { CommandEntry } from './command-entry.ts';
 
 export interface CommandParts extends SessionParts {
+  // Nothing if this fluxd cannot be updated.
+  readonly updates?: Updating | undefined;
   // Whether the box that accepted it is a member, and the app that sent it was not removed.
   readonly isFromMember: (command: CommandEntry) => boolean;
   // Deletes what an agent of this box has kept under this id, whether or not that agent is still

@@ -20,6 +20,8 @@ test.each([
   'pull_request_open',
   'pull_request_unknown',
   'newer',
+  'under_way',
+  'not_updated',
 ])('what a manager was refused is said in words: %s', (code) => {
   expect(reasonOf(code)).not.toBe(reasonOf('from_later'));
   expect(reasonOf(code)).not.toContain('_');

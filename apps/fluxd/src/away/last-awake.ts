@@ -18,10 +18,13 @@ export interface LastAwake {
   readonly read: () => number | undefined;
   // Throws if it could not be written. The one before stays then.
   readonly write: (time: number) => void;
-  // Whether an update left its mark before it ended fluxd.
-  readonly isUpdate: () => boolean;
-  // Leaves it. Only for an update that has waited for all running turns.
-  readonly markUpdate: () => void;
+  // Whether an update left its mark before it ended fluxd, also a damaged one.
+  readonly hasMark: () => boolean;
+  // Whether that update was to this version. If another one starts, fluxd was ended before the switch, and
+  // nobody can say by what.
+  readonly isUpdate: (version: string) => boolean;
+  // Leaves it, right before the switch to this version.
+  readonly markUpdate: (version: string) => void;
   // Throws if it is still there.
   readonly removeMark: () => void;
 }
@@ -42,25 +45,30 @@ const replace = (path: string, text: string): void => {
   renameSync(fresh, path);
 };
 
+// One that cannot be read is as one that is not there.
+const textOf = (path: string): string => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return '';
+  }
+};
+
 export const lastAwake = (folder: string): LastAwake => {
   const note = join(folder, 'last-awake');
   const mark = join(folder, 'updating');
   return {
     read: () => {
-      let text = '';
-      try {
-        text = readFileSync(note, 'utf8');
-      } catch {
-        // As with one that is not there.
-      }
+      const text = textOf(note);
       return whole.test(text) ? Number(text) : undefined;
     },
     write: (time) => {
       replace(note, `${String(Math.max(0, Math.trunc(time)))}\n`);
     },
-    isUpdate: () => existsSync(mark),
-    markUpdate: () => {
-      replace(mark, '');
+    hasMark: () => existsSync(mark),
+    isUpdate: (version) => textOf(mark) === `${version}\n`,
+    markUpdate: (version) => {
+      replace(mark, `${version}\n`);
     },
     removeMark: () => {
       rmSync(mark, { force: true });

@@ -35,7 +35,11 @@ export const runCommand = async (
     const program = installedProgram(import.meta.filename);
     return serviceCommand.run(ofService, program, { ...at, launchd: launchdHere() });
   }
-  if (terminalCommand(args) === undefined) return undefined;
+  const command = terminalCommand(args);
+  if (command === undefined) return undefined;
+  if (command.type === 'update' && (at.env['FLUXD_SESSION'] ?? '') !== '') {
+    throw new StartError('an agent cannot update fluxd. Type this in a terminal of your own.');
+  }
   return terminalClient(dataFolder(at.env, at.home), args, {
     input: process.stdin,
     isPerson: process.stdin.isTTY && process.stdout.isTTY,

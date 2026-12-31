@@ -38,11 +38,14 @@ test('a write that fails throws, and leaves the note as it was', async () => {
 
 test('an update leaves a mark for the next fluxd', async () => {
   const folder = await tempFolder();
-  lastAwake(folder).markUpdate();
+  lastAwake(folder).markUpdate('3.0.1');
   const next = lastAwake(folder);
-  expect(next.isUpdate()).toBe(true);
+  expect(next.isUpdate('3.0.1')).toBe(true);
+  // The old one starts again, as fluxd was killed before the switch.
+  expect(next.isUpdate('3.0.0')).toBe(false);
+  expect(next.hasMark()).toBe(true);
   next.removeMark();
   // Twice is as good as once.
   next.removeMark();
-  expect(lastAwake(folder).isUpdate()).toBe(false);
+  expect(lastAwake(folder).hasMark()).toBe(false);
 });

@@ -33,7 +33,7 @@ export const runningWhole = async (
   return {
     end,
     again: (around = (it) => it) => {
-      const stop = runBox({
+      const { end: stop } = runBox({
         self: box.id,
         store: around(store),
         members: box.members,

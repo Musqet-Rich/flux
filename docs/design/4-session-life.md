@@ -165,7 +165,7 @@ A turn the agent opens itself, when background work ends or a steer came late, i
 | Always carry on              | It never asks                                                                                        |
 | Always ask                   | It asks however short the absence was, also after a crash of fluxd. **Not after an update of fluxd** |
 
-**Not built yet: an update by Flux itself.** Until then a restart for a new release counts like any other. Once it is there, **an update does not ask,** because fluxd waits for running turns before it restarts (2-messages-versions, 3.4). No work was cut, and asking would stop every session with a queue at each release. Before that restart fluxd leaves a mark on the box; the next start removes it, and it counts only if the last note is under 10 minutes old. With no mark, it asks.
+**An update of fluxd does not ask,** because fluxd waits for running turns before it restarts (2-messages-versions, 3.4), and asking would stop every session with a queue at each release. Right before the new version is put in force fluxd notes the time, also in its first ten minutes, and leaves a mark on the box, with that version in it. The next start removes it. It counts only if that version is the one that starts, and the last note is under 10 minutes old: a fluxd that was ended before the switch comes back as the old version, and that is asked about like any crash. A turn that the update did not wait for any longer was cut by it and not by a crash, so it carries on without a question too. With no mark, it asks.
 
 **"Always carry on" skips only the question.** The wait and the ownership check (both stage 5), the end time of each command and the rule on a cut "carry on" all stand.
 

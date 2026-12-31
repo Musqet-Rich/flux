@@ -66,6 +66,19 @@ test('a session in a repo gets its worktree first, and then its agent starts in 
   expect(box.bodies('msg.agent', session).map(({ text }) => text)).toEqual(['re: hello']);
 });
 
+test('none is begun while fluxd is about to end for an update, and then it is', async () => {
+  let isPaused = true;
+  const { box, asked, made } = await world({ isPaused: () => isPaused });
+  const { session } = box.open('hello', { repo });
+  await rounds();
+  expect(asked).toEqual([]);
+  isPaused = false;
+  box.sessions.look();
+  await box.until(() => asked.length === 1);
+  made('/a/worktree');
+  await box.turns(session, 1);
+});
+
 test('a folder is one to start in, unless a worktree of it is asked for', async () => {
   const { box, asked, folders, made } = await world();
   const own = { repo: { box: BOX, folder: box.folder } };

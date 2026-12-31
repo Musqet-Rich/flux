@@ -1,6 +1,6 @@
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { bundledFluxd } from '../test/bundled-fluxd.ts';
 import type { Running } from '../test/fluxd-program.ts';
@@ -16,6 +16,10 @@ let folder = '';
 beforeEach(async () => {
   home = await tempFolder();
   folder = join(home, 'data');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 const fluxd = (...args: readonly string[]): Running => program.run(home, folder, ...args);
@@ -152,6 +156,20 @@ test('Ctrl-C at `fluxd pair` ends the pairing, and the next one can open', async
   first.child.stdin.write('\u0003');
   await first.ended;
   expect(await typed('fluxd pair').until('Ctrl-C')).toContain('http://127.0.0.1:9/#');
+});
+
+test('only a person can update it, and one from a checkout says that it is one', async () => {
+  await started();
+  const piped = await fluxd('update').ended;
+  expect(piped).toMatchObject({ code: 1, out: '' });
+  expect(piped.error).toContain('only a person at a terminal can update fluxd');
+  const { code, out } = await typed('fluxd update').ended;
+  expect(code).toBe(1);
+  expect(out).toContain('it was not updated, and goes on as it is.');
+  vi.stubEnv('FLUXD_SESSION', 'one');
+  const agent = await typed('fluxd update --now').ended;
+  expect(agent.code).toBe(1);
+  expect(agent.out).toContain('an agent cannot update fluxd.');
 });
 
 test('what is no command gets the list of them', async () => {

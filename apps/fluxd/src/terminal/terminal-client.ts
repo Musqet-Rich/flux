@@ -132,6 +132,9 @@ export const terminalClient = (
     from.input.destroy();
     return Promise.resolve(1);
   };
+  if (!from.isPerson && terminalCommand(args)?.type === 'update') {
+    return fail('only a person at a terminal can update fluxd, without a pipe or a file.');
+  }
   if (!from.isPerson && !asksNothing(args)) {
     return fail(
       'this asks questions that only a person can answer. Run it at a terminal, without a pipe or a file for what it reads or writes.',

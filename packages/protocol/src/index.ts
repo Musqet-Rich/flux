@@ -45,6 +45,7 @@ export type {
   SessionMark,
   Setting,
 } from './network-bodies.ts';
+export type { BoxUpdate } from './box-update.ts';
 export type { OfferedAgent, OfferedModel, TestedWith } from './offered-agent.ts';
 export { offeredAgent } from './offered-agent.ts';
 export type { PairingNews, PairingQuestion } from './pairing-asks.ts';

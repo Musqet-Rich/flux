@@ -1,3 +1,5 @@
+import type { BoxUpdate } from './box-update.ts';
+import { boxUpdate } from './box-update.ts';
 import { features } from './features.ts';
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
@@ -116,6 +118,7 @@ export interface AccountState {
 export interface NetworkBodies {
   setting: Setting;
   'box.info': BoxInfo;
+  'box.update': BoxUpdate;
   'push.key': PushKey;
   'push.target': PushTarget;
   command: Command;
@@ -179,6 +182,7 @@ export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]
     relays: isAddresses,
     agents: isMaybe(isList(offeredAgent)),
   }),
+  'box.update': boxUpdate,
   'push.key': isShape<PushKey>({ public: isText(200), private: isText(200) }),
   'push.target': isShape<PushTarget>({
     app: ids.isMember,

@@ -27,6 +27,8 @@ export interface BoxSessionsOptions extends Pick<
   | 'pullRequests'
   | 'github'
   | 'patience'
+  | 'updates'
+  | 'isPaused'
   | 'now'
 > {
   // This box.
@@ -140,6 +142,7 @@ export const boxSessions = (options: BoxSessionsOptions): BoxSessions => {
       isFromMember: fromMember(self, members),
       trouble: troubles.say,
       waking: () => wakes.waking?.(),
+      isUpdated: awake.isUpdated,
       newId: () => crypto.randomUUID(),
     },
     awake,

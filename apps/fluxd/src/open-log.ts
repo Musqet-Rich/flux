@@ -39,13 +39,17 @@ interface Needs {
   members: Members;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
+  now?: () => number;
 }
 
 // The log of the box, once its members are loaded: which entries count depends on who is or was a
 // full box (3-security, 2.4).
-export const openLog = (folder: string, { box, version, members, warn }: Needs): BoxLog => {
+export const openLog = (
+  folder: string,
+  { box, version, members, warn, now = Date.now }: Needs,
+): BoxLog => {
   const isFull = (id: string): boolean => members.isFull(id);
-  const store = open(join(folder, 'log.db'), { box, version, isFull, say: warn });
+  const store = open(join(folder, 'log.db'), { box, version, isFull, say: warn, now });
   // At every start, so that it is not missed.
   if (store.putAside.length > 0) {
     const files = store.putAside.join(', ');

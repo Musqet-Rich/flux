@@ -93,6 +93,7 @@ const bodies: Record<EntryKind, Body> = {
   notes: ({ next }) => ({ text: next('What it knows ') }),
   setting: ({ dice }) => ({ name: 'send', value: dice.pick(['queue', 'steer']) }),
   'box.info': () => ({ version: '3.0.0', features: [] }),
+  'box.update': () => ({ state: 'newest' }),
   'push.key': () => ({ public: 'x', private: 'y' }),
   'push.target': () => ({ app: app.slice(4), target: null }),
   command: ({ session, next }) => ({
@@ -112,6 +113,7 @@ const bodies: Record<EntryKind, Body> = {
 const ofNetwork = new Set<EntryKind>([
   'setting',
   'box.info',
+  'box.update',
   'push.key',
   'push.target',
   'command',

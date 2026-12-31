@@ -202,6 +202,16 @@
       "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\"]"
     },
     {
+      "name": "an update that waits",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":120,\"stamp\":1120,\"time\":1798000000120,\"kind\":\"box.update\",\"body\":{\"state\":\"waiting\",\"version\":\"3.0.1\",\"checkedAt\":1798000000100,\"sessions\":[\"boxA-boxA_boxA-boxA_01-s1\"],\"until\":1798000600120}}",
+      "key": "[\"box.update\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
+    },
+    {
+      "name": "an update that failed",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":121,\"stamp\":1121,\"time\":1798000000121,\"kind\":\"box.update\",\"body\":{\"state\":\"failed\",\"version\":null,\"sessions\":null,\"until\":null,\"why\":\"The releases cannot be reached.\"}}",
+      "key": "[\"box.update\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
+    },
+    {
       "name": "the account a box is using",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":48,\"stamp\":1048,\"time\":1798000000048,\"kind\":\"account.using\",\"body\":{\"account\":\"org-1 a@example.com subscription\"}}",
       "key": "[\"account.using\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
