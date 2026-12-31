@@ -1,0 +1,17 @@
+{
+  "version": "2.0.3",
+  "files": [
+    {
+      "name": "flux-mcp.mjs",
+      "sha256": "d3ab3435a45b0c45c64141a3cd6bd90094a15ac7a1bb6e57ea368ae0f699cbc4"
+    },
+    {
+      "name": "flux-pi-extension.mjs",
+      "sha256": "ad86f5be93cd9d1acd785c9819b66e10d97cc2cbc4a4696f471f5056af21d048"
+    },
+    {
+      "name": "index.mjs",
+      "sha256": "5b01aad6738c0d889702b8761a5574b79dae3af3c7c5ca0ecbcb4bc100175b81"
+    }
+  ]
+}

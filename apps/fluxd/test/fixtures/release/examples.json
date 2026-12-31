@@ -1,0 +1,411 @@
+{
+  "about": "Signed releases of fluxd and how they read (ADR 0069), for every program that checks one. Made with a key for these examples alone, whose private half was never written down: a new example brings a file and a key of its own. One that is here never changes. \"spacesAfter\" is how many spaces follow the text of the manifest.",
+  "key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEArV+NNpcelQxRABLBhNQ6tcZqZ9qSd8CjVN5a+9UMr2E=\n-----END PUBLIC KEY-----\n",
+  "files": {
+    "fluxd.mjs": "console.log(\"fluxd\");\n",
+    "licences.txt": "A licence.\n"
+  },
+  "examples": [
+    {
+      "name": "a candidate",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "2TopY9Zbh8CLpTG5YVuq8gkgGDkMlAoUT8na/lUTb9kz/LDi0szDzSEACkNGxBzK53BJJ78tMQ7bk208N9qpBQ==\n",
+      "reads": "release"
+    },
+    {
+      "name": "a release, which needs no rcFormat",
+      "version": "3.0.0",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "c2GOiosLrqLdO1VDeYXEze+41NN9PQLL1aljhxOeHWWW8Ng0hmf7oNMXBWMhqw+mRJpM4YgQadGmuvOwfJq/Ag==\n",
+      "reads": "release"
+    },
+    {
+      "name": "fields and a file that a later release may add",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\",\n      \"later\": true\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"later.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ],\n  \"later\": {\n    \"more\": [\n      1\n    ]\n  }\n}\n",
+      "signature": "K+kYNXcrWWJfBpazibtogGUi7eAUC9ja5ASYTW5gAdps5FKyalgvtHbDa+CLrzTgjUdIhcuK1hENxTUgdz60BQ==\n",
+      "reads": "release"
+    },
+    {
+      "name": "white space up to the last byte that is allowed",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "spacesAfter": 65054,
+      "signature": "wpDW0hP5dYwLxTUPeNp3kOalnOtEPfwdeKaPb6I482+s/JZR1jmI+eFiCAAfrs452smA0VHyItJT9hqq4hpXDw==\n",
+      "reads": "release"
+    },
+    {
+      "name": "one byte more than is allowed",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "spacesAfter": 65055,
+      "signature": "DnX5YCVLUuSPHGdMnW1Z3V9TtVH1oiwrMXDmmvueWPeVhfOpsVj2x1lXGPil19z06egI3jXxjgyszzbpQnewDA==\n",
+      "reads": "too_large"
+    },
+    {
+      "name": "signed with another key",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "/BghUa+ELVmzMTAqEK1xo0hxKqlqNfRY2QJREhQT46O2DOCmoNPO5D/3HJi5Sxd8OYy+jQD9oTgklXXg4nkuBg==\n",
+      "reads": "bad_signature"
+    },
+    {
+      "name": "the signature of another manifest",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "QtlmG851Br7pEnA6INV3LBJU3Q3IuFqWg9kb4NeM+M3yWt1IFKcQZVsBtHKexEisQ15ChOpzC2/7l+DKAuuaAw==\n",
+      "reads": "bad_signature"
+    },
+    {
+      "name": "signed without the words in front",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "HVQ0GV4xotFoVcFbb5JE3TfWQJN+8HvDVrjJ/14Xj+T2yI7tbmSLQjYhi5GBCGC2qYB+/I1K4eHK66/1I++SAA==\n",
+      "reads": "bad_signature"
+    },
+    {
+      "name": "a signature that is too short",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "AAAA\n",
+      "reads": "bad_signature"
+    },
+    {
+      "name": "no signature",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "",
+      "reads": "bad_signature"
+    },
+    {
+      "name": "a signature without the end of its line",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "2TopY9Zbh8CLpTG5YVuq8gkgGDkMlAoUT8na/lUTb9kz/LDi0szDzSEACkNGxBzK53BJJ78tMQ7bk208N9qpBQ==",
+      "reads": "bad_signature"
+    },
+    {
+      "name": "a signature with more behind it",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "2TopY9Zbh8CLpTG5YVuq8gkgGDkMlAoUT8na/lUTb9kz/LDi0szDzSEACkNGxBzK53BJJ78tMQ7bk208N9qpBQ==\nA",
+      "reads": "too_large"
+    },
+    {
+      "name": "an older one, given for the one that was asked for",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.1\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "QtlmG851Br7pEnA6INV3LBJU3Q3IuFqWg9kb4NeM+M3yWt1IFKcQZVsBtHKexEisQ15ChOpzC2/7l+DKAuuaAw==\n",
+      "reads": "other_version"
+    },
+    {
+      "name": "a candidate, given for the release",
+      "version": "3.0.0",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "2TopY9Zbh8CLpTG5YVuq8gkgGDkMlAoUT8na/lUTb9kz/LDi0szDzSEACkNGxBzK53BJJ78tMQ7bk208N9qpBQ==\n",
+      "reads": "other_version"
+    },
+    {
+      "name": "a release, given for a candidate",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "w4NhL54Yovx52t2tTALe2dDyqKpKBarKnDUa5fimRvUC+BKdIFVPSt/FQoi3Gy3FMDhsqh1iZYHo2WTcIRM3BQ==\n",
+      "reads": "other_version"
+    },
+    {
+      "name": "no JSON",
+      "version": "3.0.0-rc.2",
+      "manifest": "not json {",
+      "signature": "ZDy6ygJoWzja+vnnQ5/sqgpRujzkHnlldUdVbqM+NDgcbOA4JJz4dH0WnY39rvGvVmX7gKAp6H7HcrvV13wgDw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a list",
+      "version": "3.0.0-rc.2",
+      "manifest": "[]\n",
+      "signature": "e0tBSpZHjyDZbsHAM/9gTz76z7RhSWBtutZcsSFcD/GwKz62NbPb+5zDHyTZzYR3UhaCT8iccv+uF+e3lPikAg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "no product",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "Q0s3jaC+x868e7rPiOttWBMQTqlqnVtzLaDfb/3FQoq44i+9HdZhhG0CR7CnL0UiCfJHneavboIU8pQJSSdOAQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "another product",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"relay\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "8OkYs0iuGL25go9b8RpuYzYVhvXQkzkOZXdp8PwssBVxGqEVemZiiEAbHhyO8gu7MBSX7jt14gfSnyZm2ilFBg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "product in capitals",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"Fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "R1RWxgqkHlXr7IzgDTpHH3X5yZvvzfWdna8qDjfBnYuVMFsLyvZWpTHbHZIMmrQSSK3wv5Cvg7UMtYVqU3RgDQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "all of it under __proto__",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\"__proto__\":{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}}\n",
+      "signature": "pFXqdpzwDBPYjw/7mWxsgtZRKQWczkED6kRPRLLmFOry5tHpLyH1NhysGSmM+qkbAYWj40waxbTNkHSm04wADw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "two versions",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"version\": \"3.0.0-rc.1\",\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "DDeCmw1RazEiX9uTRgBtN0hMnmFPUjtaATJOwxPC12LhopSFhzZ0qOsKH2RmzGBPmfFoZZKDqWC6Z/TmclcEAQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a version with a v",
+      "version": "v3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"v3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "uuUZ0T7yTmpBO0n2xU+3W7zDyU3xrxMfk+6IuxkHJDXmekK5ZvQF45fnjSyU9HafQIpq4t/yDv+/04qePlkpBg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a version of V2",
+      "version": "2.9.0",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"2.9.0\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "DEMHH0JZ3Ls9ASQnUNnGT3QJqqsPFWa/0QFvG4yDXHeWiIhstUuSHMTYy4mddeuEP6q4IJudXDBaWZ06pY1SAg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a build from a checkout",
+      "version": "3.0.0-dev.0",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-dev.0\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "jckptNQ4f7wQV+x7/wKZdDiY7YNCR/FDJcbQrSRXAPslFvKknydLY0i8hXt9L9uHLEIjxIL3ORRAR8h1Fdh5Bw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a candidate without its rcFormat",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "BcTFyDBQNcALMG1cuJJTH+2z5vzDxsCPIwN3DN64cGwWfC2dZPyyiUEtX/L3yg5ZD06q7eBexNAUkuMlgCHJCA==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "an rcFormat of nothing",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": null,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "Hp6+Wc28iwGBeHtkRAIaJJB5U5uOCe9G9j9Dnk/JMjA1tCd0H4i5nCmI+x9+0hq5SyNyjlJDNhtOZDn2NymEDw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "an rcFormat that is text",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": \"1\",\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "nBqaETtG4udOg4IxwZbKh6TWY8KbAOszXbLCt0OiOj8vGGBy5gC0hUhJZbFjkut6XvU6CBcrHaIeWHwg8AeoCQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a short commit",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "axV7b7xEJNTQoFGPYOA6IQOuukISnxn3bWfEgNTevI8osQD2irOVMk/txfn2q8pvrOdK801YXiPKano/jSixCw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a day that is not in the calendar",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-02-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "v+5qMcQKJM9PgVO8hKqX+WvCTSoUgRaRIhuzk+FHwb5r90HzI9o6vpRamXxjyD2UW6aHFQOBkHGGnc0u0uFLDQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a date in another form",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"31 January 2027\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "KgpFkkcmBZKCSST8uGwMF+UdJQWXEdG3HooJQwHNRIQq90o9vHcaPkBNaFadqbO6wN6gwzDeEfE90tuDwFMJBQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a Node without its last number",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "OyRZsYhuIeqcVblmoPfyDgOyByKQzLflSoBOM/FDktBzXrGcACa2PlHNFAzrYIUXchbEH+MTaw2Yal6f7vEPCg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "no files",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": []\n}\n",
+      "signature": "TXRTjGfunFuz9LRfSmkFmJlLtkxgUrSW61ZYgdomoorhfR1PT0nwb50OmsJyb/EfKa3CwLdCrbS06wcTyLA9DA==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "files that are no list",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": {}\n}\n",
+      "signature": "dx0yVSRN5tlnrzO4aGvOpvcWnDjwoPfQAW4BHN+oRyfj3Wu7QzLd8bfNhX5Fh10g5Mowes6Laf/NoM4BZn50BQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "without fluxd.mjs",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "JEdooE6QGF6pxUo1msh17BXVeSicXgnv8NRp0wJBeCislS5GcQ1b37/Z0TEJQPfyexDTnkjN8bWW16S4X7VBCw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file that is there twice",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    }\n  ]\n}\n",
+      "signature": "ETOfk4QQtLQrLy949Ht7QBMvLXxlvMdAq3Lc0/zTj1kx9L9m3OPPmlP5v8qZJGiHxRAKJSimTdR/qoiY8IcECg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "33 files",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"more-0.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-1.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-2.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-3.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-4.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-5.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-6.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-7.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-8.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-9.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-10.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-11.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-12.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-13.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-14.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-15.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-16.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-17.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-18.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-19.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-20.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-21.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-22.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-23.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-24.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-25.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-26.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-27.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-28.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-29.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    },\n    {\n      \"name\": \"more-30.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "jOcCrUCLaNH/zCPn9W3XJ5a6cwI1aVIL2ocoPuXumwIPjBUzXcJk4i5NF6O7X1UzHhXPeurcB7eDn3jF9+WbAg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a hash in capitals",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12A4E30C955252087D7F72D6BAB2A83315DBE897F7488EB8B023788C9095A110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "9rbJ2194C6MiSnOMLYT+sRm1/227t/dzcEoK9QRMYe83cy42eJnleG1qJFIeN/VjLxjyG3UVztBmErJ76VgCAw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a hash that is too short",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"2a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "2Lf/YPZxUlLs0BuJphFKFqy5XZQttD2IQ08EQma14Mefpgd3G2wK+c0vO8xN0BZHjauDKh/84GbAoFeb5Ir2Dw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "an empty file",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 0,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "xKcgXi5PWvxFQPhLXT4ZbNQ4/WNGtFi619qAROGL9m6BtLwSDRFDnNtkMo5CCltEFLrCeBPEPyelwBorJavUBA==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file without a size",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "3ok3B2FhX7W6LlEnOUfkLgDt70gvZFuY296Klq/ldbAzJATn8B0Ut/6PU1PtO0LTc00D+rA9hq3+SPjELDOZDQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file larger than is allowed",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 33554433,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    }\n  ]\n}\n",
+      "signature": "VM4x19LZOrkTzjNPbjNc29tTjnG2J4qHjd4FXarSI5zA8uWY2KCI3XvrzI+7WNcIiSAOijmsCCHvsFLVueogDw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"../fluxd.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"../fluxd.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "yH/2ib8x3H0Ykcj6FKjQ33nB+w4cc7niH1bcmzBWJ4/gZP+IxXrxQtw0T19PS89uI3d8bubcIlL+i2kBTXNlCA==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"/etc/fluxd.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"/etc/fluxd.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "hDl266djoHeEjPngWBc1PlvPLs9abGDtEvb8U8lB59hnCf3uSf/nQKOJqHWY4eshHkZ6iQrwoPd8YDqCXMbgAg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"a/fluxd.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"a/fluxd.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "L0jMtqiA6hJ+N+FFAdWuSzekutyglgFLC0XgKKqFzFF9cK+/tMDZu/4+m4r00F3w4bCfYH6R8Sywawx7EJXICg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"a\\\\fluxd.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"a\\\\fluxd.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "+TW+8+RJd78tId2JR1eCtdXqGX1kHR95xJisNJ8R9uz5MvGVIts3Yg8A4he8t4UVdKp39IK8TSsqkUCmuM1RBQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"..\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"..\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "rZSDPuA1e2cyV7mYs8CMvuuY1CHyB7J6Dn+ic1x33+lw4QnE223zzrQaC5H2KQ62BFb0KVm+iSXByrltu4bMDQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \".hidden\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \".hidden\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "oc5vmamWwCsDwd2OVUlsto52gRkwrzYBS9IPGLKyraq1hNdc+TedQ2v44952DqzR+IXHJUccEAscJLVKetsEAQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"ends.\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"ends.\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "Fa2OWjZYBC5buEnDkagAAYWbFgDTJv83bGKCjDaCgKu99CxOz3KwYYqa2+PwuS68VGIQFrtUwbUabLJwByLJDw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "w98LYroq2+wxEOzkB2Z9m43uPEDECfK+s+qrGfsTxziHZdln9G1maTVJM7u9iWKcnLzxGMNtEDnDXPrbvIPmDQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"Fluxd.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"Fluxd.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "iSgjPOgp9u557MSQQOwqI6+8D89OJfvVRsYwmD4L9A29NWCA3V7XFgGeatu1ISHftgjm+lflwoA8ZS9huLkdAw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"two words.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"two words.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "f0SAp2Xw1PBU0tPBGNL73jAgIyqBHzPB6uQ7u02+JNAktlo3bBwt2gy9IWX6RsjBJJhM7boJALaQc3Q3eRqIBQ==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"line\\n.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"line\\n.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "fUxUQlahnnB0Gogb69uyZ66eiXQA7kQz4bQPI92b9oeOwhEZK1Tgsxb5ZC4wCrNALQpzwumTSFMkrhfZb3/NDw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"65 letters\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "QL+iDwNh9nDiqKBwlAsAC7NWp2v6sM060K++3T5uBW8Ub1mCHffj6B0PO6Cu2qsP6x5A+UsC+JEfbziwHQvEBA==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"index.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"index.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "di1mWI3SzXWyLMqBb7v/qqnEdWcAlcYpU+zQfvdbj1oSlMdsMzFq79V5zIlERVYzPwvli/VE64/Bg2n/RZOfCg==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"flux-mcp.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"flux-mcp.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "bNczHuYvYKsiPxlLp8UVgOj9fQXcvEa0IL/rfPcOkjawJ79EfCB0ZPH7OZwPEdqnjXoTjufmBOpOeyaB8hdbDA==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"flux-pi-extension.mjs\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"flux-pi-extension.mjs\",\n      \"size\": 1,\n      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    }\n  ]\n}\n",
+      "signature": "DBj6ejfAsK66tXC/UvkVz/d/ndeYr8al9gGphza/jUP33tuwyIYe1m1K2Zr3SPuSsTSHh8mMHyOeonFPm5P+CQ==\n",
+      "reads": "malformed"
+    }
+  ]
+}
