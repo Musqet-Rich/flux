@@ -7,6 +7,8 @@ export interface Work {
   writes?: { name: string; text: string };
   // Whether it gives that file to the person, by the tool of Flux, before it answers.
   isGiven?: boolean;
+  // Its account is used up, so it does nothing.
+  isOut?: boolean;
   // What it says before that, each a message of its own.
   before?: readonly string[];
 }
@@ -29,6 +31,7 @@ echo made up
 const works: Record<string, (text: string) => Work> = {
   wait: (text) => ({ begins: 'until it is stopped', says: `begun: ${text}` }),
   work: (text) => ({ begins: 'until the next message', says: `begun: ${text}` }),
+  limit: () => ({ says: "You've hit your limit.", isOut: true }),
   show: () => ({ says: report }),
   ask: () => ({ says: 'It can be red or blue. Which one do you want?' }),
   count: () => ({

@@ -19,15 +19,17 @@ interface Props {
 export const SessionFacts = ({ parts, found, isAwake }: Props): ReactElement => {
   const cost = useSessionCost(parts, found);
   const team = useTeamFacts(parts, found.row);
+  // Its box is only asked once this is open. The line is there before the answer, or that would push down
+  // what stands below it, under a finger too.
+  const hasBegun = found.row.state?.turn?.id !== undefined;
+  // Such as after a first turn that the account did not let begin.
+  const none = cost?.isWhole === true ? 'Nothing yet' : 'Not known yet';
+  const spent = (cost && costText(cost.said)) ?? (hasBegun ? none : undefined);
   return (
     <>
       <SessionModel {...{ parts, found }} />
       <Facts
-        of={[
-          ...sessionFacts.place(found, isAwake),
-          { name: 'Cost', value: cost && costText(cost) },
-          ...team,
-        ]}
+        of={[...sessionFacts.place(found, isAwake), { name: 'Cost', value: spent }, ...team]}
       />
     </>
   );

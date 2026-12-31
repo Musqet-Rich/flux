@@ -168,9 +168,15 @@ test('the cost is asked when the fold is opened, and again when a turn is over',
   const one = detailsPage();
   expect(costs(one)).toBe(0);
   one.click('SessionLarge, on Harbour');
-  expect(one.text()).not.toContain('Cost');
+  // The answer brings no line of its own, so nothing below it moves.
+  const names = (): (string | null)[] =>
+    [...one.page.querySelectorAll('.foldin dt')].map(({ textContent }) => textContent);
+  const before = names();
+  expect(before).toContain('Cost');
+  expect(one.text()).toContain('CostNot known yet');
   await says(one, 1.5, []);
   expect(one.text()).toContain('Cost$1.50 at API prices');
+  expect(names()).toEqual(before);
   one.goesOn({ turn: { id: 'turn-2', openedBy: 'message' } });
   one.goesOn({ turn: { id: 'turn-2', openedBy: 'message', ended: 9 } });
   expect(costs(one)).toBe(3);
@@ -178,7 +184,7 @@ test('the cost is asked when the fold is opened, and again when a turn is over',
   expect(one.text()).toContain('and more for odd-1: price unknown');
 });
 
-test('a box that is too old for the cost leaves its line out', async () => {
+test('a cost that its box does not say is called not known yet', async () => {
   const one = detailsPage();
   one.click('SessionLarge, on Harbour');
   one.box(() => {
@@ -186,5 +192,16 @@ test('a box that is too old for the cost leaves its line out', async () => {
   });
   await one.settled();
   expect(one.text()).toContain('BoxHarbour');
-  expect(one.text()).not.toContain('Cost');
+  expect(one.text()).toContain('CostNot known yet');
+});
+
+test('nothing used is said only once no turn is under way', async () => {
+  const one = detailsPage({ turn: { id: 'turn-1', openedBy: 'message' } });
+  one.click('SessionLarge, on Harbour');
+  await says(one, null, []);
+  expect(one.text()).toContain('CostNot known yet');
+  one.goesOn({ turn: { id: 'turn-1', openedBy: 'message', ended: 9 } });
+  expect(one.text()).toContain('CostNot known yet');
+  await says(one, null, []);
+  expect(one.text()).toContain('CostNothing yet');
 });

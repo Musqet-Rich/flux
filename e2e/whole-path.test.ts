@@ -167,9 +167,11 @@ const isWhole = async (page: Page, read: MadeUpBox['read'], project: string): Pr
     'five',
     'six',
   ]);
+  const all = await read();
+  // All in the one session.
   assert.deepEqual(
-    await read(),
-    given.map((text) => ({ folder: project, text })),
+    all,
+    given.map((text) => ({ session: all[0]?.session, folder: project, text })),
   );
 };
 

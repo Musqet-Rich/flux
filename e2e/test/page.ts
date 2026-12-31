@@ -22,11 +22,15 @@ export interface Page {
   // Presses the button with this text or name, or else one that begins with it, once it can be used,
   // stands still and nothing covers it.
   press: (button: string) => Promise<void>;
+  // How far down this button stands, in pixels.
+  topOf: (button: string) => Promise<number>;
   // Presses the first, and then where the other one is while the screens still slide.
   slip: (button: string, onto: string) => Promise<void>;
   // The same as `press` for a button that answers a question: it counts only once that could be read.
   decide: (button: string) => Promise<void>;
-  // Writes in the field with this name.
+  // Waits until the keyboard is at what has this text or name, or one that begins with it.
+  isAt: (control: string) => Promise<void>;
+  // Writes in the field with this name, in place of what is there.
   write: (field: string, text: string) => Promise<void>;
   // Picks what begins with this in the list with this name, as soon as it is there.
   choose: (list: string, option: string) => Promise<void>;
@@ -131,34 +135,60 @@ const until = async <T>(browser: Browser, what: string, expression: string): Pro
   throw new TypeError(`never there: ${what}. The page shows:\n${looked.shown}`);
 };
 
-const pressAt = async ({ ask, isTouched }: Browser, at: object): Promise<void> => {
+type Finger = 'start' | 'end' | 'cancel';
+
+// A finger or the mouse, whichever this size is used with. A mouse button that is let go elsewhere
+// presses nothing, which is how a person takes a press back.
+const pointer = async (
+  { ask, isTouched }: Browser,
+  does: Finger,
+  at: object = {},
+): Promise<void> => {
   if (isTouched) {
-    await ask('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-    await ask('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const type = { start: 'touchStart', end: 'touchEnd', cancel: 'touchCancel' }[does];
+    await ask('Input.dispatchTouchEvent', { type, touchPoints: does === 'start' ? [at] : [] });
     return;
   }
-  const mouse = { ...at, button: 'left', clickCount: 1 };
-  await ask('Input.dispatchMouseEvent', { type: 'mousePressed', ...mouse });
-  await ask('Input.dispatchMouseEvent', { type: 'mouseReleased', ...mouse });
+  const type = does === 'start' ? 'mousePressed' : 'mouseReleased';
+  const place = does === 'cancel' ? { x: 0, y: 0 } : at;
+  await ask('Input.dispatchMouseEvent', { type, ...place, button: 'left', clickCount: 1 });
 };
 
-// Where to touch, and from then on what is touched.
-const aim = (selector: string, name: string): string => `(() => {
+const pressAt = async (browser: Browser, at: object): Promise<void> => {
+  await pointer(browser, 'start', at);
+  await pointer(browser, 'end', at);
+};
+
+// Where to press, and from then on what is pressed.
+const aim = (selector: string, name: string, heard: string): string => `(() => {
   const at = ${middleOf(selector, name)};
   if (!at) return undefined;
-  Object.assign(window, { aimedAt: window.stoodAt.one, touched: undefined });
-  document.addEventListener('touchstart', ({ target, timeStamp }) => (window.touched = { target, timeStamp }), { capture: true, once: true });
+  const one = window.stoodAt.one;
+  Object.assign(window, { aimedAt: one, touched: undefined, isMissed: false });
+  document.addEventListener('click', ({ target }) => (window.isMissed = !one.contains(target)), { capture: true, once: true });
+  document.addEventListener('${heard}', ({ target, timeStamp }) => (window.touched = { target, timeStamp }), { capture: true, once: true });
   return at;
 })()`;
 
-// A button that a finger misses more often than this cannot be used by a person either.
+// A button that a person misses more often than this cannot be used.
 const tries = 5;
 // In milliseconds. Half a second is a long press, which a busy machine must not make of a tap.
 const isTap = 400;
 
-// As a person does: what moved away before the finger came down is not pressed but looked for again.
-// Once the finger is on it, the press has to count, whatever moves.
-const tap = async (
+// What moves between the two halves of a click of the mouse gets no click, and neither does what is there
+// then. A page that was left by it was not missed.
+const isMissed = async (browser: Browser): Promise<boolean> => {
+  try {
+    return !browser.isTouched && (await evaluate<boolean>(browser, 'window.isMissed === true'));
+  } catch (error) {
+    if (isLeft(error)) return false;
+    throw error;
+  }
+};
+
+// As a person does: what moved away before the finger or the mouse came down is not pressed but looked
+// for again. Once it is pressed, the press has to count, whatever moves.
+const click = async (
   browser: Browser,
   selector: string,
   name: string,
@@ -166,21 +196,21 @@ const tap = async (
 ): Promise<void> => {
   if (left === 0)
     throw new TypeError(`"${name}" was missed, or held too long, ${String(tries)} times`);
-  const { ask } = browser;
-  const at = await until<object>(browser, `"${name}"`, aim(selector, name));
-  await ask('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  const heard = browser.isTouched ? 'touchstart' : 'mousedown';
+  const at = await until<object>(browser, `"${name}"`, aim(selector, name, heard));
+  await pointer(browser, 'start', at);
   const touched = `window.touched && {
     isIt: window.aimedAt.contains(window.touched.target) && performance.now() - window.touched.timeStamp < ${isTap},
   }`;
-  const { isIt } = await until<{ isIt: boolean }>(browser, 'the touch', touched);
-  const type = isIt ? 'touchEnd' : 'touchCancel';
-  await ask('Input.dispatchTouchEvent', { type, touchPoints: [] });
-  if (!isIt) await tap(browser, selector, name, left - 1);
-};
-
-const click = async (browser: Browser, selector: string, name: string): Promise<void> => {
-  if (browser.isTouched) await tap(browser, selector, name);
-  else await pressAt(browser, await until<object>(browser, `"${name}"`, middleOf(selector, name)));
+  const { isIt } = await until<{ isIt: boolean }>(browser, 'the press', touched);
+  await pointer(browser, isIt ? 'end' : 'cancel', at);
+  if (isIt && !(await isMissed(browser))) return;
+  // A person would have noticed.
+  if (!browser.isTouched)
+    browser.note(
+      `"${name}" moved away under the mouse, or was held too long, and is pressed again`,
+    );
+  await click(browser, selector, name, left - 1);
 };
 
 // Half of the way, for as long as it takes to look and to press.
@@ -251,9 +281,9 @@ const leave = async (browser: Browser, method: string, params: object): Promise<
   await until(browser, 'a new page', '!window.isOld');
 };
 
-export const openPage = (browser: Browser): Page => ({
-  open: (url) => leave(browser, 'Page.navigate', { url }),
-  reload: () => leave(browser, 'Page.reload', {}),
+type Waits = Pick<Page, 'shows' | 'sees' | 'hides' | 'lacks' | 'isAt'>;
+
+const waits = (browser: Browser): Waits => ({
   shows: async (text) => {
     await until(browser, `"${text}"`, `document.body?.innerText.includes(${JSON.stringify(text)})`);
   },
@@ -273,11 +303,28 @@ export const openPage = (browser: Browser): Page => ({
     const isGone = `!document.querySelector(${JSON.stringify(selector)})`;
     await until(browser, `a page without ${selector}`, isGone);
   },
+  isAt: async (control) => {
+    const isThere = `${named('button, a, input, textarea, h2, [tabindex]', control)}.includes(document.activeElement)`;
+    const isAt = `document.activeElement.outerHTML.slice(0, 200)`;
+    await until(browser, `the keyboard at "${control}"`, isThere).catch(async (error: unknown) => {
+      throw new TypeError(`it is at ${await evaluate<string>(browser, isAt)}`, { cause: error });
+    });
+  },
+});
+
+export const openPage = (browser: Browser): Page => ({
+  ...waits(browser),
+  open: (url) => leave(browser, 'Page.navigate', { url }),
+  reload: () => leave(browser, 'Page.reload', {}),
   reach: async (selector) => {
     const isReached = `[...document.querySelectorAll('${selector}')].slice(0, 1).map((one) => (one.scrollIntoView({ block: 'center' }), true))[0]`;
     await until(browser, selector, isReached);
   },
   press: (button) => click(browser, 'button', button),
+  topOf: async (button) => {
+    const top = `${named('button', button)}.map((one) => ({ top: one.getBoundingClientRect().top }))[0]`;
+    return (await until<{ top: number }>(browser, `"${button}"`, top)).top;
+  },
   slip: (button, onto) => slip(browser, button, onto),
   decide: async (button) => {
     await evaluate(browser, '(window.readSince = undefined)');
@@ -291,6 +338,8 @@ export const openPage = (browser: Browser): Page => ({
   download: (button, name) => download(browser, button, name),
   write: async (field, text) => {
     await click(browser, 'textarea, input', field);
+    // What stands there already goes.
+    await evaluate(browser, '(document.activeElement.select(), true)');
     await browser.ask('Input.insertText', { text });
     const isThere = `document.activeElement.value === ${JSON.stringify(text)}`;
     await until(browser, `"${text}" in its field`, isThere);

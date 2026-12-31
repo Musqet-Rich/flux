@@ -21,8 +21,9 @@ interface Props {
 const Settle = ({
   parts: { places },
   found,
+  hasQueue,
   released,
-}: Pick<Props, 'parts' | 'found' | 'released'>): ReactElement | null => {
+}: Pick<Props, 'parts' | 'found' | 'hasQueue' | 'released'>): ReactElement | null => {
   const { row, standing, stands, canPutAway } = found;
   if (
     !canPutAway ||
@@ -34,7 +35,8 @@ const Settle = ({
   return (
     <div className="fin">
       <span className="grow">
-        {isSettled ? `${stands}.` : `${stands}. Nothing more to do here?`}
+        {/* What is still in its queue is something to do. */}
+        {isSettled || hasQueue ? `${stands}.` : `${stands}. Nothing more to do here?`}
       </span>
       <button
         type="button"
@@ -98,7 +100,7 @@ export const ChatEnd = (props: Props): ReactElement => {
         </section>
       ) : null}
       <Clears {...{ parts, found }} />
-      <Settle {...{ parts, found, released }} />
+      <Settle {...{ parts, found, hasQueue, released }} />
     </>
   );
 };

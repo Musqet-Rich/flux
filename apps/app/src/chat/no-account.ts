@@ -28,7 +28,7 @@ export const noAccount = (
   if (Number.isFinite(until)) {
     const when = whenText(until, now);
     return hasQueue
-      ? { text: `The account is used up. It goes on ${when}.`, goOn: again }
+      ? { text: `The account is used up. It continues ${when}.`, goOn: again }
       : {
           text: `The account is used up, and can be used again ${when}. Let it go on, and it does so then.`,
           goOn: 'Go on',

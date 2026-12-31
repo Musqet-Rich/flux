@@ -1,9 +1,9 @@
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 
 import { countGroups } from '../list/count-groups.ts';
 import type { DeletedSession } from '../list/deleted-sessions.ts';
 import type { Inbox } from '../list/inbox.ts';
-import type { InboxPlaces } from '../list/inbox-places.ts';
+import { needsText } from '../list/needs-text.ts';
 import type { DropMark } from '../page/drop-mark.ts';
 import { DeletedGroup } from './DeletedGroup.tsx';
 import { FocusKeeper } from './FocusKeeper.tsx';
@@ -13,7 +13,7 @@ import type { ListActions } from './SessionItem.tsx';
 interface Props {
   inbox: Inbox;
   deleted: readonly DeletedSession[];
-  restore: InboxPlaces['restore'];
+  restore: ComponentProps<typeof DeletedGroup>['restore'];
   now: number;
   current: string | undefined;
   director: string | undefined;
@@ -32,7 +32,7 @@ export const SessionGroups = ({ inbox, deleted, restore, ...shared }: Props): Re
         items={needs}
         count={counts.needs}
         isHot
-        empty="Nothing needs you."
+        empty={needsText(inbox)}
         {...shared}
       />
       <SessionGroup title="Working" items={working} count={counts.working} {...shared} />

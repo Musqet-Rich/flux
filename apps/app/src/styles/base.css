@@ -115,6 +115,10 @@ ul {
   stroke-linejoin: round;
   flex: none;
 }
+/* Nothing but points, that would be a pixel each at the width of a line. */
+.icon-dots {
+  stroke-width: 3.2;
+}
 .icon-chevron {
   transition: transform 0.15s;
 }

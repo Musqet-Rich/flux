@@ -50,6 +50,11 @@ const send = async (page: Page, text: string): Promise<void> => {
   await page.press('Send');
 };
 
+// Waits until the agent has answered this. The order that it was given may well hold the same words.
+const answers = async (page: Page, text: string): Promise<void> => {
+  await page.sees('.ag:has(> .unseen)', text);
+};
+
 // The messages, answers and lines of the chat, each with who said it, once it has this many. How far
 // the agent is with a message is left out, as it changes meanwhile. An answer that is still being written
 // has no name before it yet and does not count. None may be left of it, or it would stand there twice.
@@ -91,4 +96,4 @@ const remove = async (page: Page, title: string): Promise<void> => {
   await page.shows('Deleted');
 };
 
-export const steps = { letIn, send, chatOf, startInRepo, remove };
+export const steps = { letIn, send, answers, chatOf, startInRepo, remove };
