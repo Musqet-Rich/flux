@@ -98,6 +98,8 @@ await test('a team does a job, and asks once', { timeout: 120_000 }, async (t) =
   await page.shows('re: How does it stand?');
 
   t.diagnostic('the Lead is settled with its Builders');
+  // The details have a button of that name too. The one below the chat comes once the turn is over.
+  await page.shows('Finished. Nothing more to do here?');
   await page.press('Settle');
   await look('settle');
   await page.decide('Settle with its 2 Builders');

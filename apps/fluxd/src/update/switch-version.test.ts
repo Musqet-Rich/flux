@@ -1,3 +1,4 @@
+// @full-writes
 import { chmodSync } from 'node:fs';
 import { beforeEach, expect, onTestFinished, test } from 'vitest';
 

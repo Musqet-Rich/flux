@@ -1,3 +1,4 @@
+// @full-writes
 import { onTestFinished, expect, test, vi } from 'vitest';
 
 import { BOX, boxLog } from '../test/box-log.ts';

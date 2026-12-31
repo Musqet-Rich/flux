@@ -1,5 +1,7 @@
+import { closeSync, fsyncSync, openSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, test } from 'vitest';
 
 import { logFile } from '../src/log/log-file.ts';
@@ -15,13 +17,30 @@ const said = (db: DatabaseSync): unknown[] => {
   return all;
 };
 
+// Of a file that is closed: whether anybody waits for the drive. If so, it is refused.
+const isFlushed = async (folder: string): Promise<boolean[]> => {
+  const handle = await open(join(folder, 'other'), 'w');
+  await handle.close();
+  const [{ status }] = await Promise.allSettled([handle.sync()]);
+  const one = status === 'rejected';
+  const file = openSync(join(folder, 'one'), 'w');
+  closeSync(file);
+  try {
+    fsyncSync(file);
+    return [false, one];
+  } catch {
+    return [true, one];
+  }
+};
+
 afterEach(writes.quick);
 
-// 2 is FULL, 3 is EXTRA: that a commit is one before the next begins is not touched.
-test('a test does not wait until the drive has emptied its cache', async () => {
+// 0 is OFF, 2 is FULL, 3 is EXTRA.
+test('a test does not wait for the drive', async () => {
   const folder = await tempFolder();
-  expect(said(logFile(join(folder, 'log.db')).db)).toEqual([2, 0, 0]);
-  expect(said(membersFile(join(folder, 'members.db')).db)).toEqual([3, 0, 0]);
+  expect(said(logFile(join(folder, 'log.db')).db)).toEqual([0, 0, 0]);
+  expect(said(membersFile(join(folder, 'members.db')).db)).toEqual([0, 0, 0]);
+  expect(await isFlushed(folder)).toEqual([false, false]);
 });
 
 test('with full writes it does, as fluxd itself', async () => {
@@ -29,6 +48,21 @@ test('with full writes it does, as fluxd itself', async () => {
   const folder = await tempFolder();
   expect(said(logFile(join(folder, 'log.db')).db)).toEqual([2, 1, 1]);
   expect(said(membersFile(join(folder, 'members.db')).db)).toEqual([3, 1, 0]);
+  expect(await isFlushed(folder)).toEqual([true, true]);
+});
+
+// Whoever is killed in a commit leaves all of it or nothing, also without the drive.
+test('a commit is still one', async () => {
+  const path = join(await tempFolder(), 'log.db');
+  const { db } = logFile(path);
+  db.exec('CREATE TABLE it (a); BEGIN; INSERT INTO it VALUES (1); INSERT INTO it VALUES (2)');
+  const other = new DatabaseSync(path);
+  const count = (): unknown => other.prepare('SELECT count(*) AS n FROM it').get()?.['n'];
+  expect(count()).toBe(0);
+  db.exec('COMMIT');
+  expect(count()).toBe(2);
+  other.close();
+  db.close();
 });
 
 test('a test file asks for them with its first line', () => {

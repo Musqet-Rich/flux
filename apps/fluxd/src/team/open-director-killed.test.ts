@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { failingLog } from '../../test/failing-log.ts';

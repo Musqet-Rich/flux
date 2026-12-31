@@ -1,3 +1,4 @@
+// @full-writes
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, expect, test } from 'vitest';

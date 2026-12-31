@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import { givenTo } from '../../test/order-world.ts';
@@ -35,9 +36,12 @@ const cameOf = ({ store, bodies }: RunningBox): (string | null | undefined)[] =>
 
 const day = 24 * 60 * 60_000;
 
-test('an order is good for 24 hours, and one that comes too late stays in the log as refused', async () => {
-  const inTime = await later(1000 + day);
-  expect(cameOf(inTime.box)).toEqual([null, null]);
+test('an order is good for 24 hours', async () => {
+  const { box } = await later(1000 + day);
+  expect(cameOf(box)).toEqual([null, null]);
+});
+
+test('one that comes too late stays in the log as refused', async () => {
   const { box, carryOn } = await later(1001 + day);
   expect(cameOf(box)).toEqual(['expired', 'expired']);
   expect(givenTo(box, web)).toEqual([]);

@@ -1,3 +1,4 @@
+// @full-writes
 import { buildStamp } from '@flux/protocol';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

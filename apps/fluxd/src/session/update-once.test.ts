@@ -1,3 +1,4 @@
+// @full-writes
 import { expect, test } from 'vitest';
 
 import type { RunningBox } from '../../test/start-box.ts';

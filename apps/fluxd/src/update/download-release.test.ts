@@ -1,3 +1,4 @@
+// @full-writes
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
@@ -93,13 +94,14 @@ test('reads no more of a file than the size that was signed', async () => {
 test('the drive has all of it, the names too, before it is given', async () => {
   const { order } = await found();
   const steps: string[] = [];
-  const end = diskSteps(['fsyncSync'], (step) => {
+  const end = diskSteps(['writeFileSync', 'fsyncSync'], (step) => {
     steps.push(step);
   });
   onTestFinished(end);
   expect(await downloadRelease(order)).toMatchObject({ ok: true });
-  // Each file, the manifest, its signature, and the folder.
-  expect(steps).toHaveLength(files.size + 3);
+  // Each file, the manifest and its signature, and then the folder.
+  const each = Array.from({ length: files.size + 2 }, () => ['writeFileSync', 'fsyncSync']);
+  expect(steps).toEqual([...each.flat(), 'fsyncSync']);
 });
 
 test('the last file is missing: no folder, though the first was good', async () => {

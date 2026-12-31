@@ -1,3 +1,4 @@
+// @full-writes
 import type { Requests } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
