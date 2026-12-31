@@ -64,6 +64,13 @@ await test('the build of the demo is caught by the same search', { timeout: 60_0
 const folderOf = async (mode: string): Promise<string> =>
   (await resolveConfig({ root: app, mode }, 'build', mode)).build.outDir;
 
+// Each of these packages asks for its licence to go with it.
+await test('the licences of the packages in the app are beside it', async () => {
+  const text = await readFile(join(app, 'dist', 'licences.txt'), 'utf8');
+  const named = Array.from(text.matchAll(/^([\w-]+) \d+\.\d+\.\d+$/gmu), ([, name]) => name);
+  assert.deepEqual(named, ['marked', 'react', 'react-dom', 'scheduler']);
+});
+
 // Whoever packs `dist` without building it first would ship the invented boxes.
 await test('a demo is not built where a release is', async () => {
   assert.equal(await folderOf('production'), 'dist');

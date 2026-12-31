@@ -11,7 +11,7 @@ apps/app/           React and Vite. The app in the browser.
 packages/protocol/  Message definitions, guards, framing, encryption. No runtime dependencies.
 packages/pretend-fluxd/  A pretend fluxd inside the page. Development and tests only (ADR 0067).
 e2e/                Tests of the built parts together. Not a package, imports none.
-scripts/            What a person types: `start.ts` for a trial and `fluxd.ts` for a command to it, `adr-next.sh` for a new ADR. `typecheck.ts` is what `pnpm run typecheck` runs. `build-release.ts` and what the builds of the apps share.
+scripts/            What a person types: `start.ts` for a trial and `fluxd.ts` for a command to it, `adr-next.sh` for a new ADR. `typecheck.ts` is what `pnpm run typecheck` runs. `build-release.ts` and what the builds of the apps share. `release/` is for the workflow that drafts a release.
 docs/               This file, architecture.md, try-it.md, design/ (the six design documents), adr/.
 ```
 

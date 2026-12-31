@@ -91,12 +91,14 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 
 ## The builds
 
-`pnpm run build` makes a development build of fluxd, the relay and the app, each in its `dist/`. `pnpm run build:release` makes the same as a release has them, and refuses while a file is there that is in no commit, also one that git ignores. It releases nothing.
+`pnpm run build` makes a development build of fluxd, the relay and the app, each in its `dist/`. `pnpm run build:release` makes the same as a release has them, and refuses while a file is there that is in no commit, also one that git ignores. It prints the hash of each file and releases nothing.
 
 - **Which one it is** is put into all three at the build (`scripts/stamp-build.ts`): the version of the `package.json` at the root, and the commit. A development build has no commit, and its version ends in `-dev`. `buildStamp` in the protocol package reads it. `fluxd --version` says it without touching any data, the relay in its answer at `/healthz`, and the app in Help.
-- **fluxd is `fluxd.mjs` and `licences.txt`,** and needs nothing but Node. `scripts/stand-alone.ts` fails the build if anything else stays outside, and names it. It writes the licence of each package that went in. The two packages that `ws` would try to load are left out, so the built file loads nothing from outside itself.
+- **fluxd is `fluxd.mjs` and `licences.txt`,** and needs nothing but Node. `scripts/stand-alone.ts` fails the build if anything else stays outside, and names it. `scripts/write-licences.ts` writes the licence of each package that went in, for the app too. The two packages that `ws` would try to load are left out, so the built file loads nothing from outside itself.
 - **The relay is `relay.mjs`.** Its packages stay outside.
 - **No built file is called like one of V2.** `scripts/refuse-v2-names.ts` fails the build if one is.
+
+`.github/workflows/release.yml` starts at the tag of a candidate, such as `v3.0.0-rc.1`, and makes a draft at GitHub that has no signature, so nobody can install it. If a draft is wrong, delete it first, then run the workflow again: it makes no second one. `scripts/release/prepare-release.ts` does the work there and can be run by hand: the tag, the version and the commit have to belong together, and the commit has to be on `v3`. The manifest takes its date from the commit, so whoever builds the same commit gets the same bytes, and can compare all of it before signing. The signing is still to come.
 
 ## What exists today
 

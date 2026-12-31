@@ -1,0 +1,27 @@
+{
+  "about": "More of what examples.json has, made in the same way with a key of its own: the names under which the manifest and its signature are published are no names of files.",
+  "key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA1hJZFKxu9wzKR6yN2X2MikxODbKPIMM5tAxbw0A+IWQ=\n-----END PUBLIC KEY-----\n",
+  "examples": [
+    {
+      "name": "a file called \"manifest.json\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"manifest.json\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    }\n  ]\n}\n",
+      "signature": "lyLv9tR8h72GjXaPt/eFaDbcxoLnxp2zyqwfY82yPefsxhzFgxZAP46idA8VKjZoT5w24ms4lbsNG2sakWqsBw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"manifest.json.sig\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"manifest.json.sig\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    }\n  ]\n}\n",
+      "signature": "CSLwvc3GFUyIKL+mX7/QzYP4X0J1mpZvB9Q2LO9626np4QTnCha5qQeJoBTsDv3nX/ju7KR7gjvNxUUHp9DODw==\n",
+      "reads": "malformed"
+    },
+    {
+      "name": "a file called \"manifest-notes.json\"",
+      "version": "3.0.0-rc.2",
+      "manifest": "{\n  \"product\": \"fluxd\",\n  \"version\": \"3.0.0-rc.2\",\n  \"commit\": \"0123456789abcdef0123456789abcdef01234567\",\n  \"date\": \"2027-01-31T12:00:00Z\",\n  \"rcFormat\": 1,\n  \"node\": \"24.11.0\",\n  \"files\": [\n    {\n      \"name\": \"fluxd.mjs\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    },\n    {\n      \"name\": \"licences.txt\",\n      \"size\": 11,\n      \"sha256\": \"95220563d8b73fa1f3e45e17aea77dbe963681c32c5032761ebfb7217a975251\"\n    },\n    {\n      \"name\": \"manifest-notes.json\",\n      \"size\": 22,\n      \"sha256\": \"12a4e30c955252087d7f72d6bab2a83315dbe897f7488eb8b023788c9095a110\"\n    }\n  ]\n}\n",
+      "signature": "7bKxjPSsLyluC25Rq2tHifoLIQ/6bUbVwoTIderpz2vZFlgMq6omMHZ0VZC8Wa1sDck7eEVr1w8DXk3BEB7fBQ==\n",
+      "reads": "release"
+    }
+  ]
+}

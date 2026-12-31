@@ -7,6 +7,8 @@ check="$here/check-dep-ledger.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+# Started by a hook, git would else take the repository of that hook for this one.
+unset $(git rev-parse --local-env-vars)
 cd "$tmp"
 git init -q -b main .
 git config user.email test@example.invalid

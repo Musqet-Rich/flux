@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { assert, expect, test } from 'vitest';
 
 import examples from '../../test/fixtures/release/examples.json' with { type: 'json' };
+import reserved from '../../test/fixtures/release/reserved-names.json' with { type: 'json' };
 import { madeRelease } from '../../test/made-release.ts';
 import { isFileOf } from './is-file-of.ts';
 import type { ReleaseManifest } from './read-manifest.ts';
@@ -9,14 +11,19 @@ import { type VerifiedRelease, verifyRelease } from './verify-release.ts';
 
 const { bytesOf, testKey, signed, signedText } = madeRelease;
 
-type Example = (typeof examples.examples)[number];
+interface Example {
+  readonly manifest: string;
+  readonly signature: string;
+  readonly version: string;
+  readonly spacesAfter?: number;
+}
 
-const readExample = (example: Example): VerifiedRelease =>
+const readExample = (example: Example, key = examples.key): VerifiedRelease =>
   verifyRelease({
     manifest: bytesOf(example.manifest + ' '.repeat(example.spacesAfter ?? 0)),
     signature: bytesOf(example.signature),
     version: example.version,
-    keys: [examples.key],
+    keys: [key],
   });
 
 const saysOf = (read: VerifiedRelease): string => (read.ok ? 'release' : read.refusal);
@@ -31,6 +38,31 @@ const changedAt = (bytes: Uint8Array, at: number): Uint8Array =>
 
 test.each(examples.examples)('reads as it should: $name', (example) => {
   expect(saysOf(readExample(example))).toBe(example.reads);
+});
+
+test.each(reserved.examples)('reads as it should: $name', (example) => {
+  expect(saysOf(readExample(example, reserved.key))).toBe(example.reads);
+});
+
+// ADR 0069, point 7: a box does not know what a later release adds, but holds it to the manifest too.
+test('a file that this version does not know is held against its size and hash like the others', () => {
+  const { key, trusted } = testKey();
+  const added = bytesOf('later');
+  const { files, ...about } = JSON.parse(
+    new TextDecoder().decode(signed(key).manifest),
+  ) as ReleaseManifest;
+  const later = {
+    name: 'later.mjs',
+    size: added.length,
+    sha256: createHash('sha256').update(added).digest('hex'),
+  };
+  const text = JSON.stringify({ ...about, files: [...files, later] });
+  const manifest = manifestOf(
+    verifyRelease({ ...signedText(key, text), version: '3.0.0-rc.2', keys: [trusted] }),
+  );
+  expect(isFileOf(manifest, 'later.mjs', added)).toBe(true);
+  expect(isFileOf(manifest, 'later.mjs', bytesOf('later!'))).toBe(false);
+  expect(isFileOf(manifest, 'later.mjs', bytesOf('Later'))).toBe(false);
 });
 
 test('gives what the manifest says, and its files are held against it', () => {

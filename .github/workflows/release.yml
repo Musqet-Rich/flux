@@ -1,0 +1,82 @@
+name: release
+
+# Makes the draft of a release candidate of V3 from a tag such as v3.0.0-rc.1, and nothing else
+# (ADR 0069). Only who may write here sees a draft, but the same files are kept with the run for a day,
+# where others can load them. They have no signature, so no box would take them: the operator builds
+# the same commit, compares, signs and publishes.
+#
+# There is no cache, as another workflow run could have written to it.
+on:
+  push:
+    tags: ['v3.*-rc.*']
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Runs packages from npm, so it may write nothing.
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All of it, to see that the commit is on v3.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Enable corepack
+        run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Check the tag, build, and write the manifest
+        run: node scripts/release/prepare-release.ts "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 1
+
+  # May write a release, so it runs nothing of ours and nothing from npm. It never stands in the folder
+  # it was handed, and names the repository in each call: gh would else ask git there, which runs
+  # commands from the settings of a repository that it finds.
+  draft:
+    name: draft
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Make the draft, if this tag has no release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          there=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .html_url')
+          if [ -n "$there" ]; then
+            echo "There is a release for $GITHUB_REF_NAME already: $there" >&2
+            exit 1
+          fi
+          if [ "$(ls -A release | sort | xargs)" != "fluxd.mjs licences.txt manifest.json" ]; then
+            echo "The build handed over other files than a release has." >&2
+            exit 1
+          fi
+          sha256sum release/fluxd.mjs release/licences.txt release/manifest.json
+          gh release create "$GITHUB_REF_NAME" --repo "$GH_REPO" --draft --prerelease --latest=false --verify-tag \
+            --title "Flux ${GITHUB_REF_NAME#v}" \
+            --notes "A release candidate of Flux V3, made from commit $GITHUB_SHA." \
+            release/fluxd.mjs release/licences.txt release/manifest.json
