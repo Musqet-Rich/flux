@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 
 import type { Block } from '../chat/markdown-tree.ts';
 import { CodeBlock } from './CodeBlock.tsx';
+import { Formula } from './Formula.tsx';
 import { InlineText } from './InlineText.tsx';
 import { MarkdownTable } from './MarkdownTable.tsx';
 
@@ -27,8 +28,9 @@ const List = ({ start, numbers, items }: ListProps): ReactElement => {
   if (start === undefined) return <ul>{inside}</ul>;
   // Room for the longest number.
   const digits = String(Math.max(...(numbers ?? [start + items.length - 1]))).length;
+  const room = `${String(digits + 1.5)}ch`;
   return (
-    <ol start={start} style={{ paddingInlineStart: `${String(digits + 1.5)}ch` }}>
+    <ol start={start} style={{ paddingInlineStart: room, '--marker': room }}>
       {inside}
     </ol>
   );
@@ -54,6 +56,8 @@ export const MarkdownBlock = ({ block }: { block: Block }): ReactElement => {
     }
     case 'code':
       return <CodeBlock language={block.language} text={block.text} />;
+    case 'maths':
+      return <Formula tex={block.tex} raw={block.raw} isBlock />;
     case 'list':
       return <List start={block.start} numbers={block.numbers} items={block.items} />;
     case 'table':

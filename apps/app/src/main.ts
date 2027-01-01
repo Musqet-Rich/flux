@@ -11,6 +11,7 @@ import './styles/page.css';
 import './styles/chat.css';
 import './styles/files.css';
 import './styles/markdown.css';
+import './styles/maths.css';
 import './styles/new.css';
 import './styles/settings.css';
 import './styles/search.css';

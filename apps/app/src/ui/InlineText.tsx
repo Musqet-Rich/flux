@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 
 import type { Inline } from '../chat/markdown-tree.ts';
 import { CodeSpan } from './CodeSpan.tsx';
+import { Formula } from './Formula.tsx';
 import { SafeLink } from './SafeLink.tsx';
 
 const draw = (one: Inline, isInLink: boolean): ReactNode => {
@@ -11,6 +12,8 @@ const draw = (one: Inline, isInLink: boolean): ReactNode => {
       return one.text;
     case 'code':
       return <CodeSpan text={one.text} isInLink={isInLink} />;
+    case 'maths':
+      return <Formula tex={one.tex} raw={one.raw} />;
     case 'break':
       return <br />;
     case 'check':

@@ -2,9 +2,11 @@ import type { Token, Tokens } from 'marked';
 
 import { decodeEntities } from './decode-entities.ts';
 import { isMarkedToken } from './is-marked-token.ts';
+import { isMathsToken } from './is-maths-token.ts';
 import { lexMarkdown } from './lex-markdown.ts';
 import type { Block, Cell, Inline, MarkdownPart, Writer } from './markdown-tree.ts';
 import { readInline } from './read-inline.ts';
+import { readMaths } from './read-maths.ts';
 import type { ReadLimits } from './read-limits.ts';
 import { readLimits } from './read-limits.ts';
 import { textSpans } from './text-spans.ts';
@@ -64,6 +66,7 @@ const code = ({ lang, text }: Tokens.Code): Block => {
 
 const read = (token: Token, { limits, depth, by }: Place): Block | undefined => {
   limits.draw(depth);
+  if (isMathsToken(token)) return readMaths(token, limits) ?? plain(token.raw.trimEnd());
   if (!isMarkedToken(token)) return plain(token.raw);
   const place = { limits, depth: depth + 1, by };
   switch (token.type) {

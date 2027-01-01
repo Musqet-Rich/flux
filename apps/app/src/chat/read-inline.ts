@@ -4,6 +4,8 @@ import { decodeEntities } from './decode-entities.ts';
 import { isMarkedToken } from './is-marked-token.ts';
 import { leadsTo } from './leads-to.ts';
 import type { Inline } from './markdown-tree.ts';
+import { isMathsToken } from './is-maths-token.ts';
+import { readMaths } from './read-maths.ts';
 import type { ReadLimits } from './read-limits.ts';
 import { safeLink } from './safe-link.ts';
 import { unturned } from './unturned.ts';
@@ -17,12 +19,17 @@ interface Place {
 
 const textOf = (inside: readonly Inline[]): string =>
   inside
-    .map((one) => ('text' in one ? one.text : 'inside' in one ? textOf(one.inside) : ''))
+    .map((one) => {
+      if ('text' in one) return one.text;
+      if ('raw' in one) return one.raw;
+      return 'inside' in one ? textOf(one.inside) : '';
+    })
     .join('');
 
 const unturnedAll = (inside: readonly Inline[]): readonly Inline[] =>
   inside.map((one) => {
     if ('text' in one) return { ...one, text: unturned(one.text) };
+    if ('raw' in one) return { ...one, raw: unturned(one.raw) };
     return 'inside' in one ? { ...one, inside: unturnedAll(one.inside) } : one;
   });
 
@@ -53,6 +60,9 @@ const link = (token: Tokens.Link | Tokens.Image, place: Place): readonly Inline[
 
 const read = (token: Token, place: Place): readonly Inline[] => {
   place.limits.draw(place.depth);
+  if (isMathsToken(token)) {
+    return [readMaths(token, place.limits) ?? { kind: 'text', text: token.raw }];
+  }
   if (!isMarkedToken(token)) return [{ kind: 'text', text: token.raw }];
   const within = { ...place, depth: place.depth + 1 };
   switch (token.type) {

@@ -17,6 +17,10 @@ export interface Answer {
 export interface Said {
   registrations?: { registrationId: string; scopeURL: string }[];
   backgroundServiceEvent?: { eventName: string; instanceId: string };
+  // Of what the page asks for.
+  request?: { url: string };
+  // Of a request that waits for a word of ours.
+  requestId?: string;
   // Of the field that asks for a file.
   backendNodeId?: number;
   // Of a download.

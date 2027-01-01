@@ -3,6 +3,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { checkNames } from '../../scripts/check-names.ts';
 import { buildOf } from '../../scripts/build-of.ts';
 import { iconPath } from '../../scripts/icon-path.ts';
+import { loadAgain } from '../../scripts/load-again.ts';
 import { stampBuild } from '../../scripts/stamp-build.ts';
 import { writeLicences } from '../../scripts/write-licences.ts';
 import { appName } from './src/page/app-name.ts';
@@ -31,7 +32,14 @@ const named = (name: string): Plugin => ({
 const name = appName(buildOf(process.env).version);
 
 export default defineConfig(({ mode }) => ({
-  plugins: [iconPath(), paintOnceStarted, named(name), writeLicences(), checkNames()],
+  plugins: [
+    iconPath(),
+    loadAgain(),
+    paintOnceStarted,
+    named(name),
+    writeLicences('licences.txt', import.meta.dirname),
+    checkNames(),
+  ],
   // The name and the icons for a home screen. Both folders have the same files.
   publicDir: name === 'Flux' ? 'public' : 'public-rc',
   define: { ...stampBuild(process.env), FLUX_PRETENDS: JSON.stringify(pretending.has(mode)) },

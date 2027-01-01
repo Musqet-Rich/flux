@@ -155,12 +155,12 @@ test.each([
 // What reading it takes, and whether it is read at all.
 const costs = (text: string, by: 'agent' | 'person'): { looked: number; isRead: boolean } => {
   let looked = 0;
-  const { draw, look } = readLimits('whole');
+  const { look, ...others } = readLimits('whole');
   const counted = (letters: number): void => {
     looked += letters;
     look(letters);
   };
-  return { isRead: readMarkdown(text, { draw, look: counted }, by) !== undefined, looked };
+  return { isRead: readMarkdown(text, { ...others, look: counted }, by) !== undefined, looked };
 };
 
 test('a long log costs no more to read than one from an agent, and is given up at the same place', () => {

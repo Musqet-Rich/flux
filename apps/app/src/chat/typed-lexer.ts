@@ -1,6 +1,7 @@
 import type { Token, Tokenizer, TokensList } from 'marked';
 
 import { CountedLexer } from './counted-lexer.ts';
+import type { MathsInText } from './maths-in-text.ts';
 import type { ReadLimits } from './read-limits.ts';
 
 const none = (): undefined => {
@@ -42,9 +43,9 @@ export class TypedLexer extends CountedLexer {
   // The blocks of words, each by the list that what is in it will be put in.
   readonly #words = new WeakMap<Token[], Token>();
 
-  constructor(tokenizer: Tokenizer, limits: ReadLimits) {
+  constructor(tokenizer: Tokenizer, limits: ReadLimits, maths?: MathsInText) {
     asTyped(tokenizer);
-    super(tokenizer, limits);
+    super(tokenizer, limits, maths);
   }
 
   override blockTokens(text: string, tokens?: Token[], isCut?: boolean): Token[];

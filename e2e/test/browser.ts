@@ -16,6 +16,8 @@ export interface Browser {
   ask: (method: string, params?: object) => Promise<Answer>;
   // Waits for the tab to say this, and gives what it says with it once `isIt`.
   hears: Talk['hears'];
+  // Is told each time that the tab says this.
+  follow: Talk['follow'];
   // What went wrong in the page until now, by what its console says.
   errors: readonly string[];
   // Whether it is used with a finger.
@@ -106,5 +108,5 @@ export const startBrowser = async (
   const note: Browser['note'] = (text) => {
     t.diagnostic(text);
   };
-  return { ask, hears, errors, isTouched: shape.mobile, downloads, note };
+  return { ask, hears, follow, errors, isTouched: shape.mobile, downloads, note };
 };

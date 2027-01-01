@@ -140,6 +140,10 @@
             "message": "Its index knows 1,500 icons: import one file, core/regular/<icon>.svg?path (ADR 0072)."
           },
           {
+            "name": "temml",
+            "message": "Only its smaller entry, temml/temml.js, in maths/make-maths.ts, which is loaded for maths alone (ADR 0073)."
+          },
+          {
             "name": "ws",
             "importNames": ["WebSocket", "default"],
             "allowTypeImports": true,
