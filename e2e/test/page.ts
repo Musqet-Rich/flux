@@ -13,7 +13,7 @@ export interface Page {
   shows: (text: string) => Promise<void>;
   // Waits until something that this selector finds says this and stands where it can be read.
   sees: (selector: string, text: string) => Promise<void>;
-  // Waits until something is found by this selector, and scrolls to it.
+  // Waits until something is found by this selector, and scrolls to it until it stays in sight.
   reach: (selector: string) => Promise<void>;
   // Waits until it is shown nowhere.
   hides: (text: string) => Promise<void>;
@@ -317,7 +317,14 @@ export const openPage = (browser: Browser): Page => ({
   open: (url) => leave(browser, 'Page.navigate', { url }),
   reload: () => leave(browser, 'Page.reload', {}),
   reach: async (selector) => {
-    const isReached = `[...document.querySelectorAll('${selector}')].slice(0, 1).map((one) => (one.scrollIntoView({ block: 'center' }), true))[0]`;
+    // What was out of sight gets its real size only now, and may push it away again.
+    const isReached = `[...document.querySelectorAll('${selector}')].slice(0, 1).map((one) => {
+      const { top } = one.getBoundingClientRect();
+      const isStill = window.stoodAt === top;
+      window.stoodAt = top;
+      one.scrollIntoView({ block: 'center' });
+      return isStill && one.getBoundingClientRect().top === top;
+    })[0]`;
     await until(browser, selector, isReached);
   },
   press: (button) => click(browser, 'button', button),

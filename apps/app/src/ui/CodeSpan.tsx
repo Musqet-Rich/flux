@@ -1,7 +1,7 @@
 import type { KeyboardEvent, MouseEvent, ReactElement } from 'react';
 import { useContext, useLayoutEffect, useRef } from 'react';
 
-import { codeStops } from '../page/code-stops.ts';
+import { copyStops } from '../page/copy-stops.ts';
 import type { Copy } from '../page/copy-context.ts';
 import { copyContext } from '../page/copy-context.ts';
 import { CodeText } from './CodeText.tsx';
@@ -19,15 +19,15 @@ const Pressed = ({ text, copy }: { text: string; copy: Copy }): ReactElement => 
   const element = useRef<HTMLElement>(null);
   const down = useRef({ x: 0, y: 0 });
   useLayoutEffect(
-    () => (element.current === null ? undefined : codeStops.join(element.current)),
+    () => (element.current === null ? undefined : copyStops.join(element.current)),
     [],
   );
   const typed = (event: KeyboardEvent<HTMLElement>): void => {
     const { key, currentTarget: one, repeat } = event;
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (key === 'Enter' || key === ' ') {
+    const isAlone = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    if (isAlone && (key === 'Enter' || key === ' ')) {
       if (!repeat) void copy(text, one);
-    } else if (!codeStops.moved(one, key)) return;
+    } else if (!copyStops.moved(one, event)) return;
     event.preventDefault();
   };
   const clicked = ({ detail, clientX, clientY, currentTarget }: MouseEvent<HTMLElement>): void => {
@@ -46,7 +46,7 @@ const Pressed = ({ text, copy }: { text: string; copy: Copy }): ReactElement => 
       title="Copy"
       data-code
       onFocus={({ currentTarget }) => {
-        codeStops.focused(currentTarget);
+        copyStops.focused(currentTarget);
       }}
       onKeyDown={typed}
       onMouseDown={({ clientX: x, clientY: y }) => {

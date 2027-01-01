@@ -15,8 +15,9 @@ export interface WholeText {
   all: string | (() => Promise<string>);
 }
 
+// With the mark at the start that a file may have, as it was written.
 const decoded = async (read: ReadWhole, id: string): Promise<string> =>
-  new TextDecoder().decode(await read(id));
+  new TextDecoder('utf-8', { ignoreBOM: true }).decode(await read(id));
 
 // A text, and all of it once the operator asks for that.
 export const useWholeText = ({ text, whole }: Words, read: ReadWhole): WholeText => {

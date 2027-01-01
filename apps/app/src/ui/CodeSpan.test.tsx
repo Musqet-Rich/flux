@@ -26,7 +26,7 @@ const open = (...texts: string[]): Opened => {
   const page = mount(
     <CopySaid>
       {texts.map((text) => (
-        <div key={text} className="ag">
+        <div key={text} className="item">
           <Markdown text={text} />
         </div>
       ))}
@@ -85,6 +85,23 @@ test('a key that is held down, or goes with another, copies nothing', async () =
   expect(held).toEqual([]);
 });
 
+test('each copy is said, also if the one before is still shown', async () => {
+  const { page, codes } = open('`a` `b`');
+  const changes: (string | null)[] = [];
+  const watch = new MutationObserver((all) => {
+    for (const { addedNodes } of all)
+      changes.push(...[...addedNodes].map(({ textContent }) => textContent));
+  });
+  for (const output of page.querySelectorAll('output'))
+    watch.observe(output, { childList: true, subtree: true, characterData: true });
+  await click(codes[0]);
+  await click(codes[1]);
+  await vi.waitFor(() => {
+    expect(changes).toEqual(['Copied', 'Copied']);
+  });
+  watch.disconnect();
+});
+
 test('it is said if nothing was copied', async () => {
   const { page, codes, refuse } = open('Run `a`');
   refuse();
@@ -141,6 +158,8 @@ test('all the code of a message is one stop for Tab, and the arrows go through i
   await key(codes[2], 'ArrowLeft');
   expect(document.activeElement).toBe(codes[1]);
   expect(await key(codes[1], 'ArrowDown')).toBe(false);
+  expect(await key(codes[1], 'ArrowLeft', { altKey: true })).toBe(false);
+  expect(document.activeElement).toBe(codes[1]);
 });
 
 test('while a text is written there is always one stop', () => {
@@ -150,8 +169,10 @@ test('while a text is written there is always one stop', () => {
     act(() => {
       root.render(
         <CopySaid>
-          <div className="ag">
-            <Markdown text={text} isWriting />
+          <div className="msgs">
+            <div className="ag">
+              <Markdown text={text} isWriting />
+            </div>
           </div>
         </CopySaid>,
       );

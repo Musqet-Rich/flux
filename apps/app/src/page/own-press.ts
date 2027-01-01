@@ -1,6 +1,8 @@
 // Further than this a finger moves only to scroll or to select, in pixels, and longer it rests only for
 // a long press, in milliseconds.
 const near = 10;
+// Over code, whose text can be selected, less than that is a drag (`CodeSpan.tsx`).
+const nearOnCode = 4;
 const long = 500;
 // The browser says of a click just after the finger is up, on a slow phone a tenth of a second later.
 const clickIsIn = 300;
@@ -15,6 +17,8 @@ interface Press {
   // When the finger was up again.
   up?: number;
 }
+
+const reachOf = (button: Element): number => (button.matches('[data-code]') ? nearOnCode : near);
 
 const isOff = (button: Element): boolean =>
   button.matches(':disabled, [aria-disabled="true"], [inert] *') || !button.isConnected;
@@ -61,12 +65,12 @@ export const ownPress = (column: Element): (() => void) => {
   };
   const up = (event: PointerEvent): void => {
     if (press === undefined || event.pointerId !== press.down.pointerId) return;
-    const { place, down: first } = press;
+    const { button, place, down: first } = press;
     const { clientX, clientY, timeStamp } = first;
     const way = Math.hypot(event.clientX - clientX, event.clientY - clientY);
     // It is called off by sliding off it. The browser also takes a finger that came down just beside it.
     const isOffIt = isOn(place, first) && !isOn(place, event);
-    if (way > near || isOffIt || event.timeStamp - timeStamp > long) drop();
+    if (way > reachOf(button) || isOffIt || event.timeStamp - timeStamp > long) drop();
     else press.up = event.timeStamp;
   };
   const clicked = (event: MouseEvent): void => {

@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 
+import { copyStops } from '../page/copy-stops.ts';
 import { CodeText } from './CodeText.tsx';
 import { CopyButton } from './CopyButton.tsx';
 
@@ -7,7 +8,7 @@ import { CopyButton } from './CopyButton.tsx';
 // copied as it is: code that was changed on the way would be other code than this, and nobody would know.
 export const CodeBlock = ({ language, text }: { language: string; text: string }): ReactElement => (
   <div className="cb">
-    <div className="small muted">
+    <div ref={copyStops.row} className="small muted">
       <span className="ell">{language === '' ? 'text' : language}</span>
       <CopyButton of={text} read={() => text} label="Copy code" />
     </div>

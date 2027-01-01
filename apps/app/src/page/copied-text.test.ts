@@ -59,6 +59,19 @@ test.each([true, false])('what could not be loaded is not copied (%s)', async (i
   expect(text()).toBeUndefined();
 });
 
+test.each([true, false])(
+  'nor is what nobody wants any more when it has come (%s)',
+  async (isNew) => {
+    const { text } = clipboard(isNew);
+    const copied = await copiedText(
+      () => Promise.resolve('late'),
+      () => false,
+    );
+    expect(copied).toBe(false);
+    expect(text()).toBeUndefined();
+  },
+);
+
 test('without a clipboard nothing is', async () => {
   vi.stubGlobal('navigator', {});
   onTestFinished(() => {
