@@ -28,7 +28,7 @@ name: ci
 #   e2e           builds everything and starts the built relay and fluxd
 #                 (e2e/start-built.test.ts). It also tries the guards and the
 #                 comparison of the test with V2 (e2e/beside-guards.test.ts,
-#                 beside-loading.test.ts, beside-faults.test.ts). The job keeps the name the ruleset
+#                 beside-loading.test.ts, beside-waits.test.ts, beside-faults.test.ts). The job keeps the name the ruleset
 #                 requires. Same trigger rule as check, so it reports on the same
 #                 head SHA.
 #   whole-path    drives the built app in the runner's own Chrome, through the

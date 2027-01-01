@@ -28,10 +28,10 @@ export const v2AsService = async (
   box: MadeUpBox,
   files: V2Files,
 ): Promise<V2Service> => {
-  const { relay, v2 } = await v2ForService(t, box, files);
+  const { relay, v2, inTime } = await v2ForService(t, box, files);
   await v2ServiceCommand(v2, 'install');
   let pid = await started();
-  const { connect, pair } = await pairV2(files, v2.env);
+  const { connect, pair } = await pairV2(files, v2.env, inTime);
   let device = await connect();
   await pair(device);
   return {

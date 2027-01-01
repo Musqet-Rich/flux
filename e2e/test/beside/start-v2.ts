@@ -38,13 +38,20 @@ export const startV2 = async (t: TestContext, box: MadeUpBox, files: V2Files): P
   };
   let daemon = await run();
   v2Environment.check(box.folder, env);
-  const { connect, pair } = await pairV2(files, env);
+  // Of the daemon that runs then.
+  const inTime: Ready['inTime'] = (what, act) => daemon.inTime(what, act);
+  const { connect, pair } = await pairV2(files, env, inTime);
   let device = await connect();
   await pair(device);
   const end = async (signal: NodeJS.Signals): Promise<void> => {
     device.close();
     daemon.child.kill(signal);
-    await daemon.ended;
+    try {
+      await inTime(`V2 ends at ${signal}`, daemon.ended);
+    } finally {
+      // No other one starts beside it.
+      daemon.child.kill('SIGKILL');
+    }
   };
   const start = async (): Promise<void> => {
     daemon = await run();
