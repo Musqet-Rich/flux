@@ -34,8 +34,7 @@ export interface InboxItem {
 export type Inbox = Readonly<Record<GroupName, readonly InboxItem[]>>;
 
 export interface InboxOptions extends Judge {
-  // The session that is open keeps the place it had when it was opened, so that it does not jump
-  // away under the finger.
+  // Where the session that is open is shown, which can differ from where it belongs (`next-hold.ts`).
   hold?: { session: string; standing: Standing; since: number } | undefined;
   // Also those that are not in the list, for what is said of a team.
   everyone?: Pick<SessionsView, 'sessions' | 'state'>;

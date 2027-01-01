@@ -1,18 +1,16 @@
-import { countGroups } from './count-groups.ts';
+import { groupOf } from './group-of.ts';
 import type { Inbox } from './inbox.ts';
 import { teamOf } from './team-of.ts';
 
-// Said below "Needs you" while no session is shown there. It goes by the number beside that title,
-// so that the two never say different things.
+// Said below "Needs you" while no session is shown there.
 export const needsText = (inbox: Inbox): string => {
-  const members = Object.values(inbox)
-    .flat()
-    .flatMap((one) => teamOf(one));
-  const many = members.filter(({ needsYou }) => needsYou).length;
-  const inTeams = `${many} in a team ${many === 1 ? 'needs' : 'need'} you`;
-  // Only the open one can be counted there and shown elsewhere, as it keeps its place.
-  if (countGroups(inbox).needs > 0) {
-    return `It is the open session, below.${many === 0 ? '' : ` ${inTeams} too.`}`;
+  const all = Object.values(inbox).flat();
+  // Only the open one, and only for as long as the operator presses or types in the list.
+  if (all.some(({ standing }) => groupOf(standing) === 'needs')) {
+    return 'The open session comes here in a moment.';
   }
-  return many === 0 ? 'Nothing needs you.' : `${inTeams}, below.`;
+  const many = all.flatMap((one) => teamOf(one)).filter(({ needsYou }) => needsYou).length;
+  return many === 0
+    ? 'Nothing needs you.'
+    : `${many} in a team ${many === 1 ? 'needs' : 'need'} you, below.`;
 };

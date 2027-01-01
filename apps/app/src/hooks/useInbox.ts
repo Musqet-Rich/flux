@@ -29,12 +29,12 @@ export interface InboxView {
   release: () => void;
 }
 
-// The list as it is now, and what to say of the line. `held` is the session that stays where it was
-// in the list for as long as it is on screen.
+// The list as it is now, and what to say of the line. `isFree` says that no chat is on screen
+// beside the list, so that the row of the open session goes where it belongs.
 export const useInbox = (
   parts: Pick<AppParts, 'connection' | 'clock' | 'trouble' | 'places'>,
   session: string | undefined,
-  held: string | undefined,
+  isFree: boolean,
 ): InboxView => {
   const now = useWatched(parts.clock);
   const line = useWatched(parts.connection);
@@ -49,7 +49,7 @@ export const useInbox = (
   const director = valuesNow.director(inForce);
   const judge = { now, settleAfter, director, leads: view.leads };
   const found = findSession(session, view.known, values, judge);
-  const { hold, release } = useHold(held, found);
+  const { hold, release } = useHold(session, found, isFree);
   return {
     deleted: view.deleted,
     inbox: inbox(view.sessions, { ...judge, hold, everyone: all }),

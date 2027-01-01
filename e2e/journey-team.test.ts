@@ -85,8 +85,9 @@ await test('a team does a job, and asks once', { timeout: 120_000 }, async (t) =
   await page.sees('.row .s', 'Should the shop be red or blue?');
   // It asks its Lead, and nobody else has to see to it.
   await page.sees('.row .s', 'Red or blue?');
-  // The number and the line below it say the same of the open one, which has kept its place.
-  await page.shows('It is the open session, below.');
+  // The open one has finished, so it stands where it is counted.
+  await page.sees('.gh.hot span', '1');
+  await page.sees('.gh.hot + ul .row.sel', 'the first job');
   await look('list');
 
   t.diagnostic('the operator answers, and it goes down');

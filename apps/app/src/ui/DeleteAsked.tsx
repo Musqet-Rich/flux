@@ -8,11 +8,13 @@ interface Props {
   title: string;
   remove: () => void;
   close: () => void;
+  // What gets the focus then, if the button that it was asked with is gone.
+  back?: string | undefined;
 }
 
 // Asked once before a session is deleted. That can be undone, but only for a while.
-export const DeleteAsked = ({ title, remove, close }: Props): ReactElement => {
-  const element = useWindow('nav h2');
+export const DeleteAsked = ({ title, remove, close, back }: Props): ReactElement => {
+  const element = useWindow('nav h2', back);
   const id = useId();
   const { take, hears } = useSettledTap(title);
   return (
