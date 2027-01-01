@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 
 import type { DetailsPage } from '../../test/details-page.ts';
 import { detailsPage } from '../../test/details-page.ts';
+import { fileIconIn } from '../../test/file-icon-in.ts';
 import { box as here, made } from '../../test/hand-line.ts';
 import { idOf } from '../../test/made-row.ts';
 
@@ -86,6 +87,11 @@ test('what was sent stands first, and then what is in the folder', async () => {
   ]);
   expect(row(one, 'f1').textContent).toBe('report.md What I found 9 bytes');
   expect(one.text()).toContain('latest  A link, which is not followed');
+  const kinds = [...one.page.querySelectorAll('.lis li')].map((each) => fileIconIn(each));
+  expect(kinds).toEqual(['md', 'plain', 'folder', 'txt', 'plain', 'archive']);
+  // Only a folder leads further.
+  const further = rows.filter((each) => each.lastElementChild?.matches('.icon-chevron') === true);
+  expect(further).toEqual([row(one, 'src')]);
 });
 
 test('nothing was sent yet, and an empty folder', async () => {
@@ -104,6 +110,10 @@ test('into a folder and up again, to the row it came from', async () => {
   await answers(one, 'files.list', { files: [{ name: 'b.ts', type: 'file', size: 2 }], cut: true });
   expect(one.text()).toContain('There is more in this folder than the 1 shown here.');
   expect(row(one, 'src/b.ts').textContent).toContain('b.ts');
+  expect([row(one, '..'), row(one, 'src/b.ts')].map((each) => fileIconIn(each))).toEqual([
+    'open',
+    'ts',
+  ]);
   await press(one, '..');
   await answers(one, 'files.list', { files: top });
   expect(document.activeElement).toBe(row(one, 'src'));

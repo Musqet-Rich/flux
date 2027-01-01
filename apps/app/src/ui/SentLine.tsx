@@ -5,6 +5,7 @@ import { filesText } from '../details/files-text.ts';
 import { sizeText } from '../files/size-text.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { DownloadFile } from './DownloadFile.tsx';
+import { FileIcon } from './FileIcon.tsx';
 
 interface Props {
   parts: Pick<AppParts, 'connection' | 'downloads'>;
@@ -18,15 +19,18 @@ interface Props {
 export const SentLine = ({ parts, box, file }: Props): ReactElement => {
   const { name, size, note, path, version } = file;
   const about = (
-    <span className="grow">
-      <span className="unseen">A file for you: </span>
-      <bdi className="words">{name}</bdi> <span className="small muted">{sizeText(size)}</span>{' '}
-      {(note ?? null) === null ? null : (
-        <span className="sub small muted" dir="auto">
-          {note}
-        </span>
-      )}
-    </span>
+    <>
+      <FileIcon name={name} />
+      <span className="grow">
+        <span className="unseen">A file for you: </span>
+        <bdi className="words">{name}</bdi> <span className="small muted">{sizeText(size)}</span>{' '}
+        {(note ?? null) === null ? null : (
+          <span className="sub small muted" dir="auto">
+            {note}
+          </span>
+        )}
+      </span>
+    </>
   );
   return (
     <div className="sent-file">

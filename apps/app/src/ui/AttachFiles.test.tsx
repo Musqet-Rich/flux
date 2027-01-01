@@ -2,6 +2,7 @@
 import { attachmentLimits } from '@flux/protocol';
 import { expect, test, vi } from 'vitest';
 
+import { fileIconIn } from '../../test/file-icon-in.ts';
 import type { Held } from '../../test/hand-files.ts';
 import { chooseFiles, giveFiles, textFile } from '../../test/hand-files.ts';
 import { madeInfo } from '../../test/made-offers.ts';
@@ -34,6 +35,8 @@ test('files are chosen, pasted and dropped, and each can be taken out', async ()
   await expect(giveFiles(one, 'drop', [textFile('d.txt')])).resolves.toBe(true);
   expect(one.page.querySelector('.cbox.drop')).toBeNull();
   expect(names(one)).toEqual(['a.txt', 'b.txt', 'c.png', 'd.txt']);
+  const chips = [...one.page.querySelectorAll('.chips li')];
+  expect(chips.map((each) => fileIconIn(each))).toEqual(['txt', 'txt', 'png', 'txt']);
   one.click('Remove b.txt');
   expect(names(one)).toEqual(['a.txt', 'c.png', 'd.txt']);
 });

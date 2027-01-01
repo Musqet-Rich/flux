@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 
+import { fileIconIn } from '../../test/file-icon-in.ts';
 import { chooseFiles, textFile, until } from '../../test/hand-files.ts';
 import { madeState } from '../../test/made-row.ts';
 import { second } from '../../test/new-screen.ts';
@@ -35,6 +36,7 @@ const sent = ({ seam }: OpenPage): unknown[] =>
 test('of a file that another page sends, the box is asked how far it has come', async () => {
   const one = waiting([file]);
   expect(last(one).params).toEqual({ id: 'f1', from: 0, data: '', size: 200 });
+  expect(fileIconIn(one.page.querySelector('.files'))).toBe('zip');
   await says(
     one,
     () => {

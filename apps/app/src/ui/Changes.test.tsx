@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 
 import type { DetailsPage } from '../../test/details-page.ts';
 import { detailsPage } from '../../test/details-page.ts';
+import { fileIconIn } from '../../test/file-icon-in.ts';
 import { box as home } from '../../test/hand-line.ts';
 import { idOf } from '../../test/made-row.ts';
 
@@ -68,7 +69,18 @@ test('the files of a session, with what became of each and since when', async ()
   expect(one.text()).toContain('Since this session left main, committed or not.');
   expect(row(one, 'src/a.ts').textContent).toContain('2 lines added, 1 line taken away');
   expect(row(one, 'b.md').textContent).toContain('Renamed from c.md');
+  expect([row(one, 'src/a.ts'), row(one, 'b.md')].map((each) => fileIconIn(each))).toEqual([
+    'ts',
+    'md',
+  ]);
   expect(one.text()).not.toContain('Loading.');
+});
+
+test('a link and a repo in the repo do not have the icon of what their names say', async () => {
+  const link: ChangedFile = { ...code, path: 'latest.ts', type: 'link' };
+  const repo: ChangedFile = { ...code, path: 'tools.ts', type: 'repo' };
+  const one = await atList({ files: [link, repo] });
+  expect([link, repo].map(({ path }) => fileIconIn(row(one, path)))).toEqual(['plain', 'folder']);
 });
 
 test('no files, and a folder that is held against its last commit', async () => {

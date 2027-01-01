@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { useEffect, useRef } from 'react';
 
 import { changeText } from '../details/change-text.ts';
+import { FileIcon } from './FileIcon.tsx';
 
 interface Props {
   list: Requests['diff.list']['result'];
@@ -56,6 +57,7 @@ export const ChangedFiles = ({ list, shown, last, open }: Props): ReactElement =
                 open(file);
               }}
             >
+              <FileIcon name={file.path} type={file.type} />
               <span className="grow">
                 <bdi>{file.path}</bdi>{' '}
                 <span className="sub small muted">{changeText.about(file)}</span>
