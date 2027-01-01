@@ -109,6 +109,8 @@ export type RefusedCode =
   | 'cancelled'
   | 'not_allowed'
   | 'not_possible'
+  // It fits in a command, and not in the log with what goes beside it, such as the message it answers.
+  | 'too_big'
   // Of `queue.now` and `session.send`: the order is only to be known, so it is never a steer
   // (6-director, 3.2).
   | 'only_to_know'

@@ -81,6 +81,35 @@ export const queueChecks: readonly SharedCheck[] = [
 
   sharedCheck(
     {
+      section: '2-messages-versions, 2.5',
+      name: 'a message that answers another has its words, as the box has them',
+      needs,
+    },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('One');
+      await app.rest(session, 1);
+      const one = app.entries(session).find(({ kind }) => kind === 'msg.user');
+      must(one !== undefined, 'the first message is in the log');
+      const entry = { log: one.log, seq: one.seq };
+      const send = async (text: string, at = entry): Promise<unknown> => {
+        const message = { text, reply: { entry: at, from: 'agent', text: 'Made up' } };
+        return app.done(session, 'session.send', { message, mode: 'queue' });
+      };
+      await send('Two');
+      await send('Three', { ...entry, seq: Number.MAX_SAFE_INTEGER });
+      await app.rest(session, 3);
+      const [first, second] = app
+        .bodies('msg.user', session)
+        .slice(1)
+        .map(({ reply }) => reply);
+      must(first?.from === 'operator' && first.text === 'One', 'it has who wrote it, and what');
+      must(second?.from === null && second.text === null, 'of one that is gone it has nothing');
+    },
+  ),
+
+  sharedCheck(
+    {
       section: '4-session-life, 3.4',
       name: 'stop ends the turn it names and no other, and holds the queue',
       needs,

@@ -1,5 +1,5 @@
 import type { FluxItem, QueueItem, SessionState, TopicData } from '@flux/protocol';
-import { fluxItem } from '@flux/protocol';
+import { fluxItem, isAgentCommand } from '@flux/protocol';
 
 import { network } from './network.ts';
 import { pretendClear } from './pretend-clear.ts';
@@ -259,7 +259,7 @@ export class PretendRunner {
     steers: readonly QueueItem[],
   ): { entries: Draft[]; read: string[] } {
     const { sessions, clock } = this.#parts;
-    const isCommand = /^\s*\/[\w:-]+(?:\s|$)/u.test(first.message?.text ?? '');
+    const isCommand = isAgentCommand(first.message?.text ?? '');
     const { due, old } = isCommand
       ? { due: [], old: [] }
       : sessions.sortedToKnow(session, clock.now());
@@ -314,13 +314,13 @@ export class PretendRunner {
 
   #given(session: string, item: QueueItem, turn: string): Draft[] {
     const { id, from, message } = item;
-    const { text = '', attachments = null, whole = null } = message ?? {};
+    const { text = '', attachments = null, whole = null, reply } = message ?? {};
     return [
       this.item(session, { ...item, status: 'given', turn, message: null }),
       {
         ...this.#owned(session),
         kind: 'msg.user',
-        body: { id, from, turn, text, attachments, whole },
+        body: { id, from, turn, text, attachments, whole, reply },
       },
     ];
   }

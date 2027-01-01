@@ -2157,7 +2157,7 @@
         "message.reply.entry": ["m1", 7, null],
         "message.reply.entry.log": ["x", 5, null],
         "message.reply.entry.seq": [0, -1, 1.5, "7", 1e300, null],
-        "message.reply.from": ["somebody", "flux", "session:", 5],
+        "message.reply.from": ["", 5, ["agent"]],
         "message.reply.text": [5, ["x"]],
         "message.reply.isCut": ["yes", 1]
       }
@@ -2185,7 +2185,7 @@
         "message.reply.entry": ["m1", 7, null],
         "message.reply.entry.log": ["x", 5, null],
         "message.reply.entry.seq": [0, -1, 1.5, "7", 1e300, null],
-        "message.reply.from": ["somebody", "flux", "session:", 5],
+        "message.reply.from": ["", 5, ["agent"]],
         "message.reply.text": [5, ["x"]],
         "message.reply.isCut": ["yes", 1]
       }
@@ -2210,7 +2210,7 @@
         "reply.entry": ["m1", 7, null],
         "reply.entry.log": ["x", 5, null],
         "reply.entry.seq": [0, -1, 1.5, "7", 1e300, null],
-        "reply.from": ["somebody", "flux", "session:", 5],
+        "reply.from": ["", 5, ["agent"]],
         "reply.text": [5, ["x"]],
         "reply.isCut": ["yes", 1]
       }

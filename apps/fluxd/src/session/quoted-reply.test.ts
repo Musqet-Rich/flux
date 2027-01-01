@@ -134,6 +134,16 @@ test.each(others)('%s is gone, and nothing of it is told', async (_, draft) => {
   expect(quoted(entry)).toEqual({ entry, from: null, text: null });
 });
 
+test('what was written after the session had gone to another box is gone', async () => {
+  const { session, put, quoted } = await world();
+  const before = put(agent(session, 'Shall I?'));
+  const body = { box: 'boxB-boxB_boxB-boxB_02', how: 'taken', position: before } as const;
+  put({ kind: 'session.owner', session, term: 2, body });
+  const after = put(agent(session, secret));
+  expect(quoted(before)?.text).toBe('Shall I?');
+  expect(quoted(after)).toEqual({ entry: after, from: null, text: null });
+});
+
 test('a place with nothing is gone', async () => {
   const { session, put, quoted } = await world();
   const { log } = put(agent(session, 'Shall I?'));
@@ -173,6 +183,8 @@ const lines = (count: number): string =>
 test.each([
   ['20 lines', lines(20), lines(20), false],
   ['21 lines', lines(21), lines(20), true],
+  ['20 lines with an end', `${lines(20)}\n`, lines(20), false],
+  ['words behind 20 empty lines', `${'\n'.repeat(20)}Shall I?`, 'Shall I?', false],
   ['4,000 characters', 'x'.repeat(4000), 'x'.repeat(4000), false],
   ['4,001 characters', 'x'.repeat(4001), 'x'.repeat(4000), true],
   // The sign is two long, and half of it is none.

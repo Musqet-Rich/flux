@@ -25,7 +25,7 @@ const writerOf = (one: MessageEntry): string | undefined => {
 };
 
 const quote = (one: MessageEntry): Pick<Reply, 'text' | 'isCut'> => {
-  const all = wordsOf(one);
+  const all = wordsOf(one).trim();
   const lines = cutText(all, mostText).split(lineEnd);
   return {
     text: lines.slice(0, mostLines).join('\n'),

@@ -1,4 +1,4 @@
-import type { Place } from '@flux/protocol';
+import type { Place, QueueItem } from '@flux/protocol';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -119,6 +119,19 @@ test('a command goes alone, sent as one or made one by an edit', async () => {
   expect(got()).toEqual(['/cost', '/context']);
 });
 
+test('a command that was made one where nobody knew of answers goes alone as well', async () => {
+  const { box, session, hand, send, got } = await asked();
+  const message = send('Yes');
+  const [item] = box.queue(session);
+  // As a box of 3.0.0-rc.1 writes an edit: it keeps what it does not know.
+  const body = { ...item, message: { ...item?.message, text: '/context' } } as QueueItem;
+  box.store.append([{ kind: 'queue', session, term: 1, body }]);
+  expect(box.queue(session)[0]?.message?.reply?.text).toBe('Shall I?');
+  box.command('queue.now', { message }, { to: session });
+  await hand.gave(2);
+  expect(got()).toEqual(['/context']);
+});
+
 test('the same command twice is one message with one quote', async () => {
   const { box, session, hand, send, got } = await asked();
   const id = send('Yes', 'steer');
@@ -167,9 +180,18 @@ test('a first message answers nothing', async () => {
 test('a message that is too long with the quote is refused, and nothing is sent', async () => {
   const { box, session, send } = await asked('x'.repeat(4000));
   const id = send('x'.repeat(260_000));
-  expect(box.result(id)).toMatchObject({ state: 'refused', code: 'not_possible' });
+  expect(box.result(id)).toMatchObject({ state: 'refused', code: 'too_big' });
   expect(box.queue(session)).toEqual([]);
   expect(box.result(box.send(session, 'x'.repeat(260_000)))?.state).toBe('done');
+});
+
+test('an edit that is too long with the quote says so, and changes nothing', async () => {
+  const { box, session, send } = await asked('x'.repeat(4000));
+  const message = send('Yes');
+  const edited = { text: 'x'.repeat(260_000) };
+  const id = box.command('queue.edit', { message, edited }, { to: session });
+  expect(box.result(id)).toMatchObject({ state: 'refused', code: 'too_big' });
+  expect(box.queue(session)[0]?.message?.text).toBe('Yes');
 });
 
 test('an order of a manager has none', async () => {

@@ -14,6 +14,8 @@ const gone = 'an earlier message that Flux does not have any more';
 const whose = (from: string, nameOf: NameOf): string => {
   if (from === 'agent') return 'your earlier message';
   if (from === 'operator') return "the operator's own earlier message";
+  // One that only a later version knows.
+  if (!from.startsWith('session:')) return 'an earlier message';
   return `an earlier message from ${nameOf(from) ?? 'another session'}`;
 };
 
@@ -35,11 +37,12 @@ const inFront = (log: LogStore, session: string, reply: Reply): string => {
   return `In reply to ${writer}${part}:\n\n${setApart(it.text)}`;
 };
 
-// The same in one line, for a chat in which that message stands as well.
+// The same in one line, for a chat in which that message stands as well. Its words cannot leave their
+// quotes.
 const inShort = (reply: Reply, nameOf: NameOf): string => {
   const it = known(reply);
   return it
-    ? `(In reply to ${whose(it.from, nameOf)}: "${oneLine(it.text)}")`
+    ? `(In reply to ${whose(it.from, nameOf)}: "${oneLine(it.text).replaceAll('"', "'")}")`
     : `(In reply to ${gone}.)`;
 };
 

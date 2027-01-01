@@ -53,10 +53,11 @@ export class WaitingMessages {
     return { due: here, old };
   }
 
-  // With what it answers in front of it, if it answers something.
+  // With what it answers in front of it, if it answers something. A command has nothing in front: one that
+  // was made one by a version that knows of no answers still has its quote.
   given(message: Message): GivenFiles {
     const all = givenFiles(message, this.#parts.attachments, this.#taken);
-    if (!message.reply) return all;
+    if (!message.reply || isAgentCommand(message.text)) return all;
     const answers = replyWords.inFront(this.#parts.log, this.#log.session, message.reply);
     return { ...all, text: `${answers}\n\n${all.text}` };
   }

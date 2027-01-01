@@ -15,6 +15,8 @@ test('a message may name the one it answers', () => {
 
 test('a later 3.x may say more of it', () => {
   expect(isGood({ entry, more: 1 })).toBe(true);
+  // Or the whole message would be gone here, and not only who is quoted.
+  expect(isGood({ entry, from: 'flux', text: 'Shall I?' })).toBe(true);
 });
 
 test('there has to be something to answer', () => {
@@ -30,9 +32,9 @@ test.each([
   ['a number with a part', { entry: { ...entry, seq: 1.5 } }],
   ['a number too large to hold', { entry: { ...entry, seq: 1e300 } }],
   ['a number as text', { entry: { ...entry, seq: '7' } }],
-  ['a sender nobody knows', { entry, from: 'somebody' }],
-  ['Flux as the sender', { entry, from: 'flux' }],
-  ['a session without an id', { entry, from: 'session:' }],
+  ['a sender that is no text', { entry, from: 5 }],
+  ['a sender without a name', { entry, from: '' }],
+  ['a sender that is a whole text', { entry, from: 'x'.repeat(301) }],
   ['words that are no text', { entry, text: ['Shall I?'] }],
   ['a yes that is a word', { entry, isCut: 'yes' }],
 ])('refuses %s', (_, reply) => {

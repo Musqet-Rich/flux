@@ -202,3 +202,34 @@ test('an order that came back unread is not told, as the agent still gets it', a
   expect(text).toContain('The operator:\n> Hi.');
   expect(text).not.toContain('Only to know.');
 });
+
+test('of an old message that answers another, its own words are there as if it answered nothing', async () => {
+  const { store } = boxLog(await tempFolder(), now);
+  onTestFinished(store.close);
+  const from = `session:${BOX}-lead`;
+  const entry = { log: `${BOX}.run1`, seq: 1 };
+  const words = `No, never delete the backup folder. ${'w'.repeat(264)}`;
+  const answers: Draft = {
+    kind: 'msg.user',
+    session,
+    term: 1,
+    body: {
+      id: 'a',
+      from: 'operator',
+      turn: 't',
+      text: words,
+      reply: { entry, from, text: 'Q'.repeat(300) },
+    },
+  };
+  store.append([answers, agent('x'.repeat(61_000)), ended(['a'])]);
+  const text = chatInFront(
+    { attachments: filesIn(await tempFolder()) },
+    sessionLog({ box: BOX, log: store, now }, session),
+    { id: 'next', text: 'And now?' },
+    (by) => new Map([[from, `your Lead, "${'T'.repeat(80)}"`]]).get(by),
+  );
+  expect(text).toContain(`\n> ${words}\n`);
+  const line = text.split('\n').find((one) => one.startsWith('> (In reply to'));
+  expect(line).toMatch(/^> \(In reply to an earlier message from your Lead, "T+ \[shortened\]$/u);
+  expect(line?.length).toBeLessThan(120);
+});
