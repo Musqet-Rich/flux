@@ -9,6 +9,7 @@ interface How {
   at?: number;
   isPrimary?: boolean;
   pointerId?: number;
+  pointerType?: string;
   button?: number;
 }
 
@@ -267,9 +268,12 @@ test('it is over with the chat', () => {
 });
 
 test.each([
-  [3, 1],
-  [6, 0],
-])('code that can be pressed is as a button is, but a drag of %i px is none', (way, times) => {
+  ['mouse', 3, 1],
+  ['mouse', 6, 0],
+  ['touch', 6, 1],
+  ['pen', 6, 1],
+  ['touch', 12, 0],
+])('code is pressed as a button is, by a %s that moved %i px: %i', (pointerType, way, times) => {
   const world = start();
   const code = document.createElement('code');
   code.setAttribute('role', 'button');
@@ -278,7 +282,7 @@ test.each([
   world.row.append(code);
   const pressed = vi.fn<() => void>();
   code.addEventListener('click', pressed);
-  say(code, 'pointerdown');
+  say(code, 'pointerdown', { pointerType });
   code.getBoundingClientRect = () => new DOMRect(0, 120, 100, 30);
   say(code, 'pointerup', { at: 80, x: 50 + way });
   say(world.beside, 'click', { at: 100 });

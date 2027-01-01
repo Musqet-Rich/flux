@@ -12,19 +12,24 @@ const allIn = (group: Element | null): HTMLElement[] => [
 // stop for Tab, and the arrows go from one to the next. A message may have dozens of them, and a chat has
 // hundreds of messages. It is the first one, or the one that had the focus last.
 
+// Those that go. Several may go at once, and are all on the page until the last one is done.
+const going = new WeakSet<Element>();
+
 const handOn = (group: Element | null, gone: Element): void => {
   const all = allIn(group);
-  if (all.some((one) => one.matches(stop) && !gone.contains(one))) return;
-  const next = all.find((one) => !gone.contains(one));
+  for (const one of all) if (gone.contains(one)) going.add(one);
+  const left = all.filter((one) => !going.has(one));
+  if (left.some((one) => one.matches(stop))) return;
+  const [next] = left;
   if (next !== undefined) next.tabIndex = 0;
 };
 
 // For a piece of code, which begins as no stop. Gives back what to do once it is gone.
 const join = (one: HTMLElement): (() => void) => {
   const group = groupOf(one);
+  going.delete(one);
   if (!group?.querySelector(stop)) one.tabIndex = 0;
   return () => {
-    if (one.tabIndex !== 0) return;
     one.tabIndex = -1;
     handOn(group, one);
   };
@@ -71,6 +76,7 @@ const row = (holder: HTMLElement | null): (() => void) | undefined => {
   if (holder === null || group === null) return undefined;
   const settle = (): void => {
     const all = allIn(group);
+    for (const one of all) if (holder.contains(one)) going.delete(one);
     // A button that is new has no `tabindex` yet, and is a stop without one.
     const kept = all.find((one) => one.matches(stop)) ?? all[0];
     for (const one of all) one.tabIndex = one === kept ? 0 : -1;
