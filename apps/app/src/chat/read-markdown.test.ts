@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
+import { hostileTexts } from '../../test/hostile-texts.ts';
 import type { Block } from './markdown-tree.ts';
 import { readLimits } from './read-limits.ts';
 import { readMarkdown } from './read-markdown.ts';
@@ -171,30 +172,15 @@ test('what is too much to draw is not read', () => {
 
 // Without a limit the first ones take a second for a tenth of these letters, and a hundred times that
 // for all of them.
-test.each([
-  ['emphasis', '(*1. '],
-  ['addresses', 'www.*'],
-  ['both', "'**1. |"],
-  ['addresses and emphasis', '_www.'],
-  ['a long line', 'word '],
-  ['one word', 'a'],
-  ['brackets', '['],
-  ['links', '[a]('],
-  ['items', '- '],
-  ['numbers', '1. '],
-  ['code', '`'],
-  ['blanks', ' '],
-  ['lines', '- a\n'],
-  ['open tags', '<a '],
-  ['marks', '*'],
-  ['code that is not closed', '```-!\\'],
-  ['brackets that are not closed', '[\\'],
-  ['lists in lists', '* * '],
-])('200,000 letters do not hold up the page: %s', { timeout: 10_000 }, (_name, piece) => {
-  const start = performance.now();
-  readMarkdown(`:  \n${piece.repeat(200_000 / piece.length)})é.\\|)`);
-  expect(performance.now() - start).toBeLessThan(2000);
-});
+test.each(hostileTexts)(
+  '200,000 letters do not hold up the page: %s',
+  { timeout: 10_000 },
+  (_name, piece) => {
+    const start = performance.now();
+    readMarkdown(`:  \n${piece.repeat(200_000 / piece.length)})é.\\|)`);
+    expect(performance.now() - start).toBeLessThan(2000);
+  },
+);
 
 test('a message looks the same however slow or busy the device is', () => {
   const written = 'The **quick** `fox`.\n\n- a\n- b\n\n'.repeat(500);

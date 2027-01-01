@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 
+import { Markdown } from './Markdown.tsx';
 import type { WaitingFilesProps } from './WaitingFiles.tsx';
 import { WaitingFiles } from './WaitingFiles.tsx';
 
@@ -29,9 +30,11 @@ export const WaitingMessage = ({
   <div className={isOperators ? 'waits' : 'waits order'} data-row tabIndex={-1}>
     {reply}
     {text === '' ? null : (
-      <p className={isOperators ? 'me words' : 'them words'} dir="auto">
-        {text}
-      </p>
+      <div className={isOperators ? 'me' : 'them'}>
+        <div className="ag">
+          <Markdown text={text} by={isOperators ? 'person' : 'agent'} />
+        </div>
+      </div>
     )}
     {files ? <WaitingFiles {...files} /> : null}
     <div className="acts">

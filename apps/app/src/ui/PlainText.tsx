@@ -23,6 +23,6 @@ const Drawn = ({ text }: { text: string }): ReactElement | null => {
   );
 };
 
-// What a person wrote, letter for letter. React puts it in as text, so nothing in it can become part
-// of the page.
+// A text letter for letter: Flux's own, or one that cannot be read as Markdown. React puts it in as
+// text, so nothing in it can become part of the page.
 export const PlainText = memo(Drawn);

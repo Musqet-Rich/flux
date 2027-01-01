@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { memo } from 'react';
 
-import type { MarkdownPart } from '../chat/markdown-tree.ts';
+import type { MarkdownPart, Writer } from '../chat/markdown-tree.ts';
 import { readLimits } from '../chat/read-limits.ts';
 import { readMarkdown } from '../chat/read-markdown.ts';
 import { withoutHalf } from '../chat/without-half.ts';
@@ -20,14 +20,16 @@ const Part = memo(
 const Drawn = ({
   text,
   isWriting = false,
+  by = 'agent',
 }: {
   text: string;
   // It may end in the middle of something.
   isWriting?: boolean;
+  by?: Writer;
 }): ReactElement => {
   const parts = isWriting
     ? readMarkdown(withoutHalf(text), readLimits('writing'))
-    : readMarkdown(text);
+    : readMarkdown(text, readLimits('whole'), by);
   return parts === undefined ? (
     <PlainText text={text} />
   ) : (
@@ -40,5 +42,5 @@ const Drawn = ({
   );
 };
 
-// What an agent wrote, formatted. Read once for as long as the text is the same.
+// What an agent or a person wrote, formatted. Read once for as long as the text is the same.
 export const Markdown = memo(Drawn);

@@ -1,7 +1,10 @@
-import type { Token, TokensList } from 'marked';
-import { Lexer, Tokenizer } from 'marked';
+import type { TokensList } from 'marked';
+import { Tokenizer } from 'marked';
 
+import { CountedLexer } from './counted-lexer.ts';
+import type { Writer } from './markdown-tree.ts';
 import type { ReadLimits } from './read-limits.ts';
+import { TypedLexer } from './typed-lexer.ts';
 
 const rule = /^[ \t]*[|:-][ \t|:-]*$/u;
 
@@ -23,34 +26,6 @@ const mayOpen = (rest: string, before = ''): boolean =>
   (rest.startsWith('*') || (rest.startsWith('_') && !letter.test(before))) &&
   rest.charAt(1).trim() !== '';
 
-// What the reader looks through again and again, in the unit of `ReadLimits`: what takes as long as
-// looking through one letter.
-
-// Each block, and each piece of a line with something in it, however short.
-const forOne = 40;
-
-const opener = /`+|[[<]/gu;
-// Each of these is looked for to the end of the paragraph, a hundred times as fast as the rest. In the
-// label of a link a run of backticks is also tried at each of its lengths.
-const forOpeners = (text: string): number => {
-  let letters = 0;
-  for (const [{ length }] of text.matchAll(opener)) letters += text.length + 7 * length * length;
-  return Math.floor(letters / 100);
-};
-
-const item = /^[ >]*(?:[*+-]|\d{1,9}[.)])(?:\s|$)/u;
-// Where an item of a list ends for certain, also in a quote: at the next one, or at words after an empty
-// line.
-const itemEnd = /\n(?=(?:> ?)*(?:[*+-]|\d{1,9}[.)])[ \t\n])|\n[ \t>]*\n(?=(?:> ?)*[^\s>])/u;
-// With each of its lines an item is copied.
-const forItems = (text: string): number => {
-  let letters = 0;
-  for (const part of text.split(itemEnd)) {
-    if (item.test(part)) letters += part.length * part.split('\n').length;
-  }
-  return Math.floor(letters / 1000);
-};
-
 // At each line in an item the reader looks for the line below a heading, up to an empty line.
 const forHeading = (rest: string): number => {
   const end = rest.indexOf('\n\n');
@@ -60,34 +35,12 @@ const forHeading = (rest: string): number => {
 // A mark such as `*` that opens nothing is looked for to the end, and more than once.
 const forMark = (rest: string): number => rest.length * 8;
 
-// Counted first, as `marked` does each in one go that cannot be stopped.
-class CountedLexer extends Lexer {
-  readonly #limits: ReadLimits;
-
-  constructor(tokenizer: Tokenizer, limits: ReadLimits) {
-    super({ gfm: true, tokenizer });
-    this.#limits = limits;
-  }
-
-  override blockTokens(text: string, tokens?: Token[], isCut?: boolean): Token[];
-  override blockTokens(text: string, tokens?: TokensList, isCut?: boolean): TokensList;
-  override blockTokens(text: string, tokens?: Token[], isCut?: boolean): Token[] {
-    this.#limits.look(forItems(text));
-    return super.blockTokens(text, tokens, isCut);
-  }
-
-  override inlineTokens(text: string, tokens?: Token[]): Token[] {
-    this.#limits.look(forOne + forOpeners(text));
-    return super.inlineTokens(text, tokens);
-  }
-}
-
-const noHtml = (): undefined => {
+const none = (): undefined => {
   // None is ever found.
 };
 
 // Markdown in its pieces. `marked` is used for this only: the HTML it could make is never asked for.
-export const lexMarkdown = (text: string, limits: ReadLimits): TokensList => {
+export const lexMarkdown = (text: string, limits: ReadLimits, by: Writer): TokensList => {
   const tokenizer = new Tokenizer();
   const emStrong = tokenizer.emStrong.bind(tokenizer);
   const del = tokenizer.del.bind(tokenizer);
@@ -107,7 +60,7 @@ export const lexMarkdown = (text: string, limits: ReadLimits): TokensList => {
   // The first that is tried at each block.
   const space = tokenizer.space.bind(tokenizer);
   tokenizer.space = (rest) => {
-    limits.look(forOne);
+    limits.look(CountedLexer.forOne);
     return space(rest);
   };
   const lheading = tokenizer.lheading.bind(tokenizer);
@@ -129,10 +82,11 @@ export const lexMarkdown = (text: string, limits: ReadLimits): TokensList => {
   tokenizer.list = (rest) => within(() => list(rest));
   tokenizer.blockquote = (rest) => within(() => blockquote(rest));
   // HTML is shown as text, so it does not take the lines below it out of the Markdown.
-  tokenizer.html = noHtml;
+  tokenizer.html = none;
   tokenizer.table = (rest) => {
     limits.draw(0, cellsOf(rest));
     return table(rest);
   };
-  return new CountedLexer(tokenizer, limits).lex(text);
+  const Reader = by === 'person' ? TypedLexer : CountedLexer;
+  return new Reader(tokenizer, limits).lex(text);
 };

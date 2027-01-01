@@ -109,7 +109,7 @@ const killInTurn = async (page: Page, fluxd: Program): Promise<void> => {
   await send(page, 'three');
   // The fifth from the person that fluxd wrote down. The agent has it, and does not read it.
   assert.match(
-    (await page.texts('.me:not(.words)', 5)).at(-1) ?? '',
+    (await page.texts('.me:not(.waits .me)', 5)).at(-1) ?? '',
     /three\s+Given to the agent$/u,
   );
   await send(page, 'four');

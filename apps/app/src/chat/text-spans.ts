@@ -30,7 +30,7 @@ const trimmed = (found: string): string => {
   return found.slice(0, end);
 };
 
-// What somebody wrote, letter for letter, with the addresses of the web in it as links.
+// A text, letter for letter, with the addresses of the web in it as links.
 export const textSpans = (written: string): readonly Span[] => {
   const text = cutEnds(written);
   const spans: Span[] = [];

@@ -18,7 +18,7 @@ export const AnswerMessage = ({ item, read }: Props): ReactElement => {
     <>
       <div className="ag">
         <span className="unseen">Agent:</span>
-        <LongText whole={whole} isFormatted />
+        <LongText whole={whole} by="agent" />
       </div>
       <MessageRow {...{ item, whole }} />
     </>

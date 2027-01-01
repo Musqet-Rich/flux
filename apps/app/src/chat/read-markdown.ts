@@ -3,7 +3,7 @@ import type { Token, Tokens } from 'marked';
 import { decodeEntities } from './decode-entities.ts';
 import { isMarkedToken } from './is-marked-token.ts';
 import { lexMarkdown } from './lex-markdown.ts';
-import type { Block, Cell, Inline, MarkdownPart } from './markdown-tree.ts';
+import type { Block, Cell, Inline, MarkdownPart, Writer } from './markdown-tree.ts';
 import { readInline } from './read-inline.ts';
 import type { ReadLimits } from './read-limits.ts';
 import { readLimits } from './read-limits.ts';
@@ -12,6 +12,7 @@ import { textSpans } from './text-spans.ts';
 interface Place {
   limits: ReadLimits;
   depth: number;
+  by: Writer;
 }
 
 const plain = (text: string): Block => ({
@@ -36,9 +37,17 @@ const readItem = (tokens: readonly Token[], place: Place): readonly Block[] => {
   return [{ kind: 'words', inside }, ...readBlocks(others, place)];
 };
 
+// As many digits as Markdown takes for a number.
+const typedNumber = /^ *(\d{1,9})[.)]/u;
+
+// A person who types 1 and 3 means 3. What an agent writes counts up, as Markdown has it.
 const list = ({ ordered, start, items }: Tokens.List, place: Place): Block => ({
   kind: 'list',
   start: ordered ? Number(start) : undefined,
+  ...(ordered &&
+    place.by === 'person' && {
+      numbers: items.map(({ raw }, at) => Number(typedNumber.exec(raw)?.[1] ?? Number(start) + at)),
+    }),
   items: items.map(({ tokens }) => readItem(tokens, place)),
 });
 
@@ -53,10 +62,10 @@ const code = ({ lang, text }: Tokens.Code): Block => {
   return { kind: 'code', language, text };
 };
 
-const read = (token: Token, { limits, depth }: Place): Block | undefined => {
+const read = (token: Token, { limits, depth, by }: Place): Block | undefined => {
   limits.draw(depth);
   if (!isMarkedToken(token)) return plain(token.raw);
-  const place = { limits, depth: depth + 1 };
+  const place = { limits, depth: depth + 1, by };
   switch (token.type) {
     case 'space':
       return undefined;
@@ -106,7 +115,8 @@ const mayGoOn = (token: Token): boolean =>
   token.start === 1 &&
   !second.test(token.items[1]?.raw ?? '');
 
-// Agents often begin again at 1 after a block of code between two steps. Any other number is kept.
+// Agents often begin again at 1 after a block of code between two steps. Any other number is kept, and
+// so are all that a person typed.
 const numbered = (): ((block: Block, token: Token) => Block) => {
   let last = 0;
   let isAfterCode = false;
@@ -117,7 +127,7 @@ const numbered = (): ((block: Block, token: Token) => Block) => {
     }
     const goesOn = isAfterCode;
     isAfterCode = false;
-    if (block.kind !== 'list' || block.start === undefined) {
+    if (block.kind !== 'list' || block.start === undefined || block.numbers !== undefined) {
       last = 0;
       return block;
     }
@@ -135,13 +145,13 @@ const readBlocks = (tokens: readonly Token[], place: Place): readonly Block[] =>
   });
 };
 
-const readParts = (text: string, limits: ReadLimits): readonly MarkdownPart[] => {
-  const tokens = lexMarkdown(text, limits);
+const readParts = (text: string, limits: ReadLimits, by: Writer): readonly MarkdownPart[] => {
+  const tokens = lexMarkdown(text, limits, by);
   // An address given at the end changes what `[1]` is before it.
   const links = JSON.stringify(tokens.links);
   const number = numbered();
   return tokens.flatMap((token) => {
-    const made = read(token, { limits, depth: 0 });
+    const made = read(token, { limits, depth: 0, by });
     if (made === undefined) return [];
     const block = number(made, token);
     const start = block.kind === 'list' ? String(block.start) : '';
@@ -153,9 +163,10 @@ const readParts = (text: string, limits: ReadLimits): readonly MarkdownPart[] =>
 export const readMarkdown = (
   text: string,
   limits = readLimits('whole'),
+  by: Writer = 'agent',
 ): readonly MarkdownPart[] | undefined => {
   try {
-    return readParts(text, limits);
+    return readParts(text, limits, by);
   } catch {
     // Too much of it, or nested so deep that the reader ran out of room.
     return undefined;
