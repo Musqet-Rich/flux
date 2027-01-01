@@ -5,8 +5,8 @@ import { watched } from '../connection/watched.ts';
 const quiet = 3000;
 // No press lasts longer than this without a move, or the browser never said that it was over.
 const longest = 10_000;
-// The list with the windows for one of its rows, and the search.
-const places = '.left, dialog.search';
+// The list with the windows for one of its rows, and the search. Not the buttons beside it, such as New.
+const places = '.left .scroll, dialog.search';
 
 const lifts = ['touchend', 'touchcancel'];
 const signs = ['keydown', 'input', 'wheel', 'touchmove'];

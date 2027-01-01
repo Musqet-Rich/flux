@@ -9,7 +9,8 @@ let stop: () => void;
 beforeEach(() => {
   vi.useFakeTimers();
   document.body.innerHTML =
-    '<nav class="left"><button>row</button><dialog><input></dialog></nav>' +
+    '<nav class="left"><header><i></i></header>' +
+    '<div class="scroll"><button>row</button><dialog><input></dialog></div></nav>' +
     '<dialog class="search"><input></dialog><main><textarea></textarea></main>';
   stop = busy.follow(document);
 });
@@ -92,6 +93,11 @@ test('it ends too if the row is gone by then, or the last finger was not in the 
   finger(document.querySelector('.left input'), 'pointerdown');
   finger(document.querySelector('textarea'), 'touchend');
   expect(isBusyAfter(3000)).toBe(false);
+});
+
+test('a press on a button beside the list, such as New, does not count', () => {
+  fire('.left header i', 'pointerdown', 1);
+  expect(busy.isBusy.now()).toBe(false);
 });
 
 test('and after ten seconds if nobody says that it was lifted', () => {
