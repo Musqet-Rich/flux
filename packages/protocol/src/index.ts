@@ -28,6 +28,7 @@ export type { AnsweringHello, OpeningHello, OtherVersion } from './handshake-hel
 export { handshakeHello } from './handshake-hello.ts';
 export { handshakeVersion } from './handshake-version.ts';
 export { ids } from './ids.ts';
+export { isBlank } from './is-blank.ts';
 export { isAgentCommand } from './is-agent-command.ts';
 export { limits } from './limits.ts';
 export type { KeptMemberRecord, MemberRecord, MemberType } from './member-record.ts';

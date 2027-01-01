@@ -45,8 +45,10 @@ export const updateCommand = (
   if (!row) return { refused: 'not_possible' };
   const closed = (wanted ?? undefined) === !team.isOpen(row) ? undefined : (wanted ?? undefined);
   const runner = closed === true ? runnerOf() : undefined;
-  const refused = whyNot(parts, row, closed, runner);
+  const isNamed = typeof title === 'string' && team.isOperatorNamed(log, to);
+  const refused = isNamed ? 'operator_named' : whyNot(parts, row, closed, runner);
   if (refused !== undefined) return { refused };
+  const manager = by.slice(asSession.length);
   const mark = (body: SessionMark): Draft => ({
     kind: 'session.mark',
     session: to,
@@ -57,11 +59,11 @@ export const updateCommand = (
     until: null,
     turn: row.state?.turn?.id ?? null,
     at: now(),
-    by: by.slice(asSession.length),
+    by: manager,
   });
   return {
     entries: [
-      ...(typeof title === 'string' ? [mark({ name: 'title', value: title })] : []),
+      ...(typeof title === 'string' ? [mark({ name: 'title', value: title, by: manager })] : []),
       ...(closed === undefined
         ? []
         : [mark({ name: 'place', value: place(closed ? 'settled' : 'normal') })]),

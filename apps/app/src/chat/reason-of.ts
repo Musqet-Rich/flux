@@ -21,6 +21,7 @@ const reasons: ReadonlyMap<string, string> = new Map([
   ['wrong_agent', 'this kind of agent cannot have that role yet'],
   ['needs_somebody', 'it needs somebody'],
   ['has_builders', 'it still has open Builders'],
+  ['operator_named', 'you gave it its name'],
   ['under_way', 'an update of it is under way already'],
   ['not_updated', 'its box goes on with the version it had'],
   ['newer', 'it was changed somewhere else just now'],

@@ -140,4 +140,33 @@ export const valueChecks: readonly SharedCheck[] = [
       must(Math.abs(place.at - mark.time) < 5000, 'it is by the clock of the box, not of the app');
     },
   ),
+
+  sharedCheck(
+    { section: '4-session-life, 2.3', name: 'a title from an app is one line, and the operator’s' },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('Hello');
+      await app.rest(session, 1);
+      const { active } = await app.row(session);
+      const named = { kind: 'session.mark', session, stamp: null } as const;
+      const body = { name: 'title', value: '  Mend\tthe gate \n now ', by: session };
+      const stamp = await set(app, { ...named, body });
+      const mark = await app.wait('the mark, live', () =>
+        app.entries(session).find((one) => one.stamp === stamp),
+      );
+      must(mark.text.includes('"by":null'), 'it says that the operator gave it');
+      const row = await app.row(session);
+      must(row.title === 'Mend the gate', 'it is one line');
+      must(row.active === active, 'a new name is no activity');
+      const codes = [' \n ', '\u200B\u202E'].map(async (value) => {
+        const none = { ...named, stamp, body: { name: 'title', value } };
+        return (await app.refusal('value.set', none)).code;
+      });
+      must(
+        (await Promise.all(codes)).every((code) => code === 'not_allowed'),
+        'one of which nothing can be seen is refused',
+      );
+      must((await app.row(session)).title === 'Mend the gate', 'and changes nothing');
+    },
+  ),
 ];

@@ -19,6 +19,9 @@ export interface InboxView {
   now: number;
   director: string | undefined;
   text: LineText;
+  // Whether a name that the operator gives is kept: the box at the other end writes down who gave it, and that
+  // of the session, asleep or not, then lets no manager change it. An older one does neither.
+  canRename: (row: Pick<FoundSession['row'], 'owner'>) => boolean;
   // The session that is open, if it is in the list.
   found: FoundSession | undefined;
   // Said in its place if it is not.
@@ -34,6 +37,7 @@ export const useInbox = (
   held: string | undefined,
 ): InboxView => {
   const now = useWatched(parts.clock);
+  const line = useWatched(parts.connection);
   const put = useWatched(parts.places.order.put);
   const all = useWatched(parts.connection.sessions);
   const view = shownSessions(all, put, now);
@@ -55,6 +59,9 @@ export const useInbox = (
     text,
     found,
     missing,
+    canRename: ({ owner }) =>
+      (line.state !== 'ready' || line.features.includes('rename')) &&
+      valuesNow.hasFeature(values, owner, 'rename'),
     release,
   };
 };

@@ -82,6 +82,7 @@ test('a session that cannot be drawn leaves its team', () => {
     open: vi.fn<() => void>(),
     menu: vi.fn<() => void>(),
     move: vi.fn<() => void>(),
+    canRename: () => false,
     teams: drawPage([]).parts.teams,
   };
   const one = {

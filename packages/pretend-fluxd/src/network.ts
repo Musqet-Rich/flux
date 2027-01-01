@@ -21,6 +21,7 @@ const features = [
   'changes',
   'worktree',
   'open-director',
+  'rename',
   'files',
   folderFiles.shared,
   terminalAsks.name,

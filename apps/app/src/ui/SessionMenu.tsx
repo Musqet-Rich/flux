@@ -56,6 +56,9 @@ export const SessionMenu = ({ menu, closed }: Props): ReactElement => {
           type="button"
           onClick={() => {
             element.current?.hidePopover();
+            // In some browsers a tap on a choice has taken the focus out of the menu, and then it is not
+            // given back. A window that opens now returns it to here.
+            button.focus();
             choose();
           }}
         >

@@ -274,6 +274,7 @@ A box that does not know the field would send the message without the quote, so 
 | `messages_wait`  | a message waits for it or is held                                                                              |
 | `needs_somebody` | it is in Needs you for more than a last turn that failed or was cut, or waits for an account (6-director, 3.4) |
 | `has_builders`   | it is a Lead with open Builders                                                                                |
+| `operator_named` | it asks for a `title`, and the operator gave the session the one it has (4-session-life, 2.3)                  |
 
 **`session.compact`** asks for the context to be compacted after the turn that runs, or at once if none does (4-session-life, 3.9). `wanted` is yes, or no to take it back while it waits, and `keep` is an optional text of up to 2,000 characters on what the summary must hold on to. The result says `done` once it is noted; what came of it is a note in the chat. It is refused as `not_possible` before the first turn, while it is under way, and if there is nothing to take back.
 
@@ -346,6 +347,8 @@ A **cancel** is a command with the first one's id. Whichever the owner writes fi
 3. A full box passes it to limited members with `give`, if it is one they need (3-security, 3.5).
 
 What each box then does with it, also one that was asleep, and what the app shows, is in 4-session-life, 3.8.
+
+**A session's title** from an app is written as one line, without spaces around it or control characters, and no longer than one from an agent. One of which nothing can be seen, as with only blanks, joiners or marks that turn the writing round, is refused as `not_allowed`. Beside other letters such signs stay as they were typed. The box that writes it fills in that the operator gave it (4-session-life, 2.3). A box that does so lists the feature `rename`. An app offers a new name only if both the box it is connected to and the one that has the session list it, and sends it to no other on a later line.
 
 If it fails here: no answer to 1, and the app sends it again. If a value newer than the one the app saw is in force, the box refuses with `newer` and sends that value's exact entry along as `entry`; the app shows it, so a late repeat cannot undo a newer choice. **Only a repeat of the same request is answered without writing.** It is known by the value in force being newer than the one the app saw, and the one the app sent. Choosing the same value again on purpose is a new choice and is written.
 

@@ -15,6 +15,9 @@ export interface Question<M extends Method> {
   insist?: boolean | undefined;
   // For what belongs to one line: it fails with `away` once that ends, or if there is none.
   once?: boolean | undefined;
+  // A feature without which a box would make something else of it. A later line to a box that lacks it does
+  // not get it: it fails with `no_answer`, as the first one may have done it.
+  needs?: string | undefined;
   // Each time it goes out, the first time too.
   sent?: (() => void) | undefined;
   // `leftOut`: the rows of a list that made no sense, and are not in it.
@@ -26,6 +29,7 @@ interface Open {
   frame: Frame;
   insist: boolean;
   once: boolean;
+  needs: string | undefined;
   // One of `onlyOnce`.
   isCommand: boolean;
   sent: (() => void) | undefined;
@@ -61,7 +65,8 @@ export class Asker {
 
   // Gives back how to stop asking. Then neither `answered` nor `failed` is called.
   ask<M extends Method>(question: Question<M>): () => void {
-    const { method, params, to, insist = false, once = false, sent, answered, failed } = question;
+    const { method, params, to, insist = false, once = false, needs } = question;
+    const { sent, answered, failed } = question;
     if (this.#isClosed) {
       failed(closed());
       return () => {};
@@ -86,6 +91,7 @@ export class Asker {
       frame,
       insist,
       once,
+      needs,
       isCommand: onlyOnce.has(method),
       sent,
       parts: [],
@@ -142,10 +148,17 @@ export class Asker {
     open.finish(open.parts);
   }
 
-  // The line is up: everything still open is asked again, in the order it was first asked.
-  ready(send: Send): void {
+  // The line is up: everything still open is asked again, in the order it was first asked. `features`: what
+  // the box at the other end can do.
+  ready(send: Send, features: readonly string[]): void {
     this.#send = send;
-    for (const open of this.#open.values()) this.#put(open);
+    for (const [id, open] of this.#open) {
+      if (open.needs === undefined || features.includes(open.needs)) this.#put(open);
+      else {
+        this.#forget(id);
+        open.fail(AskError.own('no_answer', 'another box answers now, which cannot do this'));
+      }
+    }
   }
 
   lost(): void {

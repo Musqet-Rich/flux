@@ -101,6 +101,17 @@ const values: Broken[] = [
     toApp: texts(/"glow":"green"/u, '"dim":1'),
   },
   {
+    check: 'a title from an app is one line, and the operator’s',
+    toApp: texts(/"by":null/u, '"by":"somebody"'),
+  },
+  {
+    check: 'a title from an app is one line, and the operator’s',
+    toApp: rows((row) => ({
+      ...row,
+      active: row['title'] === 'Mend the gate' ? 1 : row['active'],
+    })),
+  },
+  {
     check: 'the box itself says when a session was put somewhere',
     toApp: rows((row) => (row.place ? { ...row, place: { ...row.place, at: 1 } } : row)),
   },

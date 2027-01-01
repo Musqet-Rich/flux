@@ -103,6 +103,23 @@ test('a changed value is sent until it is answered, and a newer one comes back w
   await expect(changed).rejects.toMatchObject({ code: 'newer', entry: '{"log":"x"}' });
 });
 
+test('a value that needs a feature is not sent again to a box that lacks it', async () => {
+  const { seam, connection } = start();
+  seam.line.hello({ features: ['rename'] });
+  const change = { kind: 'setting', body: { name: 'send', value: 'queue' }, stamp: null } as const;
+  const changed = connection.set(change, 'rename');
+  const without = connection.set(change);
+  seam.line.events.closed();
+  vi.advanceTimersByTime(500);
+  seam.line.hello();
+  await expect(changed).rejects.toMatchObject({ code: 'no_answer' });
+  expect(seam.line.asked('value.set')).toHaveLength(1);
+  vi.advanceTimersByTime(15_000);
+  expect(seam.line.asked('value.set')).toHaveLength(2);
+  seam.line.answer(seam.line.last('value.set'), { stamp: 3 });
+  await expect(without).resolves.toEqual({ stamp: 3 });
+});
+
 test('asks another box by name', () => {
   const { seam, connection } = start();
   seam.line.hello();

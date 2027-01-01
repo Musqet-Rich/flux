@@ -7,6 +7,7 @@ import { plainDevice } from './plain-device.ts';
 export const listActions = (): ListActions => ({
   open: vi.fn<ListActions['open']>(),
   menu: vi.fn<ListActions['menu']>(),
+  canRename: () => false,
   move: vi.fn<ListActions['move']>(),
   teams: plainDevice().teams,
 });

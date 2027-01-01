@@ -3,6 +3,7 @@ import { settings } from '@flux/protocol';
 
 import type { Value, ValuesView } from '../connection/value-list.ts';
 import { shownName } from '../line/shown-name.ts';
+import { boxInfo } from '../model/box-info.ts';
 
 // Those that go for the whole network.
 export type SharedSort =
@@ -71,16 +72,22 @@ const boxName = (values: readonly Value[], box: string): string | undefined => {
 const director = ({ values, state }: ValuesView): string | null | undefined =>
   setting(values, 'director') ?? (state === 'ready' || state === 'catching_up' ? null : undefined);
 
+// Whether this box, asleep or not, has said that it can do this.
+const hasFeature = (values: readonly Value[], box: string, feature: string): boolean =>
+  boxInfo(values, box)?.features?.includes(feature) === true;
+
 export const valuesNow: {
   setting: typeof setting;
   stamp: typeof stamp;
   nameOf: typeof nameOf;
   director: typeof director;
   boxName: typeof boxName;
+  hasFeature: typeof hasFeature;
 } = {
   setting,
   stamp,
   nameOf,
   director,
   boxName,
+  hasFeature,
 };

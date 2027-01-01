@@ -101,7 +101,11 @@ export const updateTool: FluxTool = {
     type: 'object',
     properties: {
       session: { type: 'string', description: 'The id of the session.' },
-      title: { type: 'string', description: 'A few words for the list of sessions.' },
+      title: {
+        type: 'string',
+        description:
+          'A few words for the list of sessions. Refused if the operator gave it its title: only the operator changes that one.',
+      },
       stop: {
         type: 'boolean',
         description: 'Say true to stop the turn that runs, and what it runs.',

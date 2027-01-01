@@ -21,6 +21,7 @@ interface Props {
   director: string | undefined;
   open: (session: string) => void;
   places: InboxPlaces;
+  canRename: ListActions['canRename'];
   teams: ListActions['teams'];
   // The operator has put this session somewhere else in the list.
   released: () => void;
@@ -28,17 +29,18 @@ interface Props {
 
 // All sessions, in groups.
 export const SessionList = (props: Props): ReactElement => {
-  const { inbox, deleted, state, text, now, current, director, open, places, released, teams } =
-    props;
+  const { inbox, deleted, state, text, now, current, director, open, places } = props;
+  const { canRename, released, teams } = props;
   const moves = useRowMoves(inbox, places);
   const menu = useSessionMenu({
     places,
     moves: moves.choices,
+    canRename,
     released: (session) => {
       if (session === current) released();
     },
   });
-  const actions: ListActions = { open, menu: menu.open, move: moves.moveBy, teams };
+  const actions: ListActions = { open, menu: menu.open, canRename, move: moves.moveBy, teams };
   const shared = { now, current, director, actions, mark: moves.mark };
   const isEmpty = [deleted, ...Object.values(inbox)].every(({ length }) => length === 0);
   return (
@@ -52,7 +54,7 @@ export const SessionList = (props: Props): ReactElement => {
       {isEmpty ? null : (
         <SessionGroups {...{ inbox, deleted }} restore={places.restore} {...shared} />
       )}
-      <RowMenu state={menu} remove={places.remove} />
+      <RowMenu state={menu} places={places} />
     </div>
   );
 };

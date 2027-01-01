@@ -2,7 +2,6 @@ import type { SessionRow } from '@flux/protocol';
 
 import type { Connection } from '../connection/connection.ts';
 import type { Watched } from '../connection/watched.ts';
-import type { BoxClock } from '../page/box-clock.ts';
 import type { Notice } from '../page/notice-board.ts';
 import { noticeBoard } from '../page/notice-board.ts';
 import { askChange } from './ask-change.ts';
@@ -10,12 +9,14 @@ import type { Deletions } from './deletions.ts';
 import { deletions } from './deletions.ts';
 import type { Directing } from './directing.ts';
 import { directing } from './directing.ts';
+import type { Naming } from './naming.ts';
+import { naming } from './naming.ts';
 import type { PutAway } from './put-away.ts';
 import { putAway } from './put-away.ts';
 import type { RowOrders } from './row-orders.ts';
 import { rowOrders } from './row-orders.ts';
 
-export interface InboxPlaces extends PutAway, Deletions, Directing {
+export interface InboxPlaces extends PutAway, Deletions, Directing, Naming {
   order: RowOrders;
   // Says why a row that was dragged is where it was.
   notMoved: () => void;
@@ -27,7 +28,7 @@ export interface InboxPlaces extends PutAway, Deletions, Directing {
 // All that the operator can do with the rows of the list.
 export const inboxPlaces = (
   connection: Pick<Connection, 'set' | 'now' | 'sessions'>,
-  clock: Pick<BoxClock, 'ahead'>,
+  clock: { ahead: () => number },
 ): InboxPlaces => {
   const board = noticeBoard();
   const ask = askChange.asked(connection, board);
@@ -35,8 +36,10 @@ export const inboxPlaces = (
   const find = (id: string): SessionRow | undefined => rows().find(({ session }) => session === id);
   // A menu may have been open for a while, and what is put away is the session as it is now.
   const latest = (row: SessionRow): SessionRow => find(row.session) ?? row;
+  const tried = askChange.tried(connection, board);
   return {
-    ...putAway({ ask, tried: askChange.tried(connection, board), board, clock, latest, rows }),
+    ...putAway({ ask, tried, board, clock, latest, rows }),
+    ...naming(connection, board, latest),
     ...deletions(ask, board, latest),
     ...directing(askChange.asked(connection, board, 'The Director was not changed.'), board, find),
     order: rowOrders(ask, (session) => find(session)?.stamps?.order),
