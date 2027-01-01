@@ -54,3 +54,13 @@ test('what another session is told of the same account later holds for both', ()
   ]);
   expect(wrongIn([limit, told('later', 'b'), goes(1500)])).toEqual([]);
 });
+
+test('what is said again of a turn that goes on is no second time, and another turn is', () => {
+  const two = { ...limit, session: 'two', body: { ...limit.body, read: ['later'] } } as KnownEntry;
+  const again = queue(1000, { id: 'go', what: 'carry_on', turn: 'other' });
+  expect(wrongIn([limit, goes(1000), two, goes(1000)])).toEqual([]);
+  expect(wrongIn([limit, goes(600), goes(600)])).toEqual(early);
+  expect(wrongIn([limit, goes(1000), two, again])).toEqual([
+    'one carries on 1000 ms before its account is there again (go)',
+  ]);
+});

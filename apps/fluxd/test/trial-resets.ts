@@ -20,6 +20,9 @@ const isChoice = (one: KnownEntry): boolean =>
 export const trialResets = ({ entries, resets }: Tried): string[] => {
   const paid = new Map(ofKind(entries, 'turn.ended').map(({ body }) => [body.turn, body.account]));
   const limits = new Map<string, Limit>();
+  // The log can say of a message more than once that one turn was given it, as when its reports are added. Only the
+  // first time does somebody carry on, and by the next one the account may be used up again by others.
+  const given = new Set<string>();
   return entries.flatMap((one) => {
     const { session = '', time } = one;
     if (isChoice(one)) limits.clear();
@@ -37,6 +40,9 @@ export const trialResets = ({ entries, resets }: Tried): string[] => {
     }
     if (one.kind !== 'queue' || one.body.what !== 'carry_on' || one.body.status !== 'given')
       return [];
+    const its = `${one.body.id} ${one.body.turn ?? ''}`;
+    if (given.has(its)) return [];
+    given.add(its);
     const limit = limits.get(session);
     if (limit === undefined || time >= limit.until) return [];
     const by = paid.get(one.body.turn ?? '');
