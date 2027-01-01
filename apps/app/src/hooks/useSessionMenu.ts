@@ -11,6 +11,7 @@ interface Options {
   places: InboxPlaces;
   // Those for its place among the others.
   moves: (item: InboxItem) => readonly MenuChoice[];
+  canRename: (row: SessionRow) => boolean;
   // The operator has put this session somewhere else in the list.
   released: (session: string) => void;
 }
@@ -19,15 +20,20 @@ export interface SessionMenuState {
   menu: OpenMenu | undefined;
   open: (item: InboxItem, button: HTMLElement) => void;
   close: () => void;
-  // The session that is asked about, before it is deleted.
-  asked: SessionRow | undefined;
+  // The session that is asked about, before it is deleted or for its new name.
+  asked: { about: 'delete' | 'rename'; row: SessionRow } | undefined;
   leave: () => void;
 }
 
-// The menu of a row, and what it asks before a session is deleted.
-export const useSessionMenu = ({ places, moves, released }: Options): SessionMenuState => {
+// The menu of a row, and what it asks before a session is deleted or renamed.
+export const useSessionMenu = ({
+  places,
+  moves,
+  canRename,
+  released,
+}: Options): SessionMenuState => {
   const [menu, setMenu] = useState<OpenMenu>();
-  const [asked, setAsked] = useState<SessionRow>();
+  const [asked, setAsked] = useState<SessionMenuState['asked']>();
   return {
     menu,
     open: (item, button) => {
@@ -39,13 +45,24 @@ export const useSessionMenu = ({ places, moves, released }: Options): SessionMen
           released(row.session);
         },
       }));
+      const rename = {
+        label: 'Rename…',
+        choose: () => {
+          setAsked({ about: 'rename', row });
+        },
+      };
       const remove = {
         label: 'Delete…',
         choose: () => {
-          if (!places.askTeam('delete', row)) setAsked(row);
+          if (!places.askTeam('delete', row)) setAsked({ about: 'delete', row });
         },
       };
-      setMenu({ item, button, choices: [...away, ...moves(item), remove] });
+      const names = canRename(row) ? [rename] : [];
+      // The Director stays where it is.
+      const choices = item.canPutAway ? [...away, ...moves(item), ...names, remove] : names;
+      // Not every browser does that at a tap, and it is where the focus goes back to.
+      button.focus();
+      setMenu({ item, button, choices });
     },
     close: () => {
       setMenu(undefined);

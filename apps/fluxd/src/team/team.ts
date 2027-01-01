@@ -49,6 +49,12 @@ const managerOf = (log: LogStore, row: SessionRow): SessionRow | undefined => {
   return lead && isOpen(lead) && roleOf(log, lead) === 'lead' ? lead : undefined;
 };
 
+// Whether the operator gave it the title it has. No manager changes that one (6-director, 3.4).
+const isOperatorNamed = (log: LogStore, session: string): boolean =>
+  log
+    .values('session.mark', session)
+    .some(({ body }) => body.name === 'title' && body.value !== null && body.by === null);
+
 interface Under {
   readonly open: readonly SessionRow[];
   // Only their ids, as they can be thousands.
@@ -104,6 +110,7 @@ const leads = (log: LogStore, manager: SessionRow, row: SessionRow): boolean => 
 };
 
 export const team = {
+  isOperatorNamed,
   row: rowOf,
   isThere,
   isOpen,

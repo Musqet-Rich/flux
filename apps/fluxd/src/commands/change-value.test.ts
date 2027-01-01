@@ -69,13 +69,45 @@ test('with an app it is the operator who put it there, also if its manager did i
 
 test.each([
   ['a place that is taken away', mark('place', null)],
-  ['another mark', mark('title', 'A title')],
+  ['another mark', mark('order', 5)],
+  ['a title that is taken back', mark('title', null)],
   ['an account that costs money', ofBox('current', 'api')],
   ['an answer about a sign-in', ofBox('sign-in', null)],
   ['what a box is called', ofBox('name', 'Harbour')],
 ])('from an app, %s is written as it is', async (_, change) => {
   expect(changeValue(await withAccounts(), change, APP)).toEqual({ body: change.body });
 });
+
+test.each([
+  ['as it is typed', 'Mend the gate', 'Mend the gate'],
+  ['without the spaces around it', '  Mend it \t', 'Mend it'],
+  ['as one line', '\n Mend\tit \nnow', 'Mend it'],
+  ['without what controls a terminal', '\u001B[1mMend\u0007 it\u009B', '[1mMend  it'],
+  ['with the signs that join it', '👩\u200D👧 \u200Bgate', '👩\u200D👧 \u200Bgate'],
+  ['no longer than one from an agent', 'é'.repeat(300), 'é'.repeat(200)],
+])('a title from an app is the operator’s, and written %s', async (_, typed, value) => {
+  const { log } = await withAccounts();
+  const change = mark('title', typed);
+  const written = { body: { name: 'title', value, by: null } };
+  expect(changeValue({ log, now }, change, APP)).toEqual(written);
+  // Also if its manager gave it the one before, and whatever the app says of that.
+  const theirs = { name: 'title', value: 'x', by: DIRECTOR.slice('session:'.length) };
+  const [{ stamp } = { stamp: null }] = log.append([
+    { kind: 'session.mark', session: `${BOX}-1`, body: theirs },
+  ]);
+  const again = { ...change, body: { ...change.body, by: theirs.by }, stamp };
+  expect(changeValue({ log, now }, again, APP)).toEqual(written);
+});
+
+test.each(['', ' \n\t ', '\u0007', '\u200B', '\u202E', '\u2060', '\u3164'])(
+  'a title of nothing (%j) is refused in words',
+  async (typed) => {
+    expect(changeValue(await withAccounts(), mark('title', typed), APP)).toEqual({
+      refused: 'not_allowed',
+      text: 'A session needs a name.',
+    });
+  },
+);
 
 test.each([
   ['a subscription as current', ofBox('current', 'subscription')],

@@ -26,6 +26,7 @@ const publicNames = [
   'hostProof',
   'ids',
   'isAgentCommand',
+  'isBlank',
   'keyPair',
   'limits',
   'memberId',

@@ -9,6 +9,7 @@ const all: readonly string[] = [
   'only-to-know',
   'fresh',
   'reply',
+  'rename',
   terminalAsks.name,
   'worktree',
   'changes',

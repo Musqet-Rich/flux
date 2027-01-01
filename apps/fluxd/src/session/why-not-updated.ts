@@ -15,8 +15,9 @@ import { waitingWords } from './waiting-words.ts';
 const ahead = (
   { store }: ToolPlace,
   row: SessionRow,
-  { closed, isStop }: UpdateWishes,
+  { title, closed, isStop }: UpdateWishes,
 ): RefusedCode | undefined => {
+  if (title !== undefined && team.isOperatorNamed(store, row.session)) return 'operator_named';
   if (closed === undefined || closed === !team.isOpen(row)) return undefined;
   return closed ? whyNotClosed(store, row, isStop) : whyNoPlace(store, row);
 };
@@ -50,6 +51,9 @@ const words = (place: ToolPlace, session: string, code: string): string => {
     }
     case 'has_builders': {
       return builderWords(place, row);
+    }
+    case 'operator_named': {
+      return 'The operator gave it its title, and only the operator can change that one, in the menu of the session. Leave out "title", and ask for the rest alone.';
     }
     case 'team_full': {
       return fullWords(place, row);

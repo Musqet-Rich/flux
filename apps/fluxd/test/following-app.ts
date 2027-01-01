@@ -41,7 +41,7 @@ export const followingApp = (session: string, line: () => HandApp): FollowingApp
       asker.ready((frame) => {
         asked += 1;
         next.say(frame);
-      });
+      }, []);
       live.load();
       read();
     },

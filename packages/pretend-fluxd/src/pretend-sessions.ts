@@ -175,7 +175,12 @@ export class PretendSessions {
       term,
       state: this.state(session) ?? null,
       queued: this.waiting(session).length,
-      active: Math.max(...this.#log.ofSession(session).map(({ time }) => time)),
+      // What the operator marks is no activity.
+      active: Math.max(
+        ...this.#log
+          .ofSession(session)
+          .flatMap(({ kind, time }) => (kind === 'session.mark' ? [] : [time])),
+      ),
       deleted: deleted?.body.deleted === true ? deleted.time : null,
     };
     const stamps: RowStamps = deleted === undefined ? {} : { deleted: deleted.stamp };

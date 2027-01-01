@@ -3,30 +3,34 @@ import type { ReactElement } from 'react';
 import type { SessionMenuState } from '../hooks/useSessionMenu.ts';
 import type { InboxPlaces } from '../list/inbox-places.ts';
 import { DeleteAsked } from './DeleteAsked.tsx';
+import { RenameAsked } from './RenameAsked.tsx';
 import { SessionMenu } from './SessionMenu.tsx';
 
 interface Props {
   state: SessionMenuState;
-  remove: InboxPlaces['remove'];
+  places: Pick<InboxPlaces, 'remove' | 'rename' | 'rowNow'>;
 }
 
 // What lies over the list for one of its rows.
-export const RowMenu = ({ state, remove }: Props): ReactElement => {
+export const RowMenu = ({ state, places }: Props): ReactElement => {
   const { menu, asked, close, leave } = state;
   return (
     <>
       {menu === undefined ? null : (
         <SessionMenu key={menu.item.row.session} menu={menu} closed={close} />
       )}
-      {asked === undefined ? null : (
+      {asked?.about === 'delete' ? (
         <DeleteAsked
-          title={asked.title}
+          title={asked.row.title}
           remove={() => {
-            remove(asked);
+            places.remove(asked.row);
           }}
           close={leave}
         />
-      )}
+      ) : null}
+      {asked?.about === 'rename' ? (
+        <RenameAsked row={asked.row} naming={places} close={leave} />
+      ) : null}
     </>
   );
 };

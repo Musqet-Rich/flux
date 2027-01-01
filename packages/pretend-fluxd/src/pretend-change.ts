@@ -1,5 +1,5 @@
 import type { FrameError, Requests } from '@flux/protocol';
-import { carryOver } from '@flux/protocol';
+import { carryOver, isBlank } from '@flux/protocol';
 
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendTeam } from './pretend-team.ts';
@@ -25,6 +25,14 @@ const nameOf = (kind: Change['kind'], body: object): unknown =>
 const fieldOf = (body: unknown, name: string): unknown =>
   isRecord(body) && isRecord(body['value']) ? (body['value'][name] ?? null) : null;
 
+// A title that the operator gives: one line, without spaces around it.
+const titleIn = ({ kind, body }: Pick<Change, 'kind' | 'body'>): string | undefined => {
+  const { name, value } = body;
+  if (kind !== 'session.mark' || name !== 'title' || typeof value !== 'string') return undefined;
+  const [line = ''] = value.trim().split('\n');
+  return line.replaceAll(/\p{Cc}/gu, ' ').trim();
+};
+
 // When a place in the inbox was set is filled in by the box, by its own clock, and that the operator did
 // it, if it says or said something else (4-session-life, 2.3).
 const filledIn = (
@@ -32,6 +40,8 @@ const filledIn = (
   at: unknown,
   before: unknown,
 ): Record<string, unknown> => {
+  const title = titleIn({ kind, body });
+  if (title !== undefined) return { ...body, value: title, by: null };
   if (kind !== 'session.mark' || body['name'] !== 'place' || !isRecord(body['value'])) return body;
   const isNamed = [body, before].some((one) => fieldOf(one, 'by') !== null);
   return { ...body, value: { ...body['value'], at, ...(isNamed && { by: null }) } };
@@ -62,7 +72,9 @@ export const pretendChange = (
     const text = 'this value has changed since';
     return { error: { code: 'newer', text, entry: force.text } };
   }
-  const why = team.whyNotChanged(change);
+  const title = titleIn(change);
+  const isNoName = title !== undefined && isBlank(title);
+  const why = isNoName ? 'A session needs a name.' : team.whyNotChanged(change);
   if (why !== undefined) return { error: { code: 'not_allowed', text: why } };
   const written = log.change(
     kind,

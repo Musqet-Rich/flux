@@ -156,13 +156,14 @@ export class Connection implements Watched<LineState> {
   };
 
   // Changes a value, and insists until a box has answered. Fails with `newer` and the entry in
-  // force if it has changed since.
+  // force if it has changed since. `needs`: a feature without which a box is not to get it on a later line.
   readonly set = (
     params: Requests['value.set']['params'],
+    needs?: string,
   ): Promise<Requests['value.set']['result']> => {
     const { promise, resolve, reject } = Promise.withResolvers<Requests['value.set']['result']>();
     const method = 'value.set';
-    this.#asker.ask({ method, params, insist: true, answered: resolve, failed: reject });
+    this.#asker.ask({ method, params, insist: true, needs, answered: resolve, failed: reject });
     return promise;
   };
 
@@ -284,7 +285,7 @@ export class Connection implements Watched<LineState> {
     this.#isUp = true;
     this.#upSince = Date.now();
     const ahead = clock - Date.now();
-    this.#asker.ready(line.send);
+    this.#asker.ready(line.send, features);
     this.#commander.ready(ahead);
     this.#list.keptUp.load();
     this.#values.keptUp.load();

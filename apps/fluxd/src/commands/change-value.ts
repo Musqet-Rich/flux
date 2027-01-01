@@ -1,8 +1,9 @@
 import type { Requests, SettingSort } from '@flux/protocol';
-import { carryOver, settings } from '@flux/protocol';
+import { carryOver, isBlank, settings } from '@flux/protocol';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { LogStore } from '../log/log-store.ts';
+import { titleGiven } from '../session/title-given.ts';
 import { team } from '../team/team.ts';
 import { whyNotChanged } from '../team/why-not-changed.ts';
 
@@ -52,13 +53,33 @@ const nameOf = (kind: Change['kind'], body: unknown): unknown =>
 // The time of a place in the inbox is by the clock of this box, whatever the app says
 // (4-session-life, 2.3). So is who put it there: with an app that is the operator, also if the manager
 // did it before. `before`: the one in force.
-const filledIn = ({ kind, body }: Change, at: unknown, before: unknown): Change['body'] => {
+const placeFilledIn = ({ kind, body }: Change, at: unknown, before: unknown): Change['body'] => {
   const { name, value } = body;
   if (kind !== 'session.mark' || name !== 'place' || !isRecord(value)) return body;
   const isNamed = [value, fieldOf(before, 'value')].some(
     (one) => (fieldOf(one, 'by') ?? null) !== null,
   );
   return { ...body, value: { ...value, at, ...(isNamed && { by: null }) } };
+};
+
+// A title from an app is the operator's: one line like one from an agent, without spaces around it.
+const titleIn = ({ kind, body: { name, value } }: Change): string | undefined =>
+  kind === 'session.mark' && name === 'title' && typeof value === 'string'
+    ? titleGiven(value).trim()
+    : undefined;
+
+const filledIn = (change: Change, at: unknown, before: unknown): Change['body'] => {
+  const title = titleIn(change);
+  return title === undefined
+    ? placeFilledIn(change, at, before)
+    : { ...change.body, value: title, by: null };
+};
+
+// Why this is no change that makes sense, in words for the person.
+const whyNot = (log: LogStore, change: Change): string | undefined => {
+  const title = titleIn(change);
+  if (title !== undefined && isBlank(title)) return 'A session needs a name.';
+  return whyNotChanged(log, change);
 };
 
 // What this box makes of a change somebody asks for with `value.set`, before it is written. `by`:
@@ -78,7 +99,7 @@ export const changeValue = (
     .values(kind, session)
     .find((one) => nameOf(kind, one.body) === nameOf(kind, body));
   if (force === undefined || force.stamp === stamp) {
-    const text = whyNotChanged(log, change);
+    const text = whyNot(log, change);
     return text === undefined
       ? { body: filledIn(change, now(), force?.body) }
       : { refused: 'not_allowed', text };

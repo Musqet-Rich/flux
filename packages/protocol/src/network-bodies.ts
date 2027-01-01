@@ -91,7 +91,13 @@ export interface InboxPlace {
 }
 
 export type SessionMark =
-  | { name: 'title'; value: string | null }
+  | {
+      name: 'title';
+      value: string | null;
+      // Who gave it. `null`: the operator, and then no manager changes it. Else the manager, by the id of its
+      // session. Not there: nobody knows, as with one from before. The box fills it in, whatever an app says.
+      by?: string | null | undefined;
+    }
   | { name: 'place'; value: InboxPlace | null }
   | { name: 'order'; value: number | null }
   // The last turn whose result the operator has had on screen.
@@ -166,9 +172,12 @@ const isMarkPlace = isShape<InboxPlace>({
   by: isMaybe(ids.isSession),
 });
 
+const isGiver = isMaybe(ids.isSession);
+
 const isMark: Guard<SessionMark> = (value): value is SessionMark => {
   if (!guards.isRecord(value)) return false;
-  const { name, value: mark } = value;
+  const { name, value: mark, by } = value;
+  if (name === 'title' && !isGiver(by)) return false;
   if (mark === null) return isOneOf(['title', 'place', 'order', 'seen'])(name);
   if (name === 'title') return guards.isString(mark);
   if (name === 'place') return isMarkPlace(mark);

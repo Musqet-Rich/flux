@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { TURN } from '../../test/desk-in.ts';
 import { person } from '../../test/people.ts';
 import { type PushWorld, pushWorld } from '../../test/push-world.ts';
+import { renameIn } from '../../test/rename-in.ts';
 
 const minute = 60_000;
 const needsYou = { run: 'needs_you', why: 'question' } as const;
@@ -25,6 +26,21 @@ test('tells each phone once that a session needs its person', async () => {
   expect([world.got(one), world.got(two)]).toEqual([[notice], [notice]]);
   const sizes = new Set(world.posts.map(({ body }) => body.length));
   expect(sizes).toEqual(new Set([2048 + 1 + 16 + 86]));
+});
+
+test('a new name for a session is no news, and the next notification has it', async () => {
+  const world = await pushWorld();
+  const phone = await world.phone();
+  const session = world.at().begin('Mend the gate');
+  world.at().state(session, needsYou);
+  await world.round();
+  renameIn(world.at().store, session, 'The gate');
+  await world.round();
+  expect(world.got(phone)).toHaveLength(1);
+  const turn = { id: another, openedBy: 'message', how: 'finished' } as const;
+  world.at().state(session, { ...needsYou, turn });
+  await world.round();
+  expect(world.got(phone).map(({ title }) => title)).toEqual(['Mend the gate', 'The gate']);
 });
 
 test('another word about the same state is no news, and the next turn is', async () => {

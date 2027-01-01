@@ -6,6 +6,7 @@ import { box as home, result } from './hand-line.ts';
 import { idOf, madeRow } from './made-row.ts';
 import { madeValue } from './made-value.ts';
 import { popovers } from './popovers.ts';
+import { setValue } from './set-value.ts';
 
 export const second = 'box-box-box-box-box-02';
 export const goodAccount = { id: 'plan', name: 'Work plan', type: 'subscription' };
@@ -30,12 +31,6 @@ export const onScreen = ({ page }: OpenPage): string => {
   const shown = page.querySelector('.fresh')?.cloneNode(true) as HTMLElement;
   for (const menu of shown.querySelectorAll('.new-menu')) menu.remove();
   return shown.textContent;
-};
-
-const setValue = (field: HTMLElement, text: string): void => {
-  const { prototype } = field.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
-  Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(field, text);
-  field.dispatchEvent(new Event('input', { bubbles: true }));
 };
 
 // As `NewPage` has it. Else the function below is too long.

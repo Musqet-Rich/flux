@@ -136,9 +136,10 @@ export type RefusedCode =
   // Only of `session.open` with `asDirector`: another was chosen since, or that there is none.
   | 'newer'
   // Only of `session.update` (6-director, 3.4), which can also be refused as `team_full` or `no_manager` if
-  // it brings one back. It needs somebody; it is a Lead with open Builders.
+  // it brings one back. It needs somebody; it is a Lead with open Builders; the operator gave it its title.
   | 'needs_somebody'
   | 'has_builders'
+  | 'operator_named'
   // Only of `box.update`: one is under way already.
   | 'under_way';
 

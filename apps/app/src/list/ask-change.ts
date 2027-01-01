@@ -19,18 +19,25 @@ const failure = (error: unknown): { why: string; code: string } => {
   return { code, why: `The box said: ${code}.` };
 };
 
-// Asks a box to change something about a session, and tells nobody what came of it.
-const tried =
-  (connection: Pick<Connection, 'set' | 'now'>, board: NoticeBoard) =>
+// Asks a box to change something about a session, and tells nobody what came of it. `needs`: as `set` has it.
+const only =
+  (connection: Pick<Connection, 'set'>, needs?: string) =>
   async (change: Change): Promise<Tried> => {
-    if (connection.now().state !== 'ready') {
-      board.keep({ text: 'This is sent as soon as a box can be reached.' });
-    }
     try {
-      return { stamp: (await connection.set(change)).stamp };
+      return { stamp: (await connection.set(change, needs)).stamp };
     } catch (error) {
       return failure(error);
     }
+  };
+
+// The same, and says so if it has to wait for a box.
+const tried =
+  (connection: Pick<Connection, 'set' | 'now'>, board: NoticeBoard) =>
+  (change: Change): Promise<Tried> => {
+    if (connection.now().state !== 'ready') {
+      board.keep({ text: 'This is sent as soon as a box can be reached.' });
+    }
+    return only(connection)(change);
   };
 
 // The same, and gives the new stamp. If the box does not do it, the operator is told why, after
@@ -48,4 +55,4 @@ const asked =
     return undefined;
   };
 
-export const askChange = { asked, tried } as const;
+export const askChange = { asked, only, tried } as const;

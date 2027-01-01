@@ -17,6 +17,7 @@ test.each([
   'messages_wait',
   'needs_somebody',
   'has_builders',
+  'operator_named',
   'uncommitted',
   'pull_request_open',
   'pull_request_unknown',

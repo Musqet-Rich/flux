@@ -13,6 +13,7 @@ import { Team } from './Team.tsx';
 export interface ListActions {
   open: (session: string) => void;
   menu: (item: InboxItem, button: HTMLElement) => void;
+  canRename: (row: InboxItem['row']) => boolean;
   teams: ComponentProps<typeof Team>['teams'];
   // By one: up is -1, and down 1.
   move: (session: string, by: number) => void;
@@ -77,7 +78,7 @@ const Row = (props: Props): ReactElement => {
           {rowLine.text(item, now, isForManager)}
         </span>
       </button>
-      {item.canPutAway ? (
+      {item.canPutAway || actions.canRename(row) ? (
         <button
           type="button"
           className="ico"
