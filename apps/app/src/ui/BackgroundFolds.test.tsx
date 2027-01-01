@@ -32,6 +32,7 @@ test('what is left running is folded with its number, and each has a title and s
   expect(one.text()).toContain('pnpm dev');
   expect(one.text()).toContain('pnpm test');
   expect(one.text()).not.toContain('Look for old links');
+  expect(one.page.querySelectorAll('.work .dot.run[aria-hidden="true"]')).toHaveLength(2);
   const since = one.parts.clock.now() - 5 * 60_000;
   one.goesOn({ background: [{ ...server, since }] });
   expect(one.text()).toContain('Started 5m ago');

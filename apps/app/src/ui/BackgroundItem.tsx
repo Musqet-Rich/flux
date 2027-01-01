@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 
 import type { TaskStop } from '../details/task-stop.ts';
 import { timeAgo } from '../list/time-ago.ts';
+import { Spinner } from './Spinner.tsx';
 
 interface Props {
   work: BackgroundWork;
@@ -21,6 +22,7 @@ export const BackgroundItem = ({ work, now, stop, press }: Props): ReactElement 
   const { title, since, sort } = work;
   return (
     <li data-row tabIndex={-1}>
+      <Spinner />
       <div className="grow">
         {sort === 'agent' ? <b dir="auto">{title}</b> : <code dir="auto">{title}</code>}
         {typeof since === 'number' ? (

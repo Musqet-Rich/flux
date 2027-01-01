@@ -6,6 +6,7 @@ import type { SessionView } from '../connection/live-session.ts';
 import { Icon } from './Icon.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 import { Markdown } from './Markdown.tsx';
+import { Spinner } from './Spinner.tsx';
 
 interface Props {
   view: Pick<SessionView, 'tools' | 'writing'>;
@@ -36,8 +37,13 @@ const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
         <ul className="steps">
           {tools.map(({ id, name, title, state }) => (
             <li key={id}>
-              {name} <code dir="auto">{title}</code>
-              {state === 'done' ? null : <span className="muted"> {state}</span>}
+              {name} <code dir="auto">{title}</code>{' '}
+              {state === 'done' ? null : (
+                <span className="muted">
+                  {state === 'running' ? <Spinner /> : null}
+                  {state}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -70,7 +76,7 @@ const Turn = (props: Props): ReactElement => {
       {tools.length === 0 ? null : <ToolLines tools={tools} />}
       {running === undefined ? null : (
         <div className="live">
-          <i className="dot run" />
+          <Spinner />
           <span className="grow ell" dir="auto">
             {isStopping ? 'Stopping' : (running.doing ?? line)}
           </span>
