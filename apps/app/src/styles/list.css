@@ -63,9 +63,12 @@
   align-self: center;
   color: var(--muted);
 }
+/* How something stands. Each has the same place of 13 by 13 px, so the words beside it never move. That begins
+   2 px further left, and the small ones stand in line with what is below them. */
 .dot {
   width: 9px;
   height: 9px;
+  margin: 2px 2px 2px 0;
   border-radius: 50%;
   flex: none;
 }
@@ -81,12 +84,80 @@
 .dot.off {
   border: 2px solid var(--muted);
 }
+/* Something runs, wherever that is shown (`Spinner.tsx`). Here it stands still, as two small dots: no other
+   is like that, for whoever wants nothing to move. */
 .dot.run {
-  border: 2px solid var(--muted);
-  border-top-color: transparent;
-  animation: turn 1.2s linear infinite;
+  position: relative;
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin: 0 0 0 -2px;
+  color: var(--fg);
+  transform: rotate(45deg);
 }
-@keyframes turn {
+.dot.run > i {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+.dot.run > i + i {
+  left: 8px;
+  color: var(--accent);
+}
+/* Nothing stands below it there. */
+:is(.live, .work) .dot.run {
+  margin-left: 0;
+}
+@media (forced-colors: active) {
+  .dot:is(.hot, .ok, .busy) {
+    background: CanvasText;
+  }
+  /* The system would take its drawing away, and not only the colours. */
+  .dot.run {
+    forced-color-adjust: none;
+  }
+  .dot.run > i,
+  .dot.run > i + i {
+    color: CanvasText;
+  }
+}
+/* Two dots that go round, each on a circle seen from the side. Only a turn is moved, which costs
+   little: a shadow that moves would be painted anew in each frame, in each row. */
+@media (prefers-reduced-motion: no-preference) {
+  .dot.run > i {
+    inset: 0;
+    width: auto;
+    height: auto;
+    background: none;
+    transform: scaleY(0.342);
+  }
+  .dot.run > i + i {
+    left: 0;
+    transform: scaleX(0.342);
+  }
+  /* A disc that stands out by 3 px from a hole of its own size, and turns around the middle of that. */
+  .dot.run > i::before {
+    content: '';
+    position: absolute;
+    inset: 0 -3px 0 3px;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at calc(50% - 3px) 50%,
+      transparent 6.2px,
+      currentcolor 6.8px
+    );
+    transform-origin: calc(50% - 3px) 50%;
+    animation: orbit 1s linear infinite;
+  }
+  .dot.run > i + i::before {
+    animation-delay: -0.6s;
+  }
+}
+@keyframes orbit {
   to {
     transform: rotate(1turn);
   }

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 
 import type { Standing } from '../list/standing.ts';
+import { Spinner } from './Spinner.tsx';
 
 const looks: Readonly<Record<Standing, string>> = {
   needs_you: 'hot',
@@ -19,10 +20,9 @@ interface Props {
   isForManager?: boolean;
 }
 
-// Colour only repeats what the words beside it say, so a screen reader passes over it.
-export const StandingDot = ({ standing, isForManager = false }: Props): ReactElement => (
-  <i
-    className={`dot ${isForManager && ['finished', 'needs_you'].includes(standing) ? 'off' : looks[standing]}`}
-    aria-hidden="true"
-  />
-);
+// It only repeats what the words beside it say, so a screen reader passes over it.
+export const StandingDot = ({ standing, isForManager = false }: Props): ReactElement => {
+  const isQuiet = isForManager && ['finished', 'needs_you'].includes(standing);
+  const look = isQuiet ? 'off' : looks[standing];
+  return look === 'run' ? <Spinner /> : <i className={`dot ${look}`} aria-hidden="true" />;
+};

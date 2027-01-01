@@ -77,6 +77,11 @@ test('opened in the middle of a turn, it does not count tools that it has not he
   });
   expect(textOf(one, '.act')).not.toMatch(/\d/u);
   one.box(() => {
+    one.page.querySelector<HTMLElement>('.act > button')?.click();
+  });
+  expect(textOf(one, '.steps')).toBe('Read c.ts running');
+  expect(one.page.querySelectorAll('.steps .dot.run[aria-hidden="true"]')).toHaveLength(1);
+  one.box(() => {
     const body = { turn: 't2', how: 'finished', read: [], tools: 3 };
     one.seam.line.entries(made({ seq: 100, kind: 'turn.ended', body }));
   });
