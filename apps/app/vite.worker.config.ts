@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 
 import { checkNames } from '../../scripts/check-names.ts';
+import { iconPath } from '../../scripts/icon-path.ts';
 import { stampBuild } from '../../scripts/stamp-build.ts';
 import { writeLicences } from '../../scripts/write-licences.ts';
 
@@ -11,7 +12,7 @@ export default defineConfig({
   publicDir: false,
   define: stampBuild(process.env),
   // No package is in it today. If one is, its licence does not take the place of those of the app.
-  plugins: [writeLicences('licences-worker.txt'), checkNames()],
+  plugins: [iconPath(), writeLicences('licences-worker.txt'), checkNames()],
   build: {
     outDir: 'dist',
     emptyOutDir: false,

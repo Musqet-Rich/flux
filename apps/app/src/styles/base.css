@@ -116,21 +116,29 @@ ul {
 .ico:hover {
   background: var(--panel2);
 }
+/* Takes the room of 19 px. The drawings have that much space around them, and no row grows by them. */
 .icon {
-  width: 19px;
-  height: 19px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: 21px;
+  height: 21px;
+  margin: -1px;
+  fill: currentColor;
   flex: none;
 }
-/* Nothing but points, that would be a pixel each at the width of a line. */
+/* Nothing but points, and each of them is 2.5 px now. */
 .icon-dots {
-  stroke-width: 3.2;
+  width: 27px;
+  height: 27px;
+  margin: -4px;
 }
+/* Ours opens at the right. */
+.icon-panel {
+  transform: scaleX(-1);
+}
+/* It stands beside words, and would be taller than they are. Any smaller, its line looks thin. */
 .icon-chevron {
+  width: 18px;
+  height: 18px;
+  margin: 0.5px;
   transition: transform 0.15s;
 }
 [aria-expanded='true'] > .icon-chevron {

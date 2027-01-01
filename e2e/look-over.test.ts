@@ -121,6 +121,35 @@ await unseen(
   '.box button { background: #700; } .box button:focus { outline: 2px solid #700; outline-offset: 2px; }',
   [],
 );
+const icon = (name: string, style: string, height = 100): string =>
+  `<button aria-label="${name}"><svg class="icon icon-${name}" viewBox="0 0 256 256" width="21" height="21" style="${style}"><path d="M0,0H256V${String(height)}H0Z"/></svg></button>`;
+await test('an icon that is hard to see is named, whatever makes it so', async (t) => {
+  const browser = await startBrowser(t);
+  const body = [
+    '<style>button { background: rgb(255, 255, 255); }</style>',
+    icon('good', 'fill: rgb(90, 90, 90)'),
+    icon('pale', 'fill: rgb(200, 200, 200)'),
+    icon('dim', 'fill: rgb(0, 0, 0); opacity: 0.2'),
+    `<div style="opacity: 0.2">${icon('inside', 'fill: rgb(0, 0, 0)')}</div>`,
+    icon('clear', 'fill: transparent'),
+    icon('empty', 'fill: none'),
+    icon('dots', 'fill: rgb(0, 0, 0)', 20),
+  ].join('');
+  await openPage(browser).open(pageOf(body));
+  const wrong = [
+    'faint, 1.7 to 1: icon-pale on pale',
+    'faint, 1.6 to 1: icon-dim on dim',
+    'faint, 1.6 to 1: icon-inside on inside',
+    'not one whole colour, rgba(0, 0, 0, 0): icon-clear on clear',
+    'not one whole colour, none: icon-empty on empty',
+    'points of 1.6 pixels: icon-dots on dots',
+  ].map((one) => `icons, light: ${one}`);
+  const found = await lookOver(browser, 'icons');
+  assert.deepEqual(
+    found.filter((one) => one.startsWith('icons, light')),
+    wrong,
+  );
+});
 
 const breaks = async (when: string, script: string): Promise<void> => {
   await test(`a page that breaks the look ${when} is named, and the walk ends there`, async (t) => {
