@@ -81,6 +81,21 @@ test('one that the box has no more is not started, and that is told', () => {
   expect(start(one)).toMatchObject({ agent: 'claude' });
 });
 
+test('one not looked at yet is not said to be missing, and is what a session starts with', () => {
+  const one = newScreen();
+  const unchecked = { own: 'default', models: [] };
+  one.says(['box.info', madeInfo('Harbour', [{ id: 'claude', ...unchecked }, other])]);
+  expect(choosers.now(one.page, 'Coding tool')).toBe('Claude Code');
+  expect(onScreen(one)).not.toContain('does not have');
+  expect(onScreen(one)).not.toContain('it starts with other');
+  expect(start(one)).toMatchObject({ agent: 'claude' });
+  // The only one there is starts too, also before it was looked at.
+  const alone = newScreen();
+  alone.says(['box.info', madeInfo('Harbour', [{ ...other, models: [] }])]);
+  expect(onScreen(alone)).toContain('Harbour does not have Claude Code, so it starts with other.');
+  expect(start(alone)).toMatchObject({ agent: 'other' });
+});
+
 test('a box that has not said what it has starts the usual one, and that is told', () => {
   const one = withAgents(good, other);
   choosers.choose(one.page, 'Coding tool', 'other 7.0.0');

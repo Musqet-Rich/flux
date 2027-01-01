@@ -56,9 +56,12 @@ const world = (
   };
 };
 
-test('until an agent has said what it has, nothing is told of it', async () => {
+const unchecked = { own: 'large', pictures: false, models: [] };
+
+test('until an agent has said what it has, it is told of without models', async () => {
   const { list, check, changed } = world({ checked: offers });
-  expect(list()).toBeUndefined();
+  expect(list()).toEqual([{ id: 'claude', ...unchecked }]);
+  expect(list().every((one) => offeredAgent(one))).toBe(true);
   await expect(check()).resolves.toMatchObject({ usable: true });
   expect(list()).toEqual([{ id: 'claude', own: 'large', pictures: false, ...offers }]);
   await check();
@@ -106,10 +109,10 @@ test('one that is not installed any more is not told of', () => {
 test('a check that lists nothing, or what the log would refuse, changes nothing', async () => {
   const none = world({});
   await none.check();
-  expect(none.list()).toBeUndefined();
+  expect(none.list()).toEqual([{ id: 'claude', ...unchecked }]);
   const odd = world({ checked: only('') });
   await odd.check();
-  expect(odd.list()).toBeUndefined();
+  expect(odd.list()).toEqual([{ id: 'claude', ...unchecked }]);
   expect(odd.changed).not.toHaveBeenCalled();
 });
 
@@ -181,7 +184,7 @@ test('another reason is news, and one of any length fits the log', async () => {
   // As it was before a restart, until it is checked.
   expect(list()).toMatchObject([{ trouble: 'It is too old.' }]);
   await check();
-  expect(list()?.every((one) => offeredAgent(one))).toBe(true);
+  expect(list().every((one) => offeredAgent(one))).toBe(true);
   expect(changed).toHaveBeenCalledTimes(1);
 });
 
@@ -190,4 +193,56 @@ test('one that was put right while fluxd was away is in order after its check', 
   const { list, check } = world({ checked: offers }, known);
   await check();
   expect(list()).toEqual([{ id: 'claude', own: 'large', pictures: false, ...offers }]);
+});
+
+const never = new Promise<AgentCheck>(() => {});
+
+test.each([
+  ['hangs', (): Promise<AgentCheck> => never],
+  ['throws', (): Promise<AgentCheck> => Promise.reject(new Error('made up'))],
+])('an agent whose check %s is told of all the same, beside the others', async (_, check) => {
+  const claude: Agent = { ...scriptedAgent(() => []), check };
+  const pi: Agent = scriptedAgent(() => [], { check: goodWith(offers) });
+  const agents = new Map([
+    ['claude', { agent: claude, ownModel: 'large' }],
+    ['pi', { agent: pi, ownModel: 'large' }],
+  ]);
+  const both = [
+    { id: 'claude', ...unchecked },
+    { id: 'pi', ...unchecked, ...offers },
+  ];
+  const fresh = offeredAgents({ agents, known: [], changed: () => {} });
+  expect(fresh.list()).toMatchObject([{ id: 'claude' }, { id: 'pi', models: [] }]);
+  fresh.agents
+    .get('claude')
+    ?.agent.check({})
+    .catch(() => {});
+  await fresh.agents.get('pi')?.agent.check({});
+  expect(fresh.list()).toEqual(both);
+  // So is one that was installed after the box had said what it has.
+  const known = [{ id: 'pi', own: 'large', ...offers }];
+  expect(offeredAgents({ agents, known, changed: () => {} }).list()).toEqual(both);
+});
+
+test('one that was not looked at before a restart is heard after it, also without a version', async () => {
+  const { models } = offers;
+  const first = world({ checked: { models } });
+  const later = world({ checked: { models } }, first.list());
+  expect(later.list()).toEqual(first.list());
+  await later.check();
+  expect(later.list()).toMatchObject([{ id: 'claude', models }]);
+  expect(later.changed).toHaveBeenCalledTimes(1);
+});
+
+test('a session without models is not undone by each check of the same version', async () => {
+  const { list, check, start, changed } = world({
+    checked: only('free'),
+    inSession: { version: '1.0.0', models: [] },
+  });
+  await check();
+  await start();
+  await check();
+  await start();
+  expect(list()).toMatchObject([{ version: '1.0.0', models: [] }]);
+  expect(changed).toHaveBeenCalledTimes(2);
 });
