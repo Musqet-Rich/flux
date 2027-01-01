@@ -4,9 +4,11 @@ import { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
 
+import { sources } from './fluxd-program.ts';
+
 const pathOf = (file: string): string => fileURLToPath(new URL(file, import.meta.url));
 
-const measuredArgs = ['--expose-gc', '--import', pathOf('say-what-is-held.ts')];
+const measuredArgs = ['--expose-gc', '--import', pathOf('say-what-is-held.ts'), ...sources];
 
 // Gives the bytes it holds now.
 export type Held = () => Promise<number>;
@@ -14,7 +16,7 @@ export type Held = () => Promise<number>;
 // fluxd as a program of its own that can be asked how much memory it holds, one question at a time.
 // Killed after the test.
 export const measuredFluxd = (home: string, folder: string, relay: string): Held => {
-  const child = spawn(process.execPath, [...measuredArgs, pathOf('../src/index.ts')], {
+  const child = spawn(process.execPath, measuredArgs, {
     env: {
       ...process.env,
       // No test ever starts the Claude Code of whoever runs it.

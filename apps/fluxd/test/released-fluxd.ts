@@ -7,6 +7,7 @@ import { onTestFinished } from 'vitest';
 
 import type { FromElsewhere } from '../src/update/find-release.ts';
 import { madeRelease } from './made-release.ts';
+import { noLaunchctl } from './no-launchctl.ts';
 
 const fluxd = fileURLToPath(new URL('..', import.meta.url));
 const version = '0.0.0-any';
@@ -26,7 +27,7 @@ const instead = ({ source, keys }: FromElsewhere): Rolldown.Plugin => {
 };
 
 // The one file of a release, from the sources as they are now, that updates itself from a stand-in for
-// GitHub. Gives its text for each version.
+// GitHub, and has no launchctl. Gives its text for each version.
 export const releasedFluxd = async (
   elsewhere: FromElsewhere,
 ): Promise<(version: string) => string> => {
@@ -35,6 +36,6 @@ export const releasedFluxd = async (
     rmSync(folder, { recursive: true, force: true });
   });
   await build({ cwd: fluxd, outDir: folder, logLevel: 'silent', plugins: [instead(elsewhere)] });
-  const text = readFileSync(join(folder, 'fluxd.mjs'), 'utf8');
+  const text = noLaunchctl.takenOutOf(readFileSync(join(folder, 'fluxd.mjs'), 'utf8'));
   return (its) => text.replaceAll(version, its);
 };

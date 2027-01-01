@@ -5,6 +5,7 @@ import type { Readable, Writable } from 'node:stream';
 import type { TestContext } from 'node:test';
 
 import { built } from '../built.ts';
+import { thrownAwayMac } from './beside/thrown-away-mac.ts';
 import { leaveNothing } from './leave-nothing.ts';
 import { processNumber } from './process-number.ts';
 
@@ -77,6 +78,9 @@ export const program = {
     return fluxd;
   },
   // A command for the fluxd that runs, typed at a real terminal.
-  typed: (t: TestContext, env: Env, command: string): Program =>
-    watched(t, env, ...atTerminal(`'${process.execPath}' '${built('fluxd')}' ${command}`)),
+  typed: (t: TestContext, env: Env, command: string): Program => {
+    // The built one has the real launchctl, and only these ask for it.
+    if (/^(?:service|remove)\b/u.test(command.trim())) thrownAwayMac();
+    return watched(t, env, ...atTerminal(`'${process.execPath}' '${built('fluxd')}' ${command}`));
+  },
 };

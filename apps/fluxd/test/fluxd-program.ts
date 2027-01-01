@@ -8,7 +8,9 @@ import { onTestFinished } from 'vitest';
 
 import { noAgents } from './fake-program.ts';
 
-const program = fileURLToPath(new URL('../src/index.ts', import.meta.url));
+const pathOf = (file: string): string => fileURLToPath(new URL(file, import.meta.url));
+// What Node is given to run the sources as they are, but that they have no launchctl. The entry is the last.
+export const sources = ['--import', pathOf('without-launchctl.ts'), pathOf('../src/index.ts')];
 
 export interface Running {
   child: ChildProcessByStdio<Writable, Readable, Readable>;
@@ -91,16 +93,21 @@ export interface FluxdAt {
   typed: (home: string, folder: string, line: string) => Running;
 }
 
-// fluxd as a program, which is this file.
-export const fluxdAt = (file: string): FluxdAt => ({
-  run: (home, folder, ...args) => watched(home, folder, process.execPath, [file, ...args]),
+// fluxd as a program, which Node runs with these arguments.
+const fluxdBy = (program: readonly string[]): FluxdAt => ({
+  run: (home, folder, ...args) => watched(home, folder, process.execPath, [...program, ...args]),
   typed: (home, folder, line) =>
     watched(
       home,
       folder,
-      ...atTerminal(line.replaceAll('fluxd', `'${process.execPath}' '${file}'`)),
+      ...atTerminal(
+        line.replaceAll('fluxd', [process.execPath, ...program].map((one) => `'${one}'`).join(' ')),
+      ),
     ),
 });
+
+// The same, of which the program is this file.
+export const fluxdAt = (file: string): FluxdAt => fluxdBy([file]);
 
 // An installed fluxd, by its starter.
 export const installedAt = (starter: string): FluxdAt => ({
@@ -110,12 +117,12 @@ export const installedAt = (starter: string): FluxdAt => ({
 });
 
 // From its sources, which takes it a while to load on a busy machine.
-export const { run: fluxdProgram, typed: typedProgram } = fluxdAt(program);
+export const { run: fluxdProgram, typed: typedProgram } = fluxdBy(sources);
 
 // The same, with this folder first on its PATH.
 export const fluxdWith = (home: string, folder: string, first: string): Running =>
-  watched(home, folder, process.execPath, [program], { first });
+  watched(home, folder, process.execPath, sources, { first });
 
 // The same, at a relay that is there.
 export const fluxdAtRelay = (home: string, folder: string, relay: string): Running =>
-  watched(home, folder, process.execPath, [program], { relay });
+  watched(home, folder, process.execPath, sources, { relay });
