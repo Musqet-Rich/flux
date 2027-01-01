@@ -14,12 +14,15 @@ const starts = (time: number, turn: string): KnownEntry =>
     card: { now: 'a', before: null, message: 'order', turn, compacted: null, role: 'lead' },
   });
 
-// It leads one Builder, and its agent got this text.
+// It leads one Builder, and its agent got this text. The next wake, if there is one, has the report "old".
 const wrongIn = (entries: readonly KnownEntry[], text: string): string[] => {
   const tried = {
     entries,
-    read: ['order'],
-    texts: new Map([['order', `Your team now, as \`flux_read\` shows it:\n${text}`]]),
+    read: ['order', 'next'],
+    texts: new Map([
+      ['order', `Your team now, as \`flux_read\` shows it:\n${text}`],
+      ['next', 'Report old'],
+    ]),
     team: { directors: [], members: new Map([['one', ['builder']]]) },
     noted: [],
   } as unknown as Tried;
@@ -52,4 +55,19 @@ test('one that is settled while the agent is being started is not in its team an
   const asked = [report(1, 'builder', 'old'), cleared(2), ...given(3, 'first')];
   expect(wrongIn([...asked, settles(4, 'builder'), starts(5, 'first')], '')).toEqual([]);
   expect(wrongIn([...asked, starts(4, 'first'), settles(5, 'builder')], '')).toEqual(missing);
+});
+
+test('a last report may wait for the next wake if the message is full', () => {
+  const ids = Array.from({ length: 20 }, (_, at) => `new-${String(at + 10)}`);
+  const log = [
+    ...ids.map((id) => report(1, 'builder', id)),
+    report(1, 'builder', 'old'),
+    cleared(2),
+    ...given(3, 'first'),
+    starts(4, 'first'),
+    queue(5, { id: 'next', what: 'wake' }),
+  ];
+  const text = ids.map((id) => `Report ${id}`).join('\n');
+  expect(wrongIn(log, `${text}\n1 more waits for you`)).toEqual([]);
+  expect(wrongIn(log, text)).toEqual(missing);
 });

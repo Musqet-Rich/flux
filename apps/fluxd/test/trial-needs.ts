@@ -3,6 +3,7 @@ import type { KnownEntry } from '@flux/protocol';
 import { ofKind } from './entries-in.ts';
 import { awakeBefore } from './trial-awake.ts';
 import { trialHeld } from './trial-held.ts';
+import { trialOpenCauses } from './trial-open-causes.ts';
 import type { Tried } from './trial-ways.ts';
 
 const minute = 60_000;
@@ -87,28 +88,19 @@ const untold = ({ entries, team }: Tried): string[] => {
 interface Manager {
   isFree: boolean;
   isStopped: boolean;
+  isSettled: boolean;
   // Something in its queue goes first, or is held.
   readonly queue: Set<string>;
-  // The reports that would wake it, and of whom each is.
-  readonly causes: Map<string, string>;
   waited: number;
 }
 
 const born = (): Manager => ({
   isFree: true,
   isStopped: false,
+  isSettled: false,
   queue: new Set(),
-  causes: new Map(),
   waited: 0,
 });
-
-// Of whom each report that needs somebody is. One that only informs may wait, also if a wake that named it failed.
-const needsIn = (entries: readonly KnownEntry[]): ReadonlyMap<string, string> =>
-  new Map(
-    ofKind(entries, 'report').flatMap((one) =>
-      isNeed(one) ? [[one.body.id, one.session ?? ''] as const] : [],
-    ),
-  );
 
 const isStoppedAfter = (command: string, before: boolean): boolean =>
   command === 'session.stop' || (before && command !== 'session.continue');
@@ -153,49 +145,47 @@ const silentOnes = (refused: ReadonlySet<string>): Silent => {
   };
 };
 
-// A Lead that is free is woken soon for what a Builder of it reports.
+// A manager that is free is woken soon for what its team reports: each Lead, and whoever is Director then.
 const unwoken = (tried: Tried): string[] => {
   const { entries, team } = tried;
   // Nobody is woken while an update waits.
   const asleep = tried.asleep.concat(trialHeld.spans(entries));
   const passed = awakeBefore({ entries, asleep });
-  const leads = new Map([...team.members.keys()].map((one) => [one, born()] as const));
-  const leadOf = new Map(
-    [...team.members].flatMap(([lead, its]) => its.map((one) => [one, leads.get(lead)] as const)),
+  const managers = new Map(
+    [...team.directors, ...team.members.keys()].map((one) => [one, born()] as const),
   );
-  const needs = needsIn(entries);
+  const causes = trialOpenCauses(tried);
   const refused = refusedIn(entries);
   const silent = silentOnes(refused);
   const learn = (one: KnownEntry): void => {
     const session = (one.kind === 'command' ? one.body.to : one.session) ?? '';
-    if (one.kind === 'report' && isNeed(one) && one.body.code !== 'stopped')
-      leadOf.get(session)?.causes.set(one.body.id, session);
+    causes.learn(one);
     silent.learn(one, session);
-    const lead = leads.get(session);
-    if (lead === undefined) return;
+    const its = managers.get(session);
+    if (its === undefined) return;
     if (one.kind === 'command' && !refused.has(one.body.id))
-      lead.isStopped = isStoppedAfter(one.body.name, lead.isStopped);
+      its.isStopped = isStoppedAfter(one.body.name, its.isStopped);
+    // The Director is never settled, whatever was marked.
+    if (one.kind === 'session.mark' && one.body.name === 'place' && team.members.has(session))
+      its.isSettled = isSettled(one.body.value);
     if (one.kind === 'session.state') {
       const { doing, run, why } = one.body;
-      lead.isFree = doing === 'none' && (run === 'finished' || why === 'question');
+      its.isFree = doing === 'none' && (run === 'finished' || why === 'question');
     }
     if (one.kind !== 'queue' || one.body.onlyToKnow === true) return;
-    const { id, status, reports, from } = one.body;
+    const { id, status, from } = one.body;
     // What it is only to know lets it rest, and so does an order that came to nothing.
-    if (status === 'given' && from !== 'flux') lead.isStopped = false;
-    if (status === 'waiting' || status === 'held') lead.queue.add(id);
-    else lead.queue.delete(id);
-    for (const { id: of } of reports ?? [])
-      if (status === 'given') lead.causes.delete(of);
-      else if (needs.has(of)) lead.causes.set(of, needs.get(of) ?? '');
+    if (status === 'given' && from !== 'flux') its.isStopped = false;
+    if (status === 'waiting' || status === 'held') its.queue.add(id);
+    else its.queue.delete(id);
   };
   return entries.flatMap((one, at) => {
-    const wrong = [...leads].flatMap(([session, lead]) => {
-      const { isFree, isStopped, queue, causes, waited } = lead;
-      const open = [...causes].flatMap(([id, of]) => (silent.has(of) ? [] : [id]));
-      const isDue = isFree && !isStopped && queue.size === 0 && open.length > 0;
-      lead.waited = isDue ? waited + (passed[at] ?? 0) : 0;
-      return waited <= longest && lead.waited > longest
+    const wrong = [...managers].flatMap(([session, its]) => {
+      const { isFree, isStopped, isSettled: isAway, queue, waited } = its;
+      const open = causes.of(session).flatMap(([id, of]) => (silent.has(of) ? [] : [id]));
+      const isDue = isFree && !isStopped && !isAway && queue.size === 0 && open.length > 0;
+      its.waited = isDue ? waited + (passed[at] ?? 0) : 0;
+      return waited <= longest && its.waited > longest
         ? [`${session} is free and not woken for ${open.join(', ')}`]
         : [];
     });

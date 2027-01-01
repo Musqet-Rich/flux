@@ -1,6 +1,7 @@
 import type { KnownEntry } from '@flux/protocol';
 
 import { ofKind } from './entries-in.ts';
+import { trialMayWait } from './trial-may-wait.ts';
 import type { Tried, Way } from './trial-ways.ts';
 
 const beginning = 'Your team now, as `flux_read` shows it:';
@@ -34,7 +35,7 @@ const notesAt = ({ noted }: Tried, session: string, time: number): string | unde
 };
 
 // A manager whose context was cleared knows nothing any more. So the first message that it reads afterwards
-// has its team, the last report of each member, and its notes as they were at the clear.
+// has its team, the last report of each member, if there is room, and its notes as they were at the clear.
 export const trialAnew = (tried: Tried, ways: readonly Way[]): string[] => {
   const { entries, read, texts } = tried;
   const known = new Set(read);
@@ -74,10 +75,13 @@ export const trialAnew = (tried: Tried, ways: readonly Way[]): string[] => {
         (member) =>
           lastOf(entries.slice(0, given), 'report', (its) => its.session === member)?.body.id ?? [],
       );
+    const waits = trialMayWait(tried, ways, first, given);
     return [
       ...(text.includes(beginning) ? [] : ['its team']),
       ...(notes === undefined || text.includes(notes) ? [] : [`its notes, ${notes}`]),
-      ...reports.filter((id) => !text.includes(`Report ${id}`)).map((id) => `report ${id}`),
+      ...reports
+        .filter((id) => !text.includes(`Report ${id}`) && !waits(id))
+        .map((id) => `report ${id}`),
     ].map((what) => `${session} was cleared, and ${first.id} does not have ${what}`);
   });
 };
