@@ -7,7 +7,7 @@ This page is for a released version. To build Flux from its source and try it fi
 ## Before you begin
 
 - **Agents may do everything without asking.** An agent can run any command that you can, change any file that you can, and use what you are signed in to.
-- **Flux uses the coding agent that you have installed, with its sign-in.** It never signs you in. What agents do counts against your own account there. For Claude Code the app says before each start who pays, as far as it knows. For Pi it does not know.
+- **Flux uses the coding agent that you have installed, with its sign-in.** It never signs you in. What agents do counts against your own account there. For Claude Code the app says before each start who pays, as far as it knows: on the screen, or in the menu "..." if it is the normal sign-in. For Pi it does not know.
 - **V2 can stay.** Both can run side by side for one person: [beside-v2.md](beside-v2.md).
 
 ## What you need

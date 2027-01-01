@@ -6,6 +6,7 @@ import send from '@phosphor-icons/core/regular/arrow-up.svg?path';
 import small from '@phosphor-icons/core/regular/arrows-in-simple.svg?path';
 import big from '@phosphor-icons/core/regular/arrows-out-simple.svg?path';
 import bell from '@phosphor-icons/core/regular/bell.svg?path';
+import down from '@phosphor-icons/core/regular/caret-down.svg?path';
 import chevron from '@phosphor-icons/core/regular/caret-right.svg?path';
 import chat from '@phosphor-icons/core/regular/chat.svg?path';
 import copy from '@phosphor-icons/core/regular/copy.svg?path';
@@ -28,6 +29,7 @@ import cross from '@phosphor-icons/core/regular/x.svg?path';
 export const drawings = {
   back,
   chevron,
+  down,
   plus,
   dots,
   search,

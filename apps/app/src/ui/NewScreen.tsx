@@ -5,14 +5,17 @@ import { useNew } from '../hooks/useNew.ts';
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { MessageBox } from './MessageBox.tsx';
-import { NewPlace } from './NewPlace.tsx';
-import { NewRuns } from './NewRuns.tsx';
+import { NewNotes } from './NewNotes.tsx';
+import { NewRow } from './NewRow.tsx';
 import { ScreenBar } from './ScreenBar.tsx';
 import { StartState } from './StartState.tsx';
 import { WhoPays } from './WhoPays.tsx';
 
 interface Props {
-  parts: Pick<AppParts, 'attached' | 'connection' | 'fresh' | 'isTouch' | 'navigation'>;
+  parts: Pick<
+    AppParts,
+    'attached' | 'connection' | 'fresh' | 'isPhone' | 'isTouch' | 'navigation' | 'visible'
+  >;
   now: number;
 }
 
@@ -28,6 +31,8 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
     if (isChat) field.current?.focus({ preventScroll: true });
   }, [isChat]);
 
+  // It tells Start what it comes to, also from within a closed menu.
+  const whoPays = <WhoPays id={about} lines={pays.lines} />;
   return (
     <>
       <ScreenBar back={navigation.back}>
@@ -48,11 +53,9 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
               return false;
             }}
           />
-          <NewPlace {...{ fresh, isStill, ...place }} />
-          {place.meant === undefined ? null : (
-            <NewRuns {...{ model, isStill }} box={place.meant.name} />
-          )}
-          <WhoPays id={about} lines={pays} />
+          <NewRow {...{ parts, isStill, model, ...place }}>{pays.isUsual ? whoPays : null}</NewRow>
+          <NewNotes {...{ model, ...place }} />
+          {pays.isUsual ? null : whoPays}
           <StartState
             {...{ starting, isUp }}
             all={place.all}

@@ -61,9 +61,10 @@ const wantTheSame = async ({ v3, work, v2, v2Does, v3Does, branches }: Both): Pr
   const found = await v3Does(async () => {
     await page.press('New');
     await page.write('Message', 'the topic');
-    await page.choose('Repo', 'Another one, by its address');
+    await page.pick('Repo:', 'A repo by its address');
     await page.write('Address of the repo', repo);
     await page.write('Branch, if it matters', 'v2/topic');
+    await page.shut('Repo:');
     await page.press('Start');
     await page.shows('re: the topic');
   });

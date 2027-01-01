@@ -13,7 +13,7 @@ export interface RepoOption {
 const none: RepoOption = { value: '', name: 'No repo', choice: repoChoice.none };
 const byAddress: RepoOption = {
   value: 'address',
-  name: 'Another one, by its address',
+  name: 'A repo by its address…',
   choice: { is: 'address', text: '' },
 };
 

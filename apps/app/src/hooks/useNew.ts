@@ -4,6 +4,7 @@ import type { BoxChoice } from '../new/box-choices.ts';
 import { boxChoices } from '../new/box-choices.ts';
 import { folderText } from '../new/folder-text.ts';
 import type { Starting } from '../new/new-session.ts';
+import type { PaysThere } from '../new/who-pays-there.ts';
 import { whoPaysThere } from '../new/who-pays-there.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { NewModel } from './useNewModel.ts';
@@ -20,7 +21,7 @@ export interface NewView {
   // What is wrong with the folder or the repo.
   wrong: string | undefined;
   model: NewModel;
-  pays: ReturnType<typeof whoPaysThere>;
+  pays: PaysThere;
   starting: Starting;
   // What is written is on its way.
   isStill: boolean;
@@ -30,9 +31,10 @@ export interface NewView {
   start: () => void;
 }
 
-const waiting: ReturnType<typeof whoPaysThere> = [
-  { text: 'Waiting for your box to say who pays.', costs: false },
-];
+const waiting: PaysThere = {
+  lines: [{ text: 'Waiting for your box to say who pays.', costs: false }],
+  isUsual: false,
+};
 
 // What the screen for a new session shows.
 export const useNew = (
@@ -58,8 +60,11 @@ export const useNew = (
   const repo = useNewRepo({ connection, fresh }, meant);
   const wrong = repo.chosen.choice.is === 'none' ? folderText(folder) : repo.wrong;
   // Without all that the box has said, nobody can see who pays.
-  const isKnown = state === 'ready' || state === 'catching_up';
-  const box = isKnown ? meant?.box : undefined;
+  const box = state === 'ready' || state === 'catching_up' ? meant?.box : undefined;
+  const pays =
+    box === undefined
+      ? waiting
+      : whoPaysThere(model.tool, { box, name: meant?.name ?? box, values }, now);
   return {
     all,
     meant,
@@ -67,10 +72,8 @@ export const useNew = (
     repo,
     wrong,
     model,
-    pays:
-      box === undefined
-        ? waiting
-        : whoPaysThere(model.tool, { box, name: meant?.name ?? box, values }, now),
+    // While the line is down, somebody may have picked another account for this box elsewhere.
+    pays: { ...pays, isUsual: pays.isUsual && state === 'ready' },
     starting,
     isStill: starting.is === 'sent' && starting.state !== 'no_answer',
     waitsFor: box === undefined ? 'Waiting for your box' : undefined,

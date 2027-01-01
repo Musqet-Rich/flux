@@ -17,11 +17,16 @@ afterEach(() => {
 const said = ({ page }: NewPage): string => page.querySelector('main')?.textContent ?? '';
 const state = ({ page }: NewPage): string | undefined =>
   page.querySelector('.starting output')?.textContent;
-const written = (one: NewPage): string[] => [one.field('Message').value, one.field('Folder').value];
+const written = (one: NewPage): string[] => [
+  one.field('Message').value,
+  one.parts.fresh.folder.now(),
+];
 const begin = (text = 'Mend the login page', folder = ''): NewPage & { id: string } => {
   const one = newScreen();
   one.type('Message', text);
-  one.type('Folder', folder);
+  one.box(() => {
+    one.parts.fresh.folder.set(folder);
+  });
   one.click('Start');
   return { ...one, id: String(one.opens()[0]?.id) };
 };
@@ -56,7 +61,7 @@ test('a message, a box and a folder begin a session, and it opens once it is the
   // It cannot be changed any more, or it would not be what was sent.
   expect(one.field('Message').readOnly).toBe(true);
   expect(one.field('Folder').readOnly).toBe(true);
-  expect(one.field('Box').disabled).toBe(true);
+  expect(one.button('Repo: the folder /work/shop').hasAttribute('disabled')).toBe(true);
   one.begins(one.id, 'new');
   expect(one.parts.navigation.now()).toEqual({ session: idOf('new'), isChat: true });
   expect([one.parts.fresh.draft.now(), one.parts.fresh.folder.now()]).toEqual(['', '']);
@@ -146,7 +151,7 @@ test('a folder that no box could take is said before anything is sent', () => {
   expect(said(one)).toContain('Write the whole path of the folder, from the first / on.');
   expect(one.field('Folder').getAttribute('aria-invalid')).toBe('true');
   expect(one.opens()).toEqual([]);
-  one.type('Folder', `/${'x'.repeat(4096)}`);
+  one.inFolder(`/${'x'.repeat(4096)}`);
   one.click('Start');
   expect(said(one)).toContain('The path is too long.');
   expect(one.opens()).toEqual([]);
@@ -234,15 +239,11 @@ test('the boxes are there by name, one that is away cannot be chosen, and the fi
     one.seam.line.live('boxes', { box: home, awake: false });
     one.seam.line.live('boxes', { box: second, awake: true });
   });
-  const boxes = [...choosers.of(one.page, 'Box').options].map((each) => [
-    each.textContent,
-    each.disabled,
-    each.selected,
+  expect(choosers.lines(one.page, 'Box')).toEqual([
+    ['Box box-bo (away)', false],
+    ['Box box-bo', true],
   ]);
-  expect(boxes).toEqual([
-    ['Box box-bo (away)', true, false],
-    ['Box box-bo', false, true],
-  ]);
+  expect(choosers.now(one.page, 'Box')).toBe('Box box-bo');
   one.type('Message', 'Go');
   one.click('Start');
   expect(one.opens()[0]?.to).toBe(second);
@@ -288,7 +289,7 @@ test('what is written stays with the box it was written for, and with who pays t
   one.type('Message', 'Go');
   awake(one, home, false);
   awake(one, second, true);
-  expect(one.field('Box').value).toBe(home);
+  expect(one.parts.fresh.box.now()).toBe(home);
   expect(said(one)).toContain('Uses the subscription Work plan.');
   one.click('Start');
   expect(one.opens()[0]?.to).toBe(home);
@@ -323,7 +324,7 @@ test('a chosen box that the next one does not know is not replaced', () => {
     one.seam.line.hello();
   });
   answers(second);
-  expect(one.field('Box').value).toBe(home);
+  expect(one.parts.fresh.box.now()).toBe(home);
 });
 
 test('the focus goes along when the session opens', () => {

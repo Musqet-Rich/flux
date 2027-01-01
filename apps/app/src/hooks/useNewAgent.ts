@@ -13,6 +13,8 @@ export interface NewAgent {
   info: BoxInfo | undefined;
   // The id of the one it starts with.
   meant: string;
+  // Most sessions run on it, so it need not be named each time.
+  isUsual: boolean;
   // The box has said what it has, and that is nothing Flux can run.
   hasNone: boolean;
   // Why the one that is meant cannot be used, if its box says so.
@@ -42,6 +44,7 @@ export const useNewAgent = (
     all,
     info,
     meant,
+    isUsual: meant === usual,
     hasNone,
     trouble: all?.find(({ id }) => id === meant)?.trouble ?? undefined,
     lost:
@@ -49,8 +52,7 @@ export const useNewAgent = (
         ? `${box.name} ${lacks} ${agentName(wanted)}, so it starts with ${agentName(meant)}.`
         : undefined,
     pick: (agent) => {
-      // The models of one are none of the other's.
-      fresh.choice.set({ agent, model: null, effort: null });
+      fresh.kept.toAgent(wanted, agent);
     },
   };
 };

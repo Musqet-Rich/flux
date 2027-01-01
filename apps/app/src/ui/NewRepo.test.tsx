@@ -15,7 +15,8 @@ const web = { repo: { remote: 'example.com/team/web' }, folder: '/work/web', bra
 const twin = { repo: { remote: 'example.com/friends/web' }, folder: '/work/twin', branch: 'trunk' };
 const own = { repo: { box: home, folder: '/work/own' }, folder: '/work/own', branch: 'main' };
 const noRepo = 'No repo';
-const byAddress = 'Another one, by its address';
+const byFolder = 'Another folder…';
+const byAddress = 'A repo by its address…';
 
 const said = ({ page }: NewPage): string => page.querySelector('main')?.textContent ?? '';
 const infoOf = (box: string, name: string, features: string[]): string => {
@@ -66,7 +67,7 @@ const start = (one: NewPage): unknown => {
 
 test('a repo of the box is chosen from its list, and gets a worktree of its own', async () => {
   const one = await withRepos(web, own);
-  expect(names(one.page, 'Repo')).toEqual([noRepo, 'own', 'web', byAddress]);
+  expect(names(one.page, 'Repo')).toEqual([noRepo, 'own', 'web', byAddress, byFolder]);
   expect(now(one.page, 'Repo')).toBe(noRepo);
   choose(one.page, 'Repo', 'web');
   expect(said(one)).toContain('Starts in its own worktree of web, from the latest main.');
@@ -201,7 +202,7 @@ test('a repo stays chosen on a box that is too old for it, and holds Start until
   goTo(one, second);
   expect(said(one)).toContain('A session cannot start in web on ');
   features(one, second, 'Attic', []);
-  expect(names(one.page, 'Repo')).toEqual([noRepo, 'web (not there)']);
+  expect(names(one.page, 'Repo')).toEqual([noRepo, 'web (not there)', byFolder]);
   expect(now(one.page, 'Repo')).toBe('web (not there)');
   expect(said(one)).toContain('A session cannot start in web on Attic.');
   expect(said(one)).not.toContain('Starts in its own worktree');
@@ -221,10 +222,10 @@ test('a repo stays chosen on a box that is too old for it, and holds Start until
 test('a box that is too old for it offers none, and says so', () => {
   const one = newScreen();
   features(one, home, 'Harbour', []);
-  expect(() => names(one.page, 'Repo')).toThrow('nothing to choose');
+  expect(names(one.page, 'Repo')).toEqual([noRepo, byFolder]);
   expect(said(one)).toContain('Flux on Harbour is too old to start in a repo.');
   expect(one.seam.line.asked('box.repos')).toEqual([]);
-  one.field('Folder');
+  one.inFolder('/work/web');
 });
 
 test('until the list is there all else works, and then what it says is not for another box', async () => {
@@ -235,13 +236,13 @@ test('until the list is there all else works, and then what it says is not for a
     one.seam.line.live('boxes', { box: second, awake: true });
   });
   expect(said(one)).toContain('Looking for the repos on Harbour.');
-  expect(names(one.page, 'Repo')).toEqual([noRepo, byAddress]);
+  expect(names(one.page, 'Repo')).toEqual([noRepo, byAddress, byFolder]);
   const late = one.seam.line.last('box.repos');
   goTo(one, second);
   await settled(() => {
     one.seam.line.answer(late, { repos: [web] });
   });
-  expect(names(one.page, 'Repo')).toEqual([noRepo, byAddress]);
+  expect(names(one.page, 'Repo')).toEqual([noRepo, byAddress, byFolder]);
   expect(said(one)).toContain('Looking for the repos on Attic.');
 });
 
@@ -282,6 +283,15 @@ test('a box that is away lists none, and an address is still taken for when it i
   choose(one.page, 'Repo', byAddress);
   one.type('Address', 'example.com/team/web');
   expect(start(one)).toMatchObject({ to: home, args: { repo: web.repo } });
+});
+
+test('an address needs no list, so nothing is said of one that failed', async () => {
+  const one = newScreen();
+  features(one, home, 'Harbour');
+  await refuses(one, 'failed');
+  expect(said(one)).toContain("The repos on Harbour can't be listed now");
+  choose(one.page, 'Repo', byAddress);
+  expect(said(one)).not.toContain("can't be listed");
 });
 
 test('once the session is there, the next begins without a repo', async () => {

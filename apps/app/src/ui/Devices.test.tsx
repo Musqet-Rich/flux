@@ -55,7 +55,7 @@ const settledClick = (one: OpenPage, name: string): void => {
 
 test('every device is there, the newest first, with what it came in through', () => {
   const one = openPage([], { settings: { page: 'devices' }, network: handNetwork() });
-  const rows = [...one.page.querySelectorAll('dialog li.set')].map(
+  const rows = [...one.page.querySelectorAll('dialog:not(.new-menu) li.set')].map(
     ({ textContent }) => textContent,
   );
   expect(rows).toHaveLength(2);

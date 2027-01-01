@@ -16,7 +16,7 @@ test.each([
   'Make it the Director',
 ])('Help says of a team: %s', (words) => {
   const { page } = openPage([], { settings: { page: 'help' } });
-  expect(page.querySelector('dialog')).toHaveProperty(
+  expect(page.querySelector('dialog:not(.new-menu)')).toHaveProperty(
     'textContent',
     expect.stringContaining(words),
   );

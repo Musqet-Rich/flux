@@ -18,7 +18,7 @@ const sessions = [madeRow('one', { title: 'Relay work' }), madeRow('Other')];
 const log = `${box}.run1`;
 
 const field = ({ page }: OpenPage): HTMLInputElement => {
-  const found = page.querySelector<HTMLInputElement>('dialog input');
+  const found = page.querySelector<HTMLInputElement>('dialog:not(.new-menu) input');
   if (found === null) throw new Error('the search is not open');
   return found;
 };
@@ -37,7 +37,7 @@ const press = (key: string, more: KeyboardEventInit = {}): void => {
   });
 };
 const says = ({ page }: OpenPage): string | undefined =>
-  page.querySelector('dialog > output')?.textContent;
+  page.querySelector('dialog:not(.new-menu) > output')?.textContent;
 const finds = async (one: OpenPage, hits: object[]): Promise<void> => {
   one.box(() => {
     one.seam.line.answer(one.seam.line.last('search'), { hits });
@@ -48,11 +48,11 @@ const finds = async (one: OpenPage, hits: object[]): Promise<void> => {
 test('its key opens it and closes it', () => {
   const one = openPage(sessions);
   press('k', { ctrlKey: true });
-  expect(one.page.querySelector('dialog')?.textContent).toContain('Relay work');
+  expect(one.page.querySelector('dialog:not(.new-menu)')?.textContent).toContain('Relay work');
   // A browser puts the focus there by itself.
   field(one).focus();
   press('k', { ctrlKey: true });
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
   expect(document.activeElement).toBe(one.button('Search'));
 });
 
@@ -66,11 +66,11 @@ test('sessions are there at once, and Enter opens the first', async () => {
   const one = openPage(sessions);
   one.click('Search');
   await type(one, 'rel');
-  expect(one.page.querySelector('dialog mark')?.textContent).toBe('Rel');
+  expect(one.page.querySelector('dialog:not(.new-menu) mark')?.textContent).toBe('Rel');
   expect(says(one)).toBe('Searching messages.');
   field(one).focus();
   press('Enter');
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
   expect(one.parts.navigation.now()).toMatchObject({ session: idOf('one'), isChat: true });
 });
 
@@ -116,7 +116,7 @@ test('a message opens its session there, however far back it is, with the focus 
     },
   ]);
   act(() => {
-    one.page.querySelector<HTMLElement>('dialog .res')?.click();
+    one.page.querySelector<HTMLElement>('dialog:not(.new-menu) .res')?.click();
   });
   const about = { session: idOf('Other') };
   one.box(() => {

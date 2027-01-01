@@ -3,6 +3,7 @@ import { modelOptions } from '../model/model-options.ts';
 import { modelText } from '../model/model-text.ts';
 import type { ModelChoice } from '../model/offered-models.ts';
 import { offeredModels } from '../model/offered-models.ts';
+import { oneDefault } from '../model/one-default.ts';
 import type { BoxChoice } from '../new/box-choices.ts';
 import type { Choice } from '../new/new-fields.ts';
 import type { AppParts } from '../page/app-parts.ts';
@@ -22,6 +23,8 @@ export interface NewModel {
   isKnown: boolean;
   // Only what this box has: it may have been chosen for another one.
   choice: Choice;
+  // Whether what nobody chose for this session comes from the settings. Else it is the agent's own.
+  fromSettings: Record<keyof ModelChoice, boolean>;
   // What was chosen for another box, or with another model, and is not here.
   lost: string | undefined;
   pick: (more: Partial<ModelChoice>) => void;
@@ -48,15 +51,24 @@ export const useNewModel = (
     ...(wanted.model !== model && { model: wanted.model }),
     ...(wanted.effort !== choice.effort && { effort: wanted.effort }),
   };
+  const all = modelOptions(offered, choice, usual);
+  const options = { ...all, models: oneDefault.models(offered, all, { here: choice, usual }) };
+  const { lacks } = options.meant;
   return {
     tool,
     team: useNewUnder({ connection, fresh }, { agent, box: box?.box }),
-    options: modelOptions(offered, choice, usual),
+    options,
     isKnown: offered !== undefined,
     choice,
+    fromSettings: {
+      model: usual.model !== null && lacks.model === undefined,
+      effort: usual.effort !== null && lacks.effort === undefined,
+    },
     lost: offered && box && modelText.lostText(lost, meant.model, box.name),
     pick: (more) => {
-      fresh.choice.set({ ...choice, ...more });
+      // An effort that another model lacks is there again with the one that has it.
+      const effort = wanted.agent === undefined || wanted.agent === agent ? wanted.effort : null;
+      fresh.choice.set({ ...choice, ...(more.model !== undefined && { effort }), ...more });
     },
   };
 };

@@ -16,7 +16,8 @@ const { choose, dialog, names, now, of } = choosers;
 const setting = (seq: number, name: string, value: unknown): string =>
   madeValue(seq, 'setting', { name, value });
 const lastSent = ({ seam }: OpenPage): unknown => seam.line.last('command.send').params;
-const text = ({ page }: OpenPage): string => page.querySelector('dialog')?.textContent ?? '';
+const text = ({ page }: OpenPage): string =>
+  page.querySelector('dialog:not(.new-menu)')?.textContent ?? '';
 
 const details = (more: Parameters<typeof madeState>[0] = {}, isAwake = true): OpenPage => {
   const row = madeRow('one', { state: madeState(more) });
@@ -65,6 +66,17 @@ test('a new session has the default chosen, and sends only what is chosen for it
   one.click('Start');
   expect(one.opens()[0]?.args).toMatchObject({ model: 'default', effort: 'high' });
   expect(of(one.page, 'Model').disabled).toBe(true);
+});
+
+test('with nothing chosen no model and no effort is sent, whatever the default comes to', () => {
+  const one = newScreen();
+  one.says(['box.info', madeInfo('Harbour', [madeOffers()])]);
+  one.says(['setting', { name: 'model/claude', value: 'middle' }]);
+  one.says(['setting', { name: 'effort/claude', value: 'low' }]);
+  expect(now(one.page, 'Model')).toBe('Default: Middle');
+  one.type('Message', 'Go');
+  one.click('Start');
+  expect(one.opens()[0]?.args).toEqual({ agent: 'claude', title: 'Go', message: { text: 'Go' } });
 });
 
 test('an effort that the next model lacks is not sent, and one without any offers none', () => {
@@ -124,7 +136,7 @@ test('a box that does not say what it has starts with the default', () => {
 });
 
 test('the details say whose choice it is and what really answered', () => {
-  const one = details({ model: 'middle', answered: { turn: 'turn-1', model: 'large-1' } });
+  const one = details({ model: 'middle', answered: { turn: 'turn-1', model: 'made-large' } });
   expect(now(one.page, 'Model')).toBe('Middle');
   expect(text(one)).toContain('Chosen for this session. A change applies from the next request.');
   expect(text(one)).toContain('This session follows the default. A change applies from the next');
@@ -136,7 +148,7 @@ test('the line for what answered last is there before the first answer', () => {
   const line = one.page.querySelector('.late-note');
   expect(line?.textContent).toBe('The model that answers is named here after each answer.');
   act(() => {
-    const state = madeState({ answered: { turn: 'turn-1', model: 'large-1' } });
+    const state = madeState({ answered: { turn: 'turn-1', model: 'made-large' } });
     one.seam.line.live('session', madeRow('one', { state }));
   });
   expect(one.page.querySelector('.late-note')).toBe(line);
@@ -254,7 +266,7 @@ test('the details open from the chat and close to it', () => {
   one.click('Details');
   expect(document.activeElement?.textContent).toBe('one');
   one.click('Close details');
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
   expect(one.parts.navigation.now().session).toBe(idOf('one'));
 });
 

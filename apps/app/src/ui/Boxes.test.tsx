@@ -126,7 +126,7 @@ test('a name is shown as text, whatever it says', () => {
   const name = '<img src=x onerror=alert(1)>';
   const one = begin(handNetwork([member(workshop, { type: 'full', name })]));
   expect(text(one)).toContain(name);
-  expect(one.page.querySelector('dialog img')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu) img')).toBeNull();
 });
 
 test('the last full box cannot be removed, and says why', () => {
@@ -294,7 +294,9 @@ test('what is wrong with a box as a whole shows on its row, closed or not, until
   const one = begin();
   const info = { version: '3.0.1', features: [] };
   const worries = (): string[] =>
-    [...one.page.querySelectorAll('dialog li > p.bad')].map(({ textContent }) => textContent);
+    [...one.page.querySelectorAll('dialog:not(.new-menu) li > p.bad')].map(
+      ({ textContent }) => textContent,
+    );
   one.box(() => {
     one.seam.line.entries(madeValue(1, 'box.info', { ...info, diskLow: 1, opensRefused: 1 }));
   });

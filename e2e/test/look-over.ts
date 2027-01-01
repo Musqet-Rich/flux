@@ -84,9 +84,11 @@ const listOf = async ({ ask }: Browser, expression: string): Promise<string[]> =
 // What Tab has to come to. A page may go on drawing while somebody goes through it, so whatever has come since
 // is put with it at each step.
 const reach = `(() => {
+  // Of a group of radio buttons Tab comes only to the one that is chosen.
+  const isPassed = (one) => one.type === 'radio' && !one.checked;
   const within = document.querySelector('dialog:modal') ?? document.body;
   const used = [...within.querySelectorAll('button, a[href], input, select, textarea')]
-    .filter((one) => one.checkVisibility() && !one.disabled && one.tabIndex >= 0);
+    .filter((one) => one.checkVisibility() && !one.matches(':disabled') && one.tabIndex >= 0 && !isPassed(one));
   window.reached ??= new Set();
   window.borders ??= new Map();
   for (const box of used.map((one) => one.parentElement?.parentElement))

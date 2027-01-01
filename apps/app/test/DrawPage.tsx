@@ -17,6 +17,8 @@ import { plainDevice } from './plain-device.ts';
 interface Options {
   open?: string | undefined;
   isPhone?: boolean;
+  // The same while it changes.
+  phone?: Watched<boolean>;
   // Whether the details have a place beside the chat.
   isRoomy?: boolean;
   isTouch?: boolean;
@@ -96,6 +98,7 @@ export const drawPage = (
   {
     open,
     isPhone = false,
+    phone = fixed(isPhone),
     isRoomy = false,
     isTouch = isPhone,
     isVisible = true,
@@ -115,7 +118,7 @@ export const drawPage = (
     new Connection(seam, { version: '3.0.0' }),
     {
       navigation: handNavigation(place),
-      isPhone: fixed(isPhone),
+      isPhone: phone,
       isRoomy: fixed(isRoomy),
       isTouch: fixed(isTouch),
       isVisible: fixed(isVisible),

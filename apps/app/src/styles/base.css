@@ -135,10 +135,13 @@ ul {
   transform: scaleX(-1);
 }
 /* It stands beside words, and would be taller than they are. Any smaller, its line looks thin. */
-.icon-chevron {
+.icon-chevron,
+.icon-down {
   width: 18px;
   height: 18px;
   margin: 0.5px;
+}
+.icon-chevron {
   transition: transform 0.15s;
 }
 [aria-expanded='true'] > .icon-chevron {

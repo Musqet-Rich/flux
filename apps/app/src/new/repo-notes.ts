@@ -16,6 +16,19 @@ interface Chosen {
   isOffered: boolean;
 }
 
+// What is said about the repos without holding Start.
+export interface RepoNote {
+  text: string;
+  // `screen`: it has to be seen without opening anything.
+  at: 'menu' | 'screen';
+  // What the mark at the choice says, if it gets one. A box that is away or too old has none, and that is
+  // meant so: its note is on the screen, and what is wrong is the box and not the choice.
+  mark?: string;
+}
+
+const inMenu = (text: string): RepoNote => ({ text, at: 'menu' });
+const onScreen = (text: string): RepoNote => ({ text, at: 'screen' });
+
 // Empty is the usual one.
 const isOddBranch = (branch: string): boolean =>
   branch.trim() !== '' && !branchName.isName(branch.trim());
@@ -35,7 +48,7 @@ const wrong = ({ choice, repo, branch, isOffered }: Chosen, box: string): string
 const ofStart = (
   { choice, repo, branch, isOffered }: Chosen,
   all: readonly BoxRepo[],
-): string[] => {
+): RepoNote[] => {
   if (repo === undefined || !isOffered) return [];
   const known = all.find((one) => repoChoice.isSame(one.repo, repo));
   const start = {
@@ -48,15 +61,20 @@ const ofStart = (
     ...(choice.is === 'address' ? [repoText.understood(repoChoice.fullName(repo))] : []),
     ...(isOddBranch(branch) ? [] : [repoText.place(start)]),
     repoText.leftBehind,
-  ];
+  ].map((text) => inMenu(text));
 };
 
-const ofList = (repos: BoxRepos, { name, isAwake }: BoxChoice): string[] => {
-  if (!isAwake) return [repoText.isAway(name)];
-  if (repos.is === 'asking') return [repoText.looking(name)];
-  if (repos.is === 'failed') return [repoText.failed(name, repos.code)];
-  if (repos.isCut) return [repoText.mayLack];
-  return repos.repos.length === 0 ? [repoText.empty(name)] : [];
+const ofList = (repos: BoxRepos, { name, isAwake }: BoxChoice): RepoNote[] => {
+  if (!isAwake) return [onScreen(repoText.isAway(name))];
+  if (repos.is === 'asking') return [inMenu(repoText.looking(name))];
+  if (repos.is === 'failed') {
+    return [{ ...onScreen(repoText.failed(name, repos.code)), mark: repoText.noList }];
+  }
+  if (repos.isCut) return [{ ...inMenu(repoText.mayLack), mark: repoText.maybeMore }];
+  return repos.repos.length === 0 ? [inMenu(repoText.empty(name))] : [];
 };
 
-export const repoNotes = { isOddBranch, wrong, ofStart, ofList };
+// Of a box that says what it can do, and cannot do this.
+const ofOld = (box: string): RepoNote[] => [onScreen(repoText.tooOld(box))];
+
+export const repoNotes = { isOddBranch, wrong, ofStart, ofList, ofOld };

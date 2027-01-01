@@ -34,6 +34,10 @@ export interface Page {
   write: (field: string, text: string) => Promise<void>;
   // Picks what begins with this in the list with this name, as soon as it is there.
   choose: (list: string, option: string) => Promise<void>;
+  // Opens the menu whose button begins with this, if it is closed, and presses the line that begins with that.
+  pick: (menu: string, line: string) => Promise<void>;
+  // Closes it again, if it is open: with its own button, or on a phone with the one in it.
+  shut: (menu: string) => Promise<void>;
   // Gives this file to the field that asks for one once this button is pressed.
   give: (button: string, path: string) => Promise<void>;
   // Presses this button, and gives what this device then has of the file with this name.
@@ -101,6 +105,8 @@ const choice = (list: string, option: string): string => `(() => {
   one.dispatchEvent(new Event('change', { bubbles: true }));
   return true;
 })()`;
+
+const isOpen = (menu: string): string => `${named('button', menu)}[0]?.ariaExpanded === 'true'`;
 
 const isLeft = (error: unknown): boolean =>
   error instanceof Error && /navigated|context/iu.test(error.message);
@@ -312,8 +318,21 @@ const waits = (browser: Browser): Waits => ({
   },
 });
 
+const menus = (browser: Browser): Pick<Page, 'pick' | 'shut'> => ({
+  pick: async (menu, line) => {
+    if (!(await evaluate<boolean>(browser, isOpen(menu)))) await click(browser, 'button', menu);
+    await click(browser, '.new-menu label', line);
+  },
+  shut: async (menu) => {
+    if (!(await evaluate<boolean>(browser, isOpen(menu)))) return;
+    await click(browser, 'button', browser.isTouched ? 'Done' : menu);
+    await until(browser, `"${menu}" closed`, `!(${isOpen(menu)})`);
+  },
+});
+
 export const openPage = (browser: Browser): Page => ({
   ...waits(browser),
+  ...menus(browser),
   open: (url) => leave(browser, 'Page.navigate', { url }),
   reload: () => leave(browser, 'Page.reload', {}),
   reach: async (selector) => {

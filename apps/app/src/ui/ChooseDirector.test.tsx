@@ -61,7 +61,7 @@ test('a new one can be opened as the Director', () => {
   const one = openPage(rows());
   one.click('Choose one…');
   one.click('Open a new one');
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
   expect(one.parts.fresh.under.now()).toBe(underWhom.asDirector);
   expect(one.parts.navigation.now()).toMatchObject({ session: undefined, isChat: true });
 });
@@ -87,7 +87,7 @@ test('if another phone has chosen meanwhile, the question goes', () => {
   const one = openPage(rows());
   one.click('Choose one…');
   directs(one, 'plain');
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
   directs(one, null, 21);
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
 });

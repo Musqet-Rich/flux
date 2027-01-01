@@ -38,6 +38,9 @@ const empty = (box: string): string =>
 const mayLack =
   'Flux did not get through all folders, so there may be repos that are not listed. One with a remote can be named by its address.';
 
+const maybeMore = 'there may be more repos';
+const noList = 'the repos cannot be listed';
+
 // `name` is only a folder on the box it was chosen on.
 const notHere = (name: string, box: string): string =>
   `${name} is only a folder on another box, so ${box} does not have it. Choose again.`;
@@ -65,6 +68,8 @@ export const repoText = {
   isAway,
   empty,
   mayLack,
+  maybeMore,
+  noList,
   notHere,
   notOffered,
   noBranch,

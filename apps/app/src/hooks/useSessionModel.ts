@@ -3,9 +3,9 @@ import type { ModelChange } from '../model/model-change.ts';
 import { modelChange } from '../model/model-change.ts';
 import type { ModelOptions } from '../model/model-options.ts';
 import { modelOptions } from '../model/model-options.ts';
-import { modelText } from '../model/model-text.ts';
 import { notInRow } from '../model/not-in-row.ts';
 import { offeredModels } from '../model/offered-models.ts';
+import { realName } from '../model/real-name.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { useWatched } from './useWatched.ts';
 
@@ -41,6 +41,6 @@ export const useSessionModel = (
     options: modelOptions(offered, change.chosen, offeredModels.defaults(values, row.agent)),
     isKnown: offered !== undefined,
     change,
-    answered: full === undefined ? undefined : modelText.answeredName(offered, full),
+    answered: full === undefined ? undefined : realName.ofAnswer(offered, full),
   };
 };

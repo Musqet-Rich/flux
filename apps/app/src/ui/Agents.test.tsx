@@ -10,7 +10,7 @@ import { idOf, madeRow, madeState } from '../../test/made-row.ts';
 import { madeValue } from '../../test/made-value.ts';
 import { box as home, made } from '../../test/hand-line.ts';
 import type { NewPage } from '../../test/new-screen.ts';
-import { newScreen } from '../../test/new-screen.ts';
+import { newScreen, onScreen } from '../../test/new-screen.ts';
 
 const versions = { oldest: '0.9.0', newest: '1.0.0' };
 const good = madeOffers({ tested: { ...versions, is: 'tested' } });
@@ -77,7 +77,7 @@ test('one that the box has no more is not started, and that is told', () => {
   const one = withAgents(good, other);
   choosers.choose(one.page, 'Coding tool', 'other 7.0.0');
   one.says(['box.info', madeInfo('Harbour', [good])]);
-  expect(said(one)).toContain('Harbour does not have other, so it starts with Claude Code.');
+  expect(onScreen(one)).toContain('Harbour does not have other, so it starts with Claude Code.');
   expect(start(one)).toMatchObject({ agent: 'claude' });
 });
 
@@ -85,7 +85,9 @@ test('a box that has not said what it has starts the usual one, and that is told
   const one = withAgents(good, other);
   choosers.choose(one.page, 'Coding tool', 'other 7.0.0');
   one.says(['box.info', madeInfo('Harbour')]);
-  expect(said(one)).toContain('Harbour has not said that it has other, so it starts with Claude');
+  expect(onScreen(one)).toContain(
+    'Harbour has not said that it has other, so it starts with Claude',
+  );
   expect(start(one)).toMatchObject({ agent: 'claude' });
 });
 
@@ -118,7 +120,7 @@ test('a box that has none says so while More is closed, and names nobody who pay
   expect(said(one)).not.toContain('has not said which models it has');
   // Another one is there, so it starts with that and says so.
   one.says(['box.info', madeInfo('Harbour', [other])]);
-  expect(said(one)).toContain('Harbour does not have Claude Code, so it starts with other.');
+  expect(onScreen(one)).toContain('Harbour does not have Claude Code, so it starts with other.');
   expect(pays(one)).toContain('It is not known who pays for other.');
   one.says(['box.info', madeInfo('Harbour', [good])]);
   expect(pays(one)).toBe('Uses the subscription Work plan.');
@@ -128,7 +130,7 @@ test('a box that has none is not said to start with another than the one picked'
   const one = withAgents(good, other);
   choosers.choose(one.page, 'Coding tool', 'other 7.0.0');
   one.says(['box.info', madeInfo('Harbour', [good])]);
-  expect(said(one)).toContain('so it starts with Claude Code');
+  expect(onScreen(one)).toContain('so it starts with Claude Code');
   one.says(['box.info', madeInfo('Harbour', [])]);
   expect(said(one)).not.toContain('it starts with');
   expect(pays(one)).toContain('Harbour has no coding tool that Flux can run');

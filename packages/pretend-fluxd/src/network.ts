@@ -43,6 +43,7 @@ const agents: OfferedAgent[] = [
     own: 'default',
     models: [
       { id: 'default', name: 'Default', about: 'Large, for most work', runs: 'large-1', efforts },
+      { id: 'large', name: 'Large', about: 'For most work', runs: 'large-1', efforts },
       { id: 'middle', name: 'Middle', about: null, runs: 'middle-1', efforts: ['low', 'high'] },
       { id: 'small', name: 'Small', about: 'Quick answers', runs: 'small-1', efforts: [] },
     ],

@@ -80,8 +80,9 @@ const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
 const startInRepo = async (page: Page, repo: string, text: string): Promise<void> => {
   await page.press('New');
   await page.write('Message', text);
-  await page.choose('Repo', 'Another one, by its address');
+  await page.pick('Repo:', 'A repo by its address');
   await page.write('Address of the repo', repo);
+  await page.shut('Repo:');
   await page.press('Start');
   // Before the first turn begins it is called finished for a moment too.
   await page.texts('.ag', 1);

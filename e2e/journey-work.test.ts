@@ -44,7 +44,7 @@ const changeModel = async (page: Page): Promise<void> => {
   await page.shows('Chosen for this session.');
   await send(page, 'three');
   await page.shows('re: three');
-  await page.shows('The last answer came from Small.');
+  await page.shows('The last answer came from Small 1.');
 };
 
 const answerQuestion = async (page: Page): Promise<void> => {

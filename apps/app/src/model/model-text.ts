@@ -1,6 +1,7 @@
 import type { OfferedAgent, OfferedModel } from '@flux/protocol';
 
 import type { Meant, ModelChoice } from './offered-models.ts';
+import { realName } from './real-name.ts';
 
 const agents: ReadonlyMap<string, string> = new Map([
   ['claude', 'Claude Code'],
@@ -14,26 +15,16 @@ const agentName = (agent: string): string => knownAgent(agent) ?? agent;
 
 const effortName = (effort: string): string => effort.charAt(0).toUpperCase() + effort.slice(1);
 
-// The model behind an answer, by the name it is offered under. More than one can have the same
-// behind it, and then only its full name is sure.
-const answeredName = (offered: OfferedAgent | undefined, full: string): string => {
-  const found = offered?.models.filter(({ runs }) => runs === full) ?? [];
-  const [one] = found;
-  return one === undefined || found.length > 1 ? full : one.name;
-};
-
 // Before the first answer too, so that its line is there.
 const lastAnswer = (name: string | undefined): string =>
   name === undefined
     ? 'The model that answers is named here after each answer.'
     : `The last answer came from ${name}.`;
 
-// Claude Code calls its own "Default", which is also in the list by that name, as one to choose.
-const isCalledDefault = (name: string): boolean => /^default\b/iu.test(name);
-
-const defaultModel = ({ model }: Meant): string => {
-  const name = model?.name ?? 'as your box has it';
-  return `Default: ${isCalledDefault(name) ? "the agent's own" : name}`;
+// The default by what it comes to, as far as its box says it.
+const defaultModel = (offered: OfferedAgent | undefined, { model }: Meant): string => {
+  if (offered === undefined || model === undefined) return 'Default: as your box has it';
+  return `Default: ${realName.of(offered, model) ?? "the agent's own"}`;
 };
 
 const defaultEffort = ({ effort }: Meant): string =>
@@ -91,9 +82,7 @@ export const modelText = {
   agentName,
   knownAgent,
   effortName,
-  answeredName,
   lastAnswer,
-  isCalledDefault,
   defaultModel,
   defaultEffort,
   lackText,
