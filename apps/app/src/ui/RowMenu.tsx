@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 
 import type { SessionMenuState } from '../hooks/useSessionMenu.ts';
 import type { InboxPlaces } from '../list/inbox-places.ts';
+import { moreButton } from '../page/more-button.ts';
 import { DeleteAsked } from './DeleteAsked.tsx';
 import { RenameAsked } from './RenameAsked.tsx';
 import { SessionMenu } from './SessionMenu.tsx';
@@ -26,6 +27,7 @@ export const RowMenu = ({ state, places }: Props): ReactElement => {
             places.remove(asked.row);
           }}
           close={leave}
+          back={moreButton(asked.row.session)}
         />
       ) : null}
       {asked?.about === 'rename' ? (

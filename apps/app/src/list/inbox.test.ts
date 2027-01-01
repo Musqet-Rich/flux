@@ -2,7 +2,6 @@ import type { SessionRow, SessionState } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
-import { countGroups } from './count-groups.ts';
 import type { InboxItem, InboxOptions } from './inbox.ts';
 import { inbox } from './inbox.ts';
 import { teamOf } from './team-of.ts';
@@ -105,7 +104,7 @@ test('loses nobody who reports to someone unknown, to itself or in a circle', ()
   expect(show([madeRow('plain'), orphan])).toEqual({ needs: 'orphan plain' });
 });
 
-test('the one that is open stays in its place, and says how it stands now', () => {
+test('the one that is open is shown where it is held, and says how it stands now', () => {
   const rows = [madeRow('open', { state: working }), madeRow('other', { state: working })];
   const hold = { session: idOf('open'), standing: 'needs_you', since: noon } as const;
   expect(show(rows, { hold })).toEqual({ needs: 'open', working: 'other' });
@@ -124,14 +123,6 @@ test('the open one does not move inside its group either, while it works and is 
   expect(show([...others, madeRow('open', later)], { hold })).toEqual(order);
   expect(show([...others, asks('open', 50)], { hold })).toEqual(order);
   expect(show([...others, asks('open', 50)])).toEqual({ needs: 'open a b' });
-});
-
-test('a group counts those that belong in it, also while one is held elsewhere', () => {
-  const rows = [madeRow('open', { state: working }), madeRow('other', { state: working })];
-  const hold = { session: idOf('open'), standing: 'needs_you', since: 1 } as const;
-  const groups = inbox(rows, { ...options, hold });
-  expect(groups.needs).toHaveLength(1);
-  expect(countGroups(groups)).toEqual({ needs: 0, working: 2, snoozed: 0, settled: 0 });
 });
 
 const titles = (items: readonly InboxItem[]): string[] =>

@@ -17,12 +17,11 @@ const done = madeRow('boss');
 test.each([
   ['nothing is there', [], undefined, 'Nothing needs you.'],
   ['all are at work', [boss], undefined, 'Nothing needs you.'],
-  ['the open one has finished', [done], heldAt('working'), 'It is the open session, below.'],
   [
-    'the open one has finished, and one of its team asks',
+    'the open one waits to come there',
     [done, madeRow('a', forYou)],
     heldAt('working'),
-    'It is the open session, below. 1 in a team needs you too.',
+    'The open session comes here in a moment.',
   ],
   ['one of a team asks', [boss, madeRow('a', forYou)], undefined, '1 in a team needs you, below.'],
   [

@@ -3,6 +3,7 @@ import { useId } from 'react';
 
 import { useRename } from '../hooks/useRename.ts';
 import { useWindow } from '../hooks/useWindow.ts';
+import { moreButton } from '../page/more-button.ts';
 import { NewName } from './NewName.tsx';
 
 interface Props extends Pick<Parameters<typeof useRename>[0], 'row' | 'naming'> {
@@ -11,7 +12,7 @@ interface Props extends Pick<Parameters<typeof useRename>[0], 'row' | 'naming'> 
 
 // Asks for the new name of a session. Enter saves it, and it stays open until the box has it.
 export const RenameAsked = ({ row, naming, close }: Props): ReactElement => {
-  const element = useWindow('nav h2');
+  const element = useWindow('nav h2', moreButton(row.session));
   const id = useId();
   const { title, type, save, isSaving, why } = useRename({ row, naming, done: close });
   return (

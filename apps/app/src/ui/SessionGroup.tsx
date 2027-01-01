@@ -10,8 +10,6 @@ import { SessionItem } from './SessionItem.tsx';
 interface Props {
   title: string;
   items: readonly InboxItem[];
-  // Said beside the title.
-  count: number;
   now: number;
   current: string | undefined;
   director: string | undefined;
@@ -26,7 +24,7 @@ interface Props {
 
 // A part of the list with its title and how many are in it.
 export const SessionGroup = (props: Props): ReactElement => {
-  const { title, items, count, now, current, director, actions, mark } = props;
+  const { title, items, now, current, director, actions, mark } = props;
   const { isHot = false, isFolded = false, empty } = props;
   const id = useId();
   const [chosen, setChosen] = useState<boolean>();
@@ -34,7 +32,8 @@ export const SessionGroup = (props: Props): ReactElement => {
   return (
     <section aria-labelledby={id}>
       <GroupTitle
-        {...{ id, title, count, isHot }}
+        {...{ id, title, isHot }}
+        count={items.length}
         fold={
           isFolded
             ? {

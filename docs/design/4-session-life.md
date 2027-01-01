@@ -82,7 +82,11 @@ Two marks work while the owner sleeps: `place` (normal, settled, or snoozed unti
 6. A message waits and there never was a turn: Starting, or Working if its worktree is being made. Such a session is not over, so the app does not ask whether to settle it.
 7. Otherwise Finished.
 
-In the app, the session that is open keeps the place in the list that it had when it was opened, until another is opened or the operator puts it somewhere. The number beside each heading counts it where it really stands, and the line that stands in an empty Needs you goes by the same number: it names the open session if that is the one counted, says how many in a team need the operator, and says that nothing needs them only if both are none.
+In the app, an open session that is in Needs you stands there, where it came in. Otherwise it keeps the place in the list that it had when it was opened, and goes back to that one once it is answered, unless that was Snoozed or Settled: then it goes to the part where it belongs. So does one that was opened in Needs you. It keeps that place then. Its chat stays open. This holds until another is opened or the operator puts it somewhere: from then on it stands where it belongs. So it does on a phone that shows the list, as no chat is beside it. One in a team stays below its manager.
+
+**The number beside each heading is the number of rows in that part,** each with its team as one. An empty Needs you says how many in a team need the operator, and that nothing needs them only if there are none.
+
+**The row of the open session does not move while the operator presses, scrolls or types in the list,** in the window for a new name or in the search. It waits for 3 seconds after the last of these, or for 10 while a finger stays down without a move, also one that has scrolled, as a browser can fail to say that it was lifted. So it never waits for good. Until then the number counts it where its row still is, and an empty Needs you says that it comes there in a moment. What the operator chooses for it in its menu is done at once. When its row moves, the focus goes along if it was in it, and a list that is scrolled down stays at what is in sight.
 
 **Never settles by itself:** the Director, Leads and Builders; a session in Needs you; one with an unseen result, a message in its queue, or background work.
 

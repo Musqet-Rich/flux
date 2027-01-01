@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 
 import type { InboxItem } from '../list/inbox.ts';
 import type { MenuChoice } from '../list/menu-choices.ts';
+import { moreButton } from '../page/more-button.ts';
 
 export interface OpenMenu {
   item: InboxItem;
@@ -36,6 +37,14 @@ export const SessionMenu = ({ menu, closed }: Props): ReactElement => {
   const { item, button, choices } = menu;
   const element = useRef<HTMLFieldSetElement>(null);
 
+  // The row can have gone to another part of the list meanwhile, and has a new button there.
+  const giveBack = (): void => {
+    const now = button.isConnected
+      ? button
+      : document.querySelector<HTMLElement>(moreButton(item.row.session));
+    now?.focus({ preventScroll: true });
+  };
+
   useLayoutEffect(() => {
     if (element.current !== null) show(element.current, button);
   }, [button]);
@@ -47,7 +56,11 @@ export const SessionMenu = ({ menu, closed }: Props): ReactElement => {
       popover="auto"
       aria-label={`For ${item.row.title}`}
       onToggle={({ newState }) => {
-        if (newState === 'closed') closed();
+        if (newState !== 'closed') return;
+        const { activeElement } = document;
+        const isLost = activeElement === document.body || element.current?.contains(activeElement);
+        if (isLost === true) giveBack();
+        closed();
       }}
     >
       {choices.map(({ label, choose }) => (
@@ -58,7 +71,7 @@ export const SessionMenu = ({ menu, closed }: Props): ReactElement => {
             element.current?.hidePopover();
             // In some browsers a tap on a choice has taken the focus out of the menu, and then it is not
             // given back. A window that opens now returns it to here.
-            button.focus();
+            giveBack();
             choose();
           }}
         >

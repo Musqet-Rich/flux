@@ -17,7 +17,7 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   const { session, isChat } = useWatched(navigation);
   const isPhone = useWatched(parts.isPhone);
   // A phone that shows the list has no chat on screen that must not jump.
-  const view = useInbox(parts, session, isPhone && !isChat ? undefined : session);
+  const view = useInbox(parts, session, isPhone && !isChat);
   const visible = useWatched(parts.visible);
   const page = useRef<HTMLDivElement>(null);
   useScreenFocus(page, { isPhone, isChat, session });
