@@ -15,7 +15,8 @@ test('a program from this folder is found, but not the service, its own or those
   writeFileSync(file, 'process.stdin.resume(); console.log("runs");');
   const start = async (env: Record<string, string> = {}): Promise<number> => {
     const child = spawn(process.execPath, [file], {
-      env: { ...process.env, ...env },
+      // Without the mark that this test has itself if an agent runs it.
+      env: { ...process.env, [leftovers.marker]: undefined, ...env },
       stdio: ['pipe', 'pipe', 'ignore'],
     });
     onTestFinished(() => {
