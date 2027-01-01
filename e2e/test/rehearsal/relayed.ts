@@ -19,6 +19,8 @@ export const inSession = async (
   const page = openPage(await startBrowser(t, 'usual', hash));
   await steps.letIn(t, env, page);
   await page.press('New');
+  // Until Claude Code was looked at, the box has only Pi to offer, and the session would start with that.
+  await page.shows('claude-made-up-1');
   await page.write('Message', 'begin');
   await page.press('Start');
   await page.shows('re: begin');

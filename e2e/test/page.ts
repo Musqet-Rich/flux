@@ -42,7 +42,8 @@ export interface Page {
   give: (button: string, path: string) => Promise<void>;
   // Presses this button, and gives what this device then has of the file with this name.
   download: (button: string, name: string) => Promise<string>;
-  // The text of all that this selector finds and that is shown, once there are as many.
+  // The text of all that this selector finds and that is shown, once there are as many. Also of what is so
+  // far out of sight in a chat that the browser does not draw it.
   texts: (selector: string, atLeast: number) => Promise<string[]>;
 }
 
@@ -330,6 +331,15 @@ const menus = (browser: Browser): Pick<Page, 'pick' | 'shut'> => ({
   },
 });
 
+// What is far out of sight is not drawn, and has no text then. It is, for this look.
+const textsOf = (selector: string, atLeast: number): string => `((drawn) => {
+  drawn.replaceSync('.item { content-visibility: visible !important }');
+  document.adoptedStyleSheets.push(drawn);
+  const all = [...document.querySelectorAll('${selector}')].map((one) => one.innerText).filter((text) => text.trim() !== '');
+  document.adoptedStyleSheets.pop();
+  return all.length >= ${atLeast} && all;
+})(new CSSStyleSheet())`;
+
 export const openPage = (browser: Browser): Page => ({
   ...waits(browser),
   ...menus(browser),
@@ -370,9 +380,6 @@ export const openPage = (browser: Browser): Page => ({
     const isThere = `document.activeElement.value === ${JSON.stringify(text)}`;
     await until(browser, `"${text}" in its field`, isThere);
   },
-  texts: async (selector, atLeast) => {
-    const all = `[...document.querySelectorAll('${selector}')].map((one) => one.innerText).filter((text) => text.trim() !== '')`;
-    const enough = `((all) => all.length >= ${atLeast} && all)(${all})`;
-    return until<string[]>(browser, `${atLeast} of ${selector}`, enough);
-  },
+  texts: (selector, atLeast) =>
+    until<string[]>(browser, `${atLeast} of ${selector}`, textsOf(selector, atLeast)),
 });

@@ -106,6 +106,9 @@ export const makeVersions = (folder: string, github: string): Versions => {
   const origin = join(folder, 'origin.git');
   const base = git(root, 'rev-parse', 'HEAD');
   git(folder, 'init', '--quiet', '--bare', '--initial-branch=v3', origin);
+  // A push would have git tidy up in the background, and a clone fails if a file changes while it is copied.
+  git(origin, 'config', 'gc.auto', '0');
+  git(origin, 'config', 'maintenance.auto', 'false');
   git(root, 'push', '--quiet', origin, `${base}:refs/heads/v3`);
   const work = join(folder, 'work');
   git(folder, 'clone', '--quiet', origin, work);
