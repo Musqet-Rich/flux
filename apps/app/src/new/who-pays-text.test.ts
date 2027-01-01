@@ -147,3 +147,16 @@ test('picking one account does not wipe that another ran out', () => {
   const { all } = boxAccounts(boxValues(isIn(plan, { outUntil }), picked('home')), box);
   expect(all[0]?.state?.outUntil).toBe(outUntil);
 });
+
+test('a sign-in whose time is over is said, as the box may not know it yet', () => {
+  const ended = { signInEnds: noon };
+  expect(textOf(['account', plan], isIn(plan, ended))).toBe(
+    'Uses the subscription Work plan. Its sign-in may have ended.',
+  );
+  expect(textOf(['account', plan], isIn(plan, { signInEnds: noon + 1 }))).toBe(
+    'Uses the subscription Work plan.',
+  );
+  expect(textOf(['account', plan], ['account', home], isIn(plan), isIn(home, ended))).toBe(
+    'Uses one of its subscriptions: Work plan, Home plan. The sign-in to Home plan may have ended.',
+  );
+});

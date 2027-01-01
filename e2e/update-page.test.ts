@@ -53,7 +53,8 @@ const updates = (size: Size): Promise<void> =>
     await page.open(address);
     await page.press('Settings');
     await page.press('Boxes');
-    await page.press('Harbour');
+    // Its line there, and not the menu for a new session behind it.
+    await page.press('Harbour Awake');
 
     t.diagnostic('it looks by itself');
     await page.sees(status, 'Version 3.0.1 is there.');

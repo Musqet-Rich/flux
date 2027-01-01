@@ -19,9 +19,10 @@ const opened = (value: object = {}): OpenPage => {
   });
   return one;
 };
-const text = ({ page }: OpenPage): string => page.querySelector('dialog')?.textContent ?? '';
+const text = ({ page }: OpenPage): string =>
+  page.querySelector('dialog:not(.new-menu)')?.textContent ?? '';
 const field = ({ page }: OpenPage, label: string): HTMLInputElement => {
-  const found = [...page.querySelectorAll('dialog label')]
+  const found = [...page.querySelectorAll('dialog:not(.new-menu) label')]
     .find((one) => one.textContent.startsWith(label))
     ?.querySelector('input');
   if (!found) throw new Error(`there is no field ${label}`);

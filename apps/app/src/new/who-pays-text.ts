@@ -5,6 +5,7 @@ import type { BoxAccount, BoxAccounts } from './box-accounts.ts';
 import { payerOf } from './payer-of.ts';
 import { payerText } from './payer-text.ts';
 import { placeText } from './place-text.ts';
+import { usedAccounts } from './used-accounts.ts';
 
 export interface PaysLine {
   text: string;
@@ -20,12 +21,17 @@ interface At {
   isSending: boolean;
 }
 
+// The box finds that out only when it uses it the next time.
+const hasEnded = (state: BoxAccount['state'], now: number): boolean =>
+  (state?.signInEnds ?? Infinity) <= now;
+
 const stateText = ({ state }: BoxAccount, { now, isSending }: At): string => {
   if (state?.signedIn === false) {
     return ` It is signed out there${isSending ? ', so your message will wait' : ''}.`;
   }
   const until = state?.outUntil ?? 0;
-  return until > now ? ` It is used up, and can go on ${whenText(until, now)}.` : '';
+  const out = until > now ? ` It is used up, and can go on ${whenText(until, now)}.` : '';
+  return out + (hasEnded(state, now) ? ' Its sign-in may have ended.' : '');
 };
 
 const pickedLine = (account: BoxAccount, at: At): PaysLine => {
@@ -37,18 +43,16 @@ const pickedLine = (account: BoxAccount, at: At): PaysLine => {
   return { text: `Uses ${name}. This app does not know who pays for it.${more}`, costs: true };
 };
 
-// With nothing picked a box uses the subscription it used last, or else any that is signed in, and
-// never an API account (5-accounts, 2).
-const usualLine = ({ using, all }: BoxAccounts, at: At): PaysLine => {
-  const signedIn = all.filter(({ state }) => state?.signedIn === true);
-  if (using?.type === 'subscription') return pickedLine(using, at);
-  const [first, ...others] = signedIn.filter(({ type }) => type === 'subscription');
+const accountLine = (accounts: BoxAccounts, at: At): PaysLine => {
+  const [first, ...others] = usedAccounts(accounts);
   if (first !== undefined) {
     if (others.length === 0) return pickedLine(first, at);
     const names = [first, ...others].map(({ name }) => name).join(', ');
-    return plain(`Uses one of its subscriptions: ${names}.`);
+    const ended = [first, ...others].filter(({ state }) => hasEnded(state, at.now));
+    const more = ended.map(({ name }) => ` The sign-in to ${name} may have ended.`).join('');
+    return plain(`Uses one of its subscriptions: ${names}.${more}`);
   }
-  const paid = signedIn.find(({ type }) => type === 'api');
+  const paid = accounts.all.find(({ type, state }) => type === 'api' && state?.signedIn === true);
   if (paid !== undefined) {
     return plain(
       `This box is signed in to the API account ${paid.name}, which costs per use. It asks you before it uses that.`,
@@ -83,8 +87,6 @@ export const whoPaysText = (
   now: number,
   { isSending = true }: { isSending?: boolean } = {},
 ): readonly PaysLine[] => [
-  accounts.picked === undefined
-    ? usualLine(accounts, { now, isSending })
-    : pickedLine(accounts.picked, { now, isSending }),
+  accountLine(accounts, { now, isSending }),
   ...accounts.allowed.map((one) => allowedLine(one)),
 ];

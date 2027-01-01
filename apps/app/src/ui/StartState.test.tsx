@@ -11,7 +11,7 @@ const state = ({ page }: NewPage): string | undefined =>
 const begin = (text: string, folder: string): NewPage & { id: string } => {
   const one = newScreen();
   one.type('Message', text);
-  one.type('Folder', folder);
+  one.inFolder(folder);
   one.click('Start');
   return { ...one, id: String(one.opens()[0]?.id) };
 };
@@ -30,9 +30,9 @@ test('that there is no such folder is said until the folder or the box is anothe
   refused(0);
   // What is written has nothing to do with it.
   one.type('Message', 'Go on');
-  one.type('Folder', '/gone ');
+  one.inFolder('/gone ');
   expect(state(one)).toContain('There is no folder /gone');
-  one.type('Folder', '/work');
+  one.inFolder('/work');
   expect(state(one)).toBe('');
   one.click('Start');
   refused(1);
@@ -46,7 +46,7 @@ test('that there is no such folder is said until the folder or the box is anothe
 test('another folder does not hide a refusal that is not about it', () => {
   const one = begin('Go', '/work');
   one.ends(one.id, 'failed', 'failed');
-  one.type('Folder', '/shop');
+  one.inFolder('/shop');
   expect(state(one)).toContain('The disk of');
 });
 

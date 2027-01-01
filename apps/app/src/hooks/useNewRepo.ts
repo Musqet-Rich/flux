@@ -3,10 +3,10 @@ import type { Repo } from '@flux/protocol';
 import { boxInfo } from '../model/box-info.ts';
 import type { BoxChoice } from '../new/box-choices.ts';
 import { repoChoice } from '../new/repo-choice.ts';
+import type { RepoNote } from '../new/repo-notes.ts';
 import { repoNotes } from '../new/repo-notes.ts';
 import type { RepoOption } from '../new/repo-options.ts';
 import { repoOptions } from '../new/repo-options.ts';
-import { repoText } from '../new/repo-text.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { useBoxRepos } from './useBoxRepos.ts';
 import { useWatched } from './useWatched.ts';
@@ -22,7 +22,7 @@ export interface NewRepo {
   repo: Repo | undefined;
   // Why it cannot start like this.
   wrong: string | undefined;
-  notes: readonly string[];
+  notes: readonly RepoNote[];
   // Asks for the list once more, if it did not come.
   again: (() => void) | undefined;
 }
@@ -44,7 +44,7 @@ export const useNewRepo = (
   const { repos, again } = useBoxRepos({ connection }, asks);
   const all = repos.is === 'there' ? repos.repos : [];
   const chosen = { choice, repo: repoChoice.meant(choice, box?.box), branch, isOffered };
-  const lacks = box && features && !isOffered ? [repoText.tooOld(box.name)] : [];
+  const lacks = box && features && !isOffered ? repoNotes.ofOld(box.name) : [];
   // An address needs no list.
   const ofList = box && isOffered && choice.is !== 'address' ? repoNotes.ofList(repos, box) : [];
   return {

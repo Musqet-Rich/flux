@@ -1,4 +1,5 @@
 .fresh {
+  container: fresh / inline-size;
   width: 100%;
   max-width: 844px;
   margin: 0 auto;
@@ -58,6 +59,200 @@
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
+/* The choices below the message: plain words in one line, each with a small arrow. What has no room ends in
+   dots: first the folder or the repo, as far as a few letters of it, and then what it runs on. What goes
+   first has a shrink so large that the other loses nothing, as a part of a pixel would cost it a letter. */
+.quiets,
+.quiet-place,
+.quiet-runs {
+  display: flex;
+  min-width: 0;
+}
+.quiets {
+  margin-top: 6px;
+}
+.quiet-place {
+  flex: 0 1000000 auto;
+  min-width: 5.5em;
+}
+.quiet-runs {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+.quiet {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+.quiet-place .quiet ~ .quiet,
+.quiet-runs .quiet ~ .quiet:has(.ell) {
+  flex-shrink: 1000000;
+  min-width: 5em;
+}
+.quiet-runs .quiet:not(:has(.ell)) {
+  flex: none;
+}
+.quiet .icon {
+  flex: none;
+}
+/* The effort goes before the model, and the branch before the repo. Dots are left of it. */
+.quiet .ell + .ell:last-of-type {
+  flex-shrink: 1000000;
+  min-width: 1.5em;
+}
+.quiet:hover,
+.quiet[aria-expanded='true'] {
+  color: var(--fg);
+  background: var(--panel2);
+}
+.quiet:disabled {
+  color: var(--muted);
+  background: none;
+  cursor: default;
+}
+.quiet .icon-warning {
+  color: var(--need);
+}
+/* One of them. On a phone it is a sheet at the lower edge. */
+.new-menu {
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  width: min(380px, 100vw - 16px);
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 26px #0003;
+  overflow-y: auto;
+}
+.new-menu > div {
+  padding: 12px;
+}
+.new-menu h4 {
+  margin: 0 0 6px;
+  font-weight: 650;
+}
+.choice-list {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.choice-list + .choice-list,
+.standing + .choice-list,
+.note + .choice-list {
+  margin-top: 12px;
+}
+.choice-list legend,
+.legend {
+  margin: 0;
+  padding: 0;
+  font-size: 0.8em;
+  color: var(--muted);
+}
+/* With one group the heading says it already. */
+.new-menu h4 + .choice-list > legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.choice-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.choice-list label:hover {
+  background: var(--panel2);
+}
+.choice-list label:has(:disabled) {
+  color: var(--muted);
+  background: none;
+  cursor: default;
+}
+/* A ring in the small circle itself is hardly seen. */
+.choice-list label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.choice-list input {
+  outline: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.choice-list label > span {
+  display: grid;
+  min-width: 0;
+}
+/* So large a text in so narrow a window that one line would leave no name to read. */
+@container fresh (max-width: 17.6em) {
+  .quiets {
+    flex-wrap: wrap;
+  }
+}
+/* With a box to choose it may take a second line, and never a third. By the width of the column: the list
+   beside it may leave it as narrow as a phone. */
+@container fresh (max-width: 41.5em) {
+  .quiets:has(.quiet-place .quiet ~ .quiet) {
+    flex-wrap: wrap;
+  }
+  .quiet-place,
+  .quiet-runs {
+    max-width: 100%;
+  }
+  /* Some letters of the repo stay beside a long name of a box. With one more class, as the build makes one
+     rule of the two above it, and that counts for as much as the stronger of them. */
+  .quiets .quiet-place .quiet ~ .quiet {
+    min-width: 8.5em;
+  }
+}
+@media (max-width: 760px) {
+  .quiet {
+    padding: 0 6px;
+  }
+  .new-menu {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 85dvh;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .new-menu > div {
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .new-menu .phone-only {
+    width: 100%;
+    margin-top: 14px;
+  }
+  .new-menu::backdrop {
+    background: #0007;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .quiet,
+  .choice-list label {
+    min-height: 44px;
+  }
+  .quiet {
+    min-width: 44px;
+    justify-content: center;
+  }
+}
+
 .note {
   margin: 10px 0 0;
   font-size: 0.9em;

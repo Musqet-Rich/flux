@@ -38,20 +38,21 @@ const remove = async (t: TestContext, env: Env, member: string): Promise<void> =
 const startSession = async (page: Page, folder: string, text: string): Promise<void> => {
   await page.press('New');
   await page.shows('What needs doing?');
-  await page.shows('Uses the subscription somebody@example.com.');
   await page.write('Message', text);
-  await page.write('Folder, if it matters', folder);
+  await page.pick('Repo:', 'Another folder');
+  await page.write('Folder', folder);
   await page.shows('Starts in that folder.');
-  // This box alone, and none of its folders is a repo. Then the models that the agent offers, the
+  await page.shut('Repo:');
+  // None of the folders of this box is a repo. Then the models that the agent offers, the
   // tools, of which Pi is here but does not start, and whom it reports to: there is no Director yet,
   // and no Lead.
-  const [, ...choices] = await page.texts('select option', 14);
+  const choices = await page.texts('.new-menu bdi', 13);
   assert.deepEqual(choices, [
     'No repo',
-    'Another one, by its address',
-    "Default: the agent's own",
-    'Default (recommended)',
-    'Small',
+    'A repo by its address…',
+    'Another folder…',
+    'Default: claude-made-up-1',
+    'Small 1',
     "Default: the agent's own",
     'Low',
     'Medium',
@@ -61,11 +62,14 @@ const startSession = async (page: Page, folder: string, text: string): Promise<v
     'Nobody',
     'Nobody, as the Director',
   ]);
-  await page.press('More');
-  await page.choose('Coding tool', 'Pi');
+  await page.pick('More', 'Pi');
+  await page.shut('More');
   await page.shows('A session waits until then.');
-  await page.choose('Coding tool', 'Claude Code 2.1.358');
+  await page.hides('Uses the subscription');
+  // Who pays is as usual, so it stands in the menu.
+  await page.pick('More', 'Claude Code 2.1.358');
   await page.shows('Uses the subscription somebody@example.com.');
+  await page.shut('More');
   await page.press('Start');
   await page.shows(`re: ${text}`);
   assert.deepEqual(await page.texts('.row b', 1), [text]);

@@ -34,7 +34,8 @@ const save = (one: OpenPage, text: string): void => {
 };
 const sent = ({ seam }: OpenPage): unknown[] =>
   seam.line.asked('value.set').map(({ params }) => (params as { body: unknown }).body);
-const text = ({ page }: OpenPage): string => page.querySelector('dialog')?.textContent ?? '';
+const text = ({ page }: OpenPage): string =>
+  page.querySelector('dialog:not(.new-menu)')?.textContent ?? '';
 
 test('it is there only while there is a Director or a Lead', () => {
   expect(text(start([madeRow('plain')]))).not.toContain(label);

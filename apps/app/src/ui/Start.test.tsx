@@ -18,7 +18,7 @@ const fieldOf = (page: HTMLElement): HTMLInputElement => {
   return field;
 };
 const settingsOf = (page: HTMLElement): HTMLElement => {
-  const over = page.querySelector('dialog');
+  const over = page.querySelector<HTMLElement>('dialog:not(.new-menu)');
   if (over === null) throw new Error('the settings are not open');
   return over;
 };

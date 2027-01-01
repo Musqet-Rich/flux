@@ -28,6 +28,24 @@ test('a model that is itself called the default is told from following the defau
   );
 });
 
+test('the default is named by the model behind it, and the list has the numbers too', () => {
+  const offered = madeOffers({
+    models: [
+      { id: 'default', name: 'Default (recommended)', runs: 'claude-opus-5-6', efforts: [] },
+      { id: 'opus', name: 'Opus', runs: 'claude-opus-5-6', efforts: [] },
+    ],
+  });
+  const options = modelOptions(offered, none, none);
+  expect(names(options.models)).toEqual(['Default: Opus 5.6', 'Default (recommended)', 'Opus 5.6']);
+  expect(options.name).toBe('Opus 5.6');
+  const both = defaultOptions([{ name: 'Harbour', offered }], none);
+  expect(names(both.models)).toEqual([
+    "The agent's own, Opus 5.6 (default)",
+    'Default (recommended)',
+    'Opus 5.6',
+  ]);
+});
+
 test('the efforts are those of the model, and another default is the only default', () => {
   const usual = { model: 'small', effort: 'low' };
   const { models, efforts } = modelOptions(madeOffers(), { ...none, model: 'middle' }, usual);
@@ -52,12 +70,15 @@ test('of a box that has not said what it has, only the default can be chosen', (
   expect(efforts).toHaveLength(1);
 });
 
-test('what answered is named only if it is sure', () => {
-  const twice = madeOffers();
-  twice.models.push({ id: 'other', name: 'Other', runs: 'large-1', efforts: [] });
-  expect(modelText.answeredName(madeOffers(), 'large-1')).toBe('Large');
-  expect(modelText.answeredName(twice, 'large-1')).toBe('large-1');
-  expect(modelText.answeredName(undefined, 'large-1')).toBe('large-1');
+const on = (name: string, runs: string) => ({
+  name,
+  offered: madeOffers({ models: [{ id: 'opus', name: 'Opus', runs, efforts: [] }] }),
+});
+
+test('a default that is another version on another box is named without one', () => {
+  const [one, two] = [on('Harbour', 'claude-opus-5-6'), on('Attic', 'claude-opus-5-5')];
+  expect(names(defaultOptions([one, one], none).models).slice(1)).toEqual(['Opus 5.6']);
+  expect(names(defaultOptions([one, two], none).models).slice(1)).toEqual(['Opus']);
 });
 
 test('a default is offered if any box has it, and the others are named', () => {

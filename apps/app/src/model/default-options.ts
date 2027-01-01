@@ -1,9 +1,10 @@
-import type { OfferedAgent, OfferedModel } from '@flux/protocol';
+import type { OfferedAgent } from '@flux/protocol';
 
 import type { Option } from './model-options.ts';
 import { modelText } from './model-text.ts';
 import type { ModelChoice } from './offered-models.ts';
 import { offeredModels } from './offered-models.ts';
+import { realName } from './real-name.ts';
 
 // A box, and what an agent has there, if that is known.
 export interface BoxOffer {
@@ -19,7 +20,7 @@ interface DefaultOptions {
   effortNotes: readonly string[];
 }
 
-const { effortName, isCalledDefault, unknownText } = modelText;
+const { effortName, unknownText } = modelText;
 const none: ModelChoice = { model: null, effort: null };
 
 const onlyOnce = (all: readonly Option[]): Option[] =>
@@ -27,10 +28,9 @@ const onlyOnce = (all: readonly Option[]): Option[] =>
 
 const listed = new Intl.ListFormat('en-GB');
 
-const ownName = (models: readonly (OfferedModel | undefined)[]): string => {
-  const names = new Set(models.flatMap((model) => model?.name ?? []));
+const ownName = (names: ReadonlySet<string | undefined>): string => {
   const [name] = names;
-  return names.size === 1 && name !== undefined && !isCalledDefault(name)
+  return names.size === 1 && name !== undefined
     ? `The agent's own, ${name} (default)`
     : "The agent's own (default)";
 };
@@ -47,10 +47,13 @@ export const defaultOptions = (boxes: readonly BoxOffer[], chosen: ModelChoice):
   );
   const of = (hasTrouble: (one: (typeof known)[number]) => boolean): string =>
     listed.format(known.filter((one) => hasTrouble(one)).map(({ name }) => name));
-  const own = known.map(({ offered }) => offered.models.find(({ id }) => id === offered.own));
-  const models = known.flatMap(({ offered }) =>
-    offered.models.map(({ id, name }) => ({ value: id, name })),
-  );
+  const own = known.flatMap(({ offered }) => {
+    const model = offered.models.find(({ id }) => id === offered.own);
+    return model === undefined ? [] : [realName.of(offered, model)];
+  });
+  const models = realName
+    .inLists(known.map(({ offered }) => offered))
+    .map(({ id, name }) => ({ value: id, name }));
   const efforts = known.flatMap(({ meant }) =>
     (meant.model?.efforts ?? []).map((id) => ({ value: id, name: effortName(id) })),
   );
@@ -60,7 +63,7 @@ export const defaultOptions = (boxes: readonly BoxOffer[], chosen: ModelChoice):
   ];
   return {
     models: onlyOnce([
-      { value: null, name: ownName(own) },
+      { value: null, name: ownName(new Set(own)) },
       ...models,
       ...chosenAs(chosen.model, String(chosen.model)),
     ]),

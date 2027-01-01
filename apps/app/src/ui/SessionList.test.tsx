@@ -216,12 +216,12 @@ test('is deleted from the menu once that was asked and answered', async () => {
   const one = openPage(three);
   one.click('More for b');
   one.click('Delete…');
-  expect(one.page.querySelector('dialog')?.textContent).toContain('Delete “b”?');
+  expect(one.page.querySelector('dialog:not(.new-menu)')?.textContent).toContain('Delete “b”?');
   // A second tap can hit what has just come.
   one.click('Delete');
   expect(asked(one)).toEqual([]);
   one.click('Keep it');
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
   one.click('More for b');
   one.click('Delete…');
   wait(600);
@@ -229,7 +229,7 @@ test('is deleted from the menu once that was asked and answered', async () => {
   await one.settled();
   const change = { kind: 'session.deleted', session: idOf('b') };
   expect(asked(one)).toEqual([{ ...change, body: { deleted: true }, stamp: null }]);
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
 });
 
 test('what was deleted is below, folded, and can be brought back', async () => {

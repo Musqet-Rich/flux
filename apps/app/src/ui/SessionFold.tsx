@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 
 import { useSessionModel } from '../hooks/useSessionModel.ts';
 import type { FoundSession } from '../list/find-session.ts';
-import { modelText } from '../model/model-text.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { DirectorChoice } from './DirectorChoice.tsx';
 import { Fold } from './Fold.tsx';
@@ -18,9 +17,10 @@ interface Props {
 // What a session runs on and where, and in short while it is closed.
 export const SessionFold = ({ parts, found, isAwake }: Props): ReactElement => {
   const { options, change } = useSessionModel(parts, found);
-  const name = options.meant.model?.name ?? change.chosen.model ?? undefined;
-  const isOwn = name !== undefined && modelText.isCalledDefault(name);
-  const model = isOwn ? "The agent's own model" : name;
+  const isKnown = options.meant.model !== undefined;
+  const model = isKnown
+    ? (options.name ?? "The agent's own model")
+    : (change.chosen.model ?? undefined);
   const box = found.box === undefined ? undefined : `on ${found.box}`;
   const about = [model, box].filter((part) => part !== undefined).join(', ');
   return (

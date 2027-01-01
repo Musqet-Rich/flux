@@ -29,6 +29,8 @@ export interface UnderView {
   options: readonly UnderOption[];
   // The one that counts now.
   value: string | null;
+  // The same in a few words, if it is somebody.
+  short: string | undefined;
   under: Under;
   // What was chosen and is not possible any more, or what the choice does to others.
   note: string | undefined;
@@ -81,16 +83,20 @@ const view = (team: TeamNow, kind: Kind, wanted: string | null): UnderView => {
   const found = options.find(({ value }) => value === wanted);
   if (wanted !== null && (found === undefined || found.isOff === true)) {
     const note = lostText(team, wanted, { ...kind, full: found });
-    return { options, value: null, under: undefined, note };
+    return { options, value: null, short: undefined, under: undefined, note };
   }
-  if (wanted === null) return { options, value: null, under: undefined, note: undefined };
+  const none = { short: undefined, under: undefined, note: undefined };
+  if (wanted === null) return { options, value: null, ...none };
   if (wanted !== asDirector) {
-    return { options, value: wanted, under: { reportsTo: wanted }, note: undefined };
+    const lead = team.leads.find(({ row }) => row.session === wanted);
+    const short = `Under ${lead ? titleText(lead.row.title) : 'the Director'}`;
+    return { options, value: wanted, short, under: { reportsTo: wanted }, note: undefined };
   }
   const { director, stamp } = team;
   return {
     options,
     value: wanted,
+    short: 'As the Director',
     under: { asDirector: { stamp } },
     note:
       director &&

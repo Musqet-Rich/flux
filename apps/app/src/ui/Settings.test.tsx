@@ -13,33 +13,33 @@ const has = ({ page }: OpenPage, selector: string): HTMLElement => {
   if (found === null) throw new Error(`there is no ${selector}`);
   return found;
 };
-const text = (one: OpenPage): string => has(one, 'dialog').textContent;
+const text = (one: OpenPage): string => has(one, 'dialog:not(.new-menu)').textContent;
 const lastSet = ({ seam }: OpenPage): unknown => seam.line.last('value.set').params;
 const settle = 'Settle quiet sessions after';
 
 test('the settings open from below the list, over the chat, and close again', () => {
   const one = openPage([madeRow('one')], { open: idOf('one') });
   one.click('Settings');
-  expect(has(one, 'dialog').hasAttribute('open')).toBe(true);
+  expect(has(one, 'dialog:not(.new-menu)').hasAttribute('open')).toBe(true);
   // With room for a menu there is a page beside it.
-  expect(has(one, 'dialog [aria-current="page"]').textContent).toBe('Boxes');
+  expect(has(one, 'dialog:not(.new-menu) [aria-current="page"]').textContent).toBe('Boxes');
   expect(document.activeElement?.textContent).toBe('Settings');
   one.click('Appearance');
-  expect(has(one, 'dialog h3').textContent).toBe('Appearance');
+  expect(has(one, 'dialog:not(.new-menu) h3').textContent).toBe('Appearance');
   one.click('Close settings');
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
   expect(one.parts.navigation.now().session).toBe(idOf('one'));
 });
 
 test('on a phone there is the menu and then the page, and the focus goes along', () => {
   const one = openPage([], { isPhone: true });
   one.click('Settings');
-  expect(one.page.querySelector('dialog section')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu) section')).toBeNull();
   one.click('Appearance');
-  expect(one.page.querySelector('dialog nav')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu) nav')).toBeNull();
   expect(document.activeElement?.textContent).toBe('Appearance');
   act(() => {
-    has(one, 'dialog [aria-label="Back"]').click();
+    has(one, 'dialog:not(.new-menu) [aria-label="Back"]').click();
   });
   expect(document.activeElement?.textContent).toBe('Appearance');
   expect(document.activeElement?.tagName).toBe('BUTTON');
@@ -62,9 +62,9 @@ test('Escape closes them, and after a reload the focus goes to the way in', () =
   const one = openPage([], { settings: { page: 'appearance' } });
   const escape = new Event('cancel', { cancelable: true });
   act(() => {
-    has(one, 'dialog').dispatchEvent(escape);
+    has(one, 'dialog:not(.new-menu)').dispatchEvent(escape);
   });
-  expect(one.page.querySelector('dialog')).toBeNull();
+  expect(one.page.querySelector('dialog:not(.new-menu)')).toBeNull();
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Settings');
 });
 
@@ -73,7 +73,7 @@ test('nothing behind them can be reached, and one that the browser closes is clo
   const one = openPage([], { settings: { page: 'appearance' } });
   expect(opened).toHaveBeenCalledOnce();
   act(() => {
-    has(one, 'dialog').dispatchEvent(new Event('close'));
+    has(one, 'dialog:not(.new-menu)').dispatchEvent(new Event('close'));
   });
   expect(one.parts.navigation.now().settings).toBeUndefined();
   opened.mockRestore();
@@ -81,8 +81,10 @@ test('nothing behind them can be reached, and one that the browser closes is clo
 
 test('an address of a later version is the menu on a phone, and the first page elsewhere', () => {
   const settings = { page: 'from-later' };
-  expect(openPage([], { settings, isPhone: true }).page.querySelector('dialog nav')).not.toBeNull();
-  expect(has(openPage([], { settings }), 'dialog h3').textContent).toBe('Boxes');
+  expect(
+    openPage([], { settings, isPhone: true }).page.querySelector('dialog:not(.new-menu) nav'),
+  ).not.toBeNull();
+  expect(has(openPage([], { settings }), 'dialog:not(.new-menu) h3').textContent).toBe('Boxes');
 });
 
 test('a default says which it is, is saved at once, and says so', async () => {
@@ -189,7 +191,9 @@ test('what a normal send does can be chosen', () => {
 
 test('removing merged worktrees is on, says what goes with them, and can be turned off', () => {
   const one = openPage([], { settings: { page: 'defaults' } });
-  const [tick] = one.page.querySelectorAll<HTMLInputElement>('dialog input[type="checkbox"]');
+  const [tick] = one.page.querySelectorAll<HTMLInputElement>(
+    'dialog:not(.new-menu) input[type="checkbox"]',
+  );
   expect(tick?.closest('label')?.textContent).toBe('Remove merged worktrees');
   expect(tick?.checked).toBe(true);
   expect(text(one)).toContain('Ignored files in it, such as .env, are deleted too.');

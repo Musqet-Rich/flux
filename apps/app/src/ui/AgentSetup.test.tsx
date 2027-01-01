@@ -23,7 +23,7 @@ const comes = (one: OpenPage, entry: string): void => {
 };
 
 const field = ({ page }: OpenPage): HTMLTextAreaElement => {
-  const found = page.querySelector<HTMLTextAreaElement>('dialog textarea');
+  const found = page.querySelector<HTMLTextAreaElement>('dialog:not(.new-menu) textarea');
   if (found === null) throw new Error('there is no field');
   return found;
 };
@@ -35,7 +35,8 @@ const type = (one: OpenPage, text: string): void => {
     field(one).dispatchEvent(new Event('input', { bubbles: true }));
   });
 };
-const text = ({ page }: OpenPage): string | undefined => page.querySelector('dialog')?.textContent;
+const text = ({ page }: OpenPage): string | undefined =>
+  page.querySelector('dialog:not(.new-menu)')?.textContent;
 const theirs = ({ page }: OpenPage): HTMLElement | null => page.querySelector('.theirs');
 const asked = ({ seam }: OpenPage): unknown[] =>
   seam.line.asked('value.set').map(({ params }) => params);

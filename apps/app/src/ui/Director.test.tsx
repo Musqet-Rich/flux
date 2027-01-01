@@ -8,7 +8,7 @@ import { detailsPage } from '../../test/details-page.ts';
 import { idOf, madeRow } from '../../test/made-row.ts';
 import { madeValue } from '../../test/made-value.ts';
 import type { NewPage } from '../../test/new-screen.ts';
-import { newScreen } from '../../test/new-screen.ts';
+import { newScreen, onScreen } from '../../test/new-screen.ts';
 
 const { choose, dialog, names, now } = choosers;
 type Page = Pick<DetailsPage, 'box' | 'seam'>;
@@ -190,11 +190,10 @@ test('a new session reports to nobody unless a Lead or the Director is chosen', 
 test('a Lead that goes meanwhile leaves the choice, which is said also while More is closed', () => {
   const one = fresh();
   choose(one.page, 'Reports to', 'Lead: lead');
-  one.click('More');
+  one.click('More: Under lead');
   lists(one, madeRow('lead', { reportsTo: 'director', deleted: 5 }));
   expect(now(one.page, 'Reports to')).toBe('Nobody');
-  const said = [...one.page.querySelectorAll('main output')].map((all) => all.textContent);
-  expect(said).toContain(
+  expect(onScreen(one)).toContain(
     'The Lead that was chosen is not there any more, so it reports to nobody.',
   );
   one.type('Message', 'Go');
@@ -219,8 +218,9 @@ const said = (one: NewPage): string | null | undefined =>
 
 test('one that is to be the Director is asked for with the stamp that was seen, and that is all', () => {
   const one = asDirector();
-  expect(one.page.querySelector('main')?.textContent).toContain(
-    '“boss” becomes an ordinary session',
+  expect(onScreen(one)).toContain('“boss” becomes an ordinary session');
+  expect(one.page.querySelector('.quiet-runs .quiet:last-of-type .ell')?.textContent).toBe(
+    'As the Director',
   );
   expect(args(one)).toMatchObject({ asDirector: { stamp: 20 } });
   expect(args(one)).not.toHaveProperty('reportsTo');

@@ -92,9 +92,9 @@ mkdir ~/flux-try && echo ~/flux-try
 
 You see the whole path of the folder, which the next step needs.
 
-**7. Start a session.** Press **New**. Write what you want done, for example `Write a short poem about the sea in poem.txt`. Leave **Repo** at **No repo**, and copy the path from step 6 into **Folder, if it matters**. If you leave that empty, it starts in the folder above your repos. That is your home folder, unless you name another when you start Flux: see [below](#what-else-there-is).
+**7. Start a session.** Press **New**. Write what you want done, for example `Write a short poem about the sea in poem.txt`. Below it is a row of small menus. Press **No repo**, choose **Another folder…**, and copy the path from step 6 into **Folder**. If you leave it at **No repo**, it starts in the folder above your repos. That is your home folder, unless you name another when you start Flux: see [below](#what-else-there-is).
 
-**Before you press Start, read who pays.** It is said below the choices. You want to see `Uses the subscription` and your account. If it speaks of a cost per use, stop here unless you mean it. At the very first start it may say for a moment that the box has not said yet which sign-in it uses.
+**Before you press Start, read who pays.** If it is your normal sign-in, it stands in the last menu, **...**. You want to see `Uses the subscription` and your account. Anything else is said on the screen itself, below the menus. If it speaks of a cost per use, stop here unless you mean it. At the very first start it may say for a moment that the box has not said yet which sign-in it uses.
 
 Press **Start**. You are taken to the chat, and the answer appears while it is written. When the turn is over, the session says `Finished`. In the list it stands under **Needs you** until you settle it, as it is for you to say whether anything is left to do.
 
@@ -104,7 +104,7 @@ If the session needs you instead, the reason is above the message box, with what
 
 Try these in any order.
 
-**A repo and a worktree.** For work on code, choose under **Repo** one that is on this computer already, or **Another one, by its address**. Do not choose `flux`: that is this trial itself, and step 13 deletes it. Flux clones it if it has to, and makes a worktree for the session: a folder and a branch of its own, with the code as the remote has it now. So several agents can work in one repo and not get in each other's way. Your own checkout is not touched. If `gh` is installed and signed in, the details also show the pull requests that the agent opened, with their checks. Files that git ignores, such as `.env`, and submodules do not come along into a worktree. If the repo has no remote, or only a folder on this computer as its remote, the worktree starts from the branch as it is here.
+**A repo and a worktree.** For work on code, press **No repo** and choose one that is on this computer already, or **A repo by its address…**. Do not choose `flux`: that is this trial itself, and step 13 deletes it. Flux clones it if it has to, and makes a worktree for the session: a folder and a branch of its own, with the code as the remote has it now. So several agents can work in one repo and not get in each other's way. Your own checkout is not touched. If `gh` is installed and signed in, the details also show the pull requests that the agent opened, with their checks. Files that git ignores, such as `.env`, and submodules do not come along into a worktree. If the repo has no remote, or only a folder on this computer as its remote, the worktree starts from the branch as it is here.
 
 Flux finds the repos in your home folder, up to four levels down, and puts clones there. On a Mac it does not look in Documents, Desktop, Downloads and the like. If your repos are there, or anywhere else, name that folder each time you start. Clones go there too:
 
@@ -112,7 +112,7 @@ Flux finds the repos in your home folder, up to four levels down, and puts clone
 FLUXD_REPOS=/the/whole/path corepack pnpm start
 ```
 
-**Pi.** If the coding agent Pi is installed when Flux starts, you can choose it for a new session: **More**, **Coding tool**. Claude Code stays the usual one. Pi works with the model that you set up in it yourself. Flux changes nothing there. **It does not know who pays for that model, and does not ask before it costs something,** so look in Pi first. Pi asks no permission questions either. It gets pictures only as files.
+**Pi.** If the coding agent Pi is installed when Flux starts, you can choose it for a new session: in the menu **...**, under **Coding tool**. Claude Code stays the usual one. Pi works with the model that you set up in it yourself. Flux changes nothing there. **It does not know who pays for that model, and does not ask before it costs something,** so look in Pi first. Pi asks no permission questions either. It gets pictures only as files.
 
 **Pictures and files for the agent.** Press the clip beside the message, paste, or drop them on the chat. A picture is made smaller, and what the camera wrote into it, such as the place, is taken out. If the app cannot do that with a picture, it says so before you send. Videos, GIFs and other files go as they are, with all that is written in them.
 
