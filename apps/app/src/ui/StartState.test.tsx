@@ -73,7 +73,7 @@ test('without a line who pays is still there, and a start is taken', () => {
 
 test('on a phone that shows the list again the session does not open by itself', () => {
   const one = newScreen({ isPhone: true });
-  one.click('New');
+  one.click('New session');
   one.type('Message', 'Go');
   one.click('Start');
   one.click('Back');

@@ -8,6 +8,7 @@ import type { OpenFile } from '../hooks/useFile.ts';
 import { useFile } from '../hooks/useFile.ts';
 import { useInSight } from '../hooks/useInSight.ts';
 import { FileRow } from './FileRow.tsx';
+import { Icon } from './Icon.tsx';
 import { PictureView } from './PictureView.tsx';
 
 interface Props {
@@ -63,7 +64,7 @@ export const FileView = ({ file, session, readFile }: Props): ReactElement => {
           if (state !== 'loading') void (isPicture && state === 'failed' ? load() : save());
         }}
       >
-        {label}
+        {state === 'failed' ? label : <Icon name="save" />}
       </button>
     </FileRow>
   );

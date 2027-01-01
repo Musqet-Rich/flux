@@ -59,9 +59,6 @@ test('one box is not named, and nothing chosen is said to be the default', async
   ]);
   expect(shownIn(one, 'Model')).toEqual(['Large', 'Default']);
   expect(marks(one)).toBe(0);
-  // The same words come up under the mouse.
-  const titles = [...one.page.querySelectorAll('.quiet')].map((each) => each.getAttribute('title'));
-  expect(titles).toEqual(row(one));
 });
 
 test('with more boxes the one that is meant comes first, and one that is away says so', async () => {
@@ -146,7 +143,7 @@ test.each([
   ['only on the screen beside a menu', false, 'DIV'],
 ])('a mistake is said aloud %s', (_, isPhone, tag) => {
   const one = newScreen({ isPhone });
-  one.click('New');
+  one.click('New session');
   knows(one);
   one.inFolder('work');
   expect(one.page.querySelector('.new-menu .note.bad')?.tagName).toBe(tag);

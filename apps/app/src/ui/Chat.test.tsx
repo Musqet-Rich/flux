@@ -90,7 +90,7 @@ test('the queue is in the order of the box, each with what can be done', () => {
     ],
   });
   const expected =
-    /text of b Steer\. Read as soon as it can be\. Edit Remove text of c Queued\. Held until you write or send it\. From Flux\. Send now Edit Remove text of a Queued\. Waits for its turn\. Send now Edit Remove/u;
+    /text of b Steer\. Read as soon as it can be\. Remove text of c Queued\. Held until you write or send it\. From Flux\. Send now Remove text of a Queued\. Waits for its turn\. Send now Remove/u;
   expect(words(page.draw())).toMatch(expected);
   // Once asked, it is not asked again.
   page.parts.actions.sendNow(open, 'a');
@@ -102,10 +102,12 @@ test('the queue is in the order of the box, each with what can be done', () => {
 test('Stop is there while a turn runs, and says that it was pressed', () => {
   const turn = { id: 't2', openedBy: 'message' } as const;
   const page = chat({ row: { state: madeState({ run: 'working', doing: 'turn', turn }) } });
-  expect(page.draw()).toMatch(/Working<\/span><button[^>]*>Stop</u);
+  expect(page.draw()).toMatch(/Working<\/span><button[^>]*aria-label="Stop"/u);
   page.parts.actions.stop(open, 't2');
-  expect(page.draw()).toMatch(/Stopping<\/span><button[^>]*aria-disabled="true"[^>]*>Stop</u);
-  expect(chat({}).draw()).not.toContain('>Stop<');
+  expect(page.draw()).toMatch(
+    /Stopping<\/span><button[^>]*aria-label="Stop"[^>]*aria-disabled="true"/u,
+  );
+  expect(chat({}).draw()).not.toContain('"Stop"');
 });
 
 test('the answers to choose from go once the operator has written', () => {

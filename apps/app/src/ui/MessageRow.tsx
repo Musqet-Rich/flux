@@ -20,22 +20,26 @@ export const MessageRow = ({ item, whole }: Props): ReactElement | null => {
   const reply = useContext(replyContext);
   const to = reply && replyTo(item);
   if (whole.text === '' && to === undefined) return null;
+  const copy = whole.text === '' ? null : <CopyMessage key="copy" all={whole.all} />;
+  const answer =
+    to === undefined ? null : (
+      <button
+        key="reply"
+        type="button"
+        className="ico"
+        aria-label="Reply"
+        onClick={() => {
+          reply?.(to);
+        }}
+      >
+        <Icon name="reply" />
+      </button>
+    );
+  // Copying is at the edge of the message: of the operator's that is the right one.
+  const isOperators = item.kind === 'said' && item.from === 'operator';
   return (
     <div ref={copyStops.row} className="does">
-      {whole.text === '' ? null : <CopyMessage all={whole.all} />}
-      {to === undefined ? null : (
-        <button
-          type="button"
-          className="ico"
-          aria-label="Reply"
-          title="Reply"
-          onClick={() => {
-            reply?.(to);
-          }}
-        >
-          <Icon name="reply" />
-        </button>
-      )}
+      {isOperators ? [answer, copy] : [copy, answer]}
     </div>
   );
 };

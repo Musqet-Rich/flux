@@ -73,13 +73,17 @@ test('code shows its hidden characters, and is copied as it was written', async 
   });
   expect(writeText).toHaveBeenCalledWith('npm  test &amp;\u200B');
   expect(button?.textContent).toBe('Copied');
-  expect(button?.hasAttribute('aria-label')).toBe(false);
+  expect(button?.getAttribute('aria-label')).toBe('Copied');
+  expect(button?.querySelector('.icon-done')).not.toBeNull();
   writeText.mockRejectedValue(new DOMException('no', 'NotAllowedError'));
   await act(async () => {
     button?.click();
     await Promise.resolve();
   });
+  // It can be read, and not only heard.
   expect(button?.textContent).toBe('Not copied');
+  expect(button?.querySelector('.unseen')).toBeNull();
+  expect(button?.querySelector('.icon-warning')).not.toBeNull();
   writeText.mockRestore();
 });
 

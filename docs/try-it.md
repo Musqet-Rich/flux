@@ -92,11 +92,11 @@ mkdir ~/flux-try && echo ~/flux-try
 
 You see the whole path of the folder, which the next step needs.
 
-**7. Start a session.** Press **New**. Write what you want done, for example `Write a short poem about the sea in poem.txt`. Below it is a row of small menus. Press **No repo**, choose **Another folder…**, and copy the path from step 6 into **Folder**. If you leave it at **No repo**, it starts in the folder above your repos. That is your home folder, unless you name another when you start Flux: see [below](#what-else-there-is).
+**7. Start a session.** Press **+** above the list. Many buttons show only an icon: rest the mouse on one, or go to it with Tab, and its name comes up. Write what you want done, for example `Write a short poem about the sea in poem.txt`. Below it is a row of small menus. Press **No repo**, choose **Another folder…**, and copy the path from step 6 into **Folder**. If you leave it at **No repo**, it starts in the folder above your repos. That is your home folder, unless you name another when you start Flux: see [below](#what-else-there-is).
 
 **Before you press Start, read who pays.** If it is your normal sign-in, it stands in the last menu, **...**. You want to see `Uses the subscription` and your account. Anything else is said on the screen itself, below the menus. If it speaks of a cost per use, stop here unless you mean it. At the very first start it may say for a moment that the box has not said yet which sign-in it uses.
 
-Press **Start**. You are taken to the chat, and the answer appears while it is written. When the turn is over, the session says `Finished`. In the list it stands under **Needs you** until you settle it, as it is for you to say whether anything is left to do.
+Press **Start**, the arrow. You are taken to the chat, and the answer appears while it is written. When the turn is over, the session says `Finished`. In the list it stands under **Needs you** until you settle it, as it is for you to say whether anything is left to do.
 
 If the session needs you instead, the reason is above the message box, with what to do. Most likely Claude Code is signed out, or Flux found a key or a setting that would change who pays. Nothing is sent before you have answered.
 
@@ -118,9 +118,9 @@ FLUXD_REPOS=/the/whole/path corepack pnpm start
 
 **Files from the agent.** Ask for one: `Make a table of the planets as a CSV file and send it to me`. It appears in the chat, and a press on it downloads it, of any size. All such files are in one folder of this computer, `~/.fluxd/files`. Every session here can use it, and you see it in the **Files** tab under **Shared files**. The chat only points there: if a file was changed or deleted in the folder, you are told when you press it. Flux deletes nothing in it by itself. We downloaded a file of 110 MB whole in this way on one computer, also with the line broken halfway. While it comes, the browser keeps a copy of its own, which goes about three minutes after such a download.
 
-**While it works.** What you send reaches the agent as soon as it can read it, in the middle of its work. **Queue instead** lets the message wait for its turn. What waits can be changed, sent at once or removed. **Stop** ends the turn: below the text you see `Stopped`, and the next message goes on in the same chat. A message that the agent had not read by then is held until you write again or send it.
+**While it works.** What you send reaches the agent as soon as it can read it, in the middle of its work. **Queue instead** lets the message wait for its turn. What waits can be changed, sent at once or removed. **Stop**, the filled square, ends the turn: below the text you see `Stopped`, and the next message goes on in the same chat. A message that the agent had not read by then is held until you write again or send it.
 
-**Answer an earlier message.** Press **Reply** below it, and write. The agent gets your words together with what you answer, and your message shows which one that was: a press on it leads back there. A command such as `/compact` goes alone.
+**Answer an earlier message.** Press **Reply** below it, the bent arrow, and write. The agent gets your words together with what you answer, and your message shows which one that was: a press on it leads back there. A command such as `/compact` goes alone.
 
 **Questions.** A session whose agent ends with a question comes to the top of the list, with the question in its row. Answer in the chat.
 

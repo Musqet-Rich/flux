@@ -262,11 +262,11 @@ test('whoever has opened another session is not taken from it', () => {
 
 test('on a phone the button in the list leads there with the focus, and back again', () => {
   const one = newScreen({ isPhone: true });
-  one.click('New');
+  one.click('New session');
   expect(one.parts.navigation.now()).toEqual({ session: undefined, isChat: true });
   expect(document.activeElement).toBe(one.field('Message'));
   one.click('Back');
-  expect(document.activeElement).toBe(one.button('New'));
+  expect(document.activeElement).toBe(one.button('New session'));
 });
 
 const costly = (one: NewPage): void => {

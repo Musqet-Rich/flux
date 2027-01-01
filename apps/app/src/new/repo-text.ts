@@ -31,6 +31,9 @@ const failed = (box: string, code: string): string =>
 const isAway = (box: string): string =>
   `${box} is away, so its repos can't be listed. One can be named by its address.`;
 
+// Right after it was said that the box is away.
+const untilThen = "Its repos can't be listed until then. One can be named by its address.";
+
 const empty = (box: string): string =>
   `There is no repo in the folder that Flux looks in on ${box}. One can be named by its address.`;
 
@@ -66,6 +69,7 @@ export const repoText = {
   looking,
   failed,
   isAway,
+  untilThen,
   empty,
   mayLack,
   maybeMore,

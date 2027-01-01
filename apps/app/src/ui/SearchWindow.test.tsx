@@ -102,6 +102,20 @@ test('a page of the settings opens in the place of the search', async () => {
   expect(one.page.querySelector('dialog.search')).toBeNull();
 });
 
+test('a page of the settings has its own icon, as in their menu', async () => {
+  const one = openPage(sessions);
+  press('k', { ctrlKey: true });
+  await type(one, 'de');
+  const icons = [...one.page.querySelectorAll('section[aria-label="Settings"] .res')].map((row) => [
+    row.textContent,
+    row.querySelector('.icon')?.classList[1],
+  ]);
+  expect(icons).toEqual([
+    ['Defaults', 'icon-sliders'],
+    ['Devices', 'icon-phone'],
+  ]);
+});
+
 test('a message opens its session there, however far back it is, with the focus on it', async () => {
   const one = openPage(sessions);
   one.click('Search');

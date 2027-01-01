@@ -37,6 +37,18 @@ test('Reply is below each message that can be answered, if the box knows of answ
   expect(buttons(one)).toHaveLength(0);
 });
 
+test('copying is at the edge of the message: at the right one of the operator, else at the left', () => {
+  const one = openChat({}, [said('operator'), answer]);
+  knows(one, ['reply']);
+  const rows = [...one.page.querySelectorAll('.does')].map((row) =>
+    [...row.querySelectorAll('button')].map((each) => each.getAttribute('aria-label')),
+  );
+  expect(rows).toEqual([
+    ['Reply', 'Copy message'],
+    ['Copy message', 'Reply'],
+  ]);
+});
+
 test('a box that sleeps is asked for an answer too', () => {
   const one = openChat({}, [answer]);
   knows(one, ['reply']);

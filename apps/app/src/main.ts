@@ -18,8 +18,10 @@ import './styles/details.css';
 import './styles/terminal.css';
 import './styles/phone.css';
 import { PageGuard } from './ui/PageGuard.tsx';
+import { Tip } from './ui/Tip.tsx';
 
 const place = document.querySelector('#app');
 const shown = await startPage(window, chooseSeam);
 
-if (place !== null) createRoot(place).render(createElement(PageGuard, null, shown));
+if (place !== null)
+  createRoot(place).render(createElement(PageGuard, null, shown, createElement(Tip)));

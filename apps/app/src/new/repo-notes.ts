@@ -21,6 +21,8 @@ export interface RepoNote {
   text: string;
   // `screen`: it has to be seen without opening anything.
   at: 'menu' | 'screen';
+  // What to say in its place where it stands right after "… is away".
+  afterAway?: string;
   // What the mark at the choice says, if it gets one. A box that is away or too old has none, and that is
   // meant so: its note is on the screen, and what is wrong is the box and not the choice.
   mark?: string;
@@ -65,7 +67,7 @@ const ofStart = (
 };
 
 const ofList = (repos: BoxRepos, { name, isAwake }: BoxChoice): RepoNote[] => {
-  if (!isAwake) return [onScreen(repoText.isAway(name))];
+  if (!isAwake) return [{ ...onScreen(repoText.isAway(name)), afterAway: repoText.untilThen }];
   if (repos.is === 'asking') return [inMenu(repoText.looking(name))];
   if (repos.is === 'failed') {
     return [{ ...onScreen(repoText.failed(name, repos.code)), mark: repoText.noList }];

@@ -13,6 +13,7 @@ export const NewNotes = ({
 }: Pick<NewView, 'meant' | 'repo' | 'wrong' | 'model'>): ReactElement => {
   const { tool, team, options, lost, isKnown } = model;
   const isSilent = !isKnown && !tool.hasNone && tool.trouble === undefined;
+  const isAway = meant?.isAwake === false;
   return (
     <>
       <output className="note bad">
@@ -21,10 +22,10 @@ export const NewNotes = ({
       <output className="note">
         <Notes
           of={[
-            meant?.isAwake === false
-              ? `${meant.name} is away. A session starts when it is back.`
-              : undefined,
-            ...repo.notes.filter(({ at }) => at === 'screen').map(({ text }) => text),
+            isAway ? `${meant.name} is away. A session starts when it is back.` : undefined,
+            ...repo.notes
+              .filter(({ at }) => at === 'screen')
+              .map(({ text, afterAway }) => (isAway ? (afterAway ?? text) : text)),
           ]}
         />
       </output>

@@ -179,7 +179,8 @@ test('in the queue an order says who gave it, and one only to be known stands ap
   expect(toKnow?.textContent).toContain('Only to be known.');
   expect(toKnow?.textContent).toContain('From the Lead “Docs”.');
   expect(buttonsIn(toKnow)).toEqual(['Remove']);
-  expect(buttonsIn(waiting)).toEqual(['Send now', 'Edit', 'Remove', 'Send now', 'Edit', 'Remove']);
+  expect(buttonsIn(waiting)).toEqual(['Send now', '', 'Remove', 'Send now', '', 'Remove']);
+  expect(waiting?.querySelectorAll('[aria-label="Edit"]')).toHaveLength(2);
 });
 
 test('one only to be known is no answer, so the choices of the agent stay', () => {

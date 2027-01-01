@@ -56,7 +56,7 @@ const atEach = async (
 ): Promise<void> => {
   const lookAt = async (width: number, size: string): Promise<void> => {
     await narrow(browser, width);
-    await look(`row-${name}-${String(width)}${size}`);
+    await look(`new-row-${name}-${String(width)}${size}`);
     const now = await say<Row>(browser, rowNow);
     assert.deepEqual(now.wrong, [], `${name} at ${String(width)}${size}`);
     check(now, size !== '');
@@ -111,7 +111,7 @@ await test(
     const world = await begin(t, 'phone');
     const { browser, page, look } = world;
     const lookAt = async (name: string): Promise<void> => {
-      await look(`row-${name}`);
+      await look(`new-row-${name}`);
       const now = await say<Row>(browser, rowNow);
       assert.deepEqual(now.wrong, [], name);
       isTwoLines(now);

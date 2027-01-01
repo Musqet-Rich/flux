@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { filesText } from '../details/files-text.ts';
 import { downloadText } from '../files/download-text.ts';
 import type { Download } from '../files/downloads.ts';
+import { Icon } from './Icon.tsx';
 
 interface Props {
   name: string;
@@ -35,8 +36,8 @@ export const DownloadState = ({ name, now, given, isUp, stop }: Props): ReactEle
         </span>
       ) : null}
       {stop === undefined ? null : (
-        <button type="button" className="btn" aria-label={`Cancel ${name}`} onClick={stop}>
-          Cancel
+        <button type="button" className="ico" aria-label={`Cancel ${name}`} onClick={stop}>
+          <Icon name="cross" />
         </button>
       )}
     </div>

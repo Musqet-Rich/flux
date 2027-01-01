@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 
 import type { TaskStop } from '../details/task-stop.ts';
 import { timeAgo } from '../list/time-ago.ts';
+import { Icon } from './Icon.tsx';
 import { Spinner } from './Spinner.tsx';
 
 interface Props {
@@ -39,7 +40,7 @@ export const BackgroundItem = ({ work, now, stop, press }: Props): ReactElement 
           if (!stop.isAsked) press();
         }}
       >
-        Stop
+        <Icon name="stop" />
       </button>
     </li>
   );

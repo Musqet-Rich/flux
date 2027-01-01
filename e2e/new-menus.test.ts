@@ -2,26 +2,12 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { test } from 'node:test';
 
-import type { Browser } from './test/browser.ts';
 import { lookOver } from './test/look-over.ts';
 import type { World } from './test/new-world.ts';
-import { begin, largest, long, narrow, say } from './test/new-world.ts';
+import { begin, key, largest, long, narrow, say } from './test/new-world.ts';
 
 // The menus of the screen for a new session, in a real browser on the pretend fluxd: how they open and
 // close, where the keyboard is then, and that they fit. Run by `pnpm run e2e`, which builds the relay.
-
-const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowDown: 40, ArrowUp: 38, ' ': 32 };
-const texts: Partial<Record<keyof typeof codes, object>> = {
-  Enter: { text: '\r' },
-  ' ': { text: ' ' },
-};
-// `modifiers`: 8 is Shift.
-const key = async ({ ask }: Browser, name: keyof typeof codes, modifiers = 0): Promise<void> => {
-  const pressed = { key: name, code: name, windowsVirtualKeyCode: codes[name], modifiers };
-  const text = texts[name] ?? {};
-  await ask('Input.dispatchKeyEvent', { type: 'keyDown', ...pressed, ...text });
-  await ask('Input.dispatchKeyEvent', { type: 'keyUp', ...pressed });
-};
 
 const open = ':is(.new-menu:popover-open, .new-menu[open])';
 // What the keyboard is at: the name of the line, or else of the button.
@@ -75,7 +61,7 @@ const goesOn = async (t: TestContext, { browser, page }: World): Promise<void> =
 await test('the menus with the keyboard', { timeout: 120_000 }, async (t) => {
   const world = await begin(t, 'usual');
   const { browser, page, look } = world;
-  await look('closed');
+  await look('new-closed');
   await page.press('Model:');
   await page.reach(open);
   const first = await say<string>(browser, at);
@@ -142,10 +128,10 @@ await test('the menus are sheets on a phone, and the row fits', { timeout: 120_0
   const width = 320;
   await narrow(browser, width);
   await largest(browser);
-  await look('closed');
+  await look('new-closed');
   await page.pick('Repo:', 'Another folder');
   await page.write('Folder', long);
-  await look('repo-sheet');
+  await look('new-repo-sheet');
   const edges = await say<number[]>(
     browser,
     `(({ left, right, bottom, top }) => [left, right, bottom, top])(document.querySelector('.new-menu[open]').getBoundingClientRect())`,
@@ -162,11 +148,11 @@ await test('the menus are sheets on a phone, and the row fits', { timeout: 120_0
     assert.ok(wide >= 44 && high >= 44, 'large enough for a finger');
     assert.ok(right <= width, 'on the screen');
   }
-  await look('long-folder');
+  await look('new-long-folder');
   const sheet = async (menu: string, name: string): Promise<void> => {
     await page.press(menu);
     await page.reach(open);
-    await look(name);
+    await look(`new-${name}`);
     await page.shut(menu);
   };
   await sheet('Model:', 'model-sheet');

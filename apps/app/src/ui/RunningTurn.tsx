@@ -84,13 +84,14 @@ const Turn = (props: Props): ReactElement => {
             <button
               type="button"
               className="btn"
+              aria-label="Stop"
               data-press={turn}
               aria-disabled={isStopping}
               onClick={() => {
                 if (!isStopping) stop(turn);
               }}
             >
-              Stop
+              <Icon name="stop" />
             </button>
           )}
         </div>

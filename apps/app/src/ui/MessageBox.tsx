@@ -17,7 +17,7 @@ interface Props extends Pick<WrittenParts, 'draft' | 'attach' | 'send'> {
   field: RefObject<HTMLTextAreaElement | null>;
   // Above the text, in the box.
   above?: ReactNode;
-  // In place of the arrow, on a screen that begins something. It stands below the text.
+  // What the arrow is called on a screen that begins something. It stands below the text.
   action?: string | undefined;
   isStill?: boolean | undefined;
   // Why nothing can be sent yet, in a few words beside the button. `about` says it in full.
@@ -65,12 +65,12 @@ export const MessageBox = (props: Props): ReactElement => {
         <button
           type="submit"
           className={submitOther === undefined ? 'btn pri' : 'btn pri holds'}
-          aria-label={action === undefined ? 'Send' : undefined}
+          aria-label={action ?? 'Send'}
           aria-describedby={told}
           aria-disabled={isOff}
           {...hears}
         >
-          {action ?? <Icon name="send" />}
+          <Icon name="send" />
         </button>
       </div>
     </form>

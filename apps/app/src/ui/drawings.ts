@@ -1,5 +1,6 @@
 // One line for each drawing in the app, so there are more than a file of code may bring in.
 // oxlint-disable import/max-dependencies
+import stop from '@phosphor-icons/core/fill/stop-fill.svg?path';
 import back from '@phosphor-icons/core/regular/arrow-left.svg?path';
 import reply from '@phosphor-icons/core/regular/arrow-bend-up-left.svg?path';
 import send from '@phosphor-icons/core/regular/arrow-up.svg?path';
@@ -9,13 +10,17 @@ import bell from '@phosphor-icons/core/regular/bell.svg?path';
 import down from '@phosphor-icons/core/regular/caret-down.svg?path';
 import chevron from '@phosphor-icons/core/regular/caret-right.svg?path';
 import chat from '@phosphor-icons/core/regular/chat.svg?path';
+import done from '@phosphor-icons/core/regular/check.svg?path';
 import copy from '@phosphor-icons/core/regular/copy.svg?path';
 import phone from '@phosphor-icons/core/regular/device-mobile.svg?path';
 import dots from '@phosphor-icons/core/regular/dots-three.svg?path';
 import gear from '@phosphor-icons/core/regular/gear-six.svg?path';
+import save from '@phosphor-icons/core/regular/download-simple.svg?path';
 import box from '@phosphor-icons/core/regular/hard-drives.svg?path';
 import search from '@phosphor-icons/core/regular/magnifying-glass.svg?path';
 import clip from '@phosphor-icons/core/regular/paperclip.svg?path';
+import edit from '@phosphor-icons/core/regular/pencil-simple.svg?path';
+import run from '@phosphor-icons/core/regular/play.svg?path';
 import plus from '@phosphor-icons/core/regular/plus.svg?path';
 import help from '@phosphor-icons/core/regular/question.svg?path';
 import panel from '@phosphor-icons/core/regular/sidebar-simple.svg?path';
@@ -35,6 +40,9 @@ export const drawings = {
   search,
   chat,
   send,
+  // Filled, as the outline of a square would be a box to tick.
+  stop,
+  run,
   gear,
   sliders,
   tool,
@@ -49,6 +57,9 @@ export const drawings = {
   cross,
   warning,
   copy,
+  done,
+  save,
+  edit,
   reply,
   clip,
 } as const;

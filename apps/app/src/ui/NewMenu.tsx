@@ -50,7 +50,6 @@ export const NewMenu = (props: Props): ReactElement => {
         ref={button}
         type="button"
         className="quiet"
-        title={name}
         aria-label={name}
         aria-haspopup="dialog"
         aria-expanded={isOpen}

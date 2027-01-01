@@ -24,13 +24,32 @@ export interface World {
 export const say = async <T>({ ask }: Browser, expression: string): Promise<T> =>
   (await ask('Runtime.evaluate', { expression, returnByValue: true })).result?.value as T;
 
-export const begin = async (t: TestContext, size: Size, plugins: Plugin[] = []): Promise<World> => {
+// The app on the pretend fluxd, at its list.
+export const openDemo = async (
+  t: TestContext,
+  size: Size,
+  plugins: Plugin[] = [],
+): Promise<World> => {
   const folder = await emptyFolder(t);
   await build({ root: app, mode: 'demo', logLevel: 'error', plugins, build: { outDir: folder } });
   const { address } = await startRelay(t, { FLUX3_APP_DIR: folder });
   const browser = await startBrowser(t, size);
   const page = openPage(browser);
   await page.open(address);
+  return {
+    browser,
+    page,
+    look: async (name) => {
+      const wrong = await lookOver(browser, `${size}-${name}`);
+      assert.deepEqual([...wrong, ...browser.errors], []);
+    },
+  };
+};
+
+// The same at the screen for a new session.
+export const begin = async (t: TestContext, size: Size, plugins: Plugin[] = []): Promise<World> => {
+  const world = await openDemo(t, size, plugins);
+  const { browser, page } = world;
   await page.press('New');
   await page.write('Message', 'Mend the login page');
   await page.reach('.quiet[aria-label^="Model:"]');
@@ -39,14 +58,7 @@ export const begin = async (t: TestContext, size: Size, plugins: Plugin[] = []):
   const bar = `[document.body, ...document.querySelectorAll('.new-menu')].map((one) => getComputedStyle(one).scrollbarColor)`;
   const bars = new Set(await say<string[]>(browser, bar));
   assert.ok(bars.size === 1 && !bars.has('auto'), 'its scrollbar has the colours of the theme');
-  return {
-    browser,
-    page,
-    look: async (name) => {
-      const wrong = await lookOver(browser, `${size}-new-${name}`);
-      assert.deepEqual([...wrong, ...browser.errors], []);
-    },
-  };
+  return world;
 };
 
 export const narrow = async ({ ask }: Browser, width: number): Promise<void> => {
@@ -64,3 +76,20 @@ export const largest = (browser: Browser): Promise<unknown> =>
 // The name of a folder that no phone has room for.
 export const long =
   '/work/a-folder-with-a-name-that-is-far-too-long-for-any-phone-and-goes-on-and-on';
+
+const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowDown: 40, ArrowUp: 38, ' ': 32 };
+const texts: Partial<Record<keyof typeof codes, object>> = {
+  Enter: { text: '\r' },
+  ' ': { text: ' ' },
+};
+// `modifiers`: 8 is Shift.
+export const key = async (
+  { ask }: Browser,
+  name: keyof typeof codes,
+  modifiers = 0,
+): Promise<void> => {
+  const pressed = { key: name, code: name, windowsVirtualKeyCode: codes[name], modifiers };
+  const text = texts[name] ?? {};
+  await ask('Input.dispatchKeyEvent', { type: 'keyDown', ...pressed, ...text });
+  await ask('Input.dispatchKeyEvent', { type: 'keyUp', ...pressed });
+};
