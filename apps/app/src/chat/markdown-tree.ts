@@ -9,6 +9,8 @@ export type Inline =
   // `href` has been through `safeLink`. `leadsTo` is said behind it.
   | { kind: 'link'; href: string; leadsTo?: string | undefined; inside: readonly Inline[] }
   | { kind: 'check'; isDone: boolean }
+  // `raw`: as it was written, with its marks. Shown if the formula cannot be drawn.
+  | { kind: 'maths'; tex: string; raw: string }
   | { kind: 'break' };
 
 export interface Cell {
@@ -20,6 +22,7 @@ export type Block =
   | { kind: 'words'; inside: readonly Inline[] }
   | { kind: 'heading'; depth: number; inside: readonly Inline[] }
   | { kind: 'code'; language: string; text: string }
+  | { kind: 'maths'; tex: string; raw: string }
   // `start`: the number of the first item, if they have numbers.
   // `numbers`: that of each item, if a person typed them. Without it they count up from there.
   | {

@@ -67,8 +67,29 @@ const folderOf = async (mode: string): Promise<string> =>
 // Each of these packages asks for its licence to go with it.
 await test('the licences of the packages in the app are beside it', async () => {
   const text = await readFile(join(app, 'dist', 'licences.txt'), 'utf8');
-  const named = Array.from(text.matchAll(/^([\w-]+) \d+\.\d+\.\d+$/gmu), ([, name]) => name);
-  assert.deepEqual(named, ['marked', 'react', 'react-dom', 'scheduler']);
+  const named = Array.from(text.matchAll(/^([\w@/-]+) \d+\.\d+\.\d+$/gmu), ([, name]) => name);
+  assert.deepEqual(named, [
+    '@fontsource/noto-sans-math',
+    '@phosphor-icons/core',
+    'marked',
+    'react',
+    'react-dom',
+    'scheduler',
+    'temml',
+  ]);
+});
+
+// Most chats have no maths. A word that only Temml has, and one that only the rest has.
+await test('Temml is in a file of its own', async () => {
+  const folder = join(app, 'dist/assets');
+  const names = (await readdir(folder)).filter((name) => name.endsWith('.js'));
+  const texts = await Promise.all(names.map((name) => readFile(join(folder, name), 'utf8')));
+  const having = (word: string): string[] =>
+    names.filter((_, at) => texts[at]?.includes(word) === true);
+  assert.deepEqual(having('smallmatrix').length, 1);
+  assert.match(having('smallmatrix')[0] ?? '', /^make-maths-/u);
+  assert.deepEqual(having('fluxd pair').length, 1);
+  assert.match(having('fluxd pair')[0] ?? '', /^index-/u);
 });
 
 // Whoever packs `dist` without building it first would ship the invented boxes.

@@ -1,6 +1,7 @@
 import type { Token, Tokenizer, TokensList } from 'marked';
 import { Lexer } from 'marked';
 
+import type { MathsInText } from './maths-in-text.ts';
 import type { ReadLimits } from './read-limits.ts';
 
 // What the reader looks through again and again, in the unit of `ReadLimits`: what takes as long as
@@ -33,10 +34,12 @@ export class CountedLexer extends Lexer {
   // Each block, and each piece of a line with something in it, however short.
   static readonly forOne = 40;
   readonly #limits: ReadLimits;
+  readonly #maths: MathsInText | undefined;
 
-  constructor(tokenizer: Tokenizer, limits: ReadLimits) {
-    super({ gfm: true, tokenizer });
+  constructor(tokenizer: Tokenizer, limits: ReadLimits, maths?: MathsInText) {
+    super({ gfm: true, tokenizer, extensions: maths?.extensions ?? null });
     this.#limits = limits;
+    this.#maths = maths;
   }
 
   override blockTokens(text: string, tokens?: Token[], isCut?: boolean): Token[];
@@ -48,6 +51,7 @@ export class CountedLexer extends Lexer {
 
   override inlineTokens(text: string, tokens?: Token[]): Token[] {
     this.#limits.look(CountedLexer.forOne + forOpeners(text));
-    return super.inlineTokens(text, tokens);
+    const read = (): Token[] => super.inlineTokens(text, tokens);
+    return this.#maths === undefined ? read() : this.#maths.within(text, read);
   }
 }

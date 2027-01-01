@@ -3,6 +3,8 @@ import { Tokenizer } from 'marked';
 
 import { CountedLexer } from './counted-lexer.ts';
 import type { Writer } from './markdown-tree.ts';
+import type { MathsInText } from './maths-in-text.ts';
+import { mathsInText } from './maths-in-text.ts';
 import type { ReadLimits } from './read-limits.ts';
 import { TypedLexer } from './typed-lexer.ts';
 
@@ -35,13 +37,29 @@ const forHeading = (rest: string): number => {
 // A mark such as `*` that opens nothing is looked for to the end, and more than once.
 const forMark = (rest: string): number => rest.length * 8;
 
+// Most texts have none of these, and are read without looking for maths.
+const mayHaveMaths = /\$|\\[([]/u;
+
 const none = (): undefined => {
   // None is ever found.
+};
+
+// `=` or `-` below a line of text makes a heading of it, but not if it is in a formula that begins there.
+const countHeadings = (tokenizer: Tokenizer, limits: ReadLimits, maths?: MathsInText): void => {
+  const lheading = tokenizer.lheading.bind(tokenizer);
+  tokenizer.lheading = (rest) => {
+    const found = lheading(rest);
+    if (found === undefined) limits.look(forHeading(rest));
+    const formula = found && maths?.nextBlock(rest);
+    const isInFormula = found !== undefined && formula !== undefined && formula < found.raw.length;
+    return isInFormula ? undefined : found;
+  };
 };
 
 // Markdown in its pieces. `marked` is used for this only: the HTML it could make is never asked for.
 export const lexMarkdown = (text: string, limits: ReadLimits, by: Writer): TokensList => {
   const tokenizer = new Tokenizer();
+  const maths = mayHaveMaths.test(text) ? mathsInText(limits) : undefined;
   const emStrong = tokenizer.emStrong.bind(tokenizer);
   const del = tokenizer.del.bind(tokenizer);
   const list = tokenizer.list.bind(tokenizer);
@@ -63,12 +81,7 @@ export const lexMarkdown = (text: string, limits: ReadLimits, by: Writer): Token
     limits.look(CountedLexer.forOne);
     return space(rest);
   };
-  const lheading = tokenizer.lheading.bind(tokenizer);
-  tokenizer.lheading = (rest) => {
-    const found = lheading(rest);
-    if (found === undefined) limits.look(forHeading(rest));
-    return found;
-  };
+  countHeadings(tokenizer, limits, maths);
   // These two read what is inside them before they are done. Stopped here, and not by the room the
   // device has for calls.
   let depth = 0;
@@ -88,5 +101,5 @@ export const lexMarkdown = (text: string, limits: ReadLimits, by: Writer): Token
     return table(rest);
   };
   const Reader = by === 'person' ? TypedLexer : CountedLexer;
-  return new Reader(tokenizer, limits).lex(text);
+  return new Reader(tokenizer, limits, maths).lex(text);
 };

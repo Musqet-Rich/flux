@@ -225,9 +225,9 @@ test.each([
   ['closed marks', '', '*a* '],
 ])('200,000 letters are not looked through again and again: %s', (_name, start, piece) => {
   let looked = 0;
-  const { draw, look } = readLimits('whole');
+  const { look, ...others } = readLimits('whole');
   const limits = {
-    draw,
+    ...others,
     look: (letters: number) => {
       looked += letters;
       look(letters);

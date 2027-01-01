@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Rolldown } from 'tsdown';
 
 import { BuildError } from './build-error.ts';
@@ -18,14 +18,17 @@ const noticeOf = (folder: string): string => {
 };
 
 // Puts the licences of the packages that went into a build beside it, as each of them asks for that.
-// Two builds into one folder each need a name of their own.
-export const writeLicences = (fileName = 'licences.txt'): Rolldown.Plugin => ({
+// Two builds into one folder each need a name of their own. `root`: that of the build, if it has files that
+// are taken as they are, as those are named from there.
+export const writeLicences = (fileName = 'licences.txt', root = '.'): Rolldown.Plugin => ({
   name: 'write-licences',
   generateBundle(_options, bundle) {
     const packages = new Set<string>();
     for (const file of Object.values(bundle)) {
-      for (const id of file.type === 'chunk' ? file.moduleIds : []) {
-        const folder = packageOf(id);
+      // Also of a file that is taken as it is, such as a font.
+      const from = file.type === 'chunk' ? file.moduleIds : file.originalFileNames;
+      for (const id of from) {
+        const folder = packageOf(file.type === 'chunk' ? id : resolve(root, id));
         if (folder !== undefined) packages.add(folder);
       }
     }

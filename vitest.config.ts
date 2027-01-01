@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 import { noLaunchctl } from './apps/fluxd/test/no-launchctl.ts';
 import { iconPath } from './scripts/icon-path.ts';
+import { loadAgain } from './scripts/load-again.ts';
 
 // One Vitest run for the whole workspace, one project per package, each named after its
 // package.json so `vitest --project @flux/<name>` works uniformly. Projects are defined inline
@@ -30,9 +31,15 @@ export default defineConfig({
       {
         extends: true,
         // As the build of the app has it.
-        plugins: [iconPath()],
+        plugins: [iconPath(), loadAgain()],
         // Vitest empties every stylesheet, also one that a test reads as text.
-        test: { name: '@flux/app', root: 'apps/app', css: { include: /\.css\?raw$/u } },
+        test: {
+          name: '@flux/app',
+          root: 'apps/app',
+          css: { include: /\.css\?raw$/u },
+          // Node cannot load the entry of it that the app ships: its files name each other without `.js`.
+          server: { deps: { inline: ['temml'] } },
+        },
       },
     ],
     // Coverage is measured and enforced for packages/protocol only (engineering.md § Testing).

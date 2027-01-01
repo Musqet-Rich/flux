@@ -1,0 +1,138 @@
+/* Formulas. What is drawn here has no style of its own: each word is one of `maths/own-style.ts`,
+   `own-class.ts` and `own-node.ts`. */
+
+/* The font is fetched only if something is drawn with it and the device has none of those before it: that
+   is, for a message with maths, mostly on Android. Both kinds of name are needed, as browsers go by
+   different ones (ADR 0073). */
+@font-face {
+  font-family: 'Flux Maths';
+  src:
+    local('STIX Two Math'),
+    local('STIX Two Math Regular'),
+    local('STIXTwoMath-Regular'),
+    local('Cambria Math'),
+    local('CambriaMath'),
+    local('Noto Sans Math'),
+    local('Noto Sans Math Regular'),
+    local('NotoSansMath-Regular'),
+    url('@fontsource/noto-sans-math/files/noto-sans-math-math-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+math {
+  font-family: 'Flux Maths', math;
+  font-size: 1.1em;
+}
+/* A wide one scrolls by itself, or with the lines it stands in, and the page never does. */
+.formula {
+  overflow: auto hidden;
+  padding: 5px 0;
+}
+/* What scrolls cuts off what stands over its edge, as a deep fraction or an index does a little. */
+.words:has(math) {
+  overflow: auto hidden;
+  margin-block: -6px;
+  padding-block: 6px;
+}
+/* A cell breaks its words at 24em, and a formula cannot be broken. The table scrolls by itself. */
+.wide :is(td, th):has(math) {
+  max-width: none;
+}
+/* Safari cuts off the number or the dot of an item if what stands in it scrolls. So that takes in their
+   place too. */
+.ag :is(ul, ol) {
+  --marker: 22px;
+}
+.ag li > :is(.words:has(math), .formula):first-child {
+  margin-inline-start: calc(-1 * var(--marker));
+  padding-inline-start: var(--marker);
+}
+/* These have as much room above them without that. */
+.ag li > * + .words:has(math),
+.ag :is(h3, h4, h5, h6):has(math) {
+  margin-top: 0;
+}
+.maths-left {
+  text-align: left;
+}
+.maths-right {
+  text-align: right;
+}
+.maths-center {
+  text-align: center;
+}
+.maths-close-left {
+  padding-left: 0;
+}
+.maths-close-right {
+  padding-right: 0;
+}
+/* Not right on a line. */
+.maths-close-left[class*='maths-left-'] {
+  padding-left: 0.4em;
+}
+.maths-close-right[class*='maths-right-'] {
+  padding-right: 0.4em;
+}
+.maths-far-left {
+  padding-left: 1em;
+}
+.maths-far-right {
+  padding-right: 1em;
+}
+.maths-bold {
+  font-weight: bold;
+}
+.maths-italic {
+  font-style: italic;
+}
+.maths-rule {
+  background: currentColor;
+}
+.maths-boxed {
+  padding: 3px;
+  border: 1px solid;
+}
+.maths-cancel {
+  background: linear-gradient(
+    to top left,
+    transparent calc(50% - 0.6px),
+    currentColor calc(50% - 0.6px) calc(50% + 0.6px),
+    transparent calc(50% + 0.6px)
+  );
+}
+.maths-top-solid {
+  border-top: 1px solid;
+}
+.maths-top-dashed {
+  border-top: 1px dashed;
+}
+.maths-top-double {
+  border-top: 3px double;
+}
+.maths-right-solid {
+  border-right: 1px solid;
+}
+.maths-right-dashed {
+  border-right: 1px dashed;
+}
+.maths-right-double {
+  border-right: 3px double;
+}
+.maths-bottom-solid {
+  border-bottom: 1px solid;
+}
+.maths-bottom-dashed {
+  border-bottom: 1px dashed;
+}
+.maths-bottom-double {
+  border-bottom: 3px double;
+}
+.maths-left-solid {
+  border-left: 1px solid;
+}
+.maths-left-dashed {
+  border-left: 1px dashed;
+}
+.maths-left-double {
+  border-left: 3px double;
+}
