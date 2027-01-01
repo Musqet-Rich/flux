@@ -41,7 +41,7 @@ git push origin v<version>
 
 ## 2. The draft and the image
 
-**Who:** nobody, the workflow does it. It has three jobs: `build`, `draft` and `image`. **Not tried yet.**
+**Who:** nobody, the workflow does it. It has three jobs: `build`, `draft` and `image`.
 
 **You see:** all three are green. Among the releases there is a draft called `Flux <version>` with the files `fluxd.mjs`, `install.sh`, `licences.txt`, `manifest.json` and `starter.sh`. Only who may write to the repository sees it, and nobody can install it, as it has no signature.
 
@@ -51,17 +51,19 @@ git push origin v<version>
 - **`image` fails:** press **Re-run failed jobs** within a day. After that the files that it needs are gone. Then delete the draft, and press **Re-run all jobs**.
 - **`There is a release for … already`:** look at that one first. Only if it says **Draft**, delete it on its page. Its tag stays. Then **Re-run all jobs**.
 
-## 3. Make the image public
+## 3. See that the image is public
 
-**Who:** the operator, **once and for all versions,** after the first image was pushed. **It cannot be undone:** GitHub does not let a public package be made private again. **Not tried yet.**
+**Who:** an agent, or anybody. The signing in step 4 reads the image as anybody can.
 
-**Do this:** open `https://github.com/users/Musqet-Rich/packages/container/flux-relay-v3/settings`. Under **Danger Zone** press **Change visibility**, then choose **Public**.
+**Do this:** open `https://github.com/users/Musqet-Rich/packages/container/package/flux-relay-v3` in a private window, where you are not signed in.
 
-**You see:** the page of the package says **Public**. **If the page is not there,** the image was not pushed: back to step 2.
+**You see:** the page of the package, with `<version>` among its versions. Then it is public, and there is nothing to do.
+
+**If GitHub says that there is no such page,** the image was not pushed, or it is not public. Look at the job `image` of step 2 first. If that one is green, the operator makes the package public, **once and for all versions. It cannot be undone:** GitHub does not let a public package be made private again. Open `https://github.com/users/Musqet-Rich/packages/container/flux-relay-v3/settings`. Under **Danger Zone** press **Change visibility**, then choose **Public**. **Not tried yet.**
 
 ## 4. Sign and publish
 
-**Who:** the operator, on their own Mac, in a terminal window of their own. Never in a session of an agent: it refuses there. **Not tried yet.**
+**Who:** the operator, on their own Mac, in a terminal window of their own. Never in a session of an agent: it refuses there.
 
 You need `gh`, signed in as somebody who may write to this repository (`gh auth status` says as whom), `nvm`, and the release key in the Keychain ([below](#the-release-keys)).
 
@@ -107,9 +109,9 @@ When it is published, delete the clone.
 
 ## 5. The name of the relay
 
-**Who:** the operator, **once,** where the DNS of the domain is kept. **Not tried yet.** It can be done before step 4. Then the first release is public for less time without a relay.
+**Who:** the operator, **once,** where the DNS of the domain is kept. It can be done before step 4. Then the first release is public for less time without a relay.
 
-**Do this:** add one record of the type `A` with the name `rc` and the address of the relay's server. The domain itself has the same one.
+**Do this:** add one record of the type `A` with the name `rc` and the address of the relay's server. The domain itself has the same one. **Make it before anybody looks the name up:** a computer or network that asked too early may go on saying that there is no such name, for up to three hours.
 
 **You see,** after some minutes, that address:
 
@@ -117,42 +119,48 @@ When it is published, delete the clone.
 dig +short rc.fluxagent.me
 ```
 
-**If not:** look whether the record was saved as `rc` and not as `rc.fluxagent.me.fluxagent.me`. Do not begin step 6 before this works, or the proxy gets no certificate.
+**If not:** ask a public resolver, with `dig @1.1.1.1 +short rc.fluxagent.me`. If that one has the address, all is well, and only your network still has the old answer. If it has none, look whether the record was saved as `rc` and not as `rc.fluxagent.me.fluxagent.me`. If it was saved right, wait: that can take up to three hours as well. Do not begin step 6 before a public resolver has it, or the proxy gets no certificate.
 
 ## 6. The relay in Coolify
 
-**Who:** the operator. **Not tried yet:** what follows is from Coolify's documentation, so a field may be called a little differently. Why each setting is needed is in [relay-image.md](relay-image.md).
+**Who:** the operator. Do it in this order. Where no place is given for a field, look for it: it may be called a little differently. Why each setting is needed is in [relay-image.md](relay-image.md).
 
 **First look at Servers, Proxy. It has to say Traefik. If it does not, stop here,** as the step about the header below is another one then.
 
-**Do this:** make a new application of the type **Docker Image**, and set:
+**1. Make a new application** of the type **Docker Image**. Its page asks only for the image: put in what the line `The relay:` of the release notes has, with `@sha256:` and the digest. Without a digest Coolify looks for a tag `latest`, and there is none. All else is set once the application is there. Do not deploy yet.
 
-| Field                     | Value                                                                                                                                                                   |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Image Name**            | `ghcr.io/musqet-rich/flux-relay-v3`                                                                                                                                     |
-| **SHA256 Digest**         | what stands behind `@sha256:` in the line `The relay:` of the release notes, **without `sha256:`**. If it is empty, Coolify looks for a tag `latest`, and there is none |
-| **Domains**               | `https://rc.fluxagent.me`                                                                                                                                               |
-| **Ports Exposes**         | `8797`                                                                                                                                                                  |
-| **Port Mappings**         | empty. Anything here would open the relay to the internet beside the proxy                                                                                              |
-| **CPU limit**             | `1`                                                                                                                                                                     |
-| **Memory limit**          | `768m`                                                                                                                                                                  |
-| **Memory and swap limit** | `768m`                                                                                                                                                                  |
-| **Custom Docker Options** | `--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64`                                                                                           |
-| **Healthcheck**           | off. The image has its own, and Coolify's needs a program that is not in it                                                                                             |
+**2. Mend the image.** Coolify takes the digest apart: **Image** then ends in `@sha256`, and **Tag** is `sha256-<digest>`, where `<digest>` is what stands behind `@sha256:` in that line. The deploy adds `@sha256` once more, and stops with `invalid reference format`. So take `@sha256` off the end of **Image**, and leave **Tag** as it is.
 
-**Then the header.** Under the labels of the container, choose to manage them yourself. From then on Coolify does not mend them if you change the domain. Add this line:
+**3. Set these,** and save. **The port has to be right before you go on to the labels:** after that its field can only be read.
+
+| Field                     | Value                                                                         |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| **Image**                 | `ghcr.io/musqet-rich/flux-relay-v3`                                           |
+| **Tag**                   | `sha256-<digest>`                                                             |
+| **Domains**               | `https://rc.fluxagent.me`                                                     |
+| **Ports Exposes**         | `8797`                                                                        |
+| **Port Mappings**         | empty. Anything here would open the relay to the internet beside the proxy    |
+| **Custom Docker Options** | `--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64` |
+| **Healthcheck**           | off. The image has its own, and Coolify's needs a program that is not in it   |
+| **CPU limit**             | `1`                                                                           |
+| **Memory limit**          | `768m`                                                                        |
+| **Memory and swap limit** | `768m`                                                                        |
+
+The port is under **Internal access**, **Edit networking**, where `80` stands at first. The three limits are under **Operations**, **Resource Limits**.
+
+**4. Then the header.** Under **Container**, **Labels**, look first at the label that ends in `.loadbalancer.server.port`: it has to say `8797`. If it says `80`, mend the port as in point 3, or put `8797` there if that field can only be read by now. Then choose **Managed manually**. From then on Coolify does not mend the labels if you change the domain or the port. Add this line:
 
 ```
 traefik.http.middlewares.flux-hsts.headers.stsSeconds=31536000
 ```
 
-Find the label that ends in `.middlewares` of the router for `https`, and put `flux-hsts` at the end of its value after a comma. If that router has no such label, add one, with the name of the router in place of `<router>`:
+Find the label that ends in `.middlewares` of the router for `https`, and put `flux-hsts` at the end of its value after a comma: Coolify has `gzip-no-media` there, so it becomes `gzip-no-media,flux-hsts`. If that router has no such label, add one, with the name of the router in place of `<router>`:
 
 ```
 traefik.http.routers.<router>.middlewares=flux-hsts
 ```
 
-Save, and press **Deploy**.
+**5. Save,** and press **Deploy**.
 
 **You see,** at the terminal of the server, for the one container of this image:
 
@@ -168,34 +176,44 @@ docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.Ho
 
 ## 7. Look from outside
 
-**Who:** an agent, or anybody, from another network than that of the server. **Not tried yet.**
+**Who:** an agent, or anybody, from another network than that of the server.
 
 ```sh
 curl -s https://rc.fluxagent.me/healthz
 curl -sI https://rc.fluxagent.me | grep -i strict-transport
 curl -s --max-time 5 http://rc.fluxagent.me:8797/healthz
+curl -s --max-time 5 -o /dev/null -w '%{http_code}\n' wss://rc.fluxagent.me/v3/aaaaaaaaaaaaaaaaaaaaaa
 ```
 
-**You see:** from the first, `"ok":true` with the version and the commit of this release. From the second, `strict-transport-security: max-age=31536000`. From the third, **nothing at all.**
+**You see:** from the first, `"ok":true` with the version and the commit of this release. From the second, `strict-transport-security: max-age=31536000`. From the third, **nothing at all.** From the fourth, after up to five seconds, `101`: a WebSocket gets through the proxy. Then open `https://rc.fluxagent.me` in a browser: the app is there.
 
 **If not:**
 
 - **The first gives an error about a certificate:** wait some minutes. If it stays, look at the proxy in Coolify, and at step 5.
-- **The first gives another version:** the digest in Coolify is another one.
+- **The first gives `Bad Gateway` or the like:** the proxy asks at another port. Look at the label that ends in `.loadbalancer.server.port`, as in step 6.
+- **The first gives another version:** the digest in **Tag** in Coolify is another one.
 - **The second gives nothing:** the label of the header is not at the router that serves `https`.
 - **The third answers:** the port is open. Empty **Port Mappings**, and deploy again.
+- **The fourth gives something else:** with `000`, though the first line works, this `curl` may know no `wss`; `curl --version` lists what it knows. Otherwise the proxy does not pass WebSockets on, and no app or box can connect.
 
 ## 8. Install it
 
-**Who:** the operator, on the Mac, by the [guide](guide.md#install). **Not tried yet.**
+**Who:** the operator, on the Mac, by the [guide](guide.md#install).
 
-**You see:** `fluxd <version> is installed and runs as a service.` Then `fluxd service status` finds all its programs, `fluxd pair` lets in your browser, and an agent answers in a new session. **If not:** the message says what is in the way. V2 is not touched by any of it, so go on with that one meanwhile.
+**You see,** in this order:
+
+1. `fluxd <version> is installed and runs as a service.`
+2. `fluxd service status` finds all its programs. **Not tried yet.**
+3. `fluxd pair` lets in your browser.
+4. An agent answers in a new session.
+
+**If not:** the message says what is in the way. V2 is not touched by any of it, so go on with that one meanwhile.
 
 ## Each later candidate
 
 [Before the tag](#before-the-tag), then steps 1, 2 and 4. Then:
 
-1. **The relay,** by the operator: in Coolify put the new digest in, save, and press **Redeploy**. For a moment every connection ends, and apps and boxes connect again by themselves. **Not tried yet.** Then look from outside, as in step 7.
+1. **The relay,** by the operator: in Coolify put the new digest into **Tag**, as `sha256-<digest>`, save, and press **Redeploy**. Here `<digest>` is what stands behind `@sha256:` in the line `The relay:` of the release notes. **Image** stays without `@sha256` ([why](#6-the-relay-in-coolify)). For a moment every connection ends, and apps and boxes connect again by themselves. **Not tried yet.** Then look from outside, as in step 7.
 2. **Each box,** in the app or by `fluxd update`: [guide](guide.md#update).
 
 If a candidate raises `rcFormat` (ADR 0069, point 8), an older box and a newer app refuse each other, and all devices have to be let in again. Its notes have to say so, and also what the way back does then: `fluxd update --back` puts back the box from before and sets the newer one aside, and a device that was removed since may be in again ([guide](guide.md#go-back)).
@@ -203,7 +221,7 @@ If a candidate raises `rcFormat` (ADR 0069, point 8), an older box and a newer a
 ## The way back
 
 - **A box:** `fluxd update --back` at its terminal. It works without the relay, without GitHub, and if the new version does not start.
-- **The relay:** in Coolify put in the digest from the notes of the version before, save, and press **Redeploy**. It keeps nothing, so nothing is lost. **Not tried yet.**
+- **The relay:** in Coolify put the digest from the notes of the version before into **Tag**, as `sha256-<digest>`, save, and press **Redeploy**. Here too, `<digest>` is what stands behind `@sha256:` in the line `The relay:`. **Image** stays without `@sha256`. It keeps nothing, so nothing is lost. **Not tried yet.**
 
 The app comes from the relay, so it goes back with it. If the notes of a later candidate speak of the one that did not work, they say "the version before", as the number of another candidate is refused.
 

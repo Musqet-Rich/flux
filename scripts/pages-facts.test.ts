@@ -7,6 +7,7 @@ import { placesIn } from '../apps/fluxd/src/install/places-in.ts';
 import { ownWorktrees } from '../apps/fluxd/src/repos/own-worktrees.ts';
 import { outputFile } from '../apps/fluxd/src/service/output-file.ts';
 import { serviceFile } from '../apps/fluxd/src/service/service-file.ts';
+import { roomPath } from '../packages/protocol/src/room-path.ts';
 import { relayImageSettings } from './release/relay-image-settings.ts';
 
 // Holds what is typed, and each place, number and name in docs/guide.md and docs/releasing.md, against
@@ -112,7 +113,9 @@ test('the runbook gives just these lines to type and to compare, in this order',
     ].join(' '),
     'curl -s https://rc.fluxagent.me/healthz\n' +
       'curl -sI https://rc.fluxagent.me | grep -i strict-transport\n' +
-      `curl -s --max-time 5 http://rc.fluxagent.me:${port}/healthz`,
+      `curl -s --max-time 5 http://rc.fluxagent.me:${port}/healthz\n` +
+      "curl -s --max-time 5 -o /dev/null -w '%{http_code}\\n' " +
+      `wss://rc.fluxagent.me${roomPath.of('a'.repeat(22))}`,
     'gh release edit v<version> --repo github.com/Musqet-Rich/flux --draft=true',
   ]);
   expect(read('apps/fluxd/src/unset-relay.ts')).toContain("'https://rc.fluxagent.me'");
@@ -124,7 +127,7 @@ test('the relay in Coolify has the image, the port and the header of the release
     ([, name, value]) => [name, value] as const,
   );
   expect(image).not.toBe('');
-  expect(new Map(fields).get('Image Name')).toBe(image);
+  expect(new Map(fields).get('Image')).toBe(image);
   expect(new Map(fields).get('Ports Exposes')).toBe(port);
   expect(new Map(fields).get('Domains')).toBe('https://rc.fluxagent.me');
   expect(releasing).toContain(`\`strict-transport-security: max-age=${seconds}\``);
@@ -186,6 +189,11 @@ test.each([
   ['runbook', '`service (launchd on macOS)` of `ci`. Wait for both.'],
   ['runbook', 'after that nobody can move or delete it'],
   ['runbook', '**Every check of the commit counts,'],
+  ['runbook', 'So take `@sha256` off the end of **Image**, and leave **Tag** as it is.'],
+  ['runbook', '**Tag** is `sha256-<digest>`, where `<digest>` is what stands behind `@sha256:`'],
+  ['runbook', '**The port has to be right before you go on to the labels:**'],
+  ['runbook', `\`.loadbalancer.server.port\`: it has to say \`${port}\`.`],
+  ['runbook', 'so it becomes `gzip-no-media,flux-hsts`.'],
   ['runbook', '**Do not type the command of step 4 for it again:**'],
 ] as const)('the %s still says: %s', (page, words) => {
   expect({ guide, runbook: releasing }[page]).toContain(words);
