@@ -22,6 +22,12 @@ const answeredName = (offered: OfferedAgent | undefined, full: string): string =
   return one === undefined || found.length > 1 ? full : one.name;
 };
 
+// Before the first answer too, so that its line is there.
+const lastAnswer = (name: string | undefined): string =>
+  name === undefined
+    ? 'The model that answers is named here after each answer.'
+    : `The last answer came from ${name}.`;
+
 // Claude Code calls its own "Default", which is also in the list by that name, as one to choose.
 const isCalledDefault = (name: string): boolean => /^default\b/iu.test(name);
 
@@ -86,6 +92,7 @@ export const modelText = {
   knownAgent,
   effortName,
   answeredName,
+  lastAnswer,
   isCalledDefault,
   defaultModel,
   defaultEffort,

@@ -131,6 +131,18 @@ test('the details say whose choice it is and what really answered', () => {
   expect(text(one)).toContain('The last answer came from Large.');
 });
 
+test('the line for what answered last is there before the first answer', () => {
+  const one = details({ model: 'middle' });
+  const line = one.page.querySelector('.late-note');
+  expect(line?.textContent).toBe('The model that answers is named here after each answer.');
+  act(() => {
+    const state = madeState({ answered: { turn: 'turn-1', model: 'large-1' } });
+    one.seam.line.live('session', madeRow('one', { state }));
+  });
+  expect(one.page.querySelector('.late-note')).toBe(line);
+  expect(line?.textContent).toBe('The last answer came from Large.');
+});
+
 test('a change is a command to the session, in sight at once, and gone once it is done', () => {
   const one = details();
   choose(one.page, 'Model', 'Middle');

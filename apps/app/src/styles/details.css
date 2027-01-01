@@ -322,6 +322,10 @@
     min-height: 44px;
   }
 }
+/* A name in it makes one line or two. Two real lines are a hair higher than `2lh`, hence the pixel. */
+.late-note {
+  min-height: calc(2lh + 1px);
+}
 .foldin > [data-row] {
   margin-top: 14px;
 }

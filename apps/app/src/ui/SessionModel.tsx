@@ -33,13 +33,12 @@ export const SessionModel = ({ parts, found }: Props): ReactElement => {
           choose(row.session, { model });
         }}
         about={
-          <Notes
-            of={[
-              `${whose(chosen.model)} A change applies from the next request.`,
-              answered === undefined ? undefined : `The last answer came from ${answered}.`,
-              isKnown ? undefined : modelText.unknownText(box),
-            ]}
-          />
+          <>
+            <Notes of={[`${whose(chosen.model)} A change applies from the next request.`]} />
+            {/* It comes at any moment, and has its room before, or that would push down what stands below it. */}
+            <p className="late-note">{modelText.lastAnswer(answered)}</p>
+            <Notes of={[isKnown ? undefined : modelText.unknownText(box)]} />
+          </>
         }
       />
       <SelectRow
