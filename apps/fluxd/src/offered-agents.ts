@@ -19,9 +19,9 @@ export interface OfferedAgentsOptions {
 export interface OfferedAgents {
   // The same agents, which are listened to.
   agents: Agents;
-  // Those that are installed here. Nothing if it is not known yet what they offer, nor that they cannot
-  // be used.
-  list: () => OfferedAgent[] | undefined;
+  // All that are installed here, also before they were looked at: an app takes one that is not listed
+  // for one that is not installed.
+  list: () => OfferedAgent[];
 }
 
 // By what this release knows, as the version may be from before an update of fluxd.
@@ -32,18 +32,17 @@ const testedOf = ({ testedWith }: Agent, { version }: AgentOffers): TestedWith |
 const asNobody = (offers: AgentOffers, last: AgentOffers | undefined): AgentOffers =>
   offers.models.length > 0 ? offers : { ...offers, models: last?.models ?? [] };
 
-// As it is told of an agent that is here. Nothing if it is not known yet what it offers, nor that it
-// cannot be used.
+// As it is told of an agent that is here. It has no models until it is known what it offers.
 const told = (
   { id, agent, ownModel: own }: AgentHere & { id: string },
   offers: AgentOffers | undefined,
   trouble: string | undefined,
-): OfferedAgent[] => {
+): OfferedAgent => {
   const is = { id, own, pictures: agent.features.pictures !== undefined };
-  if (trouble !== undefined) return [{ ...is, trouble, models: offers?.models ?? [] }];
-  if (!offers) return [];
+  if (trouble !== undefined) return { ...is, trouble, models: offers?.models ?? [] };
+  if (!offers) return { ...is, models: [] };
   const tested = testedOf(agent, offers);
-  return [{ ...is, ...offers, ...(tested && { tested }) }];
+  return { ...is, ...offers, ...(tested && { tested }) };
 };
 
 // What the agents of this box let a person choose, as they list it themselves, for its `box.info`.
@@ -63,12 +62,15 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
   const listen = (id: string, agent: Agent): Agent => ({
     ...agent,
     // It lists what somebody gets who is not signed in, and an account can have other models. So a
-    // session knows better, until the agent is another version.
+    // session knows better, until the agent is another version. One with neither models nor a version may
+    // never have been looked at, as the box was stopped before.
     check: async (env) => {
       const check = await agent.check(env);
       if (check.usable && check.offers) {
         const last = offered.get(id);
-        if (!last || last.version !== check.offers.version) note(id, asNobody(check.offers, last));
+        const isNew = last?.models.length === 0 && typeof last.version !== 'string';
+        const isOld = !last || isNew || last.version !== check.offers.version;
+        if (isOld) note(id, asNobody(check.offers, last));
       }
       return check;
     },
@@ -83,10 +85,9 @@ export const offeredAgents = ({ agents, known, changed }: OfferedAgentsOptions):
     agents: new Map(
       [...agents].map(([id, here]) => [id, here && { ...here, agent: heard(id, here.agent) }]),
     ),
-    list: () => {
-      const here = [...agents].flatMap(([id, one]) => (one ? [{ id, ...one }] : []));
-      const list = here.flatMap((one) => told(one, offered.get(one.id), unusable.why(one.id)));
-      return list.length === 0 && here.length > 0 ? undefined : list;
-    },
+    list: () =>
+      [...agents].flatMap(([id, one]) =>
+        one ? [told({ id, ...one }, offered.get(id), unusable.why(id))] : [],
+      ),
   };
 };

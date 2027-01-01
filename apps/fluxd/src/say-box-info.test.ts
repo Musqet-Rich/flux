@@ -168,18 +168,20 @@ const openWith = async (agents: OfferedAgents['agents']): Promise<void> => {
 };
 const large = { id: 'large', name: 'Large', efforts: ['low'] };
 
-test('says what its agents offer once that is known, and at the next start at once', async () => {
+test('says at once which agents it has, what they offer once that is known, and both at the next start', async () => {
   const { say, infos } = await world();
   const agent = scriptedAgent(() => [], { offers: { models: [large] } });
   const first = say();
   const agents = first.tellOf(new Map([['claude', { agent, ownModel: 'large' }]]));
   await Promise.resolve();
-  expect(infos()).toHaveLength(1);
+  const claude = { id: 'claude', own: 'large', pictures: false };
+  const unchecked = expect.objectContaining({ agents: [{ ...claude, models: [] }] });
+  expect(infos().slice(1)).toEqual([unchecked]);
   await openWith(agents);
   await openWith(agents);
   first.close();
-  const offered = [{ id: 'claude', own: 'large', pictures: false, models: [large] }];
-  expect(infos().slice(1)).toEqual([expect.objectContaining({ agents: offered })]);
+  const offered = [{ ...claude, models: [large] }];
+  expect(infos().slice(2)).toEqual([expect.objectContaining({ agents: offered })]);
   // With one that is gone it says that there is none.
   const second = say();
   expect(infos().at(-1)).toMatchObject({ agents: offered });
@@ -231,12 +233,12 @@ test('an agent that names no version is nothing new at the next start', async ()
   await openWith(first.tellOf(here));
   await Promise.resolve();
   first.close();
-  expect(infos()).toHaveLength(2);
+  expect(infos()).toHaveLength(3);
   const second = say();
   second.tellOf(here);
   await Promise.resolve();
   second.close();
-  expect(infos()).toHaveLength(2);
+  expect(infos()).toHaveLength(3);
 });
 
 test('little room is written once over many starts, and at the terminal each says it', async () => {

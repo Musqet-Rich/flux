@@ -1,3 +1,4 @@
+import type { OfferedAgent } from '@flux/protocol';
 import { ids } from '@flux/protocol';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -93,7 +94,7 @@ export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
   const before = store.values('box.info').find(({ log }) => ids.boxOf(log) === self)?.body;
   const last = before?.agents;
   // Until its agents are looked for, it says of them what it said last.
-  let offered: Pick<OfferedAgents, 'list'> = { list: () => last ?? undefined };
+  let offered: () => OfferedAgent[] | undefined = () => last ?? undefined;
   let isOver = false;
   // Later, as whoever calls is in the middle of a step. If it does not work, the next entry of this
   // box brings it along, or the next look at its worries.
@@ -103,7 +104,7 @@ export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
     });
   };
   const infoNow = (): SaidOfBox => {
-    const agents = offered.list();
+    const agents = offered();
     return { ...infoOf(options), ...(agents && { agents }), ...worries.now() };
   };
   const { say, trySay, isUnwritten } = writer(options, infoNow, before);
@@ -125,7 +126,7 @@ export const sayBoxInfo = (options: BoxInfoOptions): BoxInfo => {
     },
     tellOf: (agents) => {
       const listened = offeredAgents({ agents, known: last ?? [], changed: again });
-      offered = listened;
+      offered = listened.list;
       again();
       return listened.agents;
     },
