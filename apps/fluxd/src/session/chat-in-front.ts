@@ -2,6 +2,7 @@ import type { KnownEntry } from '@flux/protocol';
 
 import { setApart } from '../team/set-apart.ts';
 import { whereFilesAre } from './where-files-are.ts';
+import { replyWords } from './reply-words.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 
@@ -14,6 +15,7 @@ type NameOf = (from: string) => string | undefined;
 const inFull = 60_000;
 const most = 90_000;
 const beginning = 300;
+const beginningOfReply = 100;
 
 // Behind who said it.
 const onlyToKnow = ' (only for you to know)';
@@ -28,6 +30,8 @@ interface Next {
 interface Line {
   readonly who: string;
   readonly text: string;
+  // What it answers, in a line of its own.
+  readonly answers?: string | undefined;
 }
 
 const lineOf = ({ kind, body }: KnownEntry, store: Store, nameOf?: NameOf): Line | undefined => {
@@ -37,14 +41,23 @@ const lineOf = ({ kind, body }: KnownEntry, store: Store, nameOf?: NameOf): Line
   const files = body.attachments ?? [];
   const text =
     files.length === 0 ? body.text : `${body.text}\nWith files:\n${whereFilesAre(files, store)}`;
+  const answers = body.reply ? replyWords.inShort(body.reply, (from) => nameOf?.(from)) : undefined;
   const name = nameOf?.(body.from);
-  if (name !== undefined) return { who: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, text };
-  if (body.from === 'operator') return { who: 'The operator', text };
-  return { who: body.from === 'flux' ? 'Flux' : 'Another session', text };
+  const its = { text, answers };
+  if (name !== undefined) return { who: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, ...its };
+  if (body.from === 'operator') return { who: 'The operator', ...its };
+  return { who: body.from === 'flux' ? 'Flux' : 'Another session', ...its };
 };
 
-const shorten = (text: string): string =>
-  text.length <= beginning ? text : `${text.slice(0, beginning)} [shortened]`;
+const shorten = (text: string, to: number): string =>
+  text.length <= to ? text : `${text.slice(0, to)} [shortened]`;
+
+// Each by itself, or a long line of what it answers would leave no room for the words of whoever wrote it.
+const wordsOf = ({ text, answers }: Line, isShort: boolean): string => {
+  const words = isShort ? shorten(text, beginning) : text;
+  if (answers === undefined) return words;
+  return `${isShort ? shorten(answers, beginningOfReply) : answers}\n${words}`;
+};
 
 // The chat so far, the oldest first, without the messages that the agent still gets or that the
 // person removed. Nothing if no agent has had a message yet.
@@ -77,7 +90,7 @@ const chatOf = (
     // Given twice, it was not read the first time.
     if (isMessage) left.add(entry.body.id);
     const isUnsure = isMessage && unsure.has(entry.body.id);
-    const text = setApart(isUnsure || length <= inFull ? line.text : shorten(line.text));
+    const text = setApart(wordsOf(line, !isUnsure && length > inFull));
     const isToKnow = isMessage && toKnow.has(entry.body.id);
     const mark = isToKnow ? onlyToKnow : isUnsure ? unsureOf : '';
     lines.push(`${line.who}${mark}:\n${text}`);

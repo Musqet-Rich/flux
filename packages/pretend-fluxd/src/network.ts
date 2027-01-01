@@ -17,6 +17,7 @@ const features = [
   attachmentLimits.name,
   'only-to-know',
   'fresh',
+  'reply',
   'changes',
   'worktree',
   'open-director',

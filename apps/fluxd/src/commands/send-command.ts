@@ -1,5 +1,6 @@
 import type { Command, CommandArgs } from '@flux/protocol';
 
+import { quotedReply } from '../session/quoted-reply.ts';
 import { sessionLog } from '../session/session-log.ts';
 import type { SessionParts } from '../session/session-parts.ts';
 import { freshCommand } from './fresh-command.ts';
@@ -12,11 +13,13 @@ import { whyNotTaken } from './why-not-taken.ts';
 export const sendCommand = (
   parts: SessionParts,
   command: Pick<Command, 'id' | 'to' | 'by'>,
-  args: CommandArgs['session.send'],
+  asked: CommandArgs['session.send'],
   { runners, looks }: SessionsHere,
 ): Outcome => {
   const { id, to, by } = command;
-  const { onlyToKnow, mode, fresh, message } = args;
+  const message = quotedReply.taken(parts.log, to, by, asked.message);
+  const args = { ...asked, message };
+  const { onlyToKnow, mode, fresh } = args;
   const refused = whyNotTaken(message);
   if (refused !== undefined) return { refused };
   if (onlyToKnow === true && (mode === 'steer' || fresh === true)) {

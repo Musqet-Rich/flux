@@ -185,6 +185,6 @@ test('settings decide what was not chosen for a session', async () => {
 test('a first message that fits in the command and not in the queue is refused', async () => {
   const box = await runningBox(agent);
   const { id } = box.open('a'.repeat(limits.entry - 325), { title: 't' });
-  expect(box.result(id)).toEqual({ id, state: 'refused', code: 'not_possible' });
+  expect(box.result(id)).toEqual({ id, state: 'refused', code: 'too_big' });
   expect(box.bodies('session.created')).toEqual([]);
 });

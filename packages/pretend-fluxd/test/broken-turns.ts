@@ -64,6 +64,11 @@ const queue: Broken[] = [
     toBox: command('queue.edit', (order) => ({ ...order, name: 'queue.now' })),
   },
   {
+    // It believes the app.
+    check: 'a message that answers another has its words, as the box has them',
+    toApp: texts(/"from":"operator","text":"One"/u, '"from":"agent","text":"Made up"'),
+  },
+  {
     check: 'stop ends the turn it names and no other, and holds the queue',
     toBox: command('session.stop', (order) => ({
       ...order,

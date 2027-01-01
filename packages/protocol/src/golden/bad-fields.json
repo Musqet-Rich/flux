@@ -2136,6 +2136,84 @@
         "fresh": true
       },
       "bad": { "onlyToKnow": ["yes", 1], "sentTo": [-1, 1.5, "3"], "fresh": ["yes", 1] }
+    },
+    {
+      "reader": "command",
+      "of": "session.send",
+      "good": {
+        "message": {
+          "text": "Yes",
+          "reply": {
+            "entry": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 7 },
+            "from": "agent",
+            "text": "Shall I?",
+            "isCut": true
+          }
+        },
+        "mode": "queue"
+      },
+      "bad": {
+        "message.reply": ["m1", 5],
+        "message.reply.entry": ["m1", 7, null],
+        "message.reply.entry.log": ["x", 5, null],
+        "message.reply.entry.seq": [0, -1, 1.5, "7", 1e300, null],
+        "message.reply.from": ["", 5, ["agent"]],
+        "message.reply.text": [5, ["x"]],
+        "message.reply.isCut": ["yes", 1]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "queue",
+      "good": {
+        "id": "m1",
+        "from": "operator",
+        "mode": "queue",
+        "status": "waiting",
+        "message": {
+          "text": "Yes",
+          "reply": {
+            "entry": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 7 },
+            "from": "agent",
+            "text": "Shall I?",
+            "isCut": true
+          }
+        }
+      },
+      "bad": {
+        "message.reply": ["m1", 5],
+        "message.reply.entry": ["m1", 7, null],
+        "message.reply.entry.log": ["x", 5, null],
+        "message.reply.entry.seq": [0, -1, 1.5, "7", 1e300, null],
+        "message.reply.from": ["", 5, ["agent"]],
+        "message.reply.text": [5, ["x"]],
+        "message.reply.isCut": ["yes", 1]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "msg.user",
+      "good": {
+        "id": "m1",
+        "from": "operator",
+        "turn": "t1",
+        "text": "Yes",
+        "reply": {
+          "entry": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 7 },
+          "from": "agent",
+          "text": "Shall I?",
+          "isCut": true
+        }
+      },
+      "bad": {
+        "reply": ["m1", 5],
+        "reply.entry": ["m1", 7, null],
+        "reply.entry.log": ["x", 5, null],
+        "reply.entry.seq": [0, -1, 1.5, "7", 1e300, null],
+        "reply.from": ["", 5, ["agent"]],
+        "reply.text": [5, ["x"]],
+        "reply.isCut": ["yes", 1]
+      }
     }
   ]
 }

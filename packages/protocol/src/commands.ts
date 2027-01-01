@@ -37,7 +37,8 @@ export interface CommandArgs {
   // feature `only-to-know` in `needs`. `sentTo`: to how many sessions the sender gave it, if that is more
   // than this one. A box that does not know it leaves it out. `fresh`: the context is cleared first, in one go
   // with the message, or neither is done. A box that does not know it would only send the message, so whoever
-  // writes it names the feature `fresh` in `needs`. Not together with `onlyToKnow`.
+  // writes it names the feature `fresh` in `needs`. Not together with `onlyToKnow`. Nor would it know of a
+  // `reply` in the message, and the agent would not hear what is answered, so an app names `reply` in `needs`.
   'session.send': {
     message: Message;
     mode: 'steer' | 'queue';
@@ -108,6 +109,8 @@ export type RefusedCode =
   | 'cancelled'
   | 'not_allowed'
   | 'not_possible'
+  // It fits in a command, and not in the log with what goes beside it, such as the message it answers.
+  | 'too_big'
   // Of `queue.now` and `session.send`: the order is only to be known, so it is never a steer
   // (6-director, 3.2).
   | 'only_to_know'

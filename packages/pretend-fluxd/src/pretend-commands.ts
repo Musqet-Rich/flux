@@ -1,6 +1,7 @@
 import type { Command, CommandArgs, CommandResult, QueueItem, Requests } from '@flux/protocol';
 import { branchName, commands, features, ids, repoName } from '@flux/protocol';
 
+import { answeredMessage } from './answered-message.ts';
 import type { CommandParts } from './command-parts.ts';
 import { LongTexts } from './long-texts.ts';
 import { network } from './network.ts';
@@ -131,7 +132,8 @@ export class PretendCommands {
     const { sessions } = this.#parts;
     if (!sessions.has(to) || sessions.isDeleted(to)) return refused('not_possible');
     if (name === 'session.send' && commands.understands(name, args)) {
-      return this.#send(id, to, args);
+      const message = answeredMessage.taken(this.#parts.log.ofSession(to), args.message);
+      return this.#send(id, to, { ...args, message });
     }
     if (name === 'session.stop' && commands.understands(name, args))
       return this.#stop(id, to, args);
@@ -172,7 +174,9 @@ export class PretendCommands {
       whyNotTaken(args.message, this.long) ?? this.#parts.sessions.team.whyNotOpened(args);
     if (why !== undefined) return refused(why);
     const { runner } = this.#parts;
-    const { agent, title, message, repo = null, reportsTo = null } = args;
+    const { agent, title, repo = null, reportsTo = null } = args;
+    // There is nothing in it yet that this could answer.
+    const message = answeredMessage.taken([], { ...args.message, reply: null });
     const { branch = null, model = null, effort = null } = args;
     const hasWorktree = typeof repo?.remote === 'string' || args.worktree === true;
     const state = { repo, branch, model, effort };
@@ -323,7 +327,12 @@ export class PretendCommands {
       if (item === undefined) return refused('not_possible');
       return {
         state: 'done',
-        drafts: [runner.item(session, { ...item, message: args.edited })],
+        drafts: [
+          runner.item(session, {
+            ...item,
+            message: answeredMessage.edited(item.message, args.edited),
+          }),
+        ],
         after,
       };
     }

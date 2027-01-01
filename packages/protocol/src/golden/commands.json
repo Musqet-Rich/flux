@@ -354,6 +354,24 @@
         "closed": "yes"
       },
       "good": false
+    },
+    {
+      "name": "send an answer to an earlier message",
+      "of": "session.send",
+      "value": {
+        "message": {
+          "text": "Yes",
+          "reply": { "entry": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 7 } }
+        },
+        "mode": "queue"
+      },
+      "good": true
+    },
+    {
+      "name": "send an answer that names no place",
+      "of": "session.send",
+      "value": { "message": { "text": "Yes", "reply": { "text": "Shall I?" } }, "mode": "queue" },
+      "good": false
     }
   ]
 }

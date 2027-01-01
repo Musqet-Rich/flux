@@ -3,6 +3,7 @@ import { repoName } from '@flux/protocol';
 
 import { isFolder } from '../is-folder.ts';
 import type { Draft } from '../log/log-store.ts';
+import { quotedReply } from '../session/quoted-reply.ts';
 import { sessionLog } from '../session/session-log.ts';
 import { sessionNames } from '../session/session-names.ts';
 import type { SessionParts } from '../session/session-parts.ts';
@@ -63,7 +64,9 @@ export const openSession = (
   args: Asked,
 ): Outcome => {
   const { box, agents, newId, now } = parts;
-  const { agent, title, message, repo, reportsTo } = args;
+  const { agent, title, repo, reportsTo } = args;
+  // Nothing was said in it yet that this could answer.
+  const message = quotedReply.without(args.message);
   if (!agents.has(agent)) return { refused: 'unsupported' };
   const refused = whyNotOpened(parts.log, args, { by, now: now() });
   if (refused !== undefined) return { refused };

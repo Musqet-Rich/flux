@@ -517,6 +517,18 @@
     {
       "name": "a manager withdraws an order",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":130,\"stamp\":1130,\"time\":1798000000130,\"kind\":\"command\",\"body\":{\"id\":\"c5\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"cancel\",\"args\":{\"command\":\"c4\"},\"needs\":[],\"by\":\"session:boxB-boxB_boxB-boxB_02-s7\",\"term\":3,\"until\":1798086400000}}"
+    },
+    {
+      "name": "a message that answers another",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":131,\"stamp\":1131,\"time\":1798000000131,\"kind\":\"msg.user\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m2\",\"from\":\"operator\",\"turn\":\"t1\",\"text\":\"Yes\",\"reply\":{\"entry\":{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":7},\"from\":\"agent\",\"text\":\"Shall I?\",\"isCut\":true}}}"
+    },
+    {
+      "name": "a message that answers one that is gone",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":132,\"stamp\":1132,\"time\":1798000000132,\"kind\":\"msg.user\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m3\",\"from\":\"operator\",\"turn\":\"t1\",\"text\":\"Yes\",\"reply\":{\"entry\":{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":7},\"from\":null,\"text\":null}}}"
+    },
+    {
+      "name": "a message that answers one of a sender that only a later version knows",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":133,\"stamp\":1133,\"time\":1798000000133,\"kind\":\"msg.user\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m4\",\"from\":\"operator\",\"turn\":\"t1\",\"text\":\"Yes\",\"reply\":{\"entry\":{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":7},\"from\":\"helper\",\"text\":\"Shall I?\",\"isCut\":false}}}"
     }
   ],
   "notUnderstood": [

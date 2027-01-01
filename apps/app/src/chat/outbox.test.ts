@@ -95,6 +95,15 @@ test('says in words why a message was not sent, and never with a code', () => {
   );
 });
 
+test('one that is too long with what goes beside it says so, sent or changed', () => {
+  const state: CommandState = { state: 'refused', code: 'too_big' };
+  expect(look([message('a', state)]).sends[0]?.note).toBe('Not sent: it is too long.');
+  const edit = listed('e', 'queue.edit', { message: 'm', edited: { text: 'x' } }, state);
+  expect(look([edit]).failures.map(({ text }) => text)).toEqual([
+    'The message was not changed: it is too long.',
+  ]);
+});
+
 test('one that is being withdrawn is not withdrawn twice', () => {
   const all = [
     message('a', { state: 'accepted' }),

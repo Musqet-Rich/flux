@@ -8,6 +8,7 @@ const all: readonly string[] = [
   attachmentLimits.name,
   'only-to-know',
   'fresh',
+  'reply',
   terminalAsks.name,
   'worktree',
   'changes',

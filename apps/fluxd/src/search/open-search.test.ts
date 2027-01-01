@@ -30,6 +30,18 @@ test('finds titles, and what the operator and the agent said, the newest first',
   expect(await world.found('layed')).toEqual([]);
 });
 
+test('what a message answers is found where it was said, and not once more there', async () => {
+  const world = await searchWorld();
+  world.created(one, 'x');
+  world.say(one, 'Is the relay up?');
+  const reply = { entry: { log: 'boxA-boxA_boxA-boxA_01.run1', seq: 7 }, text: 'Is the relay up?' };
+  const body = { id: 'm', from: 'operator', turn: 't1', text: 'It is', reply };
+  world.store.append([{ kind: 'msg.user', session: one, term: 1, body }]);
+  world.work();
+  expect(await world.found('relay')).toEqual(['one: Is the relay up?']);
+  expect(await world.found('It is')).toContain('one: It is');
+});
+
 test('what is typed is never a question to the index', async () => {
   const world = await searchWorld();
   world.created(one, 'x');

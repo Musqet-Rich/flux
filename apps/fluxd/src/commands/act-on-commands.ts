@@ -44,7 +44,8 @@ const act = (
   } catch (error) {
     // Such as a message that just fits in a command, and not beside what else its entry holds.
     if (!(error instanceof EntryRefusedError)) throw error;
-    writeEntries(parts, withResult(id, { refused: 'not_possible' }));
+    const refused = error.refusal === 'too_long' ? 'too_big' : 'not_possible';
+    writeEntries(parts, withResult(id, { refused }));
     return {};
   }
 };

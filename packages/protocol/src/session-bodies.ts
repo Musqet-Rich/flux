@@ -6,6 +6,7 @@ import { guards } from './guards.ts';
 import { ids } from './ids.ts';
 import type { Message } from './message.ts';
 import { message } from './message.ts';
+import { reply } from './reply.ts';
 import type { SessionState, WhyCode } from './session-state.ts';
 import { sessionState } from './session-state.ts';
 import type { TurnHow } from './turn-how.ts';
@@ -245,6 +246,7 @@ export const sessionBodies: Bodies = {
     text: isWords,
     attachments: isAttachments,
     whole: isMaybe(ids.isRandom),
+    reply: isMaybe(reply),
   }),
   'msg.agent': isShape<AgentMessage>({
     turn: ids.isRandom,

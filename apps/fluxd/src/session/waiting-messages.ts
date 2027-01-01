@@ -1,10 +1,10 @@
-import type { Message, QueueItem } from '@flux/protocol';
+import { type Message, type QueueItem, isAgentCommand } from '@flux/protocol';
 
 import type { PicturesTaken } from '../agent/agent.ts';
 import { dueMessages } from './due-messages.ts';
+import { replyWords } from './reply-words.ts';
 import { toKnow } from './to-know.ts';
 import type { ToKnow } from './turn-entries.ts';
-import { whoSpeaks } from './who-speaks.ts';
 import { wordOfLate } from './word-of-late.ts';
 import { type GivenFiles, givenFiles } from './given-files.ts';
 import type { SessionLog } from './session-log.ts';
@@ -44,7 +44,7 @@ export class WaitingMessages {
   // The orders that are only to be known and that go in front of a message that opens a turn, and those
   // that are too old by now. None in front of a command of the operator's, which would be none any more.
   toKnow({ from, message: opens }: QueueItem): { due: ToKnow[]; old: readonly QueueItem[] } {
-    if (from === 'operator' && whoSpeaks.isCommand(opens?.text ?? '')) return { due: [], old: [] };
+    if (from === 'operator' && isAgentCommand(opens?.text ?? '')) return { due: [], old: [] };
     const { due, old } = toKnow.pick(this.#log);
     const here = due.flatMap((item) => {
       const { message } = item;
@@ -53,7 +53,12 @@ export class WaitingMessages {
     return { due: here, old };
   }
 
+  // With what it answers in front of it, if it answers something. A command has nothing in front: one that
+  // was made one by a version that knows of no answers still has its quote.
   given(message: Message): GivenFiles {
-    return givenFiles(message, this.#parts.attachments, this.#taken);
+    const all = givenFiles(message, this.#parts.attachments, this.#taken);
+    if (!message.reply || isAgentCommand(message.text)) return all;
+    const answers = replyWords.inFront(this.#parts.log, this.#log.session, message.reply);
+    return { ...all, text: `${answers}\n\n${all.text}` };
   }
 }
