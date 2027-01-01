@@ -51,8 +51,8 @@ const looksAtSent = async ({ page, box }: World): Promise<void> => {
 
 const findsOldMessage = async (page: Page): Promise<void> => {
   await page.sees('.ag', 'That was all.');
-  // Of the 50 entries that are loaded at first 35 are messages. More come only once somebody scrolls up.
-  assert.ok(!(await chatOf(page, 30)).join('\n').includes('the blue door'), 'it is not far away');
+  // At first the last 50 messages are loaded. More come only once somebody scrolls up.
+  assert.ok(!(await chatOf(page, 50)).join('\n').includes('the blue door'), 'it is not far away');
   await page.press('Search');
   await page.write('Search sessions', 'blue door');
   await page.press('re: remember the blue door');
