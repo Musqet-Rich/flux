@@ -7,6 +7,8 @@
   --panel: light-dark(#f7f0e0, #1c1300);
   --panel2: light-dark(#e7ddc6, #281c00);
   --border: light-dark(#d3c5a8, #3f2d00);
+  /* A scrollbar. Quiet, and still 3 to 1 on all that scrolls. */
+  --bar: light-dark(#8c7a5c, #8f6200);
   --accent: light-dark(#96460c, #ff6c00);
   --accentfg: light-dark(#f7f0e0, #1c1300);
   --need: light-dark(#96460c, #ff6c00);

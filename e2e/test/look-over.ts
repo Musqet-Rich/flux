@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Browser } from './browser.ts';
+import { contrast } from './contrast.ts';
 import { faintIcons } from './faint-icons.ts';
 
 // Where pictures of the screens go, if somebody wants to look at them.
@@ -87,23 +88,35 @@ const reach = `(() => {
   const used = [...within.querySelectorAll('button, a[href], input, select, textarea')]
     .filter((one) => one.checkVisibility() && !one.disabled && one.tabIndex >= 0);
   window.reached ??= new Set();
+  window.borders ??= new Map();
+  for (const box of used.map((one) => one.parentElement?.parentElement))
+    if (box && !box.contains(document.activeElement)) window.borders.set(box, getComputedStyle(box).borderTopColor);
   window.toReach = new Set([...(window.toReach ?? []), ...used].filter((one) => one.isConnected && !window.reached.has(one)));
   return used.length;
 })()`;
 const begin = `(() => {
-  window.toReach = window.reached = undefined;
+  window.toReach = window.reached = window.borders = undefined;
   window.focusedBefore = document.activeElement;
   ${reach};
   return [];
 })()`;
 // Whether that was new, how many steps a whole round has now, and how many are left. Then whether it says by
-// its looks that the keyboard is there, itself or what it stands in.
+// its looks that the keyboard is there, itself or what it stands in: by a ring, if it is not drawn
+// inside on its own colour, or by a border that was clearly another colour while the keyboard was elsewhere.
 const step = `(() => {
   const round = ${reach};
   const one = document.activeElement;
   const isNew = window.toReach.delete(one);
   window.reached.add(one);
-  const isSeen = [one, one.parentElement, one.parentElement?.parentElement].some((it) => it && getComputedStyle(it).outlineStyle !== 'none');
+  const between = ${contrast};
+  const isRing = ({ outlineStyle, outlineColor, outlineOffset, backgroundColor }) =>
+    outlineStyle !== 'none' && !(parseFloat(outlineOffset) < 0 && outlineColor === backgroundColor);
+  const isOther = ({ borderTopStyle, borderTopWidth, borderTopColor }, before) =>
+    borderTopStyle !== 'none' && parseFloat(borderTopWidth) > 0 && between(borderTopColor, before) >= 3;
+  const box = one.parentElement?.parentElement;
+  const before = window.borders.get(box);
+  const isSeen = [one, one.parentElement, box].some((it) => it && isRing(getComputedStyle(it)))
+    || (before !== undefined && isOther(getComputedStyle(box), before));
   return [isNew ? 'new' : '', String(round), String(window.toReach.size), ...(isNew && !isSeen ? ['focus is not seen: ' + (one.ariaLabel ?? one.innerText)] : [])];
 })()`;
 const left = `(() => {

@@ -80,6 +80,48 @@ await test('a page that brings something new at each Tab is named, and the walk 
   ]);
 });
 
+// A text in a box, and a button beside it.
+const box = `${buttons('First', 1)}<div class="box"><div><textarea aria-label="Text"></textarea></div><div>${buttons('In', 1)}</div></div>${buttons('Last', 1)}`;
+const unseen = async (what: string, style: string, found: string[]): Promise<void> => {
+  await test(`whether the keyboard is seen: ${what}`, async (t) => {
+    const browser = await startBrowser(t);
+    await openPage(browser).open(pageOf(`<style>${style}</style>${box}`));
+    const all = found.map((name) => `box, focus is not seen: ${name}`);
+    assert.deepEqual(await lookOver(browser, 'box'), all);
+  });
+};
+const bare = 'textarea:focus { outline: none; }';
+await unseen(
+  'by the border of its box, and then for that control only',
+  '.box { border: 1px solid #ccc; } .box:has(textarea:focus) { border-color: #700; } .box :focus { outline: none; }',
+  ['In 0'],
+);
+await unseen(
+  'not by a border that is hardly another',
+  `.box { border: 1px solid #ccc; } .box:has(textarea:focus) { border-color: #cdcdcd; } ${bare}`,
+  ['Text'],
+);
+await unseen(
+  'not by the colour of a border that is not there',
+  `.box { color: #ccc; } .box:has(textarea:focus) { color: #700; } ${bare}`,
+  ['Text'],
+);
+await unseen(
+  'not by one without a width',
+  `.box { border: 0 solid #ccc; } .box:has(textarea:focus) { border-color: #700; } ${bare}`,
+  ['Text'],
+);
+await unseen(
+  'not by a ring on its own colour',
+  '.box button { background: #700; } .box button:focus { outline: 2px solid #700; outline-offset: -2px; }',
+  ['In 0'],
+);
+await unseen(
+  'by the same ring if it stands outside',
+  '.box button { background: #700; } .box button:focus { outline: 2px solid #700; outline-offset: 2px; }',
+  [],
+);
+
 const breaks = async (when: string, script: string): Promise<void> => {
   await test(`a page that breaks the look ${when} is named, and the walk ends there`, async (t) => {
     const browser = await startBrowser(t);

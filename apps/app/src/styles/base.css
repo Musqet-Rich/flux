@@ -8,6 +8,10 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* On every box that scrolls, as it is inherited. What is behind a bar shows through, so it fits everywhere. */
+:root {
+  scrollbar-color: var(--bar) transparent;
+}
 body {
   background: var(--bg);
   color: var(--fg);

@@ -242,9 +242,6 @@
   border: 1px solid var(--border);
   border-radius: 14px;
 }
-.edits:focus-within {
-  border-color: var(--accent);
-}
 .waits .acts {
   justify-content: flex-end;
 }
@@ -294,8 +291,20 @@
 .cbox.tall .field {
   flex-basis: 100%;
 }
-.cbox:focus-within {
+/* The border says that the keys go to the text. A button in the box has a ring of its own. */
+:is(.cbox, .edits):has(textarea:focus) {
   border-color: var(--accent);
+}
+.field textarea:focus-visible {
+  outline-style: none;
+}
+@media (forced-colors: active) {
+  /* All borders have one colour here, so it is a thicker one, drawn over the border and no larger. */
+  :is(.cbox, .edits):not(.drop):has(textarea:focus) {
+    border-color: Highlight;
+    outline: 3px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 .field {
   flex: 1;
@@ -331,6 +340,11 @@
   border-color: var(--accent);
   color: var(--accentfg);
   min-height: 44px;
+}
+/* On its own colour the ring would not be seen. */
+.btn.pri:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -5px;
 }
 .late {
   animation: appear 0s 1s both;

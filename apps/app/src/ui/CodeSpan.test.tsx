@@ -162,10 +162,16 @@ test('all the code of a message is one stop for Tab, and the arrows go through i
   expect(document.activeElement).toBe(codes[1]);
 });
 
-test('while a text is written there is always one stop', () => {
+// A message that is being written. Gives back how to show its text, which says what the stops are then.
+const written = (): ((text: string) => number[]) => {
   const page = mount(null);
   const root = createRoot(page);
-  const show = (text: string): number[] => {
+  onTestFinished(() => {
+    act(() => {
+      root.unmount();
+    });
+  });
+  return (text) => {
     act(() => {
       root.render(
         <CopySaid>
@@ -179,13 +185,20 @@ test('while a text is written there is always one stop', () => {
     });
     return stops([...page.querySelectorAll<HTMLElement>('code')]);
   };
+};
+
+test('while a text is written there is always one stop', () => {
+  const show = written();
   expect(show('`a` and `b` go')).toEqual([0, -1]);
   expect(show('`a` and `b` go\n\n`c` too')).toEqual([0, -1, -1]);
   expect(show('None, then `b` go\n\n`c` too')).toEqual([0, -1]);
   expect(show('None, then none\n\n`c` too')).toEqual([0]);
-  act(() => {
-    root.unmount();
-  });
+});
+
+test('the stop is not handed to code that goes at the same time', () => {
+  const show = written();
+  expect(show('`a` and `b` go\n\n`c` stays')).toEqual([0, -1, -1]);
+  expect(show('# None at all\n\n`c` stays')).toEqual([0]);
 });
 
 test('where nothing says what came of it, code is only code', () => {
