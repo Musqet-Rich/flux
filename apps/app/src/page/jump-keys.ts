@@ -21,7 +21,7 @@ const placeOf = (
 const isForBox = ({ target, key }: KeyboardEvent, box: Element): boolean =>
   target === box ||
   (target instanceof Element &&
-    target.matches(key === ' ' ? 'a, [tabindex]' : 'button, a, [tabindex]'));
+    target.matches(key === ' ' ? 'a, [tabindex]:not([role="button"])' : 'button, a, [tabindex]'));
 
 // The keys that scroll go through `box` in one go. A browser would glide, and stops half way
 // when `stayPut` puts something back in its place meanwhile. Gives back how to stop.

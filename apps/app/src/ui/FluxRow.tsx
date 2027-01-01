@@ -5,6 +5,7 @@ import type { ChatItem, FluxWhat } from '../chat/chat-item.ts';
 import type { Names } from '../chat/name-text.ts';
 import { wakeText } from '../chat/wake-text.ts';
 import { BroughtReports } from './BroughtReports.tsx';
+import { useWholeText } from '../hooks/useWholeText.ts';
 import type { ChatItemProps } from './chat-item-props.ts';
 import { FoldedRow } from './FoldedRow.tsx';
 import { LongText } from './LongText.tsx';
@@ -38,9 +39,12 @@ const hasMore = (item: Item): boolean => {
 };
 
 // What Flux told the agent, as one short row that opens.
-export const FluxRow = ({ item, names, read, parts, goal }: Props): ReactElement => (
-  <FoldedRow name={nameOf(item, names)} goal={goal}>
-    {item.kind === 'wake' ? <BroughtReports brings={item.brings} {...{ names, parts }} /> : null}
-    {hasMore(item) ? <LongText words={item.words} read={read} /> : null}
-  </FoldedRow>
-);
+export const FluxRow = ({ item, names, read, parts, goal }: Props): ReactElement => {
+  const whole = useWholeText(item.words, read);
+  return (
+    <FoldedRow name={nameOf(item, names)} goal={goal}>
+      {item.kind === 'wake' ? <BroughtReports brings={item.brings} {...{ names, parts }} /> : null}
+      {hasMore(item) ? <LongText whole={whole} /> : null}
+    </FoldedRow>
+  );
+};

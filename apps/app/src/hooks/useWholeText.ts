@@ -11,7 +11,13 @@ export interface WholeText {
   state: 'whole' | 'cut' | 'loading' | 'failed';
   code?: string | undefined;
   load: () => void;
+  // All of it, which may have to be loaded for that. What is shown stays as it is.
+  all: string | (() => Promise<string>);
 }
+
+// With the mark at the start that a file may have, as it was written.
+const decoded = async (read: ReadWhole, id: string): Promise<string> =>
+  new TextDecoder('utf-8', { ignoreBOM: true }).decode(await read(id));
 
 // A text, and all of it once the operator asks for that.
 export const useWholeText = ({ text, whole }: Words, read: ReadWhole): WholeText => {
@@ -21,13 +27,15 @@ export const useWholeText = ({ text, whole }: Words, read: ReadWhole): WholeText
   const load = async (id: string): Promise<void> => {
     setGot({ state: 'loading' });
     try {
-      setGot({ state: 'whole', text: new TextDecoder().decode(await read(id)) });
+      setGot({ state: 'whole', text: await decoded(read, id) });
     } catch (error) {
       setGot({ state: 'failed', code: error instanceof AskError ? error.code : 'unknown' });
     }
   };
+  const shown = got.text ?? text;
   return {
-    text: got.text ?? text,
+    text: shown,
+    all: whole === undefined || got.state === 'whole' ? shown : () => decoded(read, whole),
     state: got.state,
     code: got.code,
     load: () => {

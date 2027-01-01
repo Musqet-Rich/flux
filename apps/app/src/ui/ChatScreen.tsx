@@ -4,6 +4,7 @@ import type { FoundSession } from '../list/find-session.ts';
 import { describeSession } from '../list/describe-session.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { Chat } from './Chat.tsx';
+import { CopySaid } from './CopySaid.tsx';
 import { DetailsButton } from './DetailsButton.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 import { ScreenBar } from './ScreenBar.tsx';
@@ -68,7 +69,9 @@ export const ChatScreen = (props: Props): ReactElement => {
           of={found.row}
           instead={<p className="nothing">This session cannot be shown.</p>}
         >
-          <Chat key={found.row.session} {...{ parts, found, isShown, mode, released }} />
+          <CopySaid key={found.row.session}>
+            <Chat {...{ parts, found, isShown, mode, released }} />
+          </CopySaid>
         </ItemGuard>
       )}
     </>

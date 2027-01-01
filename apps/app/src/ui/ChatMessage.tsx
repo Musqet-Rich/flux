@@ -3,8 +3,8 @@ import type { ReactElement } from 'react';
 import type { ChatItem } from '../chat/chat-item.ts';
 import { stoppedText } from '../chat/stopped-text.ts';
 import type { ChatItemProps } from './chat-item-props.ts';
+import { AnswerMessage } from './AnswerMessage.tsx';
 import { FluxRow } from './FluxRow.tsx';
-import { LongText } from './LongText.tsx';
 import { ReportCard } from './ReportCard.tsx';
 import { SaidMessage } from './SaidMessage.tsx';
 import { SentLine } from './SentLine.tsx';
@@ -30,12 +30,7 @@ export const ChatMessage = (props: Props): ReactElement => {
     case 'sent':
       return <SentLine {...{ parts }} box={item.box} file={item.file} />;
     case 'answer':
-      return (
-        <div className="ag">
-          <span className="unseen">Agent:</span>
-          <LongText words={item.words} read={read} isFormatted />
-        </div>
-      );
+      return <AnswerMessage words={item.words} read={read} />;
     case 'report':
       return <ReportCard of="Report" report={item.report} isSaid={item.isSaid} />;
     case 'wake':

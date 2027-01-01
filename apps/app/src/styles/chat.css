@@ -65,6 +65,47 @@
   flex-direction: column;
   gap: 8px;
 }
+/* What can be done with a message. It takes some of the room between two messages, so they stand no
+   further apart than they must. */
+.does {
+  display: flex;
+  margin-top: 2px;
+  color: var(--muted);
+}
+/* Of the message and not of the row, as a message cuts off what stands over its edge. */
+.item:has(> .does) {
+  margin-bottom: -8px;
+}
+.me + .does {
+  align-self: flex-end;
+}
+.does .ico {
+  width: 32px;
+  height: 30px;
+}
+.does .icon {
+  width: 16px;
+  height: 16px;
+}
+/* Over everything, where something was copied. */
+.copied {
+  position: fixed;
+  z-index: 40;
+  inset: auto;
+  margin: 4px 0;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 0.86em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.copied.above {
+  transform: translateY(-100%);
+  margin: -4px 0;
+}
 .words {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

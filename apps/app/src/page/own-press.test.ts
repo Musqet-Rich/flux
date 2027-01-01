@@ -265,3 +265,22 @@ test('it is over with the chat', () => {
   tap(world, world.beside);
   expect(world.pressed).not.toHaveBeenCalled();
 });
+
+test.each([
+  [3, 1],
+  [6, 0],
+])('code that can be pressed is as a button is, but a drag of %i px is none', (way, times) => {
+  const world = start();
+  const code = document.createElement('code');
+  code.setAttribute('role', 'button');
+  code.dataset['code'] = '';
+  code.getBoundingClientRect = () => new DOMRect(0, 40, 100, 30);
+  world.row.append(code);
+  const pressed = vi.fn<() => void>();
+  code.addEventListener('click', pressed);
+  say(code, 'pointerdown');
+  code.getBoundingClientRect = () => new DOMRect(0, 120, 100, 30);
+  say(code, 'pointerup', { at: 80, x: 50 + way });
+  say(world.beside, 'click', { at: 100 });
+  expect(pressed).toHaveBeenCalledTimes(times);
+});

@@ -57,6 +57,16 @@
   background: var(--panel2);
   border-radius: 5px;
 }
+[data-code] {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ag [data-code]:hover {
+  box-shadow: 0 0 0 1px var(--border);
+}
+[data-code]:focus-visible {
+  outline-offset: 1px;
+}
 .ag a {
   color: inherit;
   text-decoration: underline;
