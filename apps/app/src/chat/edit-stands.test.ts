@@ -22,3 +22,16 @@ test('of one that came only in part it never seems that this is all', () => {
   expect(noteOf(cut)).toContain('now says: “The first words…” Save');
   expect(noteOf(cut, cut.text)).toContain('“The first words…”');
 });
+
+test('whoever makes a command of a message that answers another hears that the quote goes', () => {
+  const reply = {
+    entry: { log: 'box-box-box-box-box-01.run1', seq: 7 },
+    from: 'agent',
+    text: 'Done',
+  };
+  const goes = 'This is a command, so the quote goes once you save.';
+  expect(noteOf({ text: 'First', reply }, '/compact')).toContain(goes);
+  expect(noteOf({ text: 'Theirs', reply }, '/compact')).toContain(goes);
+  expect(noteOf({ text: 'First', reply })).not.toContain(goes);
+  expect(noteOf({ text: 'First' }, '/compact')).not.toContain(goes);
+});

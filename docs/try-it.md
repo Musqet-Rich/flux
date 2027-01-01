@@ -120,6 +120,8 @@ FLUXD_REPOS=/the/whole/path corepack pnpm start
 
 **While it works.** What you send reaches the agent as soon as it can read it, in the middle of its work. **Queue instead** lets the message wait for its turn. What waits can be changed, sent at once or removed. **Stop** ends the turn: below the text you see `Stopped`, and the next message goes on in the same chat. A message that the agent had not read by then is held until you write again or send it.
 
+**Answer an earlier message.** Press **Reply** below it, and write. The agent gets your words together with what you answer, and your message shows which one that was: a press on it leads back there. A command such as `/compact` goes alone.
+
 **Questions.** A session whose agent ends with a question comes to the top of the list, with the question in its row. Answer in the chat.
 
 **Details.** The button at the top right of a chat opens them. On a narrow screen they lie over the chat.

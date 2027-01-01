@@ -104,6 +104,21 @@ test('one that is too long with what goes beside it says so, sent or changed', (
   ]);
 });
 
+test('a box that is too old for a message with a quote is said to be, wherever that is said', () => {
+  const state = { state: 'refused', code: 'unsupported' } as const;
+  const reply = { entry: { log: 'box-box-box-box-box-01.run1', seq: 7 } };
+  const quoting = listed(
+    'a',
+    'session.send',
+    { message: { text: 'x', reply }, mode: 'steer' },
+    state,
+  );
+  const note = 'Not sent: its box is too old for quotes.';
+  expect(look([quoting]).sends[0]?.note).toBe(note);
+  expect(lostElsewhere([quoting], [], idOf('two'), at(50))).toMatchObject([{ note }]);
+  expect(look([message('b', state)]).sends[0]?.note).toBe('Not sent: its box is too old for this.');
+});
+
 test('one that is being withdrawn is not withdrawn twice', () => {
   const all = [
     message('a', { state: 'accepted' }),

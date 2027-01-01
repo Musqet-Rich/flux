@@ -2,7 +2,7 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 import type { OpenPage } from '../../test/OpenPage.tsx';
-import { made, result } from '../../test/hand-line.ts';
+import { box, made, result } from '../../test/hand-line.ts';
 import { idOf } from '../../test/made-row.ts';
 import { openChat as chat } from '../../test/open-chat.ts';
 
@@ -103,6 +103,44 @@ test('one that the agent was given meanwhile says so, and keeps what was typed',
   expect(one.page.querySelector('.queue')).toBeNull();
 });
 
+const reply = { entry: { log: `${box}.run1`, seq: 7 }, from: 'agent', text: 'All is done' };
+const stays = 'Send or remove what you are writing first.';
+const chosen = (one: OpenPage): unknown => one.parts.drafts.replyOf(open).now();
+
+test('what a message answers is shown while it is changed, and goes with its text to the box', () => {
+  const one = begin({ message: { text: 'First', reply } });
+  type(one, 'Second');
+  expect(queueText(one)).toContain('In reply to the agent: All is done');
+  becomes(one, { status: 'given', message: null }, []);
+  expect(queueText(one)).toContain('In reply to the agent: All is done');
+  one.click('Put it in the message box');
+  expect(one.parts.drafts.of(open).now()).toBe('Second');
+  expect(chosen(one)).toEqual(reply);
+  expect(one.page.querySelector('.queue')).toBeNull();
+});
+
+test('it stays where it is, and says so, while something else is written that answers another', () => {
+  const one = begin({ message: { text: 'First', reply } });
+  type(one, 'Second');
+  becomes(one, { status: 'given', message: null }, []);
+  one.box(() => {
+    one.parts.drafts.of(open).set('Mine');
+  });
+  expect(queueText(one)).not.toContain(stays);
+  one.click('Put it in the message box');
+  expect(queueText(one)).toContain(stays);
+  expect(field(one).value).toBe('Second');
+  expect(one.parts.drafts.of(open).now()).toBe('Mine');
+  expect(chosen(one)).toBeUndefined();
+  one.box(() => {
+    one.parts.drafts.of(open).set('');
+  });
+  expect(queueText(one)).not.toContain(stays);
+  one.click('Put it in the message box');
+  expect(one.parts.drafts.of(open).now()).toBe('Second');
+  expect(chosen(one)).toEqual(reply);
+});
+
 test('a change that came too late is told, once, and the text is still there', () => {
   const one = begin();
   type(one, 'Second');
@@ -200,13 +238,13 @@ test('a refusal does not take the operator out of the message box', () => {
   const one = begin();
   type(one, 'Second');
   one.click('Save');
-  const box = one.page.querySelector<HTMLTextAreaElement>('[aria-label="Message"]');
+  const message = one.page.querySelector<HTMLTextAreaElement>('[aria-label="Message"]');
   one.box(() => {
-    box?.focus();
+    message?.focus();
   });
   ends(one, 'refused', 'not_possible');
   expect(field(one).readOnly).toBe(false);
-  expect(document.activeElement).toBe(box);
+  expect(document.activeElement).toBe(message);
 });
 
 test('what is being changed stays on screen when the chat cannot be brought up to date', () => {

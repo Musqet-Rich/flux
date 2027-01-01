@@ -10,7 +10,7 @@ import { QueueList } from './QueueList.tsx';
 import { RunningTurn } from './RunningTurn.tsx';
 import { SendList } from './SendList.tsx';
 
-interface Props {
+export interface ChatColumnProps {
   parts: AppParts;
   shown: ChatView;
   found: FoundSession;
@@ -23,7 +23,7 @@ interface Props {
   cleared: () => void;
 }
 
-const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement | null => {
+const Older = ({ shown, parts }: Pick<ChatColumnProps, 'shown' | 'parts'>): ReactElement | null => {
   const { older, olderPage } = shown.view;
   if (!older) return null;
   const isFailed = olderPage === 'failed';
@@ -45,7 +45,7 @@ const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement |
 };
 
 // All that scrolls in a chat, from the oldest to what has not been read yet.
-export const ChatColumn = (props: Props): ReactElement => {
+export const ChatColumn = (props: ChatColumnProps): ReactElement => {
   const { parts, shown, found, released, read, answer, toBox, isClearing, cleared } = props;
   const { actions } = parts;
   const { view, text, items, names, running, out, late, choices } = shown;
@@ -87,7 +87,7 @@ export const ChatColumn = (props: Props): ReactElement => {
         </fieldset>
       )}
       <QueueList {...{ parts, session, box, shown, toBox }} />
-      <SendList {...{ session, out, actions, toBox, parts, box }} />
+      <SendList {...{ session, names, out, actions, toBox, parts, box }} />
       <ChatEnd {...{ parts, found, released, hasQueue, isClearing, cleared }} />
     </>
   );

@@ -30,7 +30,7 @@ export const ChatMessage = (props: Props): ReactElement => {
     case 'sent':
       return <SentLine {...{ parts }} box={item.box} file={item.file} />;
     case 'answer':
-      return <AnswerMessage words={item.words} read={read} />;
+      return <AnswerMessage {...{ item, read }} />;
     case 'report':
       return <ReportCard of="Report" report={item.report} isSaid={item.isSaid} />;
     case 'wake':

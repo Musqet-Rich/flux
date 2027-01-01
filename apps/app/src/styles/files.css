@@ -17,6 +17,46 @@
   align-self: center;
   text-align: end;
 }
+/* What a message answers: whom, and one line of it. */
+.reply {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 0 4px 9px;
+  border-left: 3px solid var(--muted);
+  border-radius: 0;
+}
+.reply > .ell {
+  max-width: 100%;
+}
+/* It leads nowhere any more, and its words still say what was answered. */
+.reply[aria-disabled='true'] {
+  opacity: 1;
+}
+button.reply {
+  min-height: 44px;
+  align-items: center;
+}
+.answers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 0 4px 9px;
+}
+.answers .reply {
+  flex: 1;
+}
+.answers .ico {
+  width: 44px;
+  height: 44px;
+}
+.answers output {
+  width: 100%;
+  color: var(--need);
+}
 /* Files are held over the page. */
 .cbox.drop {
   border-color: var(--accent);

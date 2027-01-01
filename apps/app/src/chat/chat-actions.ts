@@ -1,8 +1,9 @@
-import type { CommandArgs } from '@flux/protocol';
-import { commands } from '@flux/protocol';
+import type { CommandArgs, Message, Reply } from '@flux/protocol';
+import { commands, isAgentCommand } from '@flux/protocol';
 
 import type { Connection } from '../connection/connection.ts';
 import type { AttachedFiles } from '../files/attached-files.ts';
+import { bringBack } from './bring-back.ts';
 import { cutEnds } from './cut-ends.ts';
 import type { Deliveries } from './deliveries.ts';
 import type { Drafts } from './drafts.ts';
@@ -10,8 +11,11 @@ import type { Send } from './outbox.ts';
 import { whenDone } from './when-done.ts';
 
 export interface ChatActions {
-  // Whether there was anything to send.
+  // Whether there was anything to send. What it answers goes with it, but a command for the agent goes alone,
+  // and then that stays for the next message.
   send: (session: string, text: string, mode: 'steer' | 'queue') => boolean;
+  // The next message answers this one, in place of any other. Nothing: it answers none.
+  reply: (session: string, to?: Reply) => void;
   // One of the answers that the agent offers. What is written and attached stays for the next message.
   answer: (session: string, text: string, mode: 'steer' | 'queue') => void;
   stop: (session: string, turn: string) => void;
@@ -35,10 +39,11 @@ export interface ChatActions {
   withdraw: (session: string, send: string, files?: readonly string[]) => void;
   // `files`: of the message, if it was one. They need not go any further.
   dismiss: (command: string, files?: readonly string[]) => void;
-  // Puts a message that was not sent back in the message box, below what is there already.
-  writeAgain: (session: string, send: Pick<Send, 'id' | 'text' | 'files'>) => void;
+  // Puts a message that was not sent back in the message box, with what it answers and below what is there
+  // already. Says whether it did: if it does not fit there (`bring-back.ts`), all stays as it is.
+  writeAgain: (session: string, send: Pick<Send, 'id' | 'text' | 'files' | 'reply'>) => boolean;
   // Puts a text there in the same way.
-  writeOn: (session: string, text: string) => void;
+  writeOn: (session: string, text: string, reply: Reply | undefined) => boolean;
 }
 
 // What ends a message before the agent has it. Its files need not go any further then.
@@ -91,12 +96,39 @@ const changing = (
   };
 };
 
-// Below what is there already.
-const writeOn = (drafts: Drafts, session: string, text: string): void => {
-  const draft = drafts.of(session);
-  const before = draft.now();
-  draft.set([before, text].filter((one) => one.trim() !== '').join('\n'));
-};
+// Only the place is named, as the box takes the words from its own log. One that does not know of answers
+// would send the message without, and has to refuse it.
+const answering = (
+  text: string,
+  reply: Reply | undefined,
+): { more: Pick<Message, 'reply'>; needs: readonly string[] | undefined } =>
+  reply === undefined || isAgentCommand(text)
+    ? { more: {}, needs: undefined }
+    : { more: { reply: { entry: reply.entry } }, needs: ['reply'] };
+
+const sending = (
+  connection: Pick<Connection, 'command' | 'sessions'>,
+  drafts: Drafts,
+  deliveries: Pick<Deliveries, 'sending'>,
+  attached: Pick<AttachedFiles, 'of' | 'send' | 'clear'>,
+): Pick<ChatActions, 'send'> => ({
+  send: (session, text, mode) => {
+    const cut = cutEnds(text);
+    if (cut === '' && attached.of(session).now().length === 0) return false;
+    const owner = connection.sessions.now().sessions.find((one) => one.session === session)?.owner;
+    const files = attached.send(session, owner);
+    const chosen = drafts.replyOf(session);
+    const { more, needs } = answering(cut, chosen.now());
+    const message = { text: cut, ...(files.length > 0 && { attachments: files }), ...more };
+    deliveries.sending(connection.command('session.send', session, { message, mode }, needs));
+    if (needs !== undefined) chosen.set(undefined);
+    attached.clear(
+      session,
+      files.map(({ id }) => id),
+    );
+    return true;
+  },
+});
 
 // What the operator can do in a chat. What comes of it is in `connection.commands`, so nothing
 // here waits for an answer.
@@ -106,18 +138,9 @@ export const chatActions = (
   deliveries: Pick<Deliveries, 'sending' | 'withdrawing'>,
   attached: Pick<AttachedFiles, 'of' | 'send' | 'clear' | 'stop' | 'putBack'>,
 ): ChatActions => ({
-  send: (session, text, mode) => {
-    const cut = cutEnds(text);
-    if (cut === '' && attached.of(session).now().length === 0) return false;
-    const owner = connection.sessions.now().sessions.find((one) => one.session === session)?.owner;
-    const files = attached.send(session, owner);
-    const message = { text: cut, ...(files.length > 0 && { attachments: files }) };
-    deliveries.sending(connection.command('session.send', session, { message, mode }));
-    attached.clear(
-      session,
-      files.map(({ id }) => id),
-    );
-    return true;
+  ...sending(connection, drafts, deliveries, attached),
+  reply: (session, to) => {
+    drafts.replyOf(session).set(to);
   },
   answer: (session, text, mode) => {
     deliveries.sending(
@@ -138,15 +161,14 @@ export const chatActions = (
   },
   ...changing(connection),
   ...endings(connection, deliveries, attached),
-  writeAgain: (session, { id, text, files }) => {
-    writeOn(drafts, session, text);
+  writeAgain: (session, { id, text, files, reply }) => {
+    if (!bringBack.bring({ drafts, attached }, session, text, reply)) return false;
     attached.putBack(
       session,
       files.map((one) => one.id),
     );
     connection.dismiss(id);
+    return true;
   },
-  writeOn: (session, text) => {
-    writeOn(drafts, session, text);
-  },
+  writeOn: (session, text, reply) => bringBack.bring({ drafts, attached }, session, text, reply),
 });

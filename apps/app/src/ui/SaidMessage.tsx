@@ -7,6 +7,7 @@ import type { ChatItemProps } from './chat-item-props.ts';
 import { FileView } from './FileView.tsx';
 import { LongText } from './LongText.tsx';
 import { MessageRow } from './MessageRow.tsx';
+import { ReplyChip } from './ReplyChip.tsx';
 import { SenderLine } from './SenderLine.tsx';
 
 interface Props extends ChatItemProps {
@@ -18,7 +19,7 @@ const standing = { given: 'Given to the agent', read: 'Read by the agent' } as c
 // A message to the agent, from the operator, or an order from a session that leads it.
 export const SaidMessage = (props: Props): ReactElement => {
   const { item, session, names, read, parts, goal } = props;
-  const { from, words, files, isUnsure, stands, isToKnow, brings } = item;
+  const { from, words, files, isUnsure, stands, isToKnow, brings, reply } = item;
   // Of an agent it is formatted, and only in `.ag` do the styles for that hold.
   const isFormatted = typeof from === 'object';
   const whole = useWholeText(words, read);
@@ -27,6 +28,7 @@ export const SaidMessage = (props: Props): ReactElement => {
     <>
       <div className={from === 'operator' ? 'me' : 'them'}>
         <SenderLine {...{ from, names, parts }} />
+        {reply && <ReplyChip {...{ reply, names, parts }} />}
         {isToKnow ? <p className="small muted">Only to be known. It started no turn.</p> : null}
         {isFormatted && text !== null ? <div className="ag">{text}</div> : text}
         {files.map((file) => (
@@ -37,7 +39,7 @@ export const SaidMessage = (props: Props): ReactElement => {
         {stands === undefined ? null : <p className="small muted">{standing[stands]}</p>}
       </div>
       {/* What Flux said is for the agent alone. */}
-      {from === 'flux' ? null : <MessageRow whole={whole} />}
+      {from === 'flux' ? null : <MessageRow {...{ item, whole }} />}
     </>
   );
 };

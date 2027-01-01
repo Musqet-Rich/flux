@@ -38,7 +38,14 @@ test('a message that cannot be drawn leaves the others', () => {
     <ChatHistory
       items={items}
       late={nobody}
-      sought={{ now: none, watch: () => none, to: none, typed: none, drop: none }}
+      sought={{
+        now: none,
+        watch: () => none,
+        to: none,
+        typed: none,
+        drop: none,
+        isGone: () => false,
+      }}
       session="s"
       names={() => ({ title: undefined, role: undefined })}
       read={vi.fn<() => Promise<never>>()}

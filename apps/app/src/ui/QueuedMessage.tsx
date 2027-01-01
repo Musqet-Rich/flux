@@ -4,13 +4,15 @@ import type { ReactElement } from 'react';
 import type { ChatActions } from '../chat/chat-actions.ts';
 import { commandFacts } from '../chat/command-facts.ts';
 import type { Names } from '../chat/name-text.ts';
-import { nameText } from '../chat/name-text.ts';
 import type { Outbox } from '../chat/outbox.ts';
-import { senderOf } from '../chat/sender-of.ts';
+import { queuedNote } from '../chat/queued-note.ts';
+import type { ReplyChipProps } from './ReplyChip.tsx';
+import { ReplyChip } from './ReplyChip.tsx';
 import type { WaitingFilesProps } from './WaitingFiles.tsx';
 import { WaitingMessage } from './WaitingMessage.tsx';
 
 export interface QueuedProps extends Omit<WaitingFilesProps, 'files'> {
+  parts: WaitingFilesProps['parts'] & ReplyChipProps['parts'];
   session: string;
   item: QueueItem;
   names: Names;
@@ -20,23 +22,6 @@ export interface QueuedProps extends Omit<WaitingFilesProps, 'files'> {
   actions: Pick<ChatActions, 'sendNow' | 'remove'>;
   edit: () => void;
 }
-
-const whoOf = (item: QueueItem, names: Names): string => {
-  const sender = senderOf(item.from);
-  if (sender === 'operator') return '';
-  return ` From ${sender === 'flux' ? 'Flux' : nameText.text(sender, names)}.`;
-};
-
-const noteOf = (item: QueueItem, names: Names): string => {
-  const { status, mode, onlyToKnow } = item;
-  const who = whoOf(item, names);
-  if (onlyToKnow === true) {
-    return `Only to be known. It goes with the next message that starts a turn.${who}`;
-  }
-  const what = mode === 'steer' ? 'Steer' : 'Queued';
-  if (status === 'held') return `${what}. Held until you write or send it.${who}`;
-  return `${what}. ${mode === 'steer' ? 'Read as soon as it can be.' : 'Waits for its turn.'}${who}`;
-};
 
 const Button = ({ name, press }: { name: string; press: () => void }): ReactElement => (
   <button type="button" className="btn" onClick={press}>
@@ -51,10 +36,12 @@ export const QueuedMessage = (props: QueuedProps): ReactElement => {
   const isToKnow = onlyToKnow === true;
   const asked = out.asked(id);
   const files = message?.attachments ?? [];
-  const notes = [late.has(id) ? commandFacts.tooLate : undefined, noteOf(item, names), asked];
+  const reply = message?.reply;
+  const notes = [late.has(id) ? commandFacts.tooLate : undefined, queuedNote(item, names), asked];
   return (
     <WaitingMessage
       text={message?.text ?? ''}
+      reply={reply && <ReplyChip {...{ reply, names, parts }} />}
       files={{ files, parts, box }}
       isOperators={item.from === 'operator'}
       note={notes.filter((part) => part !== undefined).join(' ')}

@@ -57,8 +57,11 @@ test('one that is not in the chat is gone, and one that cannot be loaded is said
   // Whoever asks again means it.
   looked.to({ log, seq: 5 });
   expect(state(looked)).toBe('looking');
+  expect(looked.isGone({ log, seq: 5 })).toBe(false);
   line.page([made({ seq: 30 })], 60);
   expect(state(looked)).toBe('gone');
+  looked.drop();
+  expect([5, 30].map((seq) => looked.isGone({ log, seq }))).toEqual([true, false]);
 });
 
 test('it is let go with a word, and with the chat', () => {

@@ -13,7 +13,8 @@ import { QueuedMessage } from './QueuedMessage.tsx';
 import type { WaitingFilesProps } from './WaitingFiles.tsx';
 
 interface Props {
-  parts: Pick<AppParts, 'actions' | 'edits' | 'isTouch'> & WaitingFilesProps['parts'];
+  parts: Pick<AppParts, 'actions' | 'attached' | 'drafts' | 'edits' | 'isTouch' | 'sought'> &
+    WaitingFilesProps['parts'];
   session: string;
   // The box that is to have the files of its messages.
   box: string;
@@ -42,7 +43,7 @@ const Row = (props: RowProps): ReactElement => {
     >
       {edit === undefined ? null : (
         <EditMessage
-          {...{ edit, item, edits, actions, isTouch, toBox, isNew }}
+          {...{ edit, item, edits, parts, names, isTouch, toBox, isNew }}
           entries={view.entries}
           asked={out.asked(id)}
         />

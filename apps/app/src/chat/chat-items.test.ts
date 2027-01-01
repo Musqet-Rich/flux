@@ -173,3 +173,13 @@ test('a file that the agent gave stands where it was given', () => {
     { kind: 'sent', file: { id: 'f1', name: 'report.md' } },
   ]);
 });
+
+test('a message has with it what it answers, as its box has it', () => {
+  const reply = {
+    entry: { log: 'box-box-box-box-box-01.run1', seq: 7 },
+    from: 'agent',
+    text: 'Done',
+  };
+  const items = chatItems(madeEntries(said('m1', { reply }), said('m2')));
+  expect(items).toMatchObject([{ reply }, { reply: undefined }]);
+});

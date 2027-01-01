@@ -40,6 +40,7 @@ const publicNames = [
   'rcFormat',
   'readJson',
   'relayMessage',
+  'reply',
   'repoName',
   'requests',
   'roomPath',
