@@ -36,18 +36,29 @@ const listOf = (names: readonly string[]): string => names.map((one) => quotedNa
 const orNear = (near: readonly string[]): string =>
   near.length === 0 ? '' : ` Names like it: ${listOf(near)}.`;
 
+const notAll =
+  'Flux did not get through all folders where it looks for repos, so it may be there all the same.';
+const mayHang = 'If a folder gives no answer, it waits for that.';
+
 // Why no repo of this box can be said to be the one that is meant.
-const whyNone = (picked: Extract<Picked, { is: 'many' | 'none' }>): string =>
+const whyNone = (picked: Extract<Picked, { is: 'many' | 'none' }>, isCut: boolean): string =>
   picked.is === 'many'
     ? `More than one repo ends in that name: ${listOf(picked.names.slice(0, 5))}. Give the whole name.`
-    : `This box knows no repo of that name.${orNear(picked.near)} Give one of its own names, or the address of the remote to have it cloned.`;
+    : `${isCut ? `No repo of that name was found. ${notAll}` : 'This box knows no repo of that name.'}${orNear(picked.near)} Give one of its own names, ${isCut ? 'its full folder, ' : ''}or the address of the remote to have it cloned.`;
 
 // In the folder itself.
-const asItIs = (box: string, picked: Extract<Picked, { is: 'here' | 'elsewhere' }>): Where => {
+const asItIs = (
+  box: string,
+  picked: Extract<Picked, { is: 'here' | 'elsewhere' }>,
+  isCut: boolean,
+): Where => {
   const folder = picked.is === 'here' ? picked.one.folder : picked.repo.folder;
   if (typeof folder !== 'string') {
+    const near = orNear(picked.is === 'here' ? [] : picked.near);
     return {
-      refused: `This box does not have that repo yet.${orNear(picked.is === 'here' ? [] : picked.near)} Leave out "worktree", and it is cloned for the session.`,
+      refused: isCut
+        ? `That repo was not found. ${notAll}${near} Give its full folder. Or leave out "worktree": then Flux looks for it to the end, and clones it if it is not there. ${mayHang}`
+        : `This box does not have that repo yet.${near} Leave out "worktree", and it is cloned for the session.`,
     };
   }
   return {
@@ -63,6 +74,7 @@ const inWorktree = async (
   { check, log }: ToolPlace,
   picked: Extract<Picked, { is: 'here' | 'elsewhere' }>,
   branch: string | undefined,
+  isCut: boolean,
 ): Promise<Where> => {
   const repo = picked.is === 'here' ? picked.one.repo : picked.repo;
   try {
@@ -77,7 +89,9 @@ const inWorktree = async (
   }
   const clone =
     picked.is === 'elsewhere' && typeof repo.remote === 'string'
-      ? ' This box does not have the repo yet, so it is cloned first, which can take a while.'
+      ? isCut
+        ? ` The repo was not found. ${notAll} It is looked for to the end, and cloned if it is not there, which can take a while. ${mayHang}`
+        : ' This box does not have the repo yet, so it is cloned first, which can take a while.'
       : '';
   const from = branch === undefined ? 'the default branch' : `the branch ${quotedName(branch)}`;
   return {
@@ -107,7 +121,10 @@ export const openPlace = async (
   }
   if (typeof repo !== 'string' || repo.trim() === '') return { refused: noText };
   if (worktree === false && branch !== undefined) return { refused: isOthers };
-  const picked = pickRepo(await place.repos(), repo, repoGiven(place.box, repo));
-  if (picked.is === 'many' || picked.is === 'none') return { refused: whyNone(picked) };
-  return worktree === false ? asItIs(place.box, picked) : inWorktree(place, picked, branch);
+  const { repos, cut: isCut = false } = await place.repos();
+  const picked = pickRepo(repos, repo, repoGiven(place.box, repo));
+  if (picked.is === 'many' || picked.is === 'none') return { refused: whyNone(picked, isCut) };
+  return worktree === false
+    ? asItIs(place.box, picked, isCut)
+    : inWorktree(place, picked, branch, isCut);
 };

@@ -257,11 +257,18 @@ test('a list that fails is said, and can be asked for again', async () => {
   expect(() => one.button('Look for the repos again')).toThrow('there is no button');
 });
 
-test('a list that is cut or empty says so', async () => {
+test.each([
+  ['some', [web]],
+  ['none', []],
+])('a list that is cut says why, with %s in it', async (_, repos) => {
   const one = newScreen();
   features(one, home, 'Harbour');
-  await answers(one, [web], { cut: true });
-  expect(said(one)).toContain('There may be more repos than these.');
+  await answers(one, repos, { cut: true });
+  expect(said(one)).toContain('Flux did not get through all folders, so there may be repos that');
+  expect(said(one)).not.toContain('There is no repo');
+});
+
+test('a list that is empty says so', async () => {
   const none = await withRepos();
   expect(said(none)).toContain('There is no repo in the folder that Flux looks in on Harbour.');
 });

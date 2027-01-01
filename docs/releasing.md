@@ -203,7 +203,7 @@ curl -s --max-time 5 -o /dev/null -w '%{http_code}\n' wss://rc.fluxagent.me/v3/a
 **You see,** in this order:
 
 1. `fluxd <version> is installed and runs as a service.`
-2. `fluxd service status` finds all its programs. **Not tried yet.**
+2. `fluxd service status` finds all its programs.
 3. `fluxd pair` lets in your browser.
 4. An agent answers in a new session.
 

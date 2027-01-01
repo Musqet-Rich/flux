@@ -10,6 +10,8 @@ export interface HandRepos {
   readonly repos: SessionParts['repos'];
   // Those that the box knows.
   readonly known: BoxRepo[];
+  // From now on it did not get through all folders.
+  readonly cutShort: () => void;
   // All that a tool wanted to know of, and what it hears: nothing is wrong, unless the test says so.
   readonly checked: Pick<WorktreeWanted, 'repo' | 'branch'>[];
   readonly answerCheck: (answer: () => Promise<void>) => void;
@@ -85,6 +87,18 @@ const handCleans = (): Pick<HandRepos, 'askedClean' | 'answerClean'> & Pick<Repo
   };
 };
 
+const handList = (): Pick<HandRepos, 'known' | 'cutShort'> & Pick<Repos, 'list'> => {
+  const known: BoxRepo[] = [];
+  let cut = false;
+  return {
+    known,
+    cutShort: () => {
+      cut = true;
+    },
+    list: () => Promise.resolve({ repos: known, ...(cut && { cut }) }),
+  };
+};
+
 // Makes no worktree, and waits until the test says what came of each.
 export const handRepos = (): HandRepos => {
   const asked: WorktreeWanted[] = [];
@@ -94,19 +108,19 @@ export const handRepos = (): HandRepos => {
   const { isClean, ...cleans } = handCleans();
   const { leaving, ...looks } = handLooks();
   const gone = new Set<string>();
-  const known: BoxRepo[] = [];
+  const { list, ...those } = handList();
   return {
     asked,
     checked,
     ...cleans,
     ...looks,
     gone,
-    known,
+    ...those,
     answerCheck: (next) => {
       answer = next;
     },
     repos: {
-      list: () => Promise.resolve({ repos: known }),
+      list,
       isGone: (folder) => gone.has(folder),
       isClean,
       finish: () => Promise.resolve(),

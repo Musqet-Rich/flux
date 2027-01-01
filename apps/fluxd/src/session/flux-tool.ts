@@ -1,4 +1,4 @@
-import type { BoxRepo, CommandName, TeamRole } from '@flux/protocol';
+import type { CommandName, TeamRole } from '@flux/protocol';
 
 import type { AgentTool, ToolAnswer } from '../agent/agent.ts';
 import type { GivenFile } from '../files/copy-in.ts';
@@ -37,8 +37,8 @@ export interface ToolPlace {
   readonly agents: readonly string[];
   // Those of them that do not say which pull requests they opened.
   readonly silentOnRequests: readonly string[];
-  // The repos that this box knows, looked for anew.
-  readonly repos: () => Promise<readonly BoxRepo[]>;
+  // The repos that this box knows, looked for anew. `cut`: there may be more.
+  readonly repos: SessionParts['repos']['list'];
   // Has things done as this session, each once for this call of the tool, by its name and its place among
   // those to the same session or box. Gives back the id of each command and what came of it, in their
   // order. No result: it is not done yet, `within` so many milliseconds, or a few seconds if that is left

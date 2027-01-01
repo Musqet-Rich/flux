@@ -75,6 +75,27 @@ For one more device, open **Settings**, **Devices**, **Add a device** in a brows
 
 **If you see "Flux can't pair with this browser" or "Flux can't pair with this device",** that browser loses the key that Flux needs, and Flux lets it in nowhere. Nothing on your side is broken. Install a software update if there is one, or use another browser or device. Safari on a Mac is known for it. **iPhone is untested.**
 
+## Choose the folder with your repos
+
+Flux looks for your repos in your home folder, up to four levels down, and puts a repo that it clones there too. On a Mac it does not look in Documents, Desktop, Downloads and the like. If your repos are there, choose that folder; your Mac then asks about it, and the answer must be **Allow**.
+
+To have Flux use another folder, type this on a Mac, with the whole path of yours. Flux then looks in that folder only, so choose one that has all your repos in it:
+
+```sh
+export FLUXD_REPOS="/the/whole/path"
+fluxd service install
+```
+
+Both lines in the same terminal window, and not in a session of an agent. **The service starts again, so turns that run now are cut off.**
+
+The folder stays until you set another one or remove the service, also if you type `fluxd service install` again without the first line. To go back to your home folder, set it: `export FLUXD_REPOS="$HOME"`. Leaving it out changes nothing.
+
+On Linux, type the first line and then start `fluxd` in the same window, each time.
+
+**If your Mac asks whether a program such as `node` may use files on a network volume or another disk,** Flux, or something that an agent runs, wants to read there. If your repos are not on that drive, **Don't Allow** is fine, and everything else works. Flux does not look for repos on other drives that are in your home folder. They are found only if you choose their folder as above, and then the answer must be **Allow**. The same holds if the folder with your repos, such as `~/code`, is a volume of its own: choose it as above, or Flux takes the repos in it for missing and may clone them again.
+
+**If a repo is missing that keeps its own files elsewhere,** as after `git clone --separate-git-dir`: in the home folder of a Mac, Flux does not follow its `.git` file out of that folder, to another drive, or into a folder that your Mac asks you about, such as Documents. So it takes the repo for missing and may clone it again. Choose the folder that the repo is in as above, and Flux finds it.
+
 ## Update
 
 Flux updates only when you ask for it.
