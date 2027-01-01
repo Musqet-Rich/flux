@@ -28,3 +28,26 @@ test.each(['bg', 'panel', 'panel2'])(
     expect(between(bars[1], grounds[1])).toBeGreaterThanOrEqual(3);
   },
 );
+
+// A message of the operator stands on --panel2, and what would not be seen on that stands on --bg there.
+test.each([
+  ['words, links and what a list says', 'fg', 'panel2', 4.5],
+  ['a quote, and the site behind a link', 'muted', 'panel2', 4.5],
+  ['code, and the head of a table', 'fg', 'bg', 4.5],
+  ['the site behind a link in the head of a table, and the language of code', 'muted', 'bg', 4.5],
+  ['the mark of a hidden character', 'warn', 'bg', 4.5],
+  ['the line beside a quote, and a line across', 'bar', 'panel2', 3],
+])('in a message of the operator %s can be seen, light and dark', (_what, front, ground, least) => {
+  const [fronts, grounds] = [coloursOf(front), coloursOf(ground)];
+  expect(between(fronts[0], grounds[0])).toBeGreaterThanOrEqual(least);
+  expect(between(fronts[1], grounds[1])).toBeGreaterThanOrEqual(least);
+});
+
+const chat = readFileSync(new URL('../apps/app/src/styles/chat.css', import.meta.url), 'utf8');
+
+test('a message of the operator has these grounds', () => {
+  const own = /^\.me \{[^}]*\}/mu.exec(chat)?.[0];
+  expect(own).toContain('background: var(--panel2);');
+  expect(own).toContain('--ground: var(--bg);');
+  expect(own).toContain('--line: var(--bar);');
+});

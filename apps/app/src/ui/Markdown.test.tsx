@@ -114,13 +114,16 @@ test('while a text is written, what is above its end stays the same', () => {
   });
 });
 
-test('in a chat the reply is formatted, and what the operator wrote is not', () => {
+test('in a chat what the operator wrote is formatted like the reply', () => {
   const text = '1. **a**\n\n---\n[b](https://example.invalid/)';
   const { page } = openChat({}, [
     ['msg.user', { id: 'message-1', turn: 't1', from: 'operator', text, attachments: [] }],
     ['msg.agent', { turn: 't1', text }],
   ]);
-  expect(page.querySelector('.me .words')?.textContent).toBe(text);
-  expect(page.querySelectorAll('.me :is(ol, strong, hr)')).toHaveLength(0);
-  expect(page.querySelectorAll('.ag :is(ol, strong, hr)')).toHaveLength(3);
+  const [mine, its] = [...page.querySelectorAll('.ag')].map(({ innerHTML }) => innerHTML);
+  // Only an item of theirs has the number that was typed.
+  expect(mine?.replace(' value="1"', '')).toBe(
+    its?.replace('<span class="unseen">Agent:</span>', ''),
+  );
+  expect(page.querySelectorAll('.me :is(ol, strong, hr)')).toHaveLength(3);
 });

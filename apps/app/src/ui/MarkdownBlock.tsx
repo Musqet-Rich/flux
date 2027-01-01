@@ -15,15 +15,18 @@ const Blocks = ({ of }: { of: readonly Block[] }): ReactElement => (
   </>
 );
 
-const List = ({ start, items }: Omit<Extract<Block, { kind: 'list' }>, 'kind'>): ReactElement => {
+type ListProps = Omit<Extract<Block, { kind: 'list' }>, 'kind'>;
+
+const List = ({ start, numbers, items }: ListProps): ReactElement => {
   const inside = items.map((item, at) => (
     // oxlint-disable-next-line react/no-array-index-key
-    <li key={at}>
+    <li key={at} value={numbers?.[at]}>
       <Blocks of={item} />
     </li>
   ));
   if (start === undefined) return <ul>{inside}</ul>;
-  const digits = String(start + items.length - 1).length;
+  // Room for the longest number.
+  const digits = String(Math.max(...(numbers ?? [start + items.length - 1]))).length;
   return (
     <ol start={start} style={{ paddingInlineStart: `${String(digits + 1.5)}ch` }}>
       {inside}
@@ -52,7 +55,7 @@ export const MarkdownBlock = ({ block }: { block: Block }): ReactElement => {
     case 'code':
       return <CodeBlock language={block.language} text={block.text} />;
     case 'list':
-      return <List start={block.start} items={block.items} />;
+      return <List start={block.start} numbers={block.numbers} items={block.items} />;
     case 'table':
       return <MarkdownTable head={block.head} rows={block.rows} />;
     case 'quote':

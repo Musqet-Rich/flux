@@ -1,4 +1,4 @@
-/* What an agent writes. Code and tables scroll by themselves, so the page never does. */
+/* What an agent or a person writes. Code and tables scroll by themselves, so the page never does. */
 .ag > * {
   min-width: 0;
   max-width: 100%;
@@ -21,7 +21,7 @@
   width: 100%;
   margin: 8px 0;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line, var(--border));
 }
 .ag :is(ul, ol) {
   margin: 0;
@@ -45,7 +45,7 @@
   gap: 8px;
   margin: 0;
   padding-inline-start: 12px;
-  border-inline-start: 3px solid var(--border);
+  border-inline-start: 3px solid var(--line, var(--border));
   color: var(--muted);
 }
 .ag blockquote > * {
@@ -54,7 +54,7 @@
 .ag :is(.words, td, th) code {
   padding: 1px 4px;
   font: 0.9em var(--code);
-  background: var(--panel2);
+  background: var(--ground, var(--panel2));
   border-radius: 5px;
 }
 [data-code] {
@@ -116,7 +116,7 @@
   overflow-wrap: break-word;
 }
 .wide th {
-  background: var(--panel2);
+  background: var(--ground, var(--panel2));
 }
 .wide .to-left {
   text-align: left;

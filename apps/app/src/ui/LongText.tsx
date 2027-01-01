@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 
+import type { Writer } from '../chat/markdown-tree.ts';
 import { reasonOf } from '../chat/reason-of.ts';
 import type { WholeText } from '../hooks/useWholeText.ts';
 import { Markdown } from './Markdown.tsx';
@@ -8,14 +9,14 @@ import { PlainText } from './PlainText.tsx';
 // A text that may have been too long for an entry. The rest comes when it is asked for.
 export const LongText = ({
   whole: { text, state, code, load },
-  isFormatted = false,
+  by,
 }: {
   whole: WholeText;
-  // It is an agent's. A person's is shown letter for letter.
-  isFormatted?: boolean;
+  // Flux's own words have none, and are shown letter for letter.
+  by?: Writer;
 }): ReactElement => (
   <>
-    {isFormatted ? <Markdown text={text} /> : <PlainText text={text} />}
+    {by === undefined ? <PlainText text={text} /> : <Markdown {...{ text, by }} />}
     {state === 'whole' ? null : (
       <p className="more small muted">
         <output>

@@ -62,9 +62,9 @@ const answers = async (page: Page, text: string): Promise<void> => {
 // has no name before it yet and does not count. None may be left of it, or it would stand there twice.
 // What Flux told the agent counts once its row is open.
 const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
-  const all = '.me:not(.words), .ag:has(> .unseen), .fact, .act > .within';
+  const all = '.me:not(.waits .me), .ag:has(> .unseen), .fact, .act > .within';
   await page.texts(all, atLeast);
-  await page.lacks('.msgs .ag:not(:has(> .unseen))');
+  await page.lacks('.msgs .ag:not(:has(> .unseen), .me .ag)');
   // In place of a picture that is on its way. Before the messages are there, nothing says it yet.
   await page.hides('Loading');
   const shown = await page.texts(all, atLeast);
@@ -85,7 +85,7 @@ const startInRepo = async (page: Page, repo: string, text: string): Promise<void
   await page.shut('Repo:');
   await page.press('Start');
   // Before the first turn begins it is called finished for a moment too.
-  await page.texts('.ag', 1);
+  await page.texts('.ag:not(.me .ag)', 1);
   // Of this chat alone: the list says it of others too.
   await page.shows('Finished. Nothing more to do here?');
 };

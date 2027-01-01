@@ -34,6 +34,9 @@
   align-self: flex-end;
   max-width: 85%;
   background: var(--panel2);
+  /* What stands on --panel2 elsewhere, and the lines, would not be seen on it. */
+  --ground: var(--bg);
+  --line: var(--bar);
   border-radius: 14px 14px 4px;
   padding: 9px 13px;
   display: flex;
@@ -212,6 +215,8 @@
 }
 .queue {
   display: grid;
+  /* No wider than the chat, whatever wide thing is in it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .waits {
@@ -223,6 +228,8 @@
 /* Not in the chat yet, so only its outline. */
 .waits .me {
   background: none;
+  --ground: var(--panel2);
+  --line: var(--border);
   border: 1px dashed var(--muted);
   max-height: 12em;
   overflow-y: auto;

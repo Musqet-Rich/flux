@@ -1,0 +1,21 @@
+// Pieces that make a text slow to read if there are very many of them, each with its name. Not a test itself.
+export const hostileTexts: [name: string, piece: string][] = [
+  ['emphasis', '(*1. '],
+  ['addresses', 'www.*'],
+  ['both', "'**1. |"],
+  ['addresses and emphasis', '_www.'],
+  ['a long line', 'word '],
+  ['one word', 'a'],
+  ['brackets', '['],
+  ['links', '[a]('],
+  ['items', '- '],
+  ['numbers', '1. '],
+  ['code', '`'],
+  ['blanks', ' '],
+  ['lines', '- a\n'],
+  ['open tags', '<a '],
+  ['marks', '*'],
+  ['code that is not closed', '```-!\\'],
+  ['brackets that are not closed', '[\\'],
+  ['lists in lists', '* * '],
+];

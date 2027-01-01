@@ -1,3 +1,7 @@
+// Who wrote a text. An agent writes Markdown, and a person types for the eye: each line they ended stays
+// one, and no text becomes a heading by what is typed below it.
+export type Writer = 'agent' | 'person';
+
 // What a formatted message is made of. Text in it is only ever text, HTML too.
 export type Inline =
   | { kind: 'text' | 'code'; text: string }
@@ -17,7 +21,13 @@ export type Block =
   | { kind: 'heading'; depth: number; inside: readonly Inline[] }
   | { kind: 'code'; language: string; text: string }
   // `start`: the number of the first item, if they have numbers.
-  | { kind: 'list'; start: number | undefined; items: readonly (readonly Block[])[] }
+  // `numbers`: that of each item, if a person typed them. Without it they count up from there.
+  | {
+      kind: 'list';
+      start: number | undefined;
+      numbers?: readonly number[] | undefined;
+      items: readonly (readonly Block[])[];
+    }
   | { kind: 'table'; head: readonly Cell[]; rows: readonly (readonly Cell[])[] }
   | { kind: 'quote'; inside: readonly Block[] }
   | { kind: 'divider' };
