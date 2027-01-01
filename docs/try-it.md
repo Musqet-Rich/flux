@@ -133,7 +133,7 @@ FLUXD_REPOS=/the/whole/path corepack pnpm start
 
 They open on the part that you looked at last.
 
-**The list.** **⋯** in a row, or a drag, puts a session elsewhere, settles it, snoozes it, or deletes it. A deleted one can be brought back for 7 days, from **Recently deleted** at the end of the list. After that it is erased. The session that you have open keeps its place in the list until you open another or put it somewhere yourself, also when it begins to work. The numbers beside the headings say where it really stands.
+**The list.** **⋯** in a row puts a session elsewhere, renames it, settles it, snoozes it, or deletes it. A drag puts it elsewhere too. A deleted one can be brought back for 7 days, from **Recently deleted** at the end of the list. After that it is erased. The session that you have open keeps its place in the list, also when it begins to work, until you open another or put it somewhere yourself. Only if it needs you does it go to **Needs you**, and back once you have answered. The number beside a heading is the number of rows below it.
 
 **Search,** above the list, finds sessions, words in chats, and the pages of the settings by their names. A message that you pick opens where it stands in the chat.
 
@@ -234,7 +234,6 @@ If Flux had to leave a worktree and you have deleted it here, type `git worktree
 - An agent can send you a file that git ignores, but not one whose name says that it holds secrets.
 - After a reload, a change that waits for a sleeping computer is not shown. It is not lost.
 - Videos and sound are not played in the page. Save them.
-- The title of a session cannot be changed yet.
 
 **Notifications**
 
