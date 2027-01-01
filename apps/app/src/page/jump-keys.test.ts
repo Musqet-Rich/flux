@@ -97,3 +97,14 @@ test('it hears nothing after it was stopped', () => {
   press('End');
   expect(box.scrollTop).toBe(-700);
 });
+
+test('Space on code that can be pressed is not for the chat', () => {
+  const { box } = start();
+  const code = document.createElement('code');
+  code.setAttribute('role', 'button');
+  code.tabIndex = 0;
+  box.append(code);
+  const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+  expect(code.dispatchEvent(space)).toBe(true);
+  expect(box.scrollTop).toBe(-700);
+});

@@ -52,7 +52,9 @@ export const ownPress = (column: Element): (() => void) => {
     drop();
     if (!(event instanceof PointerEvent) || !event.isPrimary || event.button !== 0) return;
     const button =
-      event.target instanceof Element ? event.target.closest<HTMLElement>('button, a') : null;
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>('button, a, [role="button"]')
+        : null;
     if (button === null || !column.contains(button) || isOff(button)) return;
     const place = button.getBoundingClientRect();
     press = { button, about: aboutIn(column, button), place, down: event };

@@ -73,6 +73,16 @@
     width: 44px;
     height: 44px;
   }
+  .does {
+    margin-top: 0;
+  }
+  .item:has(> .does) {
+    margin-bottom: -12px;
+  }
+  .does .ico {
+    width: 44px;
+    height: 44px;
+  }
   .gh > button,
   .team,
   .act > button {

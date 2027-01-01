@@ -21,6 +21,7 @@ const drawings = {
   phone: 'M7 3h10v18H7zM11 18h2',
   cross: 'M6 6l12 12M18 6L6 18',
   warning: 'M12 3.5L2.5 20h19zM12 10v4.5M12 17.2h.01',
+  copy: 'M9 9h11v11H9zM5.5 15H4V4h11v1.5',
   clip: 'M19 11l-7.5 7.5a4.5 4.5 0 0 1-6.4-6.4L13 4.3a3 3 0 0 1 4.2 4.2L9.5 16.2a1.5 1.5 0 0 1-2.1-2.1L14 7.5',
 } as const;
 
