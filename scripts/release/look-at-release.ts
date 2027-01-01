@@ -8,6 +8,8 @@ import { releaseNotes } from './release-notes.ts';
 
 export interface PublicRelease extends Tagged {
   readonly built: TaggedBuild;
+  // What was written for this version.
+  readonly text: string;
   // `trustedKeys`, as PEM. A test gives its own.
   readonly trusted: readonly string[];
   // What to say if this is not the Node that the workflow builds with, and nothing has shown yet
@@ -47,10 +49,13 @@ const checkFiles = ({ github, tag, built, trusted }: PublicRelease): void => {
 };
 
 // The image that the notes name, if they are word for word what the signer writes.
-const checkNotes = ({ github, tag, commit, built }: PublicRelease, expected?: string): string => {
+const checkNotes = (
+  { github, tag, commit, built, text }: PublicRelease,
+  expected?: string,
+): string => {
   const notes = github.notes(tag);
   const image = expected ?? releaseNotes.imageIn(notes);
-  if (image === undefined || notes !== releaseNotes.write(commit, image, built)) {
+  if (image === undefined || notes !== releaseNotes.write(commit, image, built, text)) {
     throw new BuildError(
       `The notes of ${tag} were changed, and they name the image to run and the hash of install.sh. They are now:\n${notes}`,
     );

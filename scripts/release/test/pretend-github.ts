@@ -32,21 +32,26 @@ export interface PretendGitHub extends GitHub {
   readonly done: string[];
   // Runs right before or after this is done there. If it throws, that is what the signer gets, so
   // something can be done and be reported as failed.
-  at: (moment: `${'before' | 'after'} ${'upload' | 'publish'}`, change: () => unknown) => void;
+  at: (
+    moment: `${'before' | 'after'} ${'upload' | 'describe' | 'publish'}`,
+    change: () => unknown,
+  ) => void;
 }
+
+const atFirst = (): PretendGitHub['state'] => ({
+  commit: tagged.commit,
+  onV3: true,
+  bad: [],
+  releases: [{ draft: true, prerelease: true }],
+  latest: 'v2.0.4',
+  words: undefined,
+  image: `ghcr.io/flux/relay@sha256:${'a'.repeat(64)}`,
+});
 
 // A draft at GitHub as the workflow makes it, in memory.
 const github = (): PretendGitHub => {
   const assets = new Map([...files, ['manifest.json', makeManifest(toMake)] as const]);
-  const state: PretendGitHub['state'] = {
-    commit: tagged.commit,
-    onV3: true,
-    bad: [],
-    releases: [{ draft: true, prerelease: true }],
-    latest: 'v2.0.4',
-    words: undefined,
-    image: `ghcr.io/flux/relay@sha256:${'a'.repeat(64)}`,
-  };
+  const state = atFirst();
   const done: string[] = [];
   const changes = new Map<string, () => unknown>();
   const doing = (what: string, change: () => void): void => {
@@ -76,10 +81,14 @@ const github = (): PretendGitHub => {
         assets.set(name, bytes);
       });
     },
-    publish: (_tag, words) => {
+    describe: (_tag, words) => {
+      doing('describe', () => {
+        state.words = words;
+      });
+    },
+    publish: () => {
       doing('publish', () => {
         state.releases = [{ draft: false, prerelease: true }];
-        state.words = words;
       });
     },
   };

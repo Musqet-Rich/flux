@@ -5,7 +5,7 @@ import { atWork } from './at-work.ts';
 import { candidates } from './candidates.ts';
 import { type PersonOnMac, runsSecond } from './person-on-mac.ts';
 
-// The line of our page where a service runs already, and taking it all away.
+// The line in the notes of a release where a service runs already, and taking it all away.
 
 const { second } = candidates;
 
@@ -14,7 +14,7 @@ export const mend = async (person: PersonOnMac): Promise<void> => {
   const { type, damage, installed, page } = person;
   const before = await pidOf(installed);
   damage(second);
-  await type(candidates.lineFor(second, '--keep-box'));
+  await type(candidates.lineFor(person.world, second, '--keep-box'));
   await pidOf(installed, before);
   await runsSecond(person);
   await atWork.says(page, 'after it was mended');
@@ -34,7 +34,7 @@ const remove = async ({ type, left, installed }: PersonOnMac): Promise<string> =
 export const removeAndInstall = async (person: PersonOnMac): Promise<void> => {
   const { type, installed, page } = person;
   assert.match(await remove(person), /^fluxd is removed\.\nThe box is still in /u);
-  await type(candidates.lineFor(second, '--keep-box'));
+  await type(candidates.lineFor(person.world, second, '--keep-box'));
   await pidOf(installed);
   await atWork.says(page, 'after a new installation');
   await remove(person);

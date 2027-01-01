@@ -19,13 +19,13 @@ export interface PersonOnMac extends NewMac {
   readonly page: Page;
 }
 
-// Installs the first version by the line of the page, lets in a browser and begins a session.
+// Installs the first version by the line in its notes, lets in a browser and begins a session.
 export const arriveOnMac = async (t: TestContext, world: World): Promise<PersonOnMac> => {
   await publish(t, world, first);
   const mac = newMac(t, world);
   assert.deepEqual(mac.left(), []);
   assert.match(
-    await mac.type(candidates.lineFor(first)),
+    await mac.type(candidates.lineFor(world, first)),
     /fluxd 3\.0\.0-rc\.901 is installed and runs as a service\./u,
   );
   await pidOf(mac.installed);

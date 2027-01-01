@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -8,10 +8,13 @@ import { checkTag } from './check-tag.ts';
 
 let folder = '';
 
+const notes = (): string => join(folder, 'scripts/release/notes');
+
 const git = (...args: readonly string[]): string => gitIn(folder, ...args).trim();
 
 const commit = async (version: string): Promise<void> => {
   await writeFile(join(folder, 'package.json'), JSON.stringify({ name: 'flux', version }));
+  await writeFile(join(notes(), `${version}.md`), `${version} is new.`);
   git('add', '-A');
   git('commit', '-q', '--allow-empty', '--date', '2026-01-01T00:00:00Z', '-m', version);
 };
@@ -21,6 +24,7 @@ const push = (): string => git('update-ref', 'refs/remotes/origin/v3', 'HEAD');
 
 beforeEach(async () => {
   folder = await realpath(await mkdtemp(join(tmpdir(), 'flux3-tag-')));
+  await mkdir(notes(), { recursive: true });
   git('init', '-q', '-b', 'v3');
   git('config', 'user.name', 'x');
   git('config', 'user.email', 'x@example.invalid');
@@ -85,4 +89,13 @@ test('a commit that is only on a branch is refused', async () => {
   await commit('3.0.0-rc.2');
   git('tag', 'v3.0.0-rc.2');
   expect(() => checkTag(folder, 'v3.0.0-rc.2')).toThrow('is not on v3.');
+});
+
+test('a version without notes of its own is refused, though the one before has some', async () => {
+  await commit('3.0.0-rc.2');
+  git('rm', '-q', 'scripts/release/notes/3.0.0-rc.2.md');
+  git('commit', '-q', '-m', 'without');
+  push();
+  git('tag', 'v3.0.0-rc.2');
+  expect(() => checkTag(folder, 'v3.0.0-rc.2')).toThrow('There are no notes for 3.0.0-rc.2.');
 });

@@ -5,6 +5,7 @@ import type { TestContext } from 'node:test';
 import { buildTagged } from '../../../scripts/release/build-tagged.ts';
 import { connectGitHub } from '../../../scripts/release/connect-github.ts';
 import type { SigningOptions } from '../../../scripts/release/sign-release.ts';
+import { versionNotes } from '../../../scripts/release/version-notes.ts';
 import type { RehearsedImage } from './image.ts';
 import { pretendGh } from './pretend-gh.ts';
 import type { World } from './releasing.ts';
@@ -37,6 +38,7 @@ export const signing = (
     commit,
     github: connectGitHub(work),
     build: () => buildTagged(signer, tag),
+    text: versionNotes(signer, tag.slice(1)),
     image: (build, digest) => image.check(signer, build, digest),
     askVersion: () => Promise.resolve(tag.slice(1)),
     key: () => versions.key,

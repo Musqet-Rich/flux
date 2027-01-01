@@ -66,7 +66,11 @@ test.each<[string, (github: GitHub) => unknown, string]>([
     `${api}/releases?per_page=100 --paginate --jq .[] | select(.tag_name == "${tag}") | [.draft, .prerelease] | @tsv`,
   ],
   ['latest', (github) => github.latest(), `${api}/releases/latest --jq .tag_name`],
-  ['notes', (github) => github.notes(tag), `${api}/releases/tags/${tag} --jq .body`],
+  [
+    'notes',
+    (github) => github.notes(tag),
+    `${api}/releases?per_page=100 --paginate --jq .[] | select(.tag_name == "${tag}") | .body`,
+  ],
   ['load', (github) => github.load(tag), `release download ${tag} ${repo} --dir WORK/loaded-X`],
   [
     'upload',
@@ -83,11 +87,18 @@ test.each<[string, (github: GitHub) => unknown, string]>([
     `release upload ${tag} ${repo} WORK/upload-X/manifest.json.sig --clobber`,
   ],
   [
+    'describe',
+    (github) => {
+      github.describe(tag, { title: 'The title', notes: 'The notes' });
+    },
+    `release edit ${tag} ${repo} --verify-tag --title The title --notes The notes`,
+  ],
+  [
     'publish',
     (github) => {
-      github.publish(tag, { title: 'The title', notes: 'The notes' });
+      github.publish(tag);
     },
-    `release edit ${tag} ${repo} ${marks} --title The title --notes The notes`,
+    `release edit ${tag} ${repo} ${marks}`,
   ],
 ])('%s is asked in these words, from a folder that is no checkout', async (_, ask, words) => {
   await writeFile(at('assets/fluxd.mjs'), 'x');

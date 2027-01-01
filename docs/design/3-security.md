@@ -325,7 +325,7 @@ At each release a check clicks through the demo. It fails if anything but the pa
 
 ### 3.10 Installing fluxd
 
-One line loads `install.sh` from the release at GitHub and runs it at once ([install.md](../install.md)). The script holds the keys that a release is signed with, and takes only the very version that it belongs to: signature, hashes and sizes, as an update does (ADR 0069).
+One line loads `install.sh` from the release at GitHub and runs it at once ([guide.md](../guide.md#install)). The script holds the keys that a release is signed with, and takes only the very version that it belongs to: signature, hashes and sizes, as an update does (ADR 0069).
 
 **The script cannot prove itself.** Whoever can put another `install.sh` in its place, at GitHub or in the account that publishes there, can put other keys into it, or anything else, and it runs with all that the user can do. The signature does not help here, as it is the script that checks it. The first installation trusts GitHub and the encryption of the connection. Every update after it trusts only the keys that the installed fluxd has.
 

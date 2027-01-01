@@ -8,7 +8,7 @@ import { releasing } from './test/rehearsal/releasing.ts';
 import { updateInTurn, wayBack } from './test/rehearsal/update-on-mac.ts';
 
 // The part of the rehearsal that needs launchd, on a Mac of GitHub's: an update of the service that waits
-// for a turn, a damaged one that the line of the page mends, one that ends whenever launchd starts it, the
+// for a turn, a damaged one that the line in the notes mends, one that ends whenever launchd starts it, the
 // way back, and taking it away. `pnpm run e2e:service`.
 
 await test(
@@ -23,7 +23,7 @@ await test(
       const person = await arriveOnMac(t, world);
       t.diagnostic('an update waits for a turn, and is told not to');
       await updateInTurn(person);
-      t.diagnostic('a damaged one is mended by the line of the page');
+      t.diagnostic('a damaged one is mended by the line in the notes');
       await mend(person);
       t.diagnostic('one that ends at each start, and the way back');
       await wayBack(person);

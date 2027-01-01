@@ -11,6 +11,8 @@ import { releaseNotes } from './release-notes.ts';
 
 export interface SigningOptions extends Tagged {
   readonly build: () => TaggedBuild;
+  // What was written for this version, read before any package could change it.
+  readonly text: string;
   // Holds the relay's image at the registry against that build, the one with the tag or with this
   // digest, and gives its name with its digest.
   readonly image: (built: TaggedBuild, digest?: string) => Promise<string>;
@@ -105,14 +107,36 @@ const signDraft = (
   return signature;
 };
 
-// Publishes it. If that is reported as failed it can have been done all the same, so GitHub is asked.
-const publish = (options: SigningOptions, built: TaggedBuild, image: string): void => {
-  const { github, tag, commit, say } = options;
+// Puts the notes into the draft and reads them back. Once it is public they have to be word for word
+// what was written here, so if GitHub changes a sign of them, that has to show before.
+const describeDraft = (options: SigningOptions, built: TaggedBuild, image: string): void => {
+  const { github, tag, commit, text } = options;
+  const notes = releaseNotes.write(commit, image, built, text);
+  let found: string;
   try {
-    github.publish(tag, {
-      title: `Flux ${built.tagged.version}`,
-      notes: releaseNotes.write(commit, image, built),
-    });
+    github.describe(tag, { title: `Flux ${built.tagged.version}`, notes });
+    found = github.notes(tag);
+  } catch (error) {
+    throw new BuildError(
+      `${messageOf(error)}\nThe notes are not known to be in the draft. This run has published nothing. ${runAgain}`,
+    );
+  }
+  if (found === notes) return;
+  const [there, here] = [found.split('\n'), notes.split('\n')];
+  const at = here.findIndex((line, index) => line !== there[index]);
+  const line = at === -1 ? here.length : at;
+  throw new BuildError(
+    `GitHub has other notes than those that were written here, from line ${line + 1} on:\n` +
+      `  here:   ${here[line] ?? ''}\n  GitHub: ${there[line] ?? ''}\n` +
+      `This run has published nothing. ${runAgain}`,
+  );
+};
+
+// Publishes it. If that is reported as failed it can have been done all the same, so GitHub is asked.
+const publish = (options: SigningOptions): void => {
+  const { github, tag, say } = options;
+  try {
+    github.publish(tag);
   } catch (error) {
     const why = messageOf(error);
     let isOut: boolean;
@@ -200,7 +224,9 @@ export const signRelease = async (options: SigningOptions): Promise<void> => {
   );
   againstGitHub.checkCommit(options);
   againstGitHub.checkDraft(options);
-  publish(options, built, image);
+  // Only once it is known to be a draft still, or this would change the notes of a public one.
+  describeDraft(options, built, image);
+  publish(options);
 
   say('It is out. Looking at all of it once more.');
   // This Node has built what the draft had, so it is good enough.

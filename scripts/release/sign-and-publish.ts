@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline/promises';
 import { BuildError } from '../build-error.ts';
 import { refuseUncommitted } from '../refuse-uncommitted.ts';
 import { freshPackages } from './fresh-packages.ts';
+import { versionNotes } from './version-notes.ts';
 
 // `node scripts/release/sign-and-publish.ts <tag> <commit>`: what the operator types to sign the
 // draft of a candidate and publish it (ADR 0069), in a new clone with that commit checked out. The
@@ -52,6 +53,7 @@ const install = (): void => {
 
 const run = async (tag: string, commit: string, work: string): Promise<void> => {
   refuseUncommitted(root);
+  const words = versionNotes(root, tag.slice(1));
   freshPackages(root);
   install();
   // Only now, as they need the packages, and before the build, which runs some of them. So what
@@ -76,6 +78,7 @@ const run = async (tag: string, commit: string, work: string): Promise<void> => 
     commit,
     github: connectGitHub(work),
     build: () => buildTagged(root, tag),
+    text: words,
     image: ({ tagged }, digest) => checkImage(root, tagged, digest),
     askVersion,
     key: () => keychainKey('/usr/bin/security'),

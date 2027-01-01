@@ -10,11 +10,16 @@ export const madeUpRepo = async (env: Record<string, string>, folder: string): P
   const name = 'team/web';
   const [remote, work] = [join(folder, 'remotes', `${name}.git`), join(folder, 'first')];
   const home = env['HOME'] ?? folder;
+  // No upkeep that git goes on with after a command: its lock would come and go between two looks at all files.
   const settings = `[user]
   name = Somebody
   email = somebody@example.com
 [init]
   defaultBranch = main
+[gc]
+  auto = 0
+[maintenance]
+  auto = false
 [url "${join(folder, 'remotes')}/"]
   insteadOf = ${host}
 `;
