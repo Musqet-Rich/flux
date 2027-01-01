@@ -79,9 +79,11 @@ const wantTheSame = async ({ v3, work, v2, v2Does, v3Does, branches }: Both): Pr
   const isRefused = (): Promise<void> => assert.rejects(work(ofV3), /already (?:used|exists)/u);
   assert.deepEqual(await v2Does(isRefused), []);
   // It takes its own away for good, and nothing that only begins like it.
-  await v2()
-    .device()
-    .ask('sessions.archive', { session, ...forGood });
+  const archive = (): Promise<unknown> =>
+    v2()
+      .device()
+      .ask('sessions.archive', { session, ...forGood });
+  assert.deepEqual(await v2Does(archive), []);
   assert.equal(branches().includes('v2/topic'), false);
   assert.ok(branches().includes(own));
 };

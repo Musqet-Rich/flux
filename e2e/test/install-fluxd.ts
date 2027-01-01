@@ -20,10 +20,14 @@ export interface Installed {
   readonly fluxd: (...args: readonly string[]) => { status: number | null; said: string };
 }
 
-// As an installer leaves it: two versions, of which the later one is in force.
-export const installFluxd = async (t: TestContext): Promise<Installed> => {
+// As an installer leaves it: two versions, of which the later one is in force. In a folder of its own, or
+// in this one.
+export const installFluxd = async (
+  t: TestContext,
+  given?: { readonly folder: string; readonly env: Readonly<Record<string, string>> },
+): Promise<Installed> => {
   thrownAwayMac();
-  const folder = await emptyFolder(t);
+  const { folder, env } = given ?? { folder: await emptyFolder(t), env: process.env };
   const program = join(folder, 'the program');
   const data = join(folder, 'data');
   const build = dirname(built('fluxd'));
@@ -50,7 +54,7 @@ export const installFluxd = async (t: TestContext): Promise<Installed> => {
     fluxd: (...args) => {
       const { status, stdout, stderr } = spawnSync(starter, args, {
         encoding: 'utf8',
-        env: { ...process.env, FLUXD_DATA: data, FLUX_TOKEN: 'not for the service' },
+        env: { ...env, FLUXD_DATA: data, FLUX_TOKEN: 'not for the service' },
       });
       return { status, said: `${stdout}${stderr}` };
     },

@@ -2,7 +2,9 @@
 
 Both can be installed for one person on one computer, and work in the same repo. Each has its own folder, port, service, worktrees and branches: [architecture.md](architecture.md#beside-v2) has the table. Starting, stopping, updating or removing one is meant to leave the other as it is.
 
-`e2e/beside-v2.test.ts` runs the two side by side, with pretend agents: V2 2.0.4, and the V3 of this commit. V2's daemon is the published one, and its relay runs from the source of that version. The test lets each start, work, stop, crash and clear up, and V3 also erase a session. Each time it compares what belongs to the other, and what belongs to neither: files, branches, worktrees, processes, relay, answers, and what the agents have kept of their sessions. It does not try the two as services yet.
+`e2e/beside-v2.test.ts` runs the two side by side, with pretend agents: V2 2.0.4, and the V3 of this commit. V2's daemon is the published one, and its relay runs from the source of that version. The test lets each start, work, stop, crash and clear up, and V3 also erase a session. Each time it compares what belongs to the other, and what belongs to neither: files, branches, worktrees, processes, relay, answers, and what the agents have kept of their sessions.
+
+`e2e/beside-services-macos.test.ts` installs both as services, each by its own command, with the real launchd of a Mac of GitHub's. V3 is installed, killed, taken back to the version before, removed and installed again, while V2 is in the middle of a turn, which goes on through all of that and ends only when it is told to. Then V2 is killed and removed. After each step the other one still runs: the same process, started as often as before, with the same service file. There both have the home of the runner's user, as launchd gives each service that of its user. Of what V3 does in that home, only V2's service file is compared: the first test does the rest, in a home of its own. Updating by `fluxd update` beside V2 is not tried there, as that loads from the public address.
 
 ## What they still share
 

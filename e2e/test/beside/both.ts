@@ -3,9 +3,8 @@ import type { TestContext } from 'node:test';
 
 import type { World } from '../begin.ts';
 import { begin } from '../begin.ts';
+import { changedBy } from './changed-by.ts';
 import { loadV2 } from './load-v2.ts';
-import type { Place } from './look-at.ts';
-import { lookAt } from './look-at.ts';
 import { onlyHereFirst } from './only-here-first.ts';
 import type { Person } from './person.ts';
 import { person } from './person.ts';
@@ -28,15 +27,6 @@ export interface Both extends Pick<Person, 'branches'> {
   readonly v3Does: (act: () => Promise<unknown>) => Promise<string[]>;
 }
 
-const compared =
-  (placeOf: () => Place): Both['v2Does'] =>
-  async (act) => {
-    const place = placeOf();
-    const before = await lookAt.now(place);
-    await act();
-    return lookAt.differences(before, await lookAt.now(place));
-  };
-
 // V3 with its app in a browser, and what V2 needs beside it in the same home. Both use one clone.
 export const both = async (t: TestContext): Promise<Both> => {
   const v3 = await begin(t, 'wide', { NODE_OPTIONS: onlyHereFirst });
@@ -57,7 +47,7 @@ export const both = async (t: TestContext): Promise<Both> => {
       started = await startV2(t, box, files);
     },
     work: (branch) => work(v2(), branch),
-    v2Does: compared(() => places.ofV3(v3, repo)),
-    v3Does: compared(() => places.ofV2(box, repo, v2(), left())),
+    v2Does: changedBy(() => places.ofV3(v3, repo)),
+    v3Does: changedBy(() => places.ofV2(box, repo, v2(), left())),
   };
 };

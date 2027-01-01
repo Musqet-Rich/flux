@@ -7,7 +7,7 @@ import type { V2Protocol } from './v2-protocol.ts';
 import type { V2Device } from './v2-talk.ts';
 import { v2Talk } from './v2-talk.ts';
 
-interface PairedDevice {
+export interface PairedDevice {
   readonly connect: () => Promise<V2Device>;
   // Once, with the first connection.
   readonly pair: (device: V2Device) => Promise<void>;

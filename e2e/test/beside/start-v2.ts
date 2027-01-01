@@ -1,12 +1,12 @@
-import { execFileSync } from 'node:child_process';
 import type { TestContext } from 'node:test';
 
 import type { MadeUpBox } from '../made-up-box.ts';
 import type { V2Files } from './load-v2.ts';
+import { pairV2 } from './pair-v2.ts';
 import { programsOfV2 } from './programs-of-v2.ts';
+import { relayOfV2 } from './relay-of-v2.ts';
 import type { Ready } from './run-until.ts';
 import { runUntil } from './run-until.ts';
-import { v2Device } from './v2-device.ts';
 import { v2Environment } from './v2-environment.ts';
 import { v2Settings } from './v2-settings.ts';
 import type { V2Device } from './v2-talk.ts';
@@ -29,13 +29,8 @@ export interface V2 {
 export const startV2 = async (t: TestContext, box: MadeUpBox, files: V2Files): Promise<V2> => {
   const programs = await programsOfV2(box.folder, files);
   const base = v2Settings.base(box, programs.folder);
-  const relay = await runUntil(
-    t,
-    { ...base, FLUX_RELAY_PORT: '0', FLUX_PWA_DIR: programs.folder },
-    [files.relay],
-    /listening on 127\.0\.0\.1:(\d+)$/u,
-  );
-  const address = `http://127.0.0.1:${relay.found}`;
+  const relay = await relayOfV2(t, { base, pages: programs.folder, file: files.relay });
+  const { address } = relay;
   const env = v2Settings.daemon(base, address, programs.agent);
   const run = (): Promise<Ready> => {
     v2Environment.check(box.folder, env);
@@ -43,9 +38,7 @@ export const startV2 = async (t: TestContext, box: MadeUpBox, files: V2Files): P
   };
   let daemon = await run();
   v2Environment.check(box.folder, env);
-  const said = execFileSync(process.execPath, [files.daemon, 'pair'], { env, encoding: 'utf8' });
-  const link = /pair a device within 10 minutes: (\S+)/u.exec(said)?.[1] ?? '';
-  const { connect, pair } = await v2Device(files.protocol, link);
+  const { connect, pair } = await pairV2(files, env);
   let device = await connect();
   await pair(device);
   const end = async (signal: NodeJS.Signals): Promise<void> => {

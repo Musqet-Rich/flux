@@ -4,7 +4,7 @@ import { leftOut } from './left-out.ts';
 import type { Place } from './look-at.ts';
 import type { V2 } from './start-v2.ts';
 
-const ofV3 = (v3: World, repo: string): Place => ({
+const ofV3 = (v3: Pick<World, 'box' | 'page' | 'address' | 'fluxd'>, repo: string): Place => ({
   root: v3.box.folder,
   env: v3.box.env,
   repo,
@@ -18,7 +18,12 @@ const ofV3 = (v3: World, repo: string): Place => ({
   },
 });
 
-const ofV2 = (box: MadeUpBox, repo: string, v2: V2, left: readonly number[]): Place => ({
+const ofV2 = (
+  box: MadeUpBox,
+  repo: string,
+  v2: Pick<V2, 'programs' | 'address' | 'device'>,
+  left: readonly number[],
+): Place => ({
   root: box.folder,
   env: box.env,
   repo,

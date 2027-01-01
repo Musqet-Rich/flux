@@ -17,7 +17,12 @@ const ofGit = (branches: string, records: string): LeftOut[] => [
   },
 ];
 
-export const leftOut: { v2Acts: readonly LeftOut[]; v3Acts: readonly LeftOut[] } = {
+interface Acts {
+  readonly v2Acts: readonly LeftOut[];
+  readonly v3Acts: readonly LeftOut[];
+}
+
+export const leftOut: Acts & { asServices: Acts } = {
   // V3 has to be the same.
   v2Acts: [
     { path: /^home\/\.flux$/u, why: 'the data folder of V2' },
@@ -52,4 +57,27 @@ export const leftOut: { v2Acts: readonly LeftOut[]; v3Acts: readonly LeftOut[] }
       why: 'the pretend agent of V3 keeps its sessions there. All other records are compared',
     },
   ],
+  // These as well, if the two are installed as services.
+  asServices: {
+    v2Acts: [
+      {
+        path: /^data\/fluxd-output\.txt$/u,
+        why: 'fluxd says there what it would say at a terminal',
+        isThere: true,
+      },
+    ],
+    v3Acts: [
+      { path: /^the program$/u, why: 'where V3 is installed' },
+      {
+        path: /^home\/\.flux\/flux-daemon\.log$/u,
+        why: 'the daemon of V2 says there what it would say at a terminal',
+        isThere: true,
+      },
+      {
+        path: /^home\/\.flux\/flux\.sqlite(?:-shm|-wal)?$/u,
+        why: 'V2 writes there whenever it likes while a turn goes on. Its list of sessions is asked for, and in the end the turn has to end',
+        isThere: true,
+      },
+    ],
+  },
 };
