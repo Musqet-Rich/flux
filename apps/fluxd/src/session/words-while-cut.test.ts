@@ -1,6 +1,6 @@
 // @full-writes
 import type { QueueItem } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { awayTimes, awayWorld, hasBegun } from '../../test/away-world.ts';
 import { byText } from '../../test/by-text.ts';
@@ -90,6 +90,33 @@ test.for([operator, manager])('what $from writes meanwhile is given after it', a
   await gave(3);
   expect(given[2]?.id).toBe(id);
   expect(box.bodies('session.state', session).map(({ run }) => run)).not.toContain('needs_you');
+});
+
+test('an agent that fails is not started again for what Flux writes meanwhile, and the person has to look', async () => {
+  const { agent } = handAgent();
+  const closing = Promise.withResolvers<void>();
+  const wrote = Promise.withResolvers<void>();
+  const nothing = { read: new Set<string>(), doubtful: false };
+  const history = vi.fn<typeof agent.history>(() => Promise.resolve(nothing));
+  const start = vi.fn<typeof agent.start>(() => {
+    // From now on it is looked at while the turn that failed is being closed.
+    history.mockImplementation(async () => {
+      closing.resolve();
+      await wrote.promise;
+      return nothing;
+    });
+    return Promise.reject(new Error('It cannot be started.'));
+  });
+  const box = await runningBox({ ...agent, start, history });
+  const { session } = box.open('hello');
+  await closing.promise;
+  write(box, session, news);
+  wrote.resolve();
+  await box.turns(session, 1);
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'failed', doing: 'none' });
+  expect(box.queue(session).map(({ status }) => status)).toEqual(['held', 'held']);
+  expect(box.queue(session).at(-1)).toMatchObject({ id });
+  expect(start).toHaveBeenCalledOnce();
 });
 
 // Nobody asked for that Stop, so nobody would know that something is held.

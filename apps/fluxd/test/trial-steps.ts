@@ -1,17 +1,11 @@
 import { reportsWaiting } from '../src/team/reports-waiting.ts';
 import { rounds } from './rounds.ts';
-import { trialBusy } from './trial-busy.ts';
-import { trialChains } from './trial-chains.ts';
-import { trialLimits } from './trial-limits.ts';
+import { trialHappens } from './trial-happens.ts';
 import { trialMoves } from './trial-moves.ts';
-import { trialNotes } from './trial-notes.ts';
-import { trialOrders } from './trial-orders.ts';
-import { trialPlaces } from './trial-places.ts';
 import type { TrialRun } from './trial-run.ts';
 
 const second = 1000;
-const { managers, membersOf, wokenNow, go, kill, stop, limitForAll, leaveWork, direct, orderLate } =
-  trialMoves;
+const { managers, go } = trialMoves;
 
 const isAtRest = ({ box }: TrialRun, session: string): boolean =>
   box().state(session)?.doing === 'none' &&
@@ -46,104 +40,10 @@ const answer = (run: TrialRun): void => {
   }
 };
 
-type Do = (run: TrialRun) => Promise<void> | void;
-
-const write: Do = ({ dice, team, box, steps }) => {
-  const one = dice.pick(team.all);
-  const mode = dice.pick(['queue', 'steer'] as const);
-  steps.push(`${mode} to ${one}: ${box().send(one, 'word', mode)}`);
-};
-
-const sleep: Do = ({ dice, steps, sleep: away, count }) => {
-  const minutes = dice.pick([5, 31, 90, 9 * 60, 26 * 60]);
-  steps.push(`the computer sleeps for ${String(minutes)} minutes`);
-  const found = away(minutes * 60 * second) ? 1 : 0;
-  count('a sleep', { tried: 1, accepted: found, worked: found });
-};
-
-// How often each comes, in so many of all.
-const all: readonly (readonly [number, Do])[] = [
-  [40, () => {}],
-  [30, write],
-  [
-    5,
-    async (run) => {
-      await stop(run, wokenNow(run)[0] ?? run.dice.pick(run.team.all));
-    },
-  ],
-  // Its members go on, and what they report may not wake it.
-  [
-    3,
-    async (run) => {
-      const { dice, dying, box } = run;
-      const manager = dice.pick(managers(run));
-      await stop(run, manager);
-      for (const member of membersOf(run, manager)) {
-        if (!dying.isDead()) box().send(member, 'go on');
-      }
-    },
-  ],
-  [
-    5,
-    ({ dice, team, box, steps }) => {
-      const one = dice.pick(team.all);
-      const isClear = dice.below(2) === 0;
-      steps.push(`${isClear ? 'session.clear' : 'session.compact'} ${one}`);
-      if (isClear) box().command('session.clear', {}, { to: one });
-      else box().command('session.compact', { wanted: true }, { to: one });
-    },
-  ],
-  // An order of a manager that comes to nothing.
-  [
-    4,
-    (run) => {
-      orderLate(run);
-    },
-  ],
-  [
-    3,
-    (run) => {
-      direct(run, true);
-    },
-  ],
-  [
-    6,
-    (run) => {
-      kill(run, 12);
-    },
-  ],
-  // Right when wakes are given.
-  [
-    3,
-    (run) => {
-      kill(run, 4);
-    },
-  ],
-  [4, sleep],
-  [4, trialNotes.write],
-  [4, trialOrders.withdraw],
-  [3, trialPlaces.close],
-  [2, trialPlaces.settle],
-  [2, trialPlaces.erase],
-  [2, limitForAll],
-  [4, trialLimits.forOne],
-  [3, trialBusy.hour],
-  [3, leaveWork],
-  [8, (run) => trialChains.diesAgain(run)],
-  [8, (run) => trialChains.startsInLimit(run)],
-  [6, (run) => trialChains.goesOnFirst(run)],
-  [8, (run) => trialChains.crashesAgain(run)],
-];
-
 // One thing that the operator does, or that happens to the box, and then some time.
 const happen = async (run: TrialRun): Promise<void> => {
   const { dice, dying } = run;
-  let place = dice.below(all.reduce((sum, [often]) => sum + often, 0));
-  const next = all.find(([often]) => {
-    place -= often;
-    return place < 0;
-  });
-  await next?.[1](run);
+  await trialHappens(run)(run);
   if (dying.isDead()) return;
   await go(run, dice.pick([10, 60, 120, 300]) * second);
   if (!dying.isDead()) answer(run);

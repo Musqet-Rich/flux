@@ -1,6 +1,7 @@
 import type { KnownEntry, QueueItem, SessionState } from '@flux/protocol';
 
 import { awakeBetween } from './trial-awake.ts';
+import { trialHeld } from './trial-held.ts';
 import type { Tried } from './trial-ways.ts';
 
 const minute = 60_000;
@@ -70,16 +71,17 @@ const learn = (now: Now, one: KnownEntry, came: Tried['came']): void => {
 };
 
 // Nobody stands still for longer than there is a reason for: whoever has something waiting, and is free to
-// begin it, does so within a few minutes of being awake.
+// begin it, does so within a few minutes of being awake. Nor does anybody begin while an update waits.
 export const trialStands = (
   tried: Pick<Tried, 'entries' | 'asleep' | 'gone' | 'came'>,
 ): string[] => {
   const all = new Map<string, Now>();
   const { entries, came } = tried;
-  // Nothing begins either while there is no fluxd.
-  const away = tried.asleep.concat(tried.gone);
+  // Nothing begins either while there is no fluxd, or while an update waits.
+  const away = tried.asleep.concat(tried.gone, trialHeld.spans(entries));
   let outUntil = 0;
-  return entries.flatMap((one, at) => {
+  const held = trialHeld.wrong(entries);
+  const stands = entries.flatMap((one, at) => {
     const wrong = [...all].flatMap(([session, now]) => {
       const isOut = one.time <= outUntil;
       const from = readyFrom(now, one.time);
@@ -102,4 +104,5 @@ export const trialStands = (
     learn(now, one, came);
     return wrong;
   });
+  return [...held, ...stands];
 };

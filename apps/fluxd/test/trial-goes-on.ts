@@ -1,5 +1,6 @@
 import type { KnownEntry } from '@flux/protocol';
 
+import { trialStopped } from './trial-stopped.ts';
 import type { Tried } from './trial-ways.ts';
 
 // Whether this is something after which an agent may be told to carry on.
@@ -17,11 +18,12 @@ const sessionOf = (one: KnownEntry): string =>
 export const trialGoesOn = ({ entries }: Tried): string[] => {
   const mayGoOn = new Set<string>();
   const known = new Set<string>();
-  return entries.flatMap((one) => {
+  const again = entries.flatMap((one) => {
     const session = sessionOf(one);
     if (isCause(one)) mayGoOn.add(session);
     if (one.kind !== 'queue' || one.body.what !== 'carry_on' || known.has(one.body.id)) return [];
     known.add(one.body.id);
     return mayGoOn.delete(session) ? [] : [`${one.body.id} tells ${session} to carry on again`];
   });
+  return [...again, ...trialStopped(entries)];
 };

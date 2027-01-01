@@ -24,9 +24,27 @@ export interface MortalTeam extends TrialKnown {
   readonly close: () => Promise<void>;
 }
 
+interface StartsNext {
+  readonly steps: string[];
+  readonly known: TrialKnown;
+  readonly clock: ReturnType<typeof trialClock>;
+  readonly box: TrialBox;
+}
+
 // Whose queue has this one.
 const whoseItem = ({ store }: ReturnType<TrialBox['box']>, id: string): string =>
   store.values('queue').find(({ body }) => body.id === id)?.session ?? '';
+
+// The next fluxd, so long after the last one.
+const startsNext =
+  ({ steps, known, clock, box }: StartsNext): TrialRun['startNext'] =>
+  async (after) => {
+    steps.push(`it starts again after ${String(after / 1000)} s`);
+    const from = clock.now();
+    await box.startAgain(after);
+    known.gone.push({ from, to: from + after });
+    known.restarts.push(clock.now());
+  };
 
 // A box in this folder with a team on it, whose time stands still and whose fluxd can be killed.
 export const mortalTeam = (dice: Random, folder: string, size: TeamSize): MortalTeam => {
@@ -42,13 +60,10 @@ export const mortalTeam = (dice: Random, folder: string, size: TeamSize): Mortal
   const { agent, lost, ...tricks } = trialAgent({ ...known, script, dice, sessionOf, isCalm });
   const box = trialBox(agent, folder, clock, { dice, isCalm, isCompared: size.isCompared });
   const team = trialTeam(box.box().store, size, moods.own);
-  const startAgain = async (after: number): Promise<void> => {
+  const startNext = startsNext({ steps, known, clock, box });
+  const startAgain = (after: number): Promise<void> => {
     kills += 1;
-    steps.push(`it starts again after ${String(after / 1000)} s`);
-    const from = clock.now();
-    await box.startAgain(after);
-    known.gone.push({ from, to: from + after });
-    known.restarts.push(clock.now());
+    return startNext(after);
   };
   return {
     ...known,
@@ -65,6 +80,8 @@ export const mortalTeam = (dice: Random, folder: string, size: TeamSize): Mortal
       team,
       steps,
       startAgain,
+      startNext,
+      isUpdated: size.isUpdated === true,
     },
     counts,
     lost,

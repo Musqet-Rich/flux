@@ -7,11 +7,14 @@ import type { TrialRun } from './trial-run.ts';
 import type { TrialClock } from './trial-clock.ts';
 import { type TrialLife, trialLife } from './trial-life.ts';
 import { type TrialOutside, trialOutside } from './trial-outside.ts';
+import { type TrialVersions, trialVersions } from './trial-versions.ts';
 
 export interface TrialBox {
   // The one that runs now.
   readonly box: () => RunningBox;
   readonly dying: DyingStore;
+  readonly versions: TrialVersions;
+  readonly updates: () => TrialLife['updates'];
   // What went wrong in any fluxd until it was closed, but for its kill.
   readonly troubles: string[];
   // The time goes on by so much, and what waited for it is done.
@@ -41,13 +44,14 @@ export const trialBox = (
 ): TrialBox => {
   const dying = dyingStore();
   const outside = trialOutside({ ...chance, now });
-  const troubles: string[] = [];
-  const asleep: { from: number; to: number }[] = [];
+  const versions = trialVersions();
+  const [troubles, asleep]: [string[], { from: number; to: number }[]] = [[], []];
   let isAwakeFor = 0;
   lastAwake(folder).write(now());
   const processors = (): number => isAwakeFor;
+  const living = { agent, folder, now, processors, around: dying.around, outside, versions };
   const start = (): TrialLife => {
-    const one = trialLife({ agent, folder, now, processors, around: dying.around, outside });
+    const one = trialLife(living);
     return isCompared ? comparedLife(one, now) : one;
   };
   let life = start();
@@ -57,6 +61,8 @@ export const trialBox = (
   return {
     box: () => life.box,
     dying,
+    versions,
+    updates: () => life.updates,
     troubles,
     close,
     pass: (time) => {

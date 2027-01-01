@@ -2,6 +2,7 @@ import type { KnownEntry } from '@flux/protocol';
 
 import { ofKind } from './entries-in.ts';
 import { awakeBefore } from './trial-awake.ts';
+import { trialHeld } from './trial-held.ts';
 import type { Tried } from './trial-ways.ts';
 
 const minute = 60_000;
@@ -23,8 +24,19 @@ interface Needing {
   readonly isOfBefore: boolean;
 }
 
+// Of each session the messages that wait for it.
+const learnWaiting = (waits: Map<string, Set<string>>, one: KnownEntry): void => {
+  if (one.kind !== 'queue' || one.body.onlyToKnow === true) return;
+  const { session = '', body } = one;
+  const its = waits.get(session) ?? new Set<string>();
+  waits.set(session, its);
+  if (body.status === 'waiting') its.add(body.id);
+  else its.delete(body.id);
+};
+
 // Who of a team comes to need somebody says so in a report, written in the same go. Not if it goes on by
-// itself at once, as with a message that waits.
+// itself at once, as with a message that waits. While an update holds that one up it is enough that it waits:
+// `trial-stands.ts` asks that it begins after that.
 const untold = ({ entries, team }: Tried): string[] => {
   const [away, needing] = [new Set<string>(), new Map<string, Needing>()];
   const reports = ofKind(entries, 'report').filter((one) => isNeed(one));
@@ -41,13 +53,18 @@ const untold = ({ entries, team }: Tried): string[] => {
           (isOfBefore && one.time >= (finished ?? 0))),
     );
   };
+  let isHeld = false;
+  const waits = new Map<string, Set<string>>();
   return entries.flatMap((one) => {
     const { session = '', time } = one;
     const wrong = [...needing].flatMap(([of, its]) => {
       if (its.since === time) return [];
       needing.delete(of);
+      if (isHeld && (waits.get(of)?.size ?? 0) > 0) return [];
       return isTold(of, its) ? [] : [`${of} needs somebody, and nobody is told (${its.why})`];
     });
+    if (one.kind === 'box.update') isHeld = trialHeld.isHolding(one.body);
+    learnWaiting(waits, one);
     if (one.kind === 'session.deleted' && one.body.deleted) away.add(session);
     if (one.kind === 'session.deleted' && !one.body.deleted) away.delete(session);
     if (one.kind === 'session.mark' && isSettled(one.body.value)) away.add(session);
@@ -139,7 +156,9 @@ const silentOnes = (refused: ReadonlySet<string>): Silent => {
 // A Lead that is free is woken soon for what a Builder of it reports.
 const unwoken = (tried: Tried): string[] => {
   const { entries, team } = tried;
-  const passed = awakeBefore(tried);
+  // Nobody is woken while an update waits.
+  const asleep = tried.asleep.concat(trialHeld.spans(entries));
+  const passed = awakeBefore({ entries, asleep });
   const leads = new Map([...team.members.keys()].map((one) => [one, born()] as const));
   const leadOf = new Map(
     [...team.members].flatMap(([lead, its]) => its.map((one) => [one, leads.get(lead)] as const)),

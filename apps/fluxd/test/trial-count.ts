@@ -49,6 +49,9 @@ const ofTheRun = [
   'a limit of one while others work on',
   '"Go on" for the last of the row',
   'a longer pause after 10 wakes in an hour',
+  'an update',
+  'an update that waits for ten minutes',
+  'a way back',
 ] as const;
 
 export type RunKind = (typeof ofTheRun)[number];

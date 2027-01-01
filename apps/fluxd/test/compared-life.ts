@@ -5,12 +5,16 @@ import type { TrialLife } from './trial-life.ts';
 
 // The same fluxd, with what it keeps of each manager set beside a full look after each write, and what it keeps of
 // its log beside the file at each beat. Where they differ is among what went wrong in it.
-export const comparedLife = ({ box, beat, close }: TrialLife, now: () => number): TrialLife => {
+export const comparedLife = (
+  { box, updates, beat, close }: TrialLife,
+  now: () => number,
+): TrialLife => {
   const { store: log, attachments } = box;
   const same = sameWakes({ log, attachments, box: BOX, now });
   const differs: string[] = [];
   return {
     box,
+    updates,
     beat: () => {
       const isWoken = beat();
       if (isWoken) same.started();
