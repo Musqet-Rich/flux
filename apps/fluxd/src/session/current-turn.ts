@@ -372,8 +372,10 @@ export class CurrentTurn {
     const isUnread = how === 'cut' && cameOf === 'nothing';
     const tellLost = isUnread ? this.#leftRunning.idToTell(given) : undefined;
     // Whoever wrote meanwhile wants it to go on, but may not know that a message was perhaps not
-    // read. After a Stop that person did.
-    const isNew = ({ id }: QueueItem): boolean => waited.every((one) => one.id !== id);
+    // read. After a Stop that person did. What Flux wrote is nobody's word, but is not held where
+    // the end of the turn asks for nobody.
+    const isNew = (item: QueueItem): boolean =>
+      (how === 'stopped' || fluxItem.isWritten(item)) && waited.every(({ id }) => id !== item.id);
     const hasNew =
       !(how !== 'stopped' && cameOf === 'unsure') &&
       this.#log.waiting().some((item) => isNew(item));
