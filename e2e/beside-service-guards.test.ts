@@ -12,6 +12,8 @@ import { emptyFolder } from './test/empty-folder.ts';
 // What keeps the test with both services (`beside-services-macos.test.ts`) away from a V2 that somebody
 // uses, and its log free of what is secret. Nothing is started here.
 
+const github = { GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' };
+
 await test('a command for a service is not even started elsewhere', () => {
   const ran: string[] = [];
   const run = (program: string): { status: number; said: string } => {
@@ -22,8 +24,15 @@ await test('a command for a service is not even started elsewhere', () => {
     serviceCommand('launchctl', [], {}, { machine: { platform: 'darwin', env }, run });
   assert.throws(() => on({}), /only on a Mac of GitHub/u);
   assert.deepEqual(ran, []);
-  on({ GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' });
+  on(github);
   assert.deepEqual(ran, ['launchctl']);
+});
+
+await test('a command for a service that does not end is ended, and named', () => {
+  const machine = { platform: 'darwin', env: github };
+  const args = ['-e', "require('node:net').createServer().listen(0, '127.0.0.1')"];
+  const act = (): unknown => serviceCommand(process.execPath, args, {}, { machine, limit: 300 });
+  assert.throws(act, /createServer.*: spawnSync .* ETIMEDOUT$/u);
 });
 
 type Led = Promise<{ address: string }[]>;

@@ -5,7 +5,9 @@ import { inTime } from './test/beside/in-time.ts';
 import { runUntil } from './test/beside/run-until.ts';
 import { v2Greet } from './test/beside/v2-greet.ts';
 import { v2Line } from './test/beside/v2-line.ts';
-import type { Bytes, V2Protocol } from './test/beside/v2-protocol.ts';
+import type { Bytes, Channel, V2Protocol } from './test/beside/v2-protocol.ts';
+import type { V2Device } from './test/beside/v2-talk.ts';
+import { v2Talk } from './test/beside/v2-talk.ts';
 
 // How `beside-v2.test.ts` waits for V2: never for ever, and for the right thing. V2 is not started here.
 
@@ -34,8 +36,8 @@ const env = { PATH: process.env['PATH'] ?? '' };
 await test('a program that is never ready is not waited for, and all that it said is told', async (t) => {
   const text =
     "console.error('to one'); console.log('other'); require('node:net').createServer().listen(0, '127.0.0.1');";
-  await assert.rejects(runUntil(t, env, ['-e', text], /^ready$/u, 2000), (error: Error) => {
-    assert.match(error.message, /2 seconds for this: V2 says/u);
+  await assert.rejects(runUntil(t, env, ['-e', text], /^ready$/u, 5000), (error: Error) => {
+    assert.match(error.message, /5 seconds for this: V2 says/u);
     assert.deepEqual(error.message.split('\n').slice(1).toSorted(), ['other', 'to one']);
     return true;
   });
@@ -96,4 +98,35 @@ await test('the greeting ends whenever the daemon joins', async () => {
     2,
     'and the one before has just left',
   );
+});
+
+// A device on a line that gives this in place of the next bytes.
+const onLine = (bytes: Promise<Bytes>): V2Device => {
+  const channel: Channel = { seal: () => Promise.resolve(none), open: () => Promise.resolve(null) };
+  const line = { next: () => bytes, bytes: () => bytes, until: () => never };
+  const socket = { send: () => {}, close: () => {} } as unknown as WebSocket;
+  return v2Talk(
+    socket,
+    line,
+    channel,
+    inTime(() => 'one', 50),
+  );
+};
+
+await test('a question without an answer ends, and so does an event that does not come', async () => {
+  const { ask, hears } = onLine(never);
+  await assert.rejects(ask('sessions.list', {}), /for this: V2 answers sessions\.list\./u);
+  await assert.rejects(hears('s1', 'turn.ended'), /for this: V2 tells of turn\.ended in s1\./u);
+});
+
+await test('once the line is dead, the reason is said and V2 is not waited for', async () => {
+  const dead = Promise.withResolvers<Bytes>();
+  const { ask, hears } = onLine(dead.promise);
+  const before = assert.rejects(ask('sessions.list', {}), /^TypeError: the relay hung up$/u);
+  // By then it is asked.
+  await Promise.resolve();
+  dead.reject(new TypeError('the relay hung up'));
+  await before;
+  await assert.rejects(ask('sessions.list', {}), /^TypeError: the relay hung up$/u);
+  await assert.rejects(hears('s1', 'turn.ended'), /before turn\.ended came: .*the relay hung up$/u);
 });

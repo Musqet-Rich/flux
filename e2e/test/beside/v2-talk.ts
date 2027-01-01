@@ -23,11 +23,11 @@ export interface V2Device {
 // What the sessions did since the device connected.
 const eventsOf = (): {
   add: (one: string) => void;
-  end: () => void;
+  end: (why: unknown) => void;
   hears: V2Device['hears'];
 } => {
   const events: string[] = [];
-  let isOver = false;
+  let over: { readonly why: unknown } | undefined;
   let more = Promise.withResolvers<void>();
   const change = (): void => {
     more.resolve();
@@ -35,7 +35,10 @@ const eventsOf = (): {
   };
   const hears: V2Device['hears'] = async (session, type, count = 1) => {
     if (events.filter((one) => one === `${session} ${type}`).length >= count) return;
-    if (isOver) throw new TypeError(`the line to V2 ended before ${type} came`);
+    if (over) {
+      const why = `the line to V2 ended before ${type} came: ${String(over.why)}`;
+      throw new TypeError(why, { cause: over.why });
+    }
     await more.promise;
     await hears(session, type, count);
   };
@@ -45,8 +48,8 @@ const eventsOf = (): {
       events.push(one);
       change();
     },
-    end: () => {
-      isOver = true;
+    end: (why) => {
+      over = { why };
       change();
     },
   };
@@ -74,15 +77,20 @@ export const v2Talk = (
     if (plain !== null) take(JSON.parse(utf8.text(plain)) as Heard);
     await listen();
   };
+  // Why nothing comes any more.
+  let died: { readonly why: unknown } | undefined;
   listen().catch((error: unknown) => {
+    died = { why: error };
     for (const { reject } of asked.values()) reject(error);
-    events.end();
+    events.end(error);
   });
   return {
     ask: async (method, params) => {
       const [id, answer] = [crypto.randomUUID(), Promise.withResolvers<unknown>()];
+      const sealed = await channel.seal(utf8.json({ kind: 'rpc', id, method, params }));
+      if (died) throw died.why;
       asked.set(id, answer);
-      socket.send(await channel.seal(utf8.json({ kind: 'rpc', id, method, params })));
+      socket.send(sealed);
       return inTime(`V2 answers ${method}`, answer.promise);
     },
     hears: (session, type, count) =>

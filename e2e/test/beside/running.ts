@@ -14,6 +14,8 @@ export interface Running {
   readonly end: () => Promise<void>;
   // Ends only what it has started.
   readonly endStarted: () => Promise<void>;
+  // Has the relay take questions and answer none.
+  readonly hang: () => void;
   // Closes the relay.
   readonly hangUp: () => void;
 }
@@ -34,8 +36,9 @@ export const running = async (t: TestContext): Promise<Running> => {
   leaveNothing.running(child);
   t.after(() => child.kill('SIGKILL'));
   await once(child.stdout, 'data');
+  let isHanging = false;
   const server = createServer((_, answer) => {
-    answer.end('ok');
+    if (!isHanging) answer.end('ok');
   });
   const hangUp = (): void => {
     server.close();
@@ -47,6 +50,9 @@ export const running = async (t: TestContext): Promise<Running> => {
   return {
     pid: processNumber(child.pid),
     relay: `http://127.0.0.1:${String(port)}`,
+    hang: () => {
+      isHanging = true;
+    },
     hangUp,
     end: async () => {
       child.kill('SIGKILL');
