@@ -54,6 +54,19 @@ const answerQuestion = async (page: Page): Promise<void> => {
   await page.shows('re: blue');
 };
 
+// The first message, which is the one that Reply stands below first. The scripted agent says again all that it
+// was given.
+const answerEarlier = async (page: Page): Promise<void> => {
+  await page.press('Reply');
+  await page.isAt('Message');
+  await page.sees('.comp .reply', 'In reply to your own message');
+  await send(page, 'is that all');
+  await steps.answers(page, "re: In reply to the operator's own earlier message:");
+  await steps.answers(page, 'is that all');
+  await page.press('In reply to your own message');
+  await page.sees('.found-item', 'show me a report');
+};
+
 const seesChanges = async (page: Page): Promise<void> => {
   await page.press('Changes');
   await page.press('made.txt');
@@ -81,6 +94,9 @@ await test('a day of work with one agent', { timeout: 120_000 }, async (t) => {
 
   t.diagnostic('a question is answered');
   await answerQuestion(page);
+
+  t.diagnostic('an earlier message is answered');
+  await answerEarlier(page);
 
   t.diagnostic('a file is written, in the worktree and nowhere else');
   await send(page, 'write it down');

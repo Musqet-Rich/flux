@@ -1,3 +1,6 @@
+import type { Reply } from '@flux/protocol';
+import { reply } from '@flux/protocol';
+
 import { isRecord } from '../line/is-record.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { Choice, NewFields } from '../new/new-fields.ts';
@@ -23,6 +26,9 @@ const isChoice = (value: unknown): value is Choice =>
 const isDraft = (value: unknown): value is [session: string, text: string] =>
   Array.isArray(value) && value.length === 2 && value.every((one) => isText(one));
 
+const isReplyTo = (value: unknown): value is [session: string, reply: Reply] =>
+  Array.isArray(value) && value.length === 2 && isText(value[0]) && reply(value[1]);
+
 const read = (text: string | undefined): Record<string, unknown> => {
   try {
     const all: unknown = JSON.parse(text ?? '');
@@ -39,6 +45,7 @@ const take = ({ drafts, fresh, changes }: Written): string => {
   const kept = changes.instructions.kept.now();
   return JSON.stringify({
     drafts: drafts.written(),
+    replies: drafts.replies(),
     fresh: {
       draft: fresh.draft.now(),
       folder: fresh.folder.now(),
@@ -55,6 +62,10 @@ const put = (text: string | undefined, { drafts, fresh, changes }: Written): voi
   const all = read(text);
   const list: unknown[] = Array.isArray(all['drafts']) ? all['drafts'] : [];
   for (const [session, draft] of list.filter((one) => isDraft(one))) drafts.of(session).set(draft);
+  const replies: unknown[] = Array.isArray(all['replies']) ? all['replies'] : [];
+  for (const [session, to] of replies.filter((one) => isReplyTo(one))) {
+    drafts.replyOf(session).set(to);
+  }
   const { draft, folder, box, choice, under } = partOf(all['fresh']);
   if (isText(draft)) fresh.draft.set(draft);
   if (isText(folder)) fresh.folder.set(folder);
@@ -68,7 +79,7 @@ const put = (text: string | undefined, { drafts, fresh, changes }: Written): voi
 
 // Whether there is anything to hand on.
 const hasAny = ({ drafts, fresh, changes }: Written): boolean =>
-  drafts.written().length > 0 ||
+  drafts.written().length + drafts.replies().length > 0 ||
   [fresh.draft, fresh.folder, fresh.box, fresh.under].some((one) => isText(one.now())) ||
   fresh.choice.now() !== newFields.byDefault ||
   changes.instructions.kept.now() !== null;

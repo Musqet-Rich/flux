@@ -8,8 +8,7 @@ import { useSeen } from '../hooks/useSeen.ts';
 import { useSending } from '../hooks/useSending.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { ChatBox } from './ChatBox.tsx';
-import { ChatColumn } from './ChatColumn.tsx';
-import { RowFocus } from './RowFocus.tsx';
+import { ChatMessages } from './ChatMessages.tsx';
 
 export interface ChatProps {
   parts: AppParts;
@@ -40,16 +39,11 @@ export const Chat = ({ parts, found, isShown, mode, released }: ChatProps): Reac
 
   return (
     <>
-      {/* A box that scrolls has to be reached with the keyboard, which not every browser sees to. */}
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-      <section className="msgs" ref={box} aria-label="Messages" tabIndex={0}>
-        <div className="col" ref={column} data-rows="chat">
-          <RowFocus rows="chat" otherwise={leftOver}>
-            <ChatColumn {...{ parts, shown, found, released, read, toBox, ...sending }} />
-          </RowFocus>
-        </div>
-      </section>
-      <ChatBox {...{ parts, found, view, mode, field, send }} />
+      <ChatMessages
+        {...{ parts, shown, found, released, read, toBox, ...sending }}
+        {...{ box, column, field, leftOver }}
+      />
+      <ChatBox {...{ parts, found, view, mode, field, send }} names={shown.names} />
     </>
   );
 };

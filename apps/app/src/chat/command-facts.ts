@@ -17,7 +17,8 @@ const asOf = (now: number, one: ListedCommand): ListedCommand =>
 const isLost = ({ state }: CommandState): boolean =>
   state === 'failed' || state === 'refused' || state === 'no_answer';
 
-const sendNote = (state: CommandState, isUp: boolean): string => {
+// `hasQuote`: it answers another message, and that is all that a box can be too old for in one.
+const sendNote = (state: CommandState, isUp: boolean, hasQuote: boolean): string => {
   switch (state.state) {
     case 'sending':
       return isUp ? 'Sending' : 'Waits for a connection';
@@ -31,7 +32,9 @@ const sendNote = (state: CommandState, isUp: boolean): string => {
       return 'No answer in time. It may have arrived.';
     case 'refused':
     case 'failed':
-      return `Not sent: ${why(state)}.`;
+      return hasQuote && state.code === 'unsupported'
+        ? 'Not sent: its box is too old for quotes.'
+        : `Not sent: ${why(state)}.`;
     default:
       return state satisfies never;
   }

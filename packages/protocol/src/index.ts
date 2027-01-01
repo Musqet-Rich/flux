@@ -66,6 +66,7 @@ export type { RepoAddress } from './repo-name.ts';
 export { repoName } from './repo-name.ts';
 export { roomPath } from './room-path.ts';
 export type { Reply } from './reply.ts';
+export { reply } from './reply.ts';
 export type { BoxRepo, LeftFolder, Method, Requests, Spent } from './requests.ts';
 export { requests } from './requests.ts';
 export type { SearchHit } from './search-hit.ts';

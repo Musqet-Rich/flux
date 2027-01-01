@@ -1,4 +1,4 @@
-import type { Attachment } from '@flux/protocol';
+import type { Attachment, Reply } from '@flux/protocol';
 
 import type { ListedCommand } from '../connection/commander.ts';
 import { commandFacts } from './command-facts.ts';
@@ -11,6 +11,8 @@ export interface Send {
   id: string;
   text: string;
   files: readonly Attachment[];
+  // What it answers, as it was sent: no more than where that is.
+  reply: Reply | undefined;
   // How it stands.
   note: string;
   // `open`: on its way, or taken by a box and not in the chat yet. `lost`: it was not sent, or nobody can say.
@@ -71,13 +73,15 @@ export const outbox = (
       if (args === undefined || arrived.has(one.id)) return [];
       const { id, state } = one;
       const isLate = state.state === 'done' && late.has(id);
-      const note = isLate ? tooLate : sendNote(state, isUp);
+      const reply = args.message.reply ?? undefined;
+      const note = isLate ? tooLate : sendNote(state, isUp, reply !== undefined);
       const waits = state.state === 'accepted' || state.state === 'sending';
       return [
         {
           id,
           text: args.message.text,
           files: args.message.attachments ?? [],
+          reply,
           note: withdrawn.has(id) ? 'Being withdrawn' : note,
           state: isLost(state) ? 'lost' : 'open',
           mayHaveCome: state.state === 'no_answer',

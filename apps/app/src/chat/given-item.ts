@@ -73,6 +73,7 @@ export const givenItem = (key: string, body: UserMessage, facts: GivenFacts): Ch
     kind: 'said',
     from: senderOf(from),
     stands: fate === 'unsure' ? undefined : fate,
+    reply: body.reply ?? undefined,
     isToKnow: item?.onlyToKnow === true,
     brings: hasMore ? brings : undefined,
   };

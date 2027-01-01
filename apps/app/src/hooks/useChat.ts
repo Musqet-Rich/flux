@@ -41,7 +41,8 @@ export const useChat = (
     clock,
     connection,
     deliveries,
-  }: Pick<AppParts, 'chat' | 'clock' | 'connection' | 'deliveries'>,
+    drafts,
+  }: Pick<AppParts, 'chat' | 'clock' | 'connection' | 'deliveries' | 'drafts'>,
   { row }: FoundSession,
 ): ChatView => {
   const open = useWatched(chat);
@@ -52,7 +53,7 @@ export const useChat = (
   // The time of a command is over by our own clock.
   const now = useWatched(clock) - clock.ahead();
   const view = open?.session === session ? open.view : nothing;
-  const shown = useChatItems({ connection }, view);
+  const shown = useChatItems({ connection }, view, useWatched(drafts.replyOf(session)));
   const offered = useKept(view.entries, openChoices);
   const out = outbox(commands, { session, isUp, now }, delivered);
   const waits = view.queue.some(({ onlyToKnow }) => onlyToKnow !== true);

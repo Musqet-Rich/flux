@@ -1,4 +1,4 @@
-import type { Place } from '@flux/protocol';
+import type { Entry, Place } from '@flux/protocol';
 import { entryKinds } from '@flux/protocol';
 
 import type { Watched } from '../connection/watched.ts';
@@ -26,13 +26,36 @@ export interface Sought extends Watched<Goal | undefined> {
   typed: () => void;
   // It need not be looked for any more.
   drop: () => void;
+  // It was looked for, and is not in its chat any more.
+  isGone: (place: Place) => boolean;
 }
+
+interface Gone {
+  add: (place: Place) => void;
+  has: (place: Place) => boolean;
+}
+
+const keyOf = ({ log, seq }: Place): string => `${log} ${String(seq)}`;
+
+const messageIn = (entry: Entry): string | undefined =>
+  entryKinds.understands(entry) && entry.kind === 'msg.user' ? entry.body.id : undefined;
+
+const goneOnes = (): Gone => {
+  const keys = new Set<string>();
+  return {
+    add: (place) => {
+      keys.add(keyOf(place));
+    },
+    has: (place) => keys.has(keyOf(place)),
+  };
+};
 
 // Leads to a message, however far back it is. What is held of a chat is one unbroken stretch up to
 // its end (1-log, 3.3), so all that came after it is loaded as well.
 export const sought = (chat: Chat): Sought => {
   const nothing: Goal | undefined = undefined;
   const goal = watched<Goal | undefined>(nothing);
+  const gone = goneOnes();
 
   const look = (mayTryAgain: boolean): void => {
     const wanted = goal.now();
@@ -42,14 +65,13 @@ export const sought = (chat: Chat): Sought => {
     const { log, seq } = wanted.place;
     const entry = view.entries.find((one) => one.seq === seq && one.log === log);
     if (entry !== undefined) {
-      const message =
-        entryKinds.understands(entry) && entry.kind === 'msg.user' ? entry.body.id : undefined;
-      goal.set({ ...wanted, state: 'here', message });
+      goal.set({ ...wanted, state: 'here', message: messageIn(entry) });
     } else if (view.olderPage === 'failed' && !mayTryAgain) {
       goal.set({ ...wanted, state: 'stuck' });
     } else if (view.older) {
       chat.loadOlder(wanted.place);
     } else if (view.state === 'ready') {
+      gone.add(wanted.place);
       goal.set({ ...wanted, state: 'gone' });
     }
   };
@@ -77,5 +99,6 @@ export const sought = (chat: Chat): Sought => {
     drop: () => {
       if (goal.now() !== undefined) goal.set(undefined);
     },
+    isGone: gone.has,
   };
 };

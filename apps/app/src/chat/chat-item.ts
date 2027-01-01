@@ -1,4 +1,4 @@
-import type { Attachment, Report, SentFile } from '@flux/protocol';
+import type { Attachment, Reply, Report, SentFile } from '@flux/protocol';
 
 export interface Words {
   text: string;
@@ -50,6 +50,8 @@ export type ChatItem = { key: string } & (
       from: Doer | 'flux';
       // As far as its box says. Missing if there is nothing to say of it.
       stands: 'given' | 'read' | undefined;
+      // The earlier message that it answers.
+      reply: Reply | undefined;
       // The agent was only to know of it.
       isToKnow: boolean;
       // Missing if there is nothing.

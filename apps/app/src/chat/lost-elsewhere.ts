@@ -47,6 +47,9 @@ export const lostElsewhere = (
         session: to,
         title: sessions.find(({ session }) => session === to)?.title,
         text: send && textOf(send.message),
-        note: send === undefined ? failureText(one) : sendNote(state, true),
+        note:
+          send === undefined
+            ? failureText(one)
+            : sendNote(state, true, (send.message.reply ?? undefined) !== undefined),
       };
     });

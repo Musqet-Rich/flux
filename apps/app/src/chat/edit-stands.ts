@@ -1,5 +1,5 @@
 import type { Entry, Message, QueueItem } from '@flux/protocol';
-import { entryKinds } from '@flux/protocol';
+import { entryKinds, isAgentCommand } from '@flux/protocol';
 
 import { cutEnds } from './cut-ends.ts';
 import type { Edit } from './edits.ts';
@@ -35,6 +35,10 @@ const whereItWent = (id: string, entries: readonly Entry[]): string => {
   return `This message is not in the queue any more, so it can't be changed.`;
 };
 
+// A command for the agent goes alone.
+const unquoted = ({ reply }: Message, text: string): string =>
+  reply && isAgentCommand(text) ? ' This is a command, so the quote goes once you save.' : '';
+
 // How a message stands while it is being changed: somebody else can change or remove it, and the
 // agent can be given it.
 export const editStands = (
@@ -50,11 +54,14 @@ export const editStands = (
   if (cutEnds(text) === '' && (now.attachments ?? []).length === 0)
     return { now, note: 'There is nothing to save. Write something, or cancel and remove it.' };
   if (keyOf(now) === keyOf(seen))
-    return { now, note: 'Until you save, the agent can still be given it as it was.' };
+    return {
+      now,
+      note: `Until you save, the agent can still be given it as it was.${unquoted(now, text)}`,
+    };
   if (now.text === text && (now.whole ?? undefined) === undefined)
     return { now, note: 'It has been changed, and now says this.' };
   return {
     now,
-    note: `It was changed somewhere else, and now says: ${quoted(now)} Save puts yours in its place.`,
+    note: `It was changed somewhere else, and now says: ${quoted(now)} Save puts yours in its place.${unquoted(now, text)}`,
   };
 };

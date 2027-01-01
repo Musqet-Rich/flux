@@ -36,6 +36,30 @@ test('what is written on one page is there on the next', () => {
   });
 });
 
+const reply = {
+  entry: { log: 'box-box-box-box-box-01.run1', seq: 7 },
+  from: 'agent',
+  text: 'Done',
+};
+
+test('what the next message answers is there on the next page, without a word written', () => {
+  const [before, after] = [page(), page()];
+  before.drafts.replyOf('box-one').set(reply);
+  expect(carryOver.hasAny(before)).toBe(true);
+  carryOver.put(carryOver.take(before), after);
+  expect(after.drafts.replies()).toEqual([['box-one', reply]]);
+  expect(after.drafts.asChosen(reply.entry)).toEqual(reply);
+});
+
+test('an answer that makes no sense is left out, and the others are not', () => {
+  const after = page();
+  const bad = [7, ['a'], ['a', 1], [1, reply], ['a', { entry: { log: 'x' } }], ['a', reply, 1]];
+  carryOver.put(JSON.stringify({ replies: [...bad, ['b', reply]] }), after);
+  expect(after.drafts.replies()).toEqual([['b', reply]]);
+  carryOver.put('{"replies":{}}', after);
+  expect(after.drafts.replies()).toHaveLength(1);
+});
+
 test('instructions that were emptied are empty on the next page too', () => {
   const [before, after] = [page(), page()];
   before.changes.instructions.type('', 'Be');

@@ -12,6 +12,7 @@ afterEach(() => {
 });
 
 const session = idOf('one');
+const nothing = undefined;
 
 test('each button asks its session for one thing', () => {
   const { seam, actions } = chatBench();
@@ -57,7 +58,7 @@ test('a message that was not sent goes back in the box, below what is there', ()
     actions.send(session, text, 'steer');
     seam.line.refuse(seam.line.last('command.send'), 'not_allowed');
     for (const { id } of connection.commands.now())
-      actions.writeAgain(session, { id, text, files: [] });
+      actions.writeAgain(session, { id, text, files: [], reply: nothing });
   };
   failAndWriteAgain('First');
   expect(written.of(session).now()).toBe('First');
@@ -103,7 +104,7 @@ test('the files of a message that was not sent come back with its words, or go n
   await vi.advanceTimersByTimeAsync(0);
   seam.line.refuse(seam.line.last('command.send'), 'not_allowed');
   const id = String(connection.commands.now()[0]?.id);
-  actions.writeAgain(session, { id, text: 'Look', files: [file] });
+  actions.writeAgain(session, { id, text: 'Look', files: [file], reply: nothing });
   expect(attached.of(session).now()).toMatchObject([{ name: 'a.bin', state: 'ready' }]);
   actions.dismiss(id, [file.id]);
   seam.line.answer(seam.line.last('attachment.put'), { has: 180_000 });

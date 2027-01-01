@@ -8,8 +8,8 @@ export interface ChatItemProps {
   session: string;
   names: Names;
   read: ReadWhole;
-  // To show a file, to download one, and to open a session that is named.
-  parts: Pick<AppParts, 'readFile' | 'connection' | 'downloads' | 'navigation'>;
+  // To show a file, to download one, and to go to a session or a message that is named.
+  parts: Pick<AppParts, 'readFile' | 'connection' | 'downloads' | 'navigation' | 'sought'>;
   // If the operator looked for it.
   goal: Goal | undefined;
 }
