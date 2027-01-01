@@ -43,7 +43,7 @@ const watched = (t: TestContext, env: Env, command: string, args: readonly strin
   });
   const until = async (text: string): Promise<string> => {
     if (out.includes(text)) return out;
-    if (isOver) throw new TypeError(`it ended without saying "${text}"`);
+    if (isOver) throw new TypeError(`it ended without saying "${text}". It said:\n${out}`);
     await changed.promise;
     return until(text);
   };
@@ -61,6 +61,15 @@ const atTerminal = (line: string): [string, string[]] =>
     : ['script', ['-qec', line, '/dev/null']];
 
 export const program = {
+  // Any other one.
+  watched,
+  // A line of a shell, typed at a real terminal.
+  line: (t: TestContext, env: Env, line: string): Program => watched(t, env, ...atTerminal(line)),
+  // What came of one that ends by itself, as it was on the screen.
+  result: async ({ ended, until }: Program): Promise<{ status: unknown; said: string }> => {
+    const status = await ended;
+    return { status, said: (await until('')).replaceAll('\r\n', '\n') };
+  },
   // The built fluxd, or a copy of it, once it runs.
   fluxd: async (t: TestContext, env: Env, file = built('fluxd')): Promise<Program> => {
     const fluxd = watched(t, env, process.execPath, [file]);

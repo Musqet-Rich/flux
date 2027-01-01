@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 
 import type { Page } from './page.ts';
-import { program } from './program.ts';
+import { type Program, program } from './program.ts';
 
 // What more than one path does with the app and with the commands of fluxd.
 
@@ -10,12 +10,10 @@ type Env = Record<string, string>;
 
 const question = 'Are they the same? (yes/no) ';
 
-// Types `fluxd pair` and gives the link, and what says yes if the box shows these digits.
+// Gives the link of a `fluxd pair` that was typed, and what says yes if the box shows these digits.
 const pair = async (
-  t: TestContext,
-  env: Env,
+  terminal: Program,
 ): Promise<{ link: string; confirm: (digits: string) => Promise<string> }> => {
-  const terminal = program.typed(t, env, 'pair');
   const [link = ''] = /https?:\S+#\S+/u.exec(await terminal.until('Ctrl-C ends it.')) ?? [];
   const confirm = async (digits: string): Promise<string> => {
     const screen = await terminal.until(question);
@@ -30,8 +28,8 @@ const pair = async (
 
 // Lets the page in by its link, and gives the id it has as a member. One that was removed takes
 // the link in its field, as an app on a home screen has to.
-const letIn = async (t: TestContext, env: Env, page: Page, isAnew = false): Promise<string> => {
-  const { link, confirm } = await pair(t, env);
+const letInBy = async (terminal: Program, page: Page, isAnew = false): Promise<string> => {
+  const { link, confirm } = await pair(terminal);
   if (isAnew) {
     await page.write('Pairing link', link);
     await page.press('Pair');
@@ -43,6 +41,10 @@ const letIn = async (t: TestContext, env: Env, page: Page, isAnew = false): Prom
   await page.shows(isAnew ? 'Finished' : 'No sessions yet.');
   return member;
 };
+
+// The same, with the built fluxd of this checkout.
+const letIn = (t: TestContext, env: Env, page: Page, isAnew = false): Promise<string> =>
+  letInBy(program.typed(t, env, 'pair'), page, isAnew);
 
 // Writes a message in the open session and sends it.
 const send = async (page: Page, text: string): Promise<void> => {
@@ -96,4 +98,4 @@ const remove = async (page: Page, title: string): Promise<void> => {
   await page.shows('Deleted');
 };
 
-export const steps = { letIn, send, answers, chatOf, startInRepo, remove };
+export const steps = { letIn, letInBy, send, answers, chatOf, startInRepo, remove };

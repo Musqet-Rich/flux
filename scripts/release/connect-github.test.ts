@@ -134,6 +134,12 @@ const green = requiredChecks.map((name) => check(name, 'success'));
 test.each<[string, string[], string[]]>([
   ['all are green', green, []],
   ['one was left out on purpose', [...green, check('more', 'skipped')], []],
+  // As for a commit of a PR: its push ran them, and the PR left them out.
+  [
+    'each was left out beside a green one',
+    [...requiredChecks.map((name) => check(name, 'skipped')), ...green],
+    [],
+  ],
   ['one failed', [...green, check('more', 'failure')], ['more']],
   ['one was cancelled', [...green, check('more', 'cancelled')], ['more']],
   ['one still runs', [...green, check('more', '')], ['more']],

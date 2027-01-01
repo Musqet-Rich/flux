@@ -86,44 +86,52 @@ export interface Containers {
   readonly lines: ProxyLines;
   // Of the proxy, the only one with an open port, and that for this machine alone.
   readonly address: string;
+  // A container of this image in the network of the proxy, which so has the same address in there as out
+  // here. It does nothing until it is told to. Gives its id.
+  readonly beside: (image: string) => string;
 }
 
 const limits =
   '--memory 768m --memory-swap 768m --cpus 1 --pids-limit 64 --read-only --cap-drop ALL --security-opt no-new-privileges';
 
-type Run = (pull: 'missing' | 'never', ...args: readonly string[]) => string;
+type Pull = 'missing' | 'never';
+interface Started {
+  readonly id: string;
+  readonly network: string;
+}
 
-// The base of the relay's image with one file of ours. `folder` has the certificate.
-const startProxy = (run: Run, folder: string): string => {
-  const dockerfile = readFileSync(
-    join(import.meta.dirname, '../../../apps/relay/Dockerfile'),
-    'utf8',
-  );
-  const [, base = ''] = /^FROM (\S+)$/mu.exec(dockerfile) ?? [];
-  const command = ['node', '/tmp/proxy.ts', '/tmp', '0.0.0.0', '8443'];
-  const proxy = run('missing', '--init', '--publish', '127.0.0.1::8443', base, ...command);
-  for (const file of ['key.pem', 'certificate.pem']) {
-    docker('cp', join(folder, file), `${proxy}:/tmp/${file}`);
-  }
-  docker('cp', join(import.meta.dirname, 'proxy.ts'), `${proxy}:/tmp/proxy.ts`);
-  docker('start', proxy);
-  return proxy;
+// A container that is not started yet, and is gone after the run.
+const create = (pull: Pull, ...args: readonly string[]): string => {
+  const id = docker('create', '--pull', pull, ...args);
+  undo.push(() => {
+    docker('rm', '--force', id);
+  });
+  return id;
 };
 
-// A network with the proxy.
-const start = (t: TestContext, folder: string): Containers => {
+// The base of the relay's image with one file of ours, in a network of its own.
+const startProxy = (folder: string, inside: string, outside: string): Started => {
   const network = docker('network', 'create', `flux3-rehearsal-${crypto.randomUUID()}`);
   undo.push(() => {
     docker('network', 'rm', network);
   });
-  const run: Run = (pull, ...args) => {
-    const id = docker('create', '--pull', pull, '--network', network, ...args);
-    undo.push(() => {
-      docker('rm', '--force', id);
-    });
-    return id;
-  };
-  const proxy = startProxy(run, folder);
+  const place = join(import.meta.dirname, '../../../apps/relay/Dockerfile');
+  const [, base = ''] = /^FROM (\S+)$/mu.exec(readFileSync(place, 'utf8')) ?? [];
+  const command = ['node', '/tmp/proxy.ts', '/tmp', '0.0.0.0', inside];
+  const options = ['--network', network, '--init', '--publish', `127.0.0.1:${outside}:${inside}`];
+  const id = create('missing', ...options, base, ...command);
+  for (const file of ['key.pem', 'certificate.pem']) {
+    docker('cp', join(folder, file), `${id}:/tmp/${file}`);
+  }
+  docker('cp', join(import.meta.dirname, 'proxy.ts'), `${id}:/tmp/proxy.ts`);
+  docker('start', id);
+  return { id, network };
+};
+
+// A network with the proxy. `folder` has the certificate. `port` is a free one, or Docker takes one.
+const start = (t: TestContext, folder: string, port?: number): Containers => {
+  const inside = String(port ?? 8443);
+  const { id: proxy, network } = startProxy(folder, inside, String(port ?? ''));
   // Whole at once, as the proxy reads it at any moment.
   const tell = (file: string, text: string): void => {
     const write = `printf '%s\\n' "$1" > /tmp/new && mv /tmp/new "/tmp/$2"`;
@@ -131,10 +139,17 @@ const start = (t: TestContext, folder: string): Containers => {
   };
   const ids = new Map<string, string>();
   return {
-    address: `https://${docker('port', proxy, '8443/tcp')}`,
+    address: `https://${docker('port', proxy, `${inside}/tcp`)}`,
+    beside: (image) => {
+      const options = ['--init', '--network', `container:${proxy}`];
+      const id = create('missing', ...options, image, 'sleep', '2h');
+      docker('start', id);
+      return id;
+    },
     relay: async (image, name) => {
       // It is here since it was pushed, and its registry is in this process, which waits for Docker here.
-      const id = run('never', '--network-alias', name, ...limits.split(' '), image);
+      const named = ['--network', network, '--network-alias', name];
+      const id = create('never', ...named, ...limits.split(' '), image);
       ids.set(name, id);
       docker('start', id);
       await healthy(id);
@@ -158,4 +173,4 @@ const start = (t: TestContext, folder: string): Containers => {
   };
 };
 
-export const containers = { pushed, start };
+export const containers = { docker, pushed, start };
