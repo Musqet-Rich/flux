@@ -1,5 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
+import { noLaunchctl } from './apps/fluxd/test/no-launchctl.ts';
+
 // One Vitest run for the whole workspace, one project per package, each named after its
 // package.json so `vitest --project @flux/<name>` works uniformly. Projects are defined inline
 // rather than by glob because a glob-found project does not inherit the root `test` options.
@@ -9,6 +11,8 @@ import { defineConfig } from 'vitest/config';
 // test file fails the run everywhere, not only under CI=1 (Vitest's default).
 
 export default defineConfig({
+  // No test reaches the real launchd (engineering.md § Testing).
+  plugins: [noLaunchctl.plugin],
   test: {
     include: ['{src,test}/**/*.test.{ts,tsx}'],
     allowOnly: false,

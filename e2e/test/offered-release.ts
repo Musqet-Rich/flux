@@ -8,6 +8,7 @@ import type { TestContext } from 'node:test';
 import { bundle } from '../../apps/fluxd/test/bundle.ts';
 import { madeRelease } from '../../apps/fluxd/test/made-release.ts';
 import { installScript } from '../../scripts/install-script.ts';
+import { thrownAwayMac } from './beside/thrown-away-mac.ts';
 
 const node = '24.11.0';
 const starterFile = join(import.meta.dirname, '../../apps/fluxd/src/service/starter.sh');
@@ -35,12 +36,13 @@ const type = async (script: string, env: NodeJS.ProcessEnv): ReturnType<OfferedR
 };
 
 // A signed release of fluxd as it is now, under this version, at an address of this computer. `folder` is
-// an empty one.
+// an empty one. Its fluxd and its starter have the real launchctl.
 export const offeredRelease = async (
   t: TestContext,
   version: string,
   folder: string,
 ): Promise<OfferedRelease> => {
+  thrownAwayMac();
   const [fluxd, installer, starter] = await Promise.all([
     bundle('src/index.ts', version, join(folder, 'fluxd')),
     bundle('test/install-entry.ts', version, join(folder, 'installer')),
