@@ -143,20 +143,23 @@ const processesOf = async ({ programs }: Place): Promise<Row[]> => {
     .map(({ pid, born, command }) => [`process ${pid} of ${born}`, command]);
 };
 
-const relayOf = async ({ relay }: Place): Promise<Row> => {
+// One that hangs is no answer to compare: it would be the same before and after.
+const relayOf = async ({ relay }: Place, limit: number): Promise<Row> => {
   try {
-    const answer = await fetch(`${relay}/healthz`, { signal: AbortSignal.timeout(longest) });
+    const answer = await fetch(`${relay}/healthz`, { signal: AbortSignal.timeout(limit) });
     return [`relay ${relay}`, `${String(answer.status)} ${await answer.text()}`];
-  } catch {
-    return [`relay ${relay}`, 'nobody answers'];
+  } catch (error) {
+    if (!(error instanceof DOMException)) return [`relay ${relay}`, 'nobody answers'];
+    const why = `the relay at ${relay} takes longer than ${String(limit / 1000)} seconds to answer`;
+    throw new TypeError(why, { cause: error });
   }
 };
 
 // All that belongs to one of the two, and what neither may touch, as it is now.
-const now = async (place: Place): Promise<Seen> => {
+const now = async (place: Place, limit = longest): Promise<Seen> => {
   const first = await processesOf(place);
   const rows = await Promise.all([filesOf(place), gitOf(place)]);
-  const relay = await relayOf(place);
+  const relay = await relayOf(place, limit);
   const said = await Promise.all(
     Object.entries(place.asks).map(async ([name, ask]): Promise<Row> => [
       `answer ${name}`,

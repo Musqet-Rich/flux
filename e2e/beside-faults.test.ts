@@ -242,6 +242,15 @@ await test('nothing is seen where nothing is wrong', { timeout: 20_000 }, async 
   assert.deepEqual(lookAt.differences(before, await lookAt.now(place)), []);
 });
 
+await test('a relay that hangs is an error, and not the same before and after', async (t) => {
+  const { place, hang } = await planted(t);
+  hang();
+  await assert.rejects(
+    lookAt.now(place, 300),
+    /^TypeError: the relay at \S+ takes longer than 0\.3 seconds to answer$/u,
+  );
+});
+
 await test('what an agent has kept is left out only where it is that of whoever acts', () => {
   const at = 'home/.claude/projects';
   const all = [at, `${at}/made-up`, `${at}/of-v2`, `${at}/another-one`, `${at}/made-up-2`];

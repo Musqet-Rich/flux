@@ -8,7 +8,7 @@ import type { Place } from './look-at.ts';
 import type { Running } from './running.ts';
 import { running } from './running.ts';
 
-export interface Planted extends Pick<Running, 'end' | 'endStarted' | 'hangUp'> {
+export interface Planted extends Pick<Running, 'end' | 'endStarted' | 'hang' | 'hangUp'> {
   readonly place: Place;
   readonly at: (path: string) => string;
   readonly git: (...args: readonly string[]) => void;
