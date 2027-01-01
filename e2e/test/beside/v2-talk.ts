@@ -1,3 +1,4 @@
+import type { InTime } from './in-time.ts';
 import { utf8 } from './utf8.ts';
 import type { V2Line } from './v2-line.ts';
 import type { Channel } from './v2-protocol.ts';
@@ -52,7 +53,12 @@ const eventsOf = (): {
 };
 
 // Questions and answers over the sealed line.
-export const v2Talk = (socket: WebSocket, line: V2Line, channel: Channel): V2Device => {
+export const v2Talk = (
+  socket: WebSocket,
+  line: V2Line,
+  channel: Channel,
+  inTime: InTime,
+): V2Device => {
   const asked = new Map<string, PromiseWithResolvers<unknown>>();
   const events = eventsOf();
   const take = ({ kind, id = '', ok, result, error, event }: Heard): void => {
@@ -77,9 +83,10 @@ export const v2Talk = (socket: WebSocket, line: V2Line, channel: Channel): V2Dev
       const [id, answer] = [crypto.randomUUID(), Promise.withResolvers<unknown>()];
       asked.set(id, answer);
       socket.send(await channel.seal(utf8.json({ kind: 'rpc', id, method, params })));
-      return answer.promise;
+      return inTime(`V2 answers ${method}`, answer.promise);
     },
-    hears: events.hears,
+    hears: (session, type, count) =>
+      inTime(`V2 tells of ${type} in ${session}`, events.hears(session, type, count)),
     close: () => {
       socket.close();
     },

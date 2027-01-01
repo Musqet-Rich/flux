@@ -2,6 +2,8 @@ import type { Bytes, Channel, Pair, V2Protocol } from './v2-protocol.ts';
 import type { V2Line } from './v2-line.ts';
 import { utf8 } from './utf8.ts';
 
+const joined = '{"type":"host_joined"}';
+
 // The two hellos of V2, after which all is sealed.
 export const v2Greet = async (
   { protocolVersion, base64url, frame, handshake, room, createChannel }: V2Protocol,
@@ -21,9 +23,14 @@ export const v2Greet = async (
   // the hello.
   const hello = async (): Promise<Bytes> => {
     socket.send(frame.encode({ kind: frame.kind.handshake, payload: helloD }));
+    return answered();
+  };
+  const answered = async (): Promise<Bytes> => {
     const answer = await line.next();
     if (typeof answer !== 'string') return answer;
-    await line.until('{"type":"host_joined"}');
+    // It came just before the hello, which the relay then handed on, so the answer is on its way.
+    if (answer === joined) return answered();
+    await line.until(joined);
     return hello();
   };
   const helloB = new Uint8Array(frame.decode(await hello()).payload);

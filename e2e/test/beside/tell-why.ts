@@ -24,6 +24,9 @@ const textOf = (error: unknown): string =>
 const last = (file: string): string =>
   existsSync(file) ? readFileSync(file, 'utf8').split('\n').slice(-60).join('\n') : 'not there';
 
+// launchd has it write there.
+const saidByV2 = (folder: string): string => last(join(folder, 'home/.flux/flux-daemon.log'));
+
 const processes = (folder: string): string => {
   const args = ['-A', '-ww', '-o', 'pid=,ppid=,pgid=,stat=,lstart=,command='];
   const { stdout } = spawnSync('/bin/ps', args, { encoding: 'utf8' });
@@ -39,7 +42,7 @@ const all = (folder: string): string =>
     'launchd on V2': aboutService.printed('v2') || 'not known',
     'launchd on V3': aboutService.printed('v3') || 'not known',
     'processes (number, parent, group, state, start, command)': processes(folder),
-    'the last that V2 said': last(join(folder, 'home/.flux/flux-daemon.log')),
+    'the last that V2 said': saidByV2(folder),
     'the last that V3 said': last(join(folder, 'data/fluxd-output.txt')),
   })
     .map(([title, text]) => `--- ${title}\n${text}`)
@@ -80,4 +83,4 @@ const orTell = async (
   }
 };
 
-export const tellWhy = { cleaned, orTell };
+export const tellWhy = { cleaned, saidByV2, orTell };

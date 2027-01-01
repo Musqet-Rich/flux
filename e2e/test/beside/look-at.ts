@@ -4,15 +4,23 @@ import type { Stats } from 'node:fs';
 import { lstat, readdir, readFile, readlink } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
+// Far longer than any of it takes.
+const longest = 30_000;
+
 const run = (
   program: string,
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<string> =>
   new Promise((resolve, reject) => {
-    const how = { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 } as const;
+    const how = { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: longest } as const;
     execFile(program, args, how, (error, said) => {
-      if (error) reject(new Error(`${program} failed`, { cause: error }));
+      if (error)
+        reject(
+          new Error(`${program} failed, or took longer than ${String(longest / 1000)} seconds`, {
+            cause: error,
+          }),
+        );
       else resolve(said);
     });
   });
@@ -137,7 +145,7 @@ const processesOf = async ({ programs }: Place): Promise<Row[]> => {
 
 const relayOf = async ({ relay }: Place): Promise<Row> => {
   try {
-    const answer = await fetch(`${relay}/healthz`);
+    const answer = await fetch(`${relay}/healthz`, { signal: AbortSignal.timeout(longest) });
     return [`relay ${relay}`, `${String(answer.status)} ${await answer.text()}`];
   } catch {
     return [`relay ${relay}`, 'nobody answers'];
