@@ -56,12 +56,18 @@ const flags = [
   '--password-store=basic',
 ];
 
-// The installed Chrome with one empty tab, and with a profile that is gone after the test.
-export const startBrowser = async (t: TestContext, size: Size = 'usual'): Promise<Browser> => {
+// The installed Chrome with one empty tab, and with a profile that is gone after the test. `trusts` is the
+// hash of a certificate of this machine that it takes too.
+export const startBrowser = async (
+  t: TestContext,
+  size: Size = 'usual',
+  trusts?: string,
+): Promise<Browser> => {
   const place = places.find((one) => existsSync(one));
   assert.ok(place !== undefined, 'there is no Google Chrome on this machine');
   const profile = await mkdtemp(join(tmpdir(), 'flux3-chrome-'));
-  const chrome = spawn(place, [...flags, `--user-data-dir=${profile}`], {
+  const trust = trusts === undefined ? [] : [`--ignore-certificate-errors-spki-list=${trusts}`];
+  const chrome = spawn(place, [...flags, ...trust, `--user-data-dir=${profile}`], {
     stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
   });
   leaveNothing.running(chrome);
