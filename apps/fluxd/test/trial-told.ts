@@ -1,9 +1,10 @@
 import { ofKind } from './entries-in.ts';
+import { trialLeft } from './trial-left.ts';
 import { covers, handoverIn, isGiven, isWake, type Tried, type Way } from './trial-ways.ts';
 
 // What a manager was told is what the log says that it was given: each report that no manager had before
 // stands in the text, and once. A wake has none that a Director before was given, as those wake nobody.
-export const trialTold = ({ entries, texts }: Tried, ways: readonly Way[]): string[] => {
+const shows = ({ entries, texts }: Tried, ways: readonly Way[]): string[] => {
   const all = ofKind(entries, 'report');
   const own = new Map(ofKind(entries, 'msg.user').map(({ body }) => [body.id, body.text]));
   const given = ways.filter((way) => isGiven(way));
@@ -25,3 +26,9 @@ export const trialTold = ({ entries, texts }: Tried, ways: readonly Way[]): stri
     ].filter((line) => line !== '');
   });
 };
+
+// What the text says that a manager gets is right, and so is how much it says still waits.
+export const trialTold = (tried: Tried, ways: readonly Way[]): string[] => [
+  ...shows(tried, ways),
+  ...trialLeft(tried, ways),
+];

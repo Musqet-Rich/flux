@@ -68,7 +68,7 @@ export const isWake = ({ body }: Way): boolean => body.from === 'flux' && body.w
 export const isGiven = ({ body }: Way): boolean => body.status === 'given';
 
 // Whether it deals with this one of all reports of a session, by its name or by that of a later one.
-export const covers = ({ body }: Way, its: readonly string[], id: string): boolean =>
+export const covers = ({ body }: Pick<Way, 'body'>, its: readonly string[], id: string): boolean =>
   (body.reports ?? []).some(
     (one) => one.id === id || (one.upTo === true && its.indexOf(one.id) > its.indexOf(id)),
   );
