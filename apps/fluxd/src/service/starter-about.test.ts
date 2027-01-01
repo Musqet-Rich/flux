@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
@@ -51,12 +52,24 @@ const waitsOnly = (limit: string): void => {
   fluxd.script(fluxd.starter, text.replace('sleep 10 ', `sleep ${limit} `));
 };
 
-// Each has a process that would go on for longer than the test may take, and is told by its seconds.
+// Each has a process that would go on for longer than the test may take, and is told by its seconds. The end of
+// these is by chance, as another run of this on the same machine has such processes too.
+const chance = String(randomInt(1e9));
 test.each([
-  ['the version before hangs', '61.1', 'exec /bin/sleep 61.1', undefined],
-  ['a child of it hangs', '61.2', '/bin/sleep 61.2; echo late', undefined],
-  ['a Node hangs that is asked for its version', '61.3', '', 'exec /bin/sleep 61.3'],
-  ['a child of that Node hangs', '61.4', '', '/bin/sleep 61.4; echo "24.11.0 $0"'],
+  ['the version before hangs', `61.1${chance}`, `exec /bin/sleep 61.1${chance}`, undefined],
+  ['a child of it hangs', `61.2${chance}`, `/bin/sleep 61.2${chance}; echo late`, undefined],
+  [
+    'a Node hangs that is asked for its version',
+    `61.3${chance}`,
+    '',
+    `exec /bin/sleep 61.3${chance}`,
+  ],
+  [
+    'a child of that Node hangs',
+    `61.4${chance}`,
+    '',
+    `/bin/sleep 61.4${chance}; echo "24.11.0 $0"`,
+  ],
 ])(
   'goes back in time if %s, and leaves nothing running',
   async (_, seconds, does, isAsked) => {

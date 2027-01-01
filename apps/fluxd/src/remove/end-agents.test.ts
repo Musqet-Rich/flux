@@ -21,6 +21,13 @@ test('what agents of this box left running is ended, and that of another box onl
     leftBy(`${ours}-${crypto.randomUUID()}`),
     leftBy(`${other}-${crypto.randomUUID()}`),
   ]);
+  // Agents may run on this machine, and only so many of them are named. What has no mark stays, as in the real table.
+  const { read } = processTable;
+  vi.spyOn(processTable, 'read').mockImplementation(async (marker) =>
+    (await read(marker)).filter(({ mark = ours }) =>
+      [ours, other].some((box) => mark.startsWith(box)),
+    ),
+  );
   let ranBefore = false;
   const said = await endAgents(new Set([ours]), async () => {
     ranBefore = isAlive(mine);
