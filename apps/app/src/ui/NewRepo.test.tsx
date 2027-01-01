@@ -7,9 +7,9 @@ import { box as home } from '../../test/hand-line.ts';
 import { madeInfo, madeOffers } from '../../test/made-offers.ts';
 import { madeValue } from '../../test/made-value.ts';
 import type { NewPage } from '../../test/new-screen.ts';
-import { newScreen, second } from '../../test/new-screen.ts';
+import { newScreen, onScreen, second } from '../../test/new-screen.ts';
 
-const { choose, names, now } = choosers;
+const { choose, names, now, of } = choosers;
 
 const web = { repo: { remote: 'example.com/team/web' }, folder: '/work/web', branch: 'main' };
 const twin = { repo: { remote: 'example.com/friends/web' }, folder: '/work/twin', branch: 'trunk' };
@@ -279,7 +279,14 @@ test('a box that is away lists none, and an address is still taken for when it i
   one.box(() => {
     one.seam.line.live('boxes', { box: home, awake: false });
   });
-  expect(said(one)).toContain("Harbour is away, so its repos can't be listed.");
+  // Once on the screen, and whole in the menu, where nothing stands before it.
+  expect(onScreen(one)).toContain(
+    "Harbour is away. A session starts when it is back.Its repos can't be listed until then.",
+  );
+  expect(onScreen(one)).not.toContain('away, so');
+  expect(of(one.page, 'Repo').closest('.new-menu')?.textContent).toContain(
+    "Harbour is away, so its repos can't be listed.",
+  );
   choose(one.page, 'Repo', byAddress);
   one.type('Address', 'example.com/team/web');
   expect(start(one)).toMatchObject({ to: home, args: { repo: web.repo } });

@@ -7,7 +7,7 @@ import { box as home, result } from '../../test/hand-line.ts';
 import { madeInfo, madeOffers } from '../../test/made-offers.ts';
 import { idOf, madeRow, madeState } from '../../test/made-row.ts';
 import { madeValue } from '../../test/made-value.ts';
-import { newScreen, second } from '../../test/new-screen.ts';
+import { newScreen, onScreen, second } from '../../test/new-screen.ts';
 import type { OpenPage } from '../../test/OpenPage.tsx';
 import { openPage } from '../../test/OpenPage.tsx';
 
@@ -107,7 +107,7 @@ test('what one box has is not offered on another, nor sent to it', () => {
     one.parts.fresh.box.set(second);
   });
   expect(names(one.page, 'Model')).toEqual(['Default: Small', 'Small']);
-  expect(one.page.textContent).toContain(
+  expect(onScreen(one)).toContain(
     'Attic does not have the model middle, so it starts with the default.',
   );
   one.click('Start');

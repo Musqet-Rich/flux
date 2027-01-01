@@ -1,15 +1,20 @@
 import type { ReactElement } from 'react';
 
 import type { SearchRow } from '../search/search-rows.ts';
+import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
 import { Marked } from './Marked.tsx';
+import { settingsPages } from './settings-pages.ts';
 
 interface Props {
   rows: readonly SearchRow[];
   open: (row: SearchRow) => void;
 }
 
-const icons = { Sessions: 'chat', Messages: 'chat', Settings: 'gear' } as const;
+const iconOf = ({ goal }: SearchRow): IconName =>
+  goal.to === 'session'
+    ? 'chat'
+    : (settingsPages.find(({ id }) => id === goal.page)?.icon ?? 'gear');
 const groups = ['Sessions', 'Messages', 'Settings'] as const;
 
 // What was found, in its groups. The first of all is the one that Enter opens from the field.
@@ -30,7 +35,7 @@ export const SearchRows = ({ rows, open }: Props): ReactElement => (
                     open(row);
                   }}
                 >
-                  <Icon name={icons[group]} />
+                  <Icon name={iconOf(row)} />
                   <span className="grow">
                     <span className="says" dir="auto">
                       <Marked text={row.text} found={row.found} />

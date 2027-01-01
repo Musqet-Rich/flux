@@ -115,7 +115,7 @@ test('what the agent is doing cannot take the chat with it, nor its text the but
   const writing = broken({ turn: 't1', at: 0, text: '' }, 'text');
   const page = mount(<RunningTurn {...shared} view={{ tools: [], writing }} />);
   expect(page.textContent).toContain('What the agent is writing cannot be shown.');
-  expect(page.querySelector('button')?.textContent).toBe('Stop');
+  expect(page.querySelector('button')?.getAttribute('aria-label')).toBe('Stop');
 
   const view = broken({ tools: [], writing: undefined }, 'tools');
   const other = mount(<RunningTurn {...shared} view={view} />);

@@ -29,9 +29,14 @@ export const InboxScreen = ({ parts, view, current, shown }: Props): ReactElemen
     <>
       <header className="bar">
         <SearchButton parts={parts} />
-        <button type="button" className="btn pri" data-focus="new" onClick={navigation.openNew}>
+        <button
+          type="button"
+          className="btn pri"
+          aria-label="New session"
+          data-focus="new"
+          onClick={navigation.openNew}
+        >
           <Icon name="plus" />
-          New
         </button>
       </header>
       <AboveList parts={parts} />

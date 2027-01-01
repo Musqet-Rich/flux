@@ -25,6 +25,9 @@
 }
 /* What is out of sight is not drawn. The size is a guess until it was drawn once. */
 .item {
+  /* It cuts off what stands over its edge, as the button below a message does. */
+  margin-inline: -14px;
+  padding-inline: 14px;
   content-visibility: auto;
   contain-intrinsic-size: auto 60px;
   display: flex;
@@ -72,7 +75,8 @@
    further apart than they must. */
 .does {
   display: flex;
-  margin-top: 2px;
+  /* The first drawing is in line with the edge of the message, and not the button around it. */
+  margin: 2px -8px 0;
   color: var(--muted);
 }
 /* Of the message and not of the row, as a message cuts off what stands over its edge. */

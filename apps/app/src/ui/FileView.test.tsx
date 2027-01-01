@@ -56,6 +56,23 @@ test('a picture is fetched when it is seen, opens in full, and its address is gi
   expect(drop).toHaveBeenCalledWith('blob:made');
 });
 
+test('a picture in full can be saved', async () => {
+  addresses();
+  const saved = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
+  onTestFinished(() => {
+    saved.mockRestore();
+  });
+  const sight = handSight();
+  const one = open(picture);
+  sight.show();
+  await answers(one, png);
+  one.click('Open cat.png');
+  one.click('Save');
+  await until(() => {
+    expect(saved.mock.instances[0]).toMatchObject({ download: 'cat.png' });
+  });
+});
+
 test('what only claims to be a picture is a file to save, whatever it is called', async () => {
   const { make } = addresses();
   const sight = handSight();
@@ -74,7 +91,7 @@ test('any other file is only fetched to be saved, and then as bytes of no kind',
     saved.mockRestore();
   });
   const one = open(paper);
-  expect(one.page.querySelector('.file')?.textContent).toBe('plan.svg 6 bytesSave');
+  expect(one.page.querySelector('.file')?.textContent).toBe('plan.svg 6 bytes');
   expect(one.seam.line.asked('detail.get')).toEqual([]);
   one.click('Save: plan.svg');
   await answers(one, '<svg/>');

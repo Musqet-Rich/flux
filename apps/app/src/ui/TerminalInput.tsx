@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 
 import { useRunOrStop } from '../hooks/useRunOrStop.ts';
 import type { TerminalRun } from '../terminal/terminals.ts';
+import { Icon } from './Icon.tsx';
 
 interface Props {
   // The command that is under way.
@@ -64,10 +65,11 @@ export const TerminalInput = ({ now, off, refused, run, stop }: Props): ReactEle
         <button
           type="button"
           className="btn"
+          aria-label={isBusy ? 'Stop' : 'Run'}
           aria-disabled={isBusy ? !canStop : isOff}
           onClick={press}
         >
-          {isBusy ? 'Stop' : 'Run'}
+          <Icon name={isBusy ? 'stop' : 'run'} />
         </button>
       </form>
       <output id={note} className="note">

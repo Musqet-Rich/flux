@@ -178,7 +178,7 @@ The first shows all members with their ids. The second removes one for good, and
 
 ## Remove Flux
 
-**1. Stop the work.** Press **Stop** in every session that still works. On a Mac some programs that an agent left running go on after Flux has ended, and then nothing shows them any more. So stop them now: **Details**, **Overview** lists what a session left running, with a button for each. What an agent started with `nohup` is not in that list: ask it to stop that itself.
+**1. Stop the work.** Press **Stop**, the filled square, in every session that still works. On a Mac some programs that an agent left running go on after Flux has ended, and then nothing shows them any more. So stop them now: **Details**, **Overview** lists what a session left running, with a button for each. What an agent started with `nohup` is not in that list: ask it to stop that itself.
 
 **2. Save the work,** while Flux still runs. For each session with a repo: **Details**, **Overview**, **Session**, **Remove worktree…**. If there is work in it that is nowhere else, Flux says so and leaves the folder. **That does not save it: step 5 deletes that folder.** Commit and push that work, or copy it to another place, and try again. Files that git ignores, such as `.env`, go with the folder.
 

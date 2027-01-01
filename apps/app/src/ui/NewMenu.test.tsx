@@ -94,7 +94,7 @@ test.each([
   ['a sheet', true],
 ])('%s opens with the focus on its button, or Safari has nothing to give back', (_, isPhone) => {
   const one = ready({ isPhone });
-  one.click('New');
+  one.click('New session');
   const at: (string | null | undefined)[] = [];
   const opens = (): void => {
     at.push(document.activeElement?.getAttribute('aria-label'));
@@ -183,7 +183,7 @@ test('the keyboard that goes on behind it closes it, and not one that stays in i
 
 test('on a phone it is a window over the page, with a button and a tap beside it to close it', () => {
   const one = ready({ isPhone: true });
-  one.click('New');
+  one.click('New session');
   press(one, 'Model');
   const sheet = panel(one, 'Model');
   expect(sheet.open).toBe(true);
@@ -225,7 +225,7 @@ test('what is written and chosen stays, whatever opens and closes', () => {
 test('from a wide window to the width of a phone the menu closes, and what is typed stays', () => {
   const isPhone = watched(false);
   const one = ready({ phone: isPhone });
-  one.click('New');
+  one.click('New session');
   one.inFolder('/work/shop');
   press(one, 'Repo');
   expect(says(one, 'Repo')).toBe('true');

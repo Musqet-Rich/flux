@@ -79,7 +79,7 @@ What two apps share lives in `packages/protocol` or does not exist; `packages/pr
 - No state library or router without an ADR.
 - Logic lives in plain TypeScript that a test can call without a page. A component shows what it is given.
 - Colours come from CSS custom properties, but for shadows, what dims the page, the code to scan and what a command says in colours of its own.
-- An icon-only button has a label.
+- An icon-only button has an `aria-label`. `ui/Tip.tsx` shows it with the mouse and the keyboard, so it needs no `title`.
 - An icon is one file of `@phosphor-icons/core`, named in `ui/drawings.ts` by what it means (ADR 0072). Never the package's index, and not its React package: the lint and the build refuse both.
 - Oxlint's React and accessibility rules are on.
 

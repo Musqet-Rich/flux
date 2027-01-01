@@ -303,13 +303,6 @@
   .settings.details .ttl {
     padding-left: 0;
   }
-  .to-details {
-    width: 44px;
-    padding: 0;
-  }
-  .to-details span {
-    display: none;
-  }
 }
 @media (max-width: 760px), (pointer: coarse) {
   .tabs button,

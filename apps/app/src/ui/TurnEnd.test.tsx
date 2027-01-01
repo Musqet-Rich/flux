@@ -56,9 +56,9 @@ test('the tools of a turn stay below its text, while it is written, after it and
     });
     line.live('stream', { session, turn: 't2', at: 0, text: 'It is done' });
   });
-  expect(order(one)).toEqual(['It is done', tools, 'WritingStop']);
+  expect(order(one)).toEqual(['It is done', tools, 'Writing']);
   says(100, 'msg.agent', { turn: 't2', text: 'It is done' });
-  expect(order(one)).toEqual(['It is done', tools, 'WorkingStop']);
+  expect(order(one)).toEqual(['It is done', tools, 'Working']);
   says(101, 'turn.ended', { turn: 't2', how: 'finished', read: [], tools: 1 });
   expect(order(one).slice(0, 2)).toEqual(['It is done', 'This turn used 1 tool']);
 });

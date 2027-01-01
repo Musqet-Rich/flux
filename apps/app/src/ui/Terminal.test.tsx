@@ -77,8 +77,10 @@ test('a command is typed, seen with its folder and colours, and over', async () 
 test('while it runs the same button stops it, and a second one is not started', async () => {
   const one = await terminalPage();
   const button = one.button('Run');
+  expect(button.querySelector('.icon-run')).not.toBeNull();
   await runs(one, 'sleep 100');
   expect(one.button('Stop')).toBe(button);
+  expect(button.querySelector('.icon-stop')).not.toBeNull();
   type(one, 'ls');
   act(() => {
     field(one).form?.requestSubmit();

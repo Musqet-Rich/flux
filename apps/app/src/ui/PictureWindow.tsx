@@ -17,8 +17,8 @@ export const PictureWindow = ({ name, address, save, close }: Props): ReactEleme
     <dialog ref={element} className="full" aria-label={name} onClose={close}>
       <div className="bar">
         <bdi className="ell grow">{name}</bdi>
-        <button type="button" className="btn" onClick={save}>
-          Save
+        <button type="button" className="ico" aria-label="Save" onClick={save}>
+          <Icon name="save" />
         </button>
         <button type="button" className="ico" aria-label="Close" onClick={close}>
           <Icon name="cross" />

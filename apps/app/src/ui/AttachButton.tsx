@@ -31,7 +31,7 @@ export const AttachButton = ({
         type="button"
         className="ico"
         aria-label="Attach files"
-        title={why}
+        data-tip={why}
         aria-describedby={why === undefined ? undefined : about}
         aria-disabled={isStill || why !== undefined}
         onClick={() => {

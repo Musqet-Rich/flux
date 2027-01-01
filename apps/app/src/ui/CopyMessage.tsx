@@ -20,7 +20,6 @@ export const CopyMessage = ({ all }: Pick<WholeText, 'all'>): ReactElement | nul
       type="button"
       className="ico"
       aria-label="Copy message"
-      title="Copy message"
       aria-disabled={isLoading}
       onClick={({ currentTarget }) => {
         if (!isLoading) void press(currentTarget);
