@@ -11,7 +11,7 @@ const imageName = 'musqet-rich/flux-relay-v3';
 // GitHub gives the same answer for a package that is closed and for one that is not there.
 const toOpenIt =
   "The relay's image cannot be read: its package is not public, or the workflow has not pushed it.\n" +
-  'A new package is closed at first. The owner of the repository makes it public here, once:\n' +
+  'If it is there but not public, the owner of the repository makes it public here, once:\n' +
   '  https://github.com/users/Musqet-Rich/packages/container/flux-relay-v3/settings\n' +
   '  under "Danger Zone": "Change visibility", then "Public".\n' +
   'GitHub does not let a public package be made private again.\n' +

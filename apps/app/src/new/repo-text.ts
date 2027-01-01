@@ -34,7 +34,9 @@ const isAway = (box: string): string =>
 const empty = (box: string): string =>
   `There is no repo in the folder that Flux looks in on ${box}. One can be named by its address.`;
 
-const mayLack = 'There may be more repos than these. Any can be named by its address.';
+// Also where the list has none at all. It took too long, a folder gave no answer, or there are too many.
+const mayLack =
+  'Flux did not get through all folders, so there may be repos that are not listed. One with a remote can be named by its address.';
 
 // `name` is only a folder on the box it was chosen on.
 const notHere = (name: string, box: string): string =>

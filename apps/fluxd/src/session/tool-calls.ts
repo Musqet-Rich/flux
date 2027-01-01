@@ -31,7 +31,7 @@ const placeIn = (
   silentOnRequests: [...parts.agents].flatMap(([name, here]) =>
     here?.agent.features.isSilentOnRequests === true ? [name] : [],
   ),
-  repos: async () => (await parts.repos.list()).repos,
+  repos: () => parts.repos.list(),
 });
 
 const cameToNothing = (result: CommandResult | undefined): boolean =>

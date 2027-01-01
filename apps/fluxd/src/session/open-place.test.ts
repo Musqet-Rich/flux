@@ -146,3 +146,29 @@ test.each<[string, string, Error, string]>([
   expect(answer.text).toContain(words);
   expect(orders()).toEqual([]);
 });
+
+const mayLack =
+  'Flux did not get through all folders where it looks for repos, so it may be there all the same.';
+
+test.each([
+  ['a name', { repo: 'nites' }, `No repo of that name was found. ${mayLack} Names like it: "/`],
+  [
+    'a name, with what to give',
+    { repo: 'nites' },
+    'Give one of its own names, its full folder, or the address of the remote',
+  ],
+  [
+    'an address, for its folder',
+    { repo: 'https://example.com/team/new', worktree: false },
+    `That repo was not found. ${mayLack} Give its full folder. Or leave out "worktree": then Flux looks for it to the end, and clones it if it is not there. If a folder gives no answer, it waits for that.`,
+  ],
+  [
+    'an address, for a worktree',
+    { repo: 'https://example.com/team/new' },
+    `The repo was not found. ${mayLack} It is looked for to the end, and cloned if it is not there, which can take a while. If a folder gives no answer, it waits for that.`,
+  ],
+])('where the list of repos was cut, the answer to %s says so', async (_, input, text) => {
+  const { ask, cutShort } = await knowing();
+  cutShort();
+  expect((await ask({ message: 'Do this.', ...input })).text).toContain(text);
+});

@@ -54,7 +54,7 @@ const closeRegistries = (): string[] => {
 
 const closed = `ghcr.io does not give musqet-rich/flux-relay-v3 (3.0.0-rc.1): it answers 401.
 The relay's image cannot be read: its package is not public, or the workflow has not pushed it.
-A new package is closed at first. The owner of the repository makes it public here, once:
+If it is there but not public, the owner of the repository makes it public here, once:
   https://github.com/users/Musqet-Rich/packages/container/flux-relay-v3/settings
   under "Danger Zone": "Change visibility", then "Public".
 GitHub does not let a public package be made private again.
