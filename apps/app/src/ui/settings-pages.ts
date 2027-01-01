@@ -22,7 +22,7 @@ export interface SettingsPage {
 // menu, at its address and on a phone.
 export const settingsPages: readonly SettingsPage[] = [
   { id: 'boxes', name: 'Boxes', icon: 'box', Page: BoxesPage },
-  { id: 'defaults', name: 'Defaults', icon: 'gear', Page: DefaultsPage },
+  { id: 'defaults', name: 'Defaults', icon: 'sliders', Page: DefaultsPage },
   { id: 'agent-setup', name: 'Agent setup', icon: 'tool', Page: AgentSetupPage },
   { id: 'notifications', name: 'Notifications', icon: 'bell', Page: NotificationsPage },
   { id: 'appearance', name: 'Appearance', icon: 'sun', Page: AppearancePage },

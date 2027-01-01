@@ -136,6 +136,10 @@
           { "name": "date-fns", "message": "Rejected: platform has it (Intl)." },
           { "name": "uuid", "message": "Rejected: crypto.randomUUID()." },
           {
+            "name": "@phosphor-icons/core",
+            "message": "Its index knows 1,500 icons: import one file, core/regular/<icon>.svg?path (ADR 0072)."
+          },
+          {
             "name": "ws",
             "importNames": ["WebSocket", "default"],
             "allowTypeImports": true,
@@ -146,6 +150,20 @@
           {
             "group": ["lodash/*", "lodash.*", "date-fns/*"],
             "message": "Rejected: platform has it (engineering.md § Dependencies)."
+          },
+          {
+            "group": [
+              "@phosphor-icons/*",
+              "!@phosphor-icons/core",
+              "@phosphor-icons/core/dist/**",
+              "@phosphor-icons/react/**",
+              "**/@phosphor-icons/core/dist/**"
+            ],
+            "message": "Only one file of @phosphor-icons/core, core/regular/<icon>.svg?path (ADR 0072)."
+          },
+          {
+            "group": ["**/node_modules/**"],
+            "message": "Name the package, not where it lies."
           }
         ]
       }
