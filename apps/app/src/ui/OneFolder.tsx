@@ -9,7 +9,7 @@ import type { OpenInPanel } from '../hooks/useOpenFile.ts';
 import { useRowFocus } from '../hooks/useRowFocus.ts';
 import { fileRow } from '../page/file-row.ts';
 import { FileItem } from './FileItem.tsx';
-import { Icon } from './Icon.tsx';
+import { FolderUp } from './FolderUp.tsx';
 import { ReadingState } from './ReadingState.tsx';
 
 export interface FolderProps extends FolderAsked {
@@ -25,23 +25,6 @@ interface Props extends FolderProps {
   from: string | undefined;
   goTo: (path: string) => void;
 }
-
-const Up = ({ path, goTo }: Pick<Props, 'path' | 'goTo'>): ReactElement => (
-  <button
-    type="button"
-    className="li"
-    data-path=".."
-    onClick={() => {
-      goTo(path.split('/').slice(0, -1).join('/'));
-    }}
-  >
-    <Icon name="back" />
-    <span className="grow">
-      <span className="unseen">Up from </span>
-      <bdi>{path}</bdi>
-    </span>
-  </button>
-);
 
 // One folder of a session, with the way up and into those in it.
 export const OneFolder = (props: Props): ReactElement => {
@@ -69,7 +52,7 @@ export const OneFolder = (props: Props): ReactElement => {
       <FileItem
         key={id}
         id={row(id)}
-        {...{ name, isFolder }}
+        {...{ name, type }}
         about={filesText.about({ ...rest, name, type, size })}
         isShown={row(id) === shown}
         open={isFolder || type === 'file' ? press : undefined}
@@ -79,7 +62,7 @@ export const OneFolder = (props: Props): ReactElement => {
   const limit = said && filesText.folderLimits(said);
   return (
     <div ref={element}>
-      {path === '' ? null : <Up {...{ path, goTo }} />}
+      {path === '' ? null : <FolderUp {...{ path, goTo }} />}
       <ReadingState
         {...{ connection, reading }}
         gone="This folder is no longer there, or may not be shown."

@@ -147,6 +147,16 @@ ul {
 [aria-expanded='true'] > .icon-chevron {
   transform: rotate(90deg);
 }
+/* The kind of a file, quieter than its name and close to it. */
+.icon-file {
+  margin-right: -4px;
+  color: var(--muted);
+}
+@media (forced-colors: active) {
+  .icon-file {
+    color: inherit;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 
+import { FileIcon } from './FileIcon.tsx';
 import { Icon } from './Icon.tsx';
 
 interface Props {
@@ -8,7 +9,8 @@ interface Props {
   name: string;
   about: string;
   note?: string | undefined;
-  isFolder?: boolean;
+  // What it is, if it is not simply a file.
+  type?: string;
   isShown?: boolean;
   // Missing if there is nothing to open.
   open?: (() => void) | undefined;
@@ -16,9 +18,11 @@ interface Props {
 
 // A file or a folder in a list.
 export const FileItem = (props: Props): ReactElement => {
-  const { id, name, about, note, isFolder = false, isShown = false, open } = props;
+  const { id, name, about, note, type, isShown = false, open } = props;
+  const isFolder = type === 'folder';
   const inside = (
     <>
+      <FileIcon {...{ name, type }} />
       <span className="grow">
         <bdi>{name}</bdi>{' '}
         {note === undefined ? null : (

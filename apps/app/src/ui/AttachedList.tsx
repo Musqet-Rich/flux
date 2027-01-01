@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 
 import { sizeText } from '../files/size-text.ts';
 import type { MessageFiles } from '../hooks/useFiles.ts';
+import { FileIcon } from './FileIcon.tsx';
 import { Icon } from './Icon.tsx';
 
 const words: ReadonlyMap<string, string> = new Map([
@@ -22,6 +23,7 @@ export const AttachedList = ({
       <ul className="chips" aria-label="Attached files">
         {all.map(({ id, name, size, state }) => (
           <li key={id}>
+            <FileIcon name={name} />
             <span className="chip-text">
               <bdi className="ell">{name}</bdi>
               <span className="muted">{words.get(state) ?? sizeText(size)}</span>

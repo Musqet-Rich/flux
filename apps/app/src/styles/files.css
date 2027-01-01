@@ -89,6 +89,9 @@ button.reply {
   width: 44px;
   height: 44px;
 }
+.chips .icon-file {
+  margin-right: 5px;
+}
 .chip-text {
   display: flex;
   flex-wrap: wrap;
@@ -104,8 +107,9 @@ button.reply {
   gap: 6px 12px;
   min-width: 0;
 }
+/* With the icon and the gap after it 150 px. With less than that, what follows goes below. */
 .file .grow {
-  flex-basis: 150px;
+  flex-basis: 122px;
   overflow-wrap: anywhere;
 }
 .file .btn {

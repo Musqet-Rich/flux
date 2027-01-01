@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { fileIconIn } from '../../test/file-icon-in.ts';
 import { box, made } from '../../test/hand-line.ts';
 import { openChat } from '../../test/open-chat.ts';
 import type { OpenPage } from '../../test/OpenPage.tsx';
@@ -38,6 +39,7 @@ test('a tap downloads a file from the shared folder of its box, and opens nothin
   const click = saves();
   const one = start();
   expect(one.line()).toBe('A file for you: film.mov 6 bytes The film Download');
+  expect(fileIconIn(one.page.querySelector('.sent-file'))).toBe('video');
   one.click(one.line());
   await one.settled();
   const { params, to } = one.seam.line.last('files.read');
