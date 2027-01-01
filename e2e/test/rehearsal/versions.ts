@@ -77,7 +77,10 @@ const write = (work: string, version: string, { files = {} }: Changes = {}): voi
   writeFileSync(manifest, text.replace(/"version": "[^"]+"/u, `"version": "${version}"`));
   const notes = join(work, `scripts/release/notes/${version}.md`);
   mkdirSync(dirname(notes), { recursive: true });
-  writeFileSync(notes, 'A rehearsal.\n\n- It is `not` for **anybody** – "really".\n');
+  writeFileSync(
+    notes,
+    `A rehearsal of ${version}.\n\n- It is \`not\` for **anybody** – "really".\n`,
+  );
   for (const [name, change] of Object.entries(files)) {
     const file = join(work, name);
     const before = readFileSync(file, 'utf8');

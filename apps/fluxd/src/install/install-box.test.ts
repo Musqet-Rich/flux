@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, onTestFinished, test } from 'vitest';
 
@@ -32,6 +39,10 @@ const git = (folder: string, ...args: readonly string[]): string =>
 
 const session = '3f0c1a52-7f0e-4c1b-9d55-0a1b2c3d4e5f';
 
+// git does this after a commit and a push, and goes on with it once they are done. Its lock would come and go
+// between two looks at all files.
+const noUpkeep = '[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n';
+
 // A repo with one commit, that a remote has too, and a worktree of it for each number.
 const withWorktrees = (world: InstallWorld, ...numbers: readonly number[]): string[] => {
   const [remote, repo] = ['remote.git', 'repo'].map((name) => join(world.home, name)) as [
@@ -41,6 +52,9 @@ const withWorktrees = (world: InstallWorld, ...numbers: readonly number[]): stri
   mkdirSync(repo);
   git(world.home, 'init', '--quiet', '--bare', remote);
   git(repo, 'init', '--quiet', '--initial-branch=main');
+  for (const file of [join(remote, 'config'), join(repo, '.git/config')]) {
+    appendFileSync(file, noUpkeep);
+  }
   git(repo, 'commit', '--quiet', '--allow-empty', '-m', 'one');
   git(repo, 'remote', 'add', 'origin', remote);
   git(repo, 'push', '--quiet', 'origin', 'main');

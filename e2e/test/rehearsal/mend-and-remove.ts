@@ -5,7 +5,7 @@ import { atWork } from './at-work.ts';
 import { candidates } from './candidates.ts';
 import { end, isAt, type Person, succeeds } from './person.ts';
 
-// The line of our page where there is something already, and taking it all away.
+// The line in the notes of a release where there is something already, and taking it all away.
 
 const { second } = candidates;
 const versions = '/home/node/.local/share/fluxd/versions';
@@ -18,7 +18,7 @@ export const mend = async (person: Person, running: Program): Promise<Program> =
   const broken = await computer.type('fluxd');
   assert.notEqual(broken.status, 0);
   t.diagnostic(`fluxd\n${broken.said}`);
-  await succeeds(person, candidates.lineFor(second, '--keep-box'));
+  await succeeds(person, candidates.lineFor(person.world, second, '--keep-box'));
   await isAt(person, second);
   const next = await computer.fluxd();
   await atWork.says(page, 'after it was mended');

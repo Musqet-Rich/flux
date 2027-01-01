@@ -28,14 +28,15 @@ export interface GitHub {
   readonly releases: (tag: string) => ReleaseState[];
   // The tag of the one that GitHub calls the latest.
   readonly latest: () => string;
-  // The text of one that is public.
+  // The text of its release, also while that is a draft.
   readonly notes: (tag: string) => string;
   // The files of the release as they are there now, by name.
   readonly load: (tag: string) => ReadonlyMap<string, Uint8Array>;
   // `isReplacing` takes away the file that is there under this name before the new one is sent.
   readonly upload: (tag: string, name: string, bytes: Uint8Array, isReplacing: boolean) => void;
-  // With these words, whatever the draft had.
-  readonly publish: (tag: string, words: ReleaseWords) => void;
+  // Gives the draft these words, whatever it had.
+  readonly describe: (tag: string, words: ReleaseWords) => void;
+  readonly publish: (tag: string) => void;
 }
 
 // What `@tsv` wrote: a line for each, with tabs between.
@@ -111,6 +112,25 @@ const filesIn = (folder: string): ReadonlyMap<string, Uint8Array> =>
     readdirSync(folder).map((name) => [name, new Uint8Array(readFileSync(join(folder, name)))]),
   );
 
+// What the signer does to a release.
+const changesBy = (
+  work: string,
+  release: Calls['release'],
+): Pick<GitHub, 'upload' | 'describe' | 'publish'> => ({
+  upload: (tag, name, bytes, isReplacing) => {
+    const file = join(mkdtempSync(join(work, 'upload-')), name);
+    writeFileSync(file, bytes);
+    release('upload', tag, file, ...(isReplacing ? ['--clobber'] : []));
+  },
+  // Without a word of `--draft`: if somebody has published it by now, that would take it back.
+  describe: (tag, { title, notes }) => {
+    release('edit', tag, '--verify-tag', '--title', title, '--notes', notes);
+  },
+  publish: (tag) => {
+    release('edit', tag, '--draft=false', '--prerelease', '--latest=false', '--verify-tag');
+  },
+});
+
 const usual: Limits = { short: 60_000, long: 600_000 };
 
 // GitHub through the operator's own `gh`. What it loads and uploads goes through the folder `work`,
@@ -144,20 +164,19 @@ export const connectGitHub = (work: string, limits = usual): GitHub => {
       })),
     latest: () => api('releases/latest', '--jq', '.tag_name'),
     // Whoever edits them in a browser changes the ends of the lines too.
-    notes: (tag) => api(`releases/tags/${tag}`, '--jq', '.body').replaceAll('\r\n', '\n'),
+    // GitHub gives a draft in the list only.
+    notes: (tag) =>
+      api(
+        'releases?per_page=100',
+        '--paginate',
+        '--jq',
+        `.[] | select(.tag_name == "${tag}") | .body`,
+      ).replaceAll('\r\n', '\n'),
     load: (tag) => {
       const folder = mkdtempSync(join(work, 'loaded-'));
       release('download', tag, '--dir', folder);
       return filesIn(folder);
     },
-    upload: (tag, name, bytes, isReplacing) => {
-      const file = join(mkdtempSync(join(work, 'upload-')), name);
-      writeFileSync(file, bytes);
-      release('upload', tag, file, ...(isReplacing ? ['--clobber'] : []));
-    },
-    publish: (tag, { title, notes }) => {
-      const marks = ['--draft=false', '--prerelease', '--latest=false', '--verify-tag'];
-      release('edit', tag, ...marks, '--title', title, '--notes', notes);
-    },
+    ...changesBy(work, release),
   };
 };

@@ -20,6 +20,7 @@ const git = (...args: readonly string[]): string => gitIn(folder, ...args).trim(
 const tagWith = async (build: string): Promise<void> => {
   await write('package.json', JSON.stringify({ name: 'flux', version: '3.0.0-rc.1' }));
   await write('scripts/build-release.ts', build);
+  await write('scripts/release/notes/3.0.0-rc.1.md', '3.0.0-rc.1 is new.');
   await write('apps/fluxd/dist/fluxd.mjs', "console.log('fluxd 3.0.0-rc.1, commit none');");
   git('init', '-q', '-b', 'v3');
   git('config', 'user.name', 'x');

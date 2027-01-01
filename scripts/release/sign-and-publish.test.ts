@@ -58,7 +58,7 @@ test('no variable names a key, a program or a repository', () => {
 
 // What no test may run, held word for word.
 test.each([
-  '  refuseUncommitted(root);\n  freshPackages(root);\n  install();\n',
+  '  refuseUncommitted(root);\n  const words = versionNotes(root, tag.slice(1));\n  freshPackages(root);\n  install();\n',
   "['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts']",
   "    key: () => keychainKey('/usr/bin/security'),\n",
   '    trusted: trustedKeys,\n',

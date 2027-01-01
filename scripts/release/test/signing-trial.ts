@@ -50,6 +50,7 @@ const trial = (): Trial => {
         commit: tagged.commit,
         github,
         build: () => ({ tagged, files, manifest: makeManifest(toMake) }),
+        text: `What is new in ${tagged.version}.\n\n- One thing.`,
         image: (_, digest) => findImage([first, github.state.image], digest),
         askVersion: () => Promise.resolve(tagged.version),
         key: () => {

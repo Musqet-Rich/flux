@@ -12,7 +12,7 @@ packages/protocol/  Message definitions, guards, framing, encryption. No runtime
 packages/pretend-fluxd/  A pretend fluxd inside the page. Development and tests only (ADR 0067).
 e2e/                Tests of the built parts together. Not a package, imports none.
 scripts/            What a person types: `start.ts` for a trial and `fluxd.ts` for a command to it, `adr-next.sh` for a new ADR. `typecheck.ts` is what `pnpm run typecheck` runs. `build-release.ts` and what the builds of the apps share. `release/` drafts a release for the workflow, and has the command by which the operator signs it.
-docs/               This file, architecture.md, try-it.md, relay-image.md, beside-v2.md, design/ (the six design documents), adr/.
+docs/               This file, architecture.md, guide.md for who uses Flux, try-it.md for a trial from the source, releasing.md, relay-image.md, beside-v2.md, design/ (the six design documents), adr/.
 ```
 
 What two apps share lives in `packages/protocol` or does not exist; `packages/pretend-fluxd` is for tests and development only. There is no `utils` package. A helper that is not protocol is copied; a third copy is the time for a new package and an ADR.

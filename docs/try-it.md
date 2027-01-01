@@ -2,7 +2,9 @@
 
 Flux runs coding agents on your computer and shows them to you in the browser. You write what you want done, an agent does it in a folder of its own, and you look at the result, answer its questions and give it the next thing. You can close the page meanwhile: the agents go on.
 
-This guide goes from nothing to a chat with a real agent, through all that the app has, and to the end of the trial, where you remove it.
+This page is for a trial from the source. To install a released version, see [guide.md](guide.md).
+
+It goes from nothing to a chat with a real agent, through all that the app has, and to the end of the trial, where you remove it.
 
 ## Read this first
 
@@ -144,11 +146,9 @@ They open on the part that you looked at last.
 
 ## A phone
 
-**Not tried by us, and not possible with this trial alone.** A phone lets a page keep a key only at an address with HTTPS, and this relay is on your computer without one. It needs a relay on a server with HTTPS, and fluxd started with that address in `FLUXD_RELAY`.
+**Not possible with this trial.** A phone lets a page keep a key only at an address with HTTPS, and this relay is on your computer without one. An installed Flux goes to a relay that has it: [guide.md](guide.md#let-in-your-browser).
 
-**An iPhone or iPad most likely cannot be let in yet.** Its browser has a fault that loses the kind of key that Flux needs. Flux tries this before a pairing, and says so if the key does not come back. Safari on a Mac has the same fault. Apple has mended it, but we know of no version with the change that is out.
-
-With such a relay, by the screens: open **Settings**, **Devices**, **Add a device** in the browser that is let in already. It shows a code. Point the camera of the phone at it and open the link. Both show six digits. If they are the same, press **They are the same, let it in**. Once an iPhone keeps the key, add the page to the home screen first, open it there, and paste the link into **Pairing link**: that app is let in by itself, apart from the browser, and only there does an iPhone give notifications.
+**iPhone is untested.** If a browser cannot keep the key that Flux needs, Flux says so and does not pair. Safari on a Mac is known for that.
 
 ## Close it, and come back
 
@@ -207,7 +207,7 @@ If Flux had to leave a worktree and you have deleted it here, type `git worktree
 
 **Not tried**
 
-- A real iPhone or iPad. For now they most likely cannot be let in at all: see [A phone](#a-phone). Later, Safari deletes what a page has stored, its key too, after seven days of use without a visit to the page. By WebKit's own words this is not expected of an app on the home screen.
+- A real iPhone or iPad.
 - Notifications against a real push service.
 - A computer that sleeps while an agent works.
 - Pi with anything but a small model on our own computer, and one of its compactions that succeeds. We used Pi 1.12.0.
@@ -240,6 +240,5 @@ If Flux had to leave a worktree and you have deleted it here, type `git worktree
 
 **To come later**
 
-- Agents that open and lead other agents, and notes that an agent writes before its context is compacted.
 - A session that moves to another computer.
-- Updates by themselves.
+- Updates without anybody asking for them. A build from the source, as here, is not updated by Flux at all: see [Close it, and come back](#close-it-and-come-back).

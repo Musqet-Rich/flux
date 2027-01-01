@@ -32,7 +32,8 @@ const home = async (
   await symlink('key', at('home/.flux/link'));
   await writeFile(
     at('home/.gitconfig'),
-    '[user]\n  name = Somebody\n  email = somebody@example.com\n',
+    // Without the upkeep that git goes on with after a command.
+    '[user]\n  name = Somebody\n  email = somebody@example.com\n[gc]\n  auto = 0\n[maintenance]\n  auto = false\n',
   );
   git('init', '--quiet', '--initial-branch=main');
   git('commit', '--quiet', '--allow-empty', '-m', 'one');

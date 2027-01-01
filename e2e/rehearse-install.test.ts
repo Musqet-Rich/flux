@@ -10,7 +10,7 @@ import { end, isAt, mustTellOfCut, type Person, succeeds } from './test/rehearsa
 import { publish } from './test/rehearsal/publish.ts';
 import { workInRepo } from './test/rehearsal/work-in-repo.ts';
 
-// What a person does with the first candidates, on a computer that is a container: the line of our page,
+// What a person does with the first candidates, on a computer that is a container: the line in the notes of a release,
 // pairing over HTTPS, work, an update in the middle of a turn, updates that are no good, a damaged one,
 // the way back, and taking it away.
 
@@ -76,11 +76,11 @@ const wayBack = async (person: Person, running: Program): Promise<Program> => {
   return next;
 };
 
-await test('from the line of our page until it is removed', { timeout: 900_000 }, async (t) => {
+await test('from the line in the notes until it is removed', { timeout: 900_000 }, async (t) => {
   const { world, computer, letIn } = await newComputer(t, first);
-  t.diagnostic('the line of the page, and a browser that is let in');
-  const installed = await computer.type(candidates.lineFor(first));
-  t.diagnostic(`${candidates.lineFor(first)}\n${installed.said}`);
+  t.diagnostic('the line in the notes, and a browser that is let in');
+  const installed = await computer.type(candidates.lineFor(world, first));
+  t.diagnostic(`${candidates.lineFor(world, first)}\n${installed.said}`);
   assert.match(installed.said, /fluxd 3\.0\.0-rc\.901 is installed\./u);
   const running = await computer.fluxd();
   const person = { t, world, computer, page: await letIn() };
@@ -94,7 +94,7 @@ await test('from the line of our page until it is removed', { timeout: 900_000 }
   t.diagnostic('versions that are no good are refused, and the old one goes on');
   await refusals(person);
 
-  t.diagnostic('the one in force is damaged, and the line of the page mends it');
+  t.diagnostic('the one in force is damaged, and the line in the notes mends it');
   const mended = await mend(person, updated);
 
   t.diagnostic('one that ends at once is in force, and the way back');

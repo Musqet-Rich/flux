@@ -33,7 +33,7 @@ test('signs what was built here and publishes it as a candidate', async () => {
   const one = trial();
   await one.run();
   expect(one.asked()).toBe(1);
-  expect(one.github.done).toEqual(['upload', 'publish']);
+  expect(one.github.done).toEqual(['upload', 'describe', 'publish']);
   const signature = one.github.assets.get(signatureName);
   assert(signature !== undefined);
   const manifest = makeManifest(toMake);
@@ -167,7 +167,7 @@ test('a prompt that is cancelled leaves the draft as it is, and it can be run ag
   await expect(one.run({ key: cancelled })).rejects.toThrow('cancelled');
   expect(one.github.done).toEqual([]);
   await one.run();
-  expect(one.github.done).toEqual(['upload', 'publish']);
+  expect(one.github.done).toEqual(['upload', 'describe', 'publish']);
 });
 
 test('a key that no box trusts publishes nothing', async () => {
@@ -181,7 +181,7 @@ test('a good signature from a run that was cut off is taken over without the key
   one.github.assets.set(signatureName, signManifest(makeManifest(toMake), one.key));
   await one.run();
   expect(one.asked()).toBe(0);
-  expect(one.github.done).toEqual(['publish']);
+  expect(one.github.done).toEqual(['describe', 'publish']);
 });
 
 test('one that is not good is replaced', async () => {
@@ -189,7 +189,7 @@ test('one that is not good is replaced', async () => {
   one.github.assets.set(signatureName, signManifest(makeManifest(toMake), keyPair().key));
   await one.run();
   expect(one.asked()).toBe(1);
-  expect(one.github.done).toEqual(['upload', 'publish']);
+  expect(one.github.done).toEqual(['upload', 'describe', 'publish']);
 });
 
 test.each<[string, (github: PretendGitHub) => unknown, string]>([

@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
+import type { World } from './releasing.ts';
 import type { Changes } from './versions.ts';
 
 // The versions of a rehearsal that is about fluxd.
@@ -23,13 +21,14 @@ const dying: Changes = {
   },
 };
 
-// The line that our page tells people to type, for this version, with this word behind it.
-const lineFor = (version: string, word?: string): string => {
-  const page = readFileSync(join(import.meta.dirname, '../../../docs/install.md'), 'utf8');
-  const [, line] = /```sh\n(curl [^\n]* \| sh)\n```/u.exec(page) ?? [];
-  if (line === undefined) throw new TypeError('docs/install.md has no line that installs fluxd');
-  const typed = line.replace(/\/v3\.[^/]+\//u, `/v${version}/`);
-  return word === undefined ? typed : `${typed} -s -- ${word}`;
+// The line that a person finds in the public notes of this version, with this word behind it.
+const lineFor = ({ github }: Pick<World, 'github'>, version: string, word?: string): string => {
+  const released = github.stored
+    .releases()
+    .find((one) => one.tag_name === `v${version}` && !one.draft);
+  const [, line] = /```sh\n(curl [^\n]* \| sh)\n```/u.exec(released?.body ?? '') ?? [];
+  if (line === undefined) throw new TypeError(`the notes of ${version} have no line that installs`);
+  return word === undefined ? line : `${line} -s -- ${word}`;
 };
 
 export const candidates = {

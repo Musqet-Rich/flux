@@ -133,7 +133,7 @@ test('not published: it says that nothing is public', async () => {
   await one.run();
   // The signature of the first run is taken over.
   expect(one.asked()).toBe(1);
-  expect(one.github.done).toEqual(['upload', 'publish']);
+  expect(one.github.done).toEqual(['upload', 'describe', 'describe', 'publish']);
 });
 
 test('if GitHub cannot be asked after a failed publish, that is said', async () => {
