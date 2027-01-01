@@ -21,11 +21,14 @@ export const signing = (
   mkdirSync(work);
   // The signer hands on what this program has.
   const before = { ...process.env };
-  Object.assign(process.env, variables);
-  t.after(() => {
-    for (const name of Object.keys(variables)) delete process.env[name];
-    Object.assign(process.env, before);
-  });
+  // Once for a test, as what is done after it goes from the first to the last.
+  if (Object.entries(variables).some(([name, value]) => before[name] !== value)) {
+    Object.assign(process.env, variables);
+    t.after(() => {
+      for (const name of Object.keys(variables)) delete process.env[name];
+      Object.assign(process.env, before);
+    });
+  }
   pretendGh.checkIt(process.env);
   const said: string[] = [];
   return {

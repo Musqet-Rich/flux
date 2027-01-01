@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { emptyFolder } from './test/empty-folder.ts';
+import { mustRun } from './test/rehearsal/must-run.ts';
 import { pretendGh } from './test/rehearsal/pretend-gh.ts';
 
 // The next `gh` on the PATH is a harmless one here.
@@ -26,4 +27,18 @@ await test('nothing is asked of another gh, should the pretend one not run', asy
   assert.throws(() => {
     pretendGh.checkIt(env);
   }, /"gh" is not the pretend one here, so nothing is asked of it\. It says: the next one/u);
+});
+
+// Of what the service writes at each start.
+const starts = (...versions: readonly string[]): string =>
+  versions.map((one) => `2027-01-01 10:00:00 starting fluxd ${one}\nfluxd ${one}\n`).join('');
+
+await test('a service that started the old version again is seen', () => {
+  const [old, next] = ['3.0.0-rc.901', '3.0.0-rc.902'];
+  mustRun(starts(old, next), next);
+  for (const output of [starts(old, old), starts(old, next, old), '']) {
+    assert.throws(() => {
+      mustRun(output, next);
+    }, /the version that the service started last/u);
+  }
 });

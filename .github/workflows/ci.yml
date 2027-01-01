@@ -39,7 +39,9 @@ name: ci
 #                 own, so that it holds up no other. Same trigger rule as check.
 #   service       the service of fluxd with the real launchd, on a Mac of GitHub's
 #                 (e2e/service-macos.test.ts), and that of V2 beside it (e2e/
-#                 beside-services-macos.test.ts). Refused elsewhere. Triggers as check.
+#                 beside-services-macos.test.ts), and what a person does with the first
+#                 candidates there (e2e/update-macos.test.ts). Refused elsewhere.
+#                 Triggers as check.
 #
 # Releases have a workflow of their own, release.yml, which starts only at the tag of a candidate of
 # V3 and makes a draft. GitHub runs a tag's workflows from the tagged commit, so V2's never runs for
@@ -230,9 +232,12 @@ jobs:
     name: service (launchd on macOS)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All of it, as the versions of update-macos.test.ts are pushed from this clone.
+          fetch-depth: 0
       - name: Enable corepack
         run: corepack enable
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
