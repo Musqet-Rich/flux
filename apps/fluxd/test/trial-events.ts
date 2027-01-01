@@ -85,6 +85,11 @@ const kinds: readonly Kind[] = [
     didWork: readsLater,
   },
   {
+    name: 'a turn that an update cut',
+    is: (one) => one.kind === 'note' && one.body.text.startsWith('fluxd was updated during'),
+    didWork: readsLater,
+  },
+  {
     name: 'an absence that the operator is asked about',
     is: (one) => one.kind === 'session.state' && one.body.why === 'away',
     didWork: readsLater,

@@ -15,6 +15,8 @@ export interface TeamSize {
   // Whether what fluxd keeps of each manager is set beside a full look after each write. That takes nearly as
   // long as all the rest.
   readonly isCompared?: boolean;
+  // Whether fluxd is updated now and then, and the operator goes back.
+  readonly isUpdated?: boolean;
 }
 
 // A Director, another session that may become it, some Leads, and some Builders of each.
@@ -140,6 +142,8 @@ export const trialScript = (acting: Acting): Script => {
       return isOut(session)
         ? [leaves(forGood()), limit(session, messages)]
         : [leaves(forGood()), ...done];
+    if (first?.text.includes('without an end') === true)
+      return [use, { do: 'wait', until: forGood() }, ...done];
     if (first?.text.includes('leave it running') === true) return [leaves(), ...done];
     if (first?.text.includes('only report') === true) return done;
     if (first?.text.includes('work on') === true) return [use, longer(), ...done];

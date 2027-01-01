@@ -115,6 +115,7 @@ export const trialMoves = {
   wokenNow,
   go,
   kill,
+  untilInTurn,
   stop,
   limitForAll,
   leaveWork,

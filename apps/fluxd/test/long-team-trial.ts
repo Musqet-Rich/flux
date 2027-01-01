@@ -28,6 +28,7 @@ const goOn = async (seed: number): Promise<void> => {
     leads: each,
     each,
     isCompared: true,
+    isUpdated: true,
   });
   all.push(counts);
   await rm(folder, { recursive: true });

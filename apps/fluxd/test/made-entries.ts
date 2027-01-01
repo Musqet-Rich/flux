@@ -113,6 +113,16 @@ const stops = (time: number, to: string, by: string): KnownEntry =>
     body: { id: `stop-${String(time)}`, to, name: 'session.stop', args: { turn: 'it' }, by },
   }) as unknown as KnownEntry;
 
+// So an update of this box goes from then on.
+const updates = (time: number, state: EntryBodies['box.update']['state']): KnownEntry => ({
+  ...base,
+  session: undefined,
+  kind: 'box.update',
+  stamp: time,
+  time,
+  body: { state },
+});
+
 // The operator has it go on.
 const goesOn = (time: number): KnownEntry =>
   ({
@@ -138,4 +148,5 @@ export const madeEntries = {
   cleared,
   orders,
   stops,
+  updates,
 };

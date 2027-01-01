@@ -2,6 +2,7 @@ import type { Random } from '../src/log/test/random.ts';
 import type { DyingStore } from './dying-store.ts';
 import type { RunningBox } from './start-box.ts';
 import type { TrialAccounts } from './trial-accounts.ts';
+import type { TrialBox } from './trial-box.ts';
 import type { RunKind, TrialCount } from './trial-count.ts';
 import type { TrialKnown } from './trial-known.ts';
 import type { TrialTeam } from './trial-team.ts';
@@ -10,7 +11,8 @@ import type { TrialTeam } from './trial-team.ts';
 export interface TrialRun
   extends
     Pick<TrialAccounts, 'own' | 'runOut' | 'isOut'>,
-    Pick<TrialKnown, 'noted' | 'read' | 'came'> {
+    Pick<TrialKnown, 'noted' | 'read' | 'came'>,
+    Pick<TrialBox, 'versions' | 'updates'> {
   readonly dice: Random;
   readonly team: TrialTeam;
   readonly box: () => RunningBox;
@@ -38,5 +40,10 @@ export interface TrialRun
   // Those that no manager gives an order to for now.
   readonly leftAlone: Set<string>;
   readonly giveIn: () => void;
+  // After a kill.
   readonly startAgain: (after: number) => Promise<void>;
+  // After an update or a way back: the fluxd before ended by itself.
+  readonly startNext: (after: number) => Promise<void>;
+  // Whether fluxd is updated in this trial. Without it the seeds of the short trial stay as they were.
+  readonly isUpdated: boolean;
 }
