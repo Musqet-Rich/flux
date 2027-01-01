@@ -37,7 +37,8 @@ export interface CommandArgs {
   // feature `only-to-know` in `needs`. `sentTo`: to how many sessions the sender gave it, if that is more
   // than this one. A box that does not know it leaves it out. `fresh`: the context is cleared first, in one go
   // with the message, or neither is done. A box that does not know it would only send the message, so whoever
-  // writes it names the feature `fresh` in `needs`. Not together with `onlyToKnow`.
+  // writes it names the feature `fresh` in `needs`. Not together with `onlyToKnow`. Nor would it know of a
+  // `reply` in the message, and the agent would not hear what is answered, so an app names `reply` in `needs`.
   'session.send': {
     message: Message;
     mode: 'steer' | 'queue';

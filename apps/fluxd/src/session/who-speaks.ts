@@ -1,4 +1,5 @@
 import type { QueueItem } from '@flux/protocol';
+import { isAgentCommand as isCommand } from '@flux/protocol';
 
 import { lineEnd } from '../line-end.ts';
 import type { LogStore } from '../log/log-store.ts';
@@ -8,9 +9,6 @@ import { quotedTitle } from './quoted-title.ts';
 type Sent = Pick<QueueItem, 'from' | 'sentTo'>;
 
 const asSession = 'session:';
-
-// A command of the agent counts as one only at the start of a message. A path is none.
-const isCommand = (text: string): boolean => /^\s*\/[\w:-]+(?:\s|$)/u.test(text);
 
 // Who sent a message to a session that has a role, by what stands in the queue and never by its text.
 // Nothing for an ordinary session.

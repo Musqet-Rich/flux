@@ -28,6 +28,7 @@ export type { AnsweringHello, OpeningHello, OtherVersion } from './handshake-hel
 export { handshakeHello } from './handshake-hello.ts';
 export { handshakeVersion } from './handshake-version.ts';
 export { ids } from './ids.ts';
+export { isAgentCommand } from './is-agent-command.ts';
 export { limits } from './limits.ts';
 export type { KeptMemberRecord, MemberRecord, MemberType } from './member-record.ts';
 export { memberRecord } from './member-record.ts';
@@ -64,6 +65,7 @@ export { relayMessage } from './relay-message.ts';
 export type { RepoAddress } from './repo-name.ts';
 export { repoName } from './repo-name.ts';
 export { roomPath } from './room-path.ts';
+export type { Reply } from './reply.ts';
 export type { BoxRepo, LeftFolder, Method, Requests, Spent } from './requests.ts';
 export { requests } from './requests.ts';
 export type { SearchHit } from './search-hit.ts';

@@ -1,5 +1,5 @@
 import type { Message, QueueItem } from '@flux/protocol';
-import { commands } from '@flux/protocol';
+import { commands, isAgentCommand } from '@flux/protocol';
 
 import type { Draft } from '../log/log-store.ts';
 import type { SessionLog } from '../session/session-log.ts';
@@ -11,8 +11,17 @@ import { whyNotTaken } from './why-not-taken.ts';
 const names = ['queue.edit', 'queue.remove', 'queue.now'] as const;
 
 const edit = (log: SessionLog, item: QueueItem, { text, attachments = null }: Message): Draft[] => [
-  // Nothing of the old one stays.
-  log.entry('queue', { ...item, message: { text, attachments, whole: null } }),
+  // Nothing of the old one stays, but for what it answers, of which no edit says anything. A command
+  // answers nothing.
+  log.entry('queue', {
+    ...item,
+    message: {
+      text,
+      attachments,
+      whole: null,
+      reply: isAgentCommand(text) ? null : item.message?.reply,
+    },
+  }),
 ];
 
 const remove = (log: SessionLog, item: QueueItem): Draft[] => [

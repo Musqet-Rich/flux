@@ -2,6 +2,7 @@ import type { KnownEntry } from '@flux/protocol';
 
 import { setApart } from '../team/set-apart.ts';
 import { whereFilesAre } from './where-files-are.ts';
+import { replyWords } from './reply-words.ts';
 import type { SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 
@@ -35,8 +36,11 @@ const lineOf = ({ kind, body }: KnownEntry, store: Store, nameOf?: NameOf): Line
   if (kind === 'note') return { who: 'Flux', text: body.text };
   if (kind !== 'msg.user') return undefined;
   const files = body.attachments ?? [];
-  const text =
+  const said =
     files.length === 0 ? body.text : `${body.text}\nWith files:\n${whereFilesAre(files, store)}`;
+  const text = body.reply
+    ? `${replyWords.inShort(body.reply, (from) => nameOf?.(from))}\n${said}`
+    : said;
   const name = nameOf?.(body.from);
   if (name !== undefined) return { who: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, text };
   if (body.from === 'operator') return { who: 'The operator', text };

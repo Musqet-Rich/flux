@@ -251,6 +251,17 @@ With `fresh` the context of the agent is cleared first, in one go with the messa
 
 Together with `onlyToKnow` it makes no sense, and is `only_to_know`.
 
+**A message can answer an earlier one of the same session.** The app names only the place of that one, `reply: {entry: {log, seq}}` in `message`. The owner looks it up when it takes the message and writes into the queue, and later into `msg.user`, who wrote it (`from`: `agent`, `operator` or `session:<id>`) and its words (`text`), so these stay with the message whatever becomes of that entry. Of what else an app says there nothing is believed.
+
+- **What can be answered:** an answer of the agent, a message of the operator and one of another session. Any other entry, one of another session's log, and a place with nothing count as gone. The message is sent all the same with `text: null`, and the agent is told that Flux does not have that one any more. Nothing of what stands at the place is told.
+- **How much:** the first 20 lines, up to 4,000 characters. `isCut` says that there was more.
+- **While the agent writes,** what it has not finished is no entry yet, so there is nothing to name. Each piece it finished can be answered, also in a turn that still runs. Of a long answer in several entries it is the one that was named.
+- **A command of the agent,** such as `/compact`, goes alone, as it would be none with words in front. Its `reply` is dropped.
+- **Only an app answers.** The `reply` of an order from a session is dropped, and so is that of a first message.
+- **An edit** leaves it as it is, whatever it says of it. Only one that makes the message a command takes it away.
+
+A box that does not know the field would send the message without the quote, so whoever sets it puts the feature `reply` in `needs`. A session that moves to such a box keeps its messages, but one that still waits is given there without the quote. What the agent reads is in 6-director, 2.
+
 **`cancel`** withdraws the command that it names. If that is an order, it also leaves the queue, as long as the agent was not given it. A session can name only an order to a session whose manager it is now (6-director, 3.2). Anything else is `not_allowed`.
 
 **`session.model`** changes the model or effort of an open session. It carries `model` and `effort`, each optional; `null` goes back to the default. The model holds from the next request, the effort from the next turn (4-session-life, 3.8). It waits as long as a message does, 24 hours from a manager, so it never runs out before one sent with it.

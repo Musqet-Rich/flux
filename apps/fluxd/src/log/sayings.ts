@@ -4,6 +4,7 @@ import { entryKinds } from '@flux/protocol';
 import type { Place } from './about.ts';
 import { itemKey } from './item-key.ts';
 import type { LogFile } from './log-file.ts';
+import { type MessageEntry, messageAt } from './message-at.ts';
 import type { Steps } from './steps.ts';
 import { stored } from './stored.ts';
 
@@ -36,6 +37,8 @@ export interface Sayings {
   // Nothing also for what a limited member had no business to write, and for a message that came back
   // to the queue after the agent had it: the chat shows it only where it was given last.
   shownAt: (place: Place) => Said | undefined;
+  // What an agent, the operator, another session or Flux said at this place, if that is in this session.
+  messageAt: (session: string, place: Place) => MessageEntry | undefined;
 }
 
 const entriesAtOnce = 2000;
@@ -106,6 +109,7 @@ export const sayings = (
   return {
     saidAfter: (log, seq) => run(() => saidAfter(file, last(log), log, seq)),
     saidAt: (place) => run(() => read(one(`${from} AND f.log = ? AND f.seq = ?`, place))),
+    messageAt: (session, place) => run(() => messageAt(file, session, place)),
     shownAt: (place) =>
       run(() => {
         const entry = one(shown, place);
