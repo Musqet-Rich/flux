@@ -5,6 +5,7 @@ import { moment } from './moment.ts';
 test('reads what it writes, by the clock of this machine', () => {
   const time = new Date(2026, 0, 5, 8, 7).getTime();
   expect(moment.write(time)).toBe('2026-01-05 08:07');
+  expect(moment.clock(time)).toBe('08:07');
   expect(moment.read(' 2026-01-05 08:07 ')).toBe(time);
 });
 

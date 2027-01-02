@@ -48,11 +48,13 @@ test('it waits for what runs, says for what and until when, and goes on once tha
   await expect.poll(() => updates.isPaused).toBe(true);
   const until = 1000 + 10 * 60_000;
   expect(said()).toMatchObject({ state: 'waiting', sessions: [aSession], until, version });
+  expect(updates.cutsAt).toBe(until);
   expect([mark(), hand.did]).toEqual([undefined, ['find', 'place']]);
   world.atWork = [];
   log.store.append([{ kind: 'setting', body: { name: 'send', value: 'queue' } }]);
   expect(await going).toMatchObject({ state: 'restarting' });
   expect(states).toEqual(['looking', 'loading', 'waiting', 'restarting']);
+  expect(updates.cutsAt).toBeUndefined();
   // What it waited for is not said any more.
   expect(withoutNulls(said())).toEqual({ state: 'restarting', version, checkedAt: 1000 });
 });
@@ -96,10 +98,10 @@ test('a second one does not begin while one is under way, and is told which', as
 test('one that waits can be told not to', async () => {
   const { updates } = world;
   world.atWork = [aSession];
-  expect(updates.hurry()).toBe(false);
+  expect([updates.hurry(), updates.cutsAt]).toEqual([false, undefined]);
   const going = updates.begin({});
   await expect.poll(() => updates.isPaused).toBe(true);
-  expect(updates.hurry()).toBe(true);
+  expect([updates.hurry(), updates.cutsAt]).toEqual([true, undefined]);
   expect(await going).toMatchObject({ state: 'restarting' });
 });
 

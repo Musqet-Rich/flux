@@ -20,6 +20,7 @@ const alone: ReadonlySet<string> = new Set([
   'carry_on',
   'worktree',
   'pull_request',
+  'update',
 ] satisfies FluxWhat[]);
 const isAlone = (what: string | null | undefined): what is FluxWhat => alone.has(what ?? '');
 

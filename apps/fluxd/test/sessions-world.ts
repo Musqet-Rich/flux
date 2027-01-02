@@ -49,6 +49,7 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
         live: () => {},
         ...besideLog(folder),
         isPaused: () => false,
+        cutsAt: () => {},
         now: () => 1000,
         warn: (sentence) => {
           warnings.push(sentence);

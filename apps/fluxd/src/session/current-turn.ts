@@ -1,4 +1,4 @@
-import type { LatestTurn, QueueItem, SessionState } from '@flux/protocol';
+import type { QueueItem, SessionState } from '@flux/protocol';
 import { fluxItem } from '@flux/protocol';
 
 import type {
@@ -10,46 +10,14 @@ import type {
 } from '../agent/agent.ts';
 import { HeardInTurn } from './heard-in-turn.ts';
 import { LeftRunning } from './left-running.ts';
-import type { Away, CameBack, SessionLog } from './session-log.ts';
+import type { CameBack, SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { type Looked, type MayGo, type Running, SignInGate } from './sign-in-gate.ts';
-import { Turn } from './turn.ts';
-import { type Cut, type GivenMessage, type ToKnow, turnEntries } from './turn-entries.ts';
+import { type Cutting, type Left, Turn } from './turn.ts';
+import { type Beginning, type Cut, type GivenMessage, turnEntries } from './turn-entries.ts';
 import { writeEntries } from './write-entries.ts';
 
 type Draft = Parameters<typeof writeEntries>[1][number];
-
-export interface Beginning extends Pick<MayGo, 'payer' | 'entries'> {
-  readonly item: QueueItem;
-  // No process of the agent runs yet that could take it.
-  readonly isStart: boolean;
-  // For the person, about the files of the message.
-  readonly note?: string | undefined;
-  // The orders that go in front of it.
-  readonly toKnow?: readonly ToKnow[];
-  // What Flux says in front of it.
-  readonly beside?: string | undefined;
-}
-
-interface Left {
-  // Nothing if none ran.
-  readonly turn: Pick<LatestTurn, 'id' | 'openedBy'> | undefined;
-  // The last it wrote.
-  readonly said: string;
-  readonly given: readonly GivenMessage[];
-}
-
-interface Cutting {
-  // For the person.
-  readonly text?: string;
-  readonly history: AgentHistory | undefined;
-  // What waited when it went wrong.
-  readonly waited: readonly QueueItem[];
-  // Nothing needs to wait for the person.
-  readonly goOn: boolean;
-  // The box was away, and the person is asked first.
-  readonly away?: Away | undefined;
-}
 
 // So many turns in a row that may cost money are lost to the service before the person is asked.
 const mostPaid = 3;
@@ -146,8 +114,13 @@ export class CurrentTurn {
   // What a fluxd that is gone left open, to be cut. Gives back whether that is anything.
   takeUp({ turn, said, given }: Left): boolean {
     if (turn) {
-      this.#turn = new Turn(this.#log.session, turn, this.#parts);
+      const state = this.#log.state();
+      this.#turn = new Turn(this.#log.session, turn, this.#parts, state);
       this.#turn.takeUp(said);
+      if (turn.openedBy === 'message' && turnEntries.isWarning(given)) {
+        this.#turn.isForWarning();
+        if (state?.run === 'working') this.#turn.isAtWork();
+      }
     }
     for (const one of given) this.#given.set(one.item.id, one);
     if (this.#log.state()?.doing === 'stop') this.stop();
@@ -163,7 +136,7 @@ export class CurrentTurn {
     note,
     toKnow = [],
     beside,
-  }: Beginning): GivenMessage | undefined {
+  }: Beginning & Pick<MayGo, 'payer' | 'entries'>): GivenMessage | undefined {
     const { message } = item;
     if (!message) return undefined;
     const given: GivenMessage = { item, message, toKnow, beside, sent: false, saidRead: false };
@@ -216,9 +189,10 @@ export class CurrentTurn {
     if (this.#turn) return false;
     const turn = this.#open(by);
     const { run, why = null } = this.#log.state() ?? {};
+    if (by === 'message' && turnEntries.isWarning([...this.#given.values()])) turn.isForWarning();
     const isStuck = this.#mayStillBeStuck;
-    this.write([turnEntries.working(this.#log, turn, {}, isStuck)]);
-    this.#isStuck = isStuck;
+    this.write([turnEntries.working(this.#log, turn, {}, isStuck || turn.isAside)]);
+    this.#isStuck = isStuck && !turn.isAside;
     if (by === 'agent') this.#leftRunning.opened(turn);
     // Nothing is done any more in the folder that the agent is to leave.
     if (!this.#isHeld && !this.#log.needsWorktree()) return false;
@@ -235,7 +209,8 @@ export class CurrentTurn {
     this.#outSince = undefined;
     if (this.#isStuck) this.write([turnEntries.works(this.#log)]);
     this.#isStuck = false;
-    if (this.#log.state()?.answered?.model === model) return;
+    // The question that is open goes by the turn that answered last, and that is to stay so.
+    if (turn.isOnlyForWarning || this.#log.state()?.answered?.model === model) return;
     this.write([this.#log.change({ answered: { turn: turn.id, model } })]);
   }
 
@@ -251,8 +226,10 @@ export class CurrentTurn {
   }
 
   // The turn is about to end by itself. Gives back what the agent is to do first, if anything.
+  // A warning of an update that it has not read is none that it is to answer.
   atEnd(): string | undefined {
-    return this.#turn?.atEnd([...this.#given.values()].some(({ saidRead }) => !saidRead));
+    const unread = [...this.#given.values()].filter(({ saidRead }) => !saidRead);
+    return this.#turn?.atEnd(unread.some(({ item }) => !fluxItem.isOfUpdate(item)));
   }
 
   ended(event: TurnEnded): void {
@@ -260,31 +237,36 @@ export class CurrentTurn {
     if (!turn) return;
     const read = event.answered.filter((id) => this.#given.has(id));
     const { state, entries } = this.gate.ended(event, this.#payer);
+    const answered = read.flatMap((id) => this.#given.get(id) ?? []);
+    const more = [...this.#given.values()].filter(({ item }) => !read.includes(item.id));
+    if (!turnEntries.isWarning(answered)) turn.isAsked();
+    const isAside = turn.endsAside(event.how);
     const account = this.#payer.account ?? null;
-    const isOut = event.how === 'out' && event.why === 'service';
+    const isOut = !isAside && event.how === 'out' && event.why === 'service';
     const tries = isOut && this.gate.mayCost(this.#payer) ? this.#paidTries + 1 : 0;
     const { attachments } = this.#parts;
     const waiting = this.#log.queue().filter((one) => attachments.hasAll(one.message?.attachments));
     const isSpent = tries >= mostPaid;
     const isEnough = isSpent && waiting.length === 0;
     const outSince = isOut ? (this.#outSince ?? this.#parts.now()) : undefined;
-    // A message that the agent still holds opens a turn by itself.
-    const mayCarryOn = !this.isStopping && !isEnough && read.length === this.#given.size;
-    const holdsMore = read.length < this.#given.size;
+    // A message that the agent still holds opens a turn by itself, and that one tells the rest. Not the warning
+    // of an update: if its turn never came, as the update ends the agent first, nobody would tell it.
+    const holdsMore = !turnEntries.isWarning(more);
+    const mayCarryOn = !this.isStopping && !isEnough && !isAside && !holdsMore;
     const goesOn =
       holdsMore || (mayCarryOn && isOut) || waiting.some(({ status }) => status === 'waiting');
     const end = {
-      read: turnEntries.idsOf(read.flatMap((id) => this.#given.get(id) ?? [])),
+      read: turnEntries.idsOf(answered),
       waiting,
       account,
       report: this.#parts.newId(),
       isStopping: this.isStopping,
       isSpent,
       goesOn: !isEnough && holdsMore,
-      state:
-        state ??
-        this.#stopping?.before ??
-        turn.leaves(event.isOwnOrder === true && event.how === 'finished'),
+      isAside,
+      state: isAside
+        ? turn.leavesAside(event.how, goesOn)
+        : (state ?? this.#stopping?.before ?? turn.leaves(event)),
       ...(this.#needsSomebody(outSince, isSpent) && { state: { run: 'needs_you' } as const }),
       ...(mayCarryOn && { carryOn: this.#parts.newId() }),
     };
@@ -293,23 +275,31 @@ export class CurrentTurn {
     this.#leftRunning.usage.take(account, (usage) => {
       const drafts = turnEntries.end(this.#log, turn, { ...event, usage }, end);
       const note = this.#say(isEnough ? stoppedTrying : undefined);
-      this.write([...entries, ...drafts, ...note, ...this.#stopResult()], goesOn);
+      this.write([...entries, ...drafts, ...note, ...this.#stopResult()], goesOn, isAside);
     });
     for (const id of read) this.#given.delete(id);
+    if (!isAside) this.#counted(tries, outSince, isEnough);
+    this.#isStuck = false;
+    this.#close(turn);
+  }
+
+  #counted(tries: number, outSince: number | undefined, isEnough: boolean): void {
     this.#isSecondTry = false;
     this.#paidTries = tries;
     this.#outSince = outSince;
-    this.#isStuck = false;
     // Not any more after a turn that went well.
     this.gate.isTryingOver = isEnough;
-    this.#close(turn);
   }
 
   told({ id, state }: Extract<AgentEvent, { kind: 'message' }>): void {
     const given = this.#given.get(id);
     if (given && state === 'read') {
       given.saidRead = true;
-      this.#turn?.messageRead();
+      // A warning of an update asks for nothing, so a report that was made before it still says all.
+      if (!fluxItem.isOfUpdate(given.item)) {
+        this.heard.atWork();
+        this.#turn?.messageRead();
+      }
       if (this.#turn) return;
       // It says so late, after the end of the turn that did not name it, and opens none for it.
       this.#open('message').closes(this.#last);
@@ -355,8 +345,10 @@ export class CurrentTurn {
     await this.#leftRunning.usage.keep(agent);
   }
 
-  // Closes a turn that the agent does not close itself, once its process is gone.
-  cut(how: Cut['how'], { text, history, waited, goOn, away }: Cutting): void {
+  // Closes a turn that the agent does not close itself, once its process is gone. Gives back whether there was
+  // one to close that changes what the session stands at.
+  cut(how: Cut['how'], { text, history, waited, goOn, away }: Cutting): boolean {
+    if (this.#leavesWarning(how, text)) return false;
     const turn = this.#turn ?? this.#open('message');
     const given = [...this.#given.values()];
     const account = this.#payer.account ?? null;
@@ -393,6 +385,7 @@ export class CurrentTurn {
     if (mayCarryOn) this.gate.isTryingOver = false;
     this.#given.clear();
     this.#close(turn);
+    return true;
   }
 
   // Its background work went with the process. `isTold`: no turn begins with that, so the agent is told.
@@ -428,9 +421,10 @@ export class CurrentTurn {
     this.write([turnEntries.note(this.#log, text)]);
   }
 
-  // `goesOn`: more will be done without anybody asking for it.
-  write(drafts: readonly Draft[], goesOn = false): void {
-    writeEntries(this.#parts, drafts, goesOn);
+  // `goesOn`: more will be done without anybody asking for it. `isAside`: see
+  // `writeEntries`. A Stop that comes just as such a turn ends is told all the same.
+  write(drafts: readonly Draft[], goesOn = false, isAside = false): void {
+    writeEntries(this.#parts, drafts, goesOn, isAside && !this.isStopping);
   }
 
   // It needs somebody as the service does not answer, and a turn that only begins says nothing else.
@@ -466,6 +460,27 @@ export class CurrentTurn {
     const id = this.#parts.newId();
     this.#turn = new Turn(session, { id, openedBy }, this.#parts, state());
     return this.#turn;
+  }
+
+  // If the agent held nothing but the warning of an update, and did nothing in a turn for that, if it had
+  // opened one. Nobody is to do anything about it. Gives back whether it was so.
+  #leavesWarning(how: Cut['how'], text: string | undefined): boolean {
+    const turn = this.#turn;
+    const given = [...this.#given.values()];
+    if (!turnEntries.isWarning(given) || (turn && !(how === 'cut' && turn.isAside))) return false;
+    if (turn) {
+      const account = this.#payer.account ?? null;
+      const ending = { how, text, given, history: undefined, hold: false, account, isAside: true };
+      this.#leftRunning.usage.takeCut(account, (usage) => {
+        this.write(turnEntries.cut(this.#log, turn, { ...ending, usage }));
+      });
+    } else {
+      this.write(given.map(({ item }) => turnEntries.drop(this.#log, item)));
+    }
+    this.#given.clear();
+    if (turn) this.#close(turn);
+    this.noBackground(true);
+    return true;
   }
 
   #close(turn: Turn): void {

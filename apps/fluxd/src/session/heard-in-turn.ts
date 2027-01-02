@@ -43,6 +43,7 @@ export class HeardInTurn {
         if (event.within === undefined) this.#say(event.text);
         return;
       case 'tool-started':
+        this.atWork();
         this.#its.turn()?.tool(event);
         return;
       case 'tool-ended':
@@ -57,6 +58,14 @@ export class HeardInTurn {
       case 'answering':
         this.#its.answering(event.model);
     }
+  }
+
+  // In a turn that it opened for the warning of an update, and that was none to speak of until now.
+  atWork(): void {
+    const turn = this.#its.turn();
+    if (turn?.isAside !== true) return;
+    this.#write([turnEntries.works(this.#its.log)]);
+    turn.isAtWork();
   }
 
   // Also without a turn, as a subagent in the background goes on after the one it began in.

@@ -1,4 +1,5 @@
 import type { KnownEntry } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import { setApart } from '../team/set-apart.ts';
 import { whereFilesAre } from './where-files-are.ts';
@@ -68,7 +69,9 @@ const chatOf = (
   nameOf: NameOf | undefined,
 ): readonly string[] | undefined => {
   const still = [...log.queue(), ...log.toKnow()].map(({ id }) => id);
-  const left = new Set([...next, ...still, ...log.removed()]);
+  // Of an update that is over by now.
+  const warnings = log.given().flatMap((one) => (fluxItem.isOfUpdate(one) ? [one.id] : []));
+  const left = new Set([...next, ...still, ...log.removed(), ...warnings]);
   // Otherwise the agent would take one for an order that it has yet to act on.
   const toKnow = new Set(log.given().flatMap((one) => (one.onlyToKnow === true ? [one.id] : [])));
   const unsure = new Set<string>();

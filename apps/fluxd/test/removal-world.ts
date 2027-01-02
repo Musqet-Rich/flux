@@ -72,6 +72,7 @@ const partsWith = (
   pullRequests: { last: () => {}, look: () => Promise.resolve('no_program') },
   waking: () => {},
   isPaused: () => false,
+  cutsAt: () => {},
   trouble: (error) => {
     calls.push(String(error));
   },

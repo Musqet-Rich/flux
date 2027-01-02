@@ -29,6 +29,7 @@ export interface BoxSessionsOptions extends Pick<
   | 'patience'
   | 'updates'
   | 'isPaused'
+  | 'cutsAt'
   | 'now'
 > {
   // This box.

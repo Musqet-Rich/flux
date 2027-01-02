@@ -12,7 +12,7 @@ const soon = 60 * 60_000;
 type Ended = ReturnType<LogStore['turns']>[number];
 
 const lastGiven = (log: SessionLog, store: LogStore): Ended | undefined =>
-  store.turns(log.session).findLast((one) => !isItsOwn(one));
+  store.turns(log.session).findLast((one) => !isItsOwn(store, log.session, one));
 
 // Whether the last turn that it was given was a "carry on", and not long ago.
 const hadCarriedOn = (log: SessionLog, store: LogStore): boolean => {

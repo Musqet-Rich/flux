@@ -35,6 +35,19 @@ export interface GivenMessage {
   saidRead: boolean;
 }
 
+// What a turn begins with.
+export interface Beginning {
+  readonly item: QueueItem;
+  // No process of the agent runs yet that could take it.
+  readonly isStart: boolean;
+  // For the person, about the files of the message.
+  readonly note?: string | undefined;
+  // The orders that go in front of it.
+  readonly toKnow?: readonly ToKnow[];
+  // What Flux says in front of it.
+  readonly beside?: string | undefined;
+}
+
 export interface End {
   // The messages it had read.
   readonly read: string[];
@@ -55,6 +68,8 @@ export interface End {
   readonly isStopping: boolean;
   // The agent still holds a message, and opens the next turn with it by itself.
   readonly goesOn: boolean;
+  // Nothing came of it, so the session stands as before.
+  readonly isAside?: boolean;
 }
 
 export interface Cut {
@@ -73,6 +88,8 @@ export interface Cut {
   readonly usage?: readonly ModelUsage[] | undefined;
   // Under this id the agent is told to carry on, once what is held may go.
   readonly carryOn?: string | undefined;
+  // Nothing came of it, so the session stands as before. What the agent had left running is still to be told.
+  readonly isAside?: boolean;
   // Without that, under this id the agent is told what it had left running before this turn.
   readonly tellLost?: string | undefined;
 }
@@ -107,12 +124,14 @@ const over = (
   { id, openedBy, model }: Turn,
   how: TurnHow,
   change: Partial<SessionState>,
+  isAside = false,
 ): Draft =>
   log.change({
     ...change,
     doing: 'none',
     turn: { id, openedBy, how, ended: log.now() },
-    ...(model !== undefined && { answered: { turn: id, model } }),
+    // An open question is looked for in the turn that answered last, so one that is aside is not that.
+    ...(model !== undefined && !isAside && { answered: { turn: id, model } }),
   });
 
 const give = (log: SessionLog, turn: Turn, { toKnow = [], ...given }: GivenMessage): Draft[] =>
@@ -124,6 +143,10 @@ const give = (log: SessionLog, turn: Turn, { toKnow = [], ...given }: GivenMessa
 // With those of the orders in front of each.
 const idsOf = (given: readonly GivenMessage[]): string[] =>
   given.flatMap(({ item, toKnow = [] }) => [...toKnow.map((one) => one.item.id), item.id]);
+
+// Whether nobody asked anything with these, as they only warn of an update. Also if there are none.
+const isWarning = (given: readonly GivenMessage[]): boolean =>
+  given.every(({ item }) => fluxItem.isOfUpdate(item));
 
 // `isStart`: no process of the agent runs yet, so none of its background work does either.
 const begin = (
@@ -143,7 +166,7 @@ const end = (
   log: SessionLog,
   turn: Turn,
   event: TurnEnded,
-  { read, account, state, carryOn: next, waiting, report: id, isStopping, goesOn, isSpent }: End,
+  { read, account, state, carryOn: next, waiting, report: id, isStopping, goesOn, ...more }: End,
 ): readonly Draft[] => {
   const report = turn.reportAtEnd({
     how: event.how,
@@ -159,7 +182,8 @@ const end = (
   // nobody else's does.
   const mayPickUp =
     next !== undefined && by !== undefined && !waiting.some((one) => fluxItem.isOfItsWork(one));
-  const isLeft = mayPickUp && (isSpent === true || waiting.some(({ from }) => from === 'operator'));
+  const isLeft =
+    mayPickUp && (more.isSpent === true || waiting.some(({ from }) => from === 'operator'));
   const { files, fast } = event;
   return [
     ...(report ? [log.entry('report', { ...report, id, turn: turn.id })] : []),
@@ -178,7 +202,7 @@ const end = (
     ...(mayPickUp && !isLeft ? [carryOn(log, next, { why: by, isGone: false })] : []),
     ...(isLeft ? [noteText(log, notPickedUp)] : []),
     ...(how === 'finished' ? turn.toldOf(log) : []),
-    over(log, turn, how, { run, why, ...state }),
+    over(log, turn, how, { run, why, ...state }, more.isAside),
   ];
 };
 
@@ -193,7 +217,8 @@ const unnamed = { reports: null, orders: null } as const;
 
 // To the front of the queue. It keeps its place, which goes by its first entry, and is a steer from
 // now on, so that no later one gets before it. A wake never waits: it is out of the queue, and what goes
-// into the next one is worked out then (6-director, 3.3). `failed`: the turn, if that is why.
+// into the next one is worked out then (6-director, 3.3). Nor does a warning of an update: whatever became
+// of that one, it is over. `failed`: the turn, if that is why.
 const takeBack = (
   log: SessionLog,
   given: GivenMessage,
@@ -201,9 +226,10 @@ const takeBack = (
   failed: string | null = null,
 ): Draft[] => {
   const { item, message } = given;
-  const back = fluxItem.isWake(item)
-    ? ({ ...item, status: 'removed', turn: failed, message: null } as const)
-    : ({ ...item, ...unnamed, mode: 'steer', status, turn: null, message } as const);
+  const back =
+    fluxItem.isWake(item) || fluxItem.isOfUpdate(item)
+      ? ({ ...item, status: 'removed', turn: failed, message: null } as const)
+      : ({ ...item, ...unnamed, mode: 'steer', status, turn: null, message } as const);
   return [...keepToKnow(log, given), log.entry('queue', back)];
 };
 
@@ -251,42 +277,6 @@ const askFirst = (log: SessionLog, away: Away): Draft[] => [
   ...holdAll(log),
   log.change({ ...asksFirst(log, away), doing: 'none' }),
 ];
-
-interface SortedOut {
-  readonly read: readonly GivenMessage[];
-  // They may have been read, so they are not given again.
-  readonly unsure: readonly GivenMessage[];
-  readonly unread: readonly GivenMessage[];
-}
-
-// What became of the messages an agent had when it went.
-const sortOut = (
-  { said, tools }: Turn,
-  given: readonly GivenMessage[],
-  history: AgentHistory | undefined,
-): SortedOut => {
-  // Without a history to say so, whatever it said or did speaks against "unread".
-  const didSomething = said !== '' || (tools ?? 0) > 0;
-  const placeOf = ({ item, sent, saidRead }: GivenMessage): keyof SortedOut => {
-    if (history?.read.has(item.id) === true) return 'read';
-    if (!sent) return 'unread';
-    return (history?.doubtful ?? (saidRead || didSomething)) ? 'unsure' : 'unread';
-  };
-  const { read = [], unsure = [], unread = [] } = Object.groupBy(given, placeOf);
-  return { read, unsure, unread };
-};
-
-// What came of a turn that was cut. `nothing`: not even its message was read. `unsure`: a message
-// may have been read or not, and only the person can say what is to come of it.
-const cameOf = (
-  turn: Turn,
-  { given, history }: Pick<Cut, 'given' | 'history'>,
-): 'nothing' | 'unsure' | 'some' => {
-  const { unread, unsure } = sortOut(turn, given, history);
-  if (unsure.length > 0) return 'unsure';
-  const isUntouched = unread.length > 0 && unread.length === given.length;
-  return turn.openedBy !== 'agent' && isUntouched ? 'nothing' : 'some';
-};
 
 // Whoever asks for more may not know that the context is full, or has made room for it.
 const tryFull = (log: SessionLog): Draft[] =>
@@ -395,9 +385,9 @@ const lost = (log: SessionLog): Draft[] => {
 const lostInCut = (
   log: SessionLog,
   unread: readonly GivenMessage[],
-  { tellLost, hold }: Cut,
+  { tellLost, hold, isAside = false }: Cut,
 ): Draft[] => {
-  const drafts = lost(log);
+  const drafts = isAside ? [] : lost(log);
   if (drafts.length === 0 || tellLost === undefined) return drafts;
   const back = unread.map(({ item, message }) => ({ ...item, turn: null, message }));
   const told = [...log.queue(), ...back].find((one) => fluxItem.isOfItsWork(one));
@@ -405,12 +395,33 @@ const lostInCut = (
   return [...drafts, told ? alsoLost(log, { ...told, status }) : workLost(log, tellLost, hold)];
 };
 
+// What the session stands at once that turn is closed.
+const standsAfter = (
+  log: SessionLog,
+  { tools }: Turn,
+  { how, hold, away, isAside = false }: Cut,
+  unsure: readonly GivenMessage[],
+): Partial<SessionState> => ({
+  ...(!isAside && {
+    ...(hold && how !== 'stopped'
+      ? { run: 'needs_you', why: how, ...(away && asksFirst(log, away)) }
+      : { run: 'finished', why: null }),
+    background: null,
+  }),
+  // Nothing is known of the tools of a turn that another fluxd began. Its agent may have compacted
+  // once that was gone, and nobody heard of it.
+  ...standingWords.doubted(
+    log,
+    (message) => tools === undefined || unsure.some(({ item }) => item.id === message),
+  ),
+});
+
 // For a turn that the agent did not close itself, once its process is gone. Its history says what
 // it had read (4-session-life, 3.2).
 const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
-  const { how, account, text, given, history, hold, away, usage } = ending;
+  const { how, account, text, given, history, hold, usage } = ending;
   const next = ending.carryOn;
-  const { read, unsure, unread } = sortOut(turn, given, history);
+  const { read, unsure, unread } = turn.sortOut(given, history);
   const ours = log.queue().filter((one) => fluxItem.isOfItsWork(one));
   return [
     log.entry('turn.ended', {
@@ -436,26 +447,19 @@ const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
           ...ours.map((one) => drop(log, one)),
           carryOn(log, next, { why: text, isGone: true, isHeld: hold }),
         ]),
-    over(log, turn, how, {
-      ...(hold && how !== 'stopped'
-        ? { run: 'needs_you', why: how, ...(away && asksFirst(log, away)) }
-        : { run: 'finished', why: null }),
-      background: null,
-      // Nothing is known of the tools of a turn that another fluxd began. Its agent may have compacted
-      // once that was gone, and nobody heard of it.
-      ...standingWords.doubted(
-        log,
-        (message) => turn.tools === undefined || unsure.some(({ item }) => item.id === message),
-      ),
-    }),
+    over(log, turn, how, standsAfter(log, turn, ending, unsure), ending.isAside),
   ];
 };
 
 // What each step of a turn writes.
 export const turnEntries = {
   lostHistory,
-  cameOf,
+  cameOf: (
+    turn: Turn,
+    { given, history }: Pick<Cut, 'given' | 'history'>,
+  ): ReturnType<Turn['cameOf']> => turn.cameOf(given, history),
   working,
+  isWarning,
   give,
   idsOf,
   begin,

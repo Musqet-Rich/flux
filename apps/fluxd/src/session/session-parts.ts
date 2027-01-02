@@ -66,6 +66,9 @@ export interface SessionParts {
   // Whether no turn may begin, as fluxd is about to end for an update. What runs goes on, and what is sent
   // waits.
   readonly isPaused: () => boolean;
+  // When an update that waits for the turns that run cuts them at the latest. Nothing if none waits, or if it
+  // does not wait any more.
+  readonly cutsAt: () => number | undefined;
   // Whether the last fluxd was ended by an update, and so was what it left open.
   readonly isUpdated?: boolean;
   readonly now: () => number;

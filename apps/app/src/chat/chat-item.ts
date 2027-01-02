@@ -31,7 +31,7 @@ export interface Brings {
 }
 
 // `work`: about the work that the agent was at, from before Flux said which.
-export type FluxWhat = 'carry_on' | 'worktree' | 'pull_request' | 'work';
+export type FluxWhat = 'carry_on' | 'worktree' | 'pull_request' | 'update' | 'work';
 
 interface Given {
   // The id of the message.
