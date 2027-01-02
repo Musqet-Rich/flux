@@ -16,6 +16,7 @@ export const bareBox = {
   github: noGithub,
   search: noSearch,
   pullRequests,
+  others: { of: (): undefined => undefined, watch: (): void => {} },
   hasCommand: (): boolean => false,
   notes: {
     path: (session: string): string => `/notes/${session}.md`,

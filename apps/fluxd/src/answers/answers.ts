@@ -40,7 +40,7 @@ export class Answers {
   readonly #late = new LateSessions();
 
   constructor(options: AnswersOptions) {
-    const { store, members } = options;
+    const { store, members, others } = options;
     this.#options = { ...options, rows: keptRows(store) };
     this.#given = new Map(Object.keys(store.held()).map((log) => [log, store.last(log)]));
     this.#boxes = new Set(this.#presences().map(({ box }) => box));
@@ -52,6 +52,11 @@ export class Answers {
     members.watch(() => {
       this.#safely(() => {
         this.#membersChanged();
+      });
+    });
+    others.watch((id) => {
+      this.#safely(() => {
+        for (const box of this.#presences()) if (box.box === id) this.#tellOf(box);
       });
     });
   }
@@ -164,8 +169,8 @@ export class Answers {
   }
 
   #presences(): ReturnType<typeof boxPresences> {
-    const { members, self, now } = this.#options;
-    return boxPresences(members, self, now());
+    const { members, self, now, others } = this.#options;
+    return boxPresences(members, { self, now: now(), others });
   }
 
   // Nothing tells of a box that is gone: it is not in the next `values.list`.
@@ -174,7 +179,11 @@ export class Answers {
     const added = boxes.filter(({ box }) => !this.#boxes.has(box));
     this.#boxes = new Set(boxes.map(({ box }) => box));
     if (added.length === 0) return;
-    for (const box of added) for (const app of this.#apps) app.tell('boxes', box);
+    for (const box of added) this.#tellOf(box);
     this.#tellAgain();
+  }
+
+  #tellOf(box: ReturnType<typeof boxPresences>[number]): void {
+    for (const app of this.#apps) app.tell('boxes', box);
   }
 }

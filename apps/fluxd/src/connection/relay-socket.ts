@@ -1,4 +1,4 @@
-import type { KeyPair } from '@flux/protocol';
+import type { FromRelay, KeyPair } from '@flux/protocol';
 import {
   guestFrame,
   hostProof,
@@ -23,10 +23,13 @@ export type WhyOver = 'unreachable' | 'refused' | 'bad_version' | 'replaced' | '
 export interface RelaySocketOptions {
   // `https://` or `http://`, without a path of its own.
   relay: URL;
-  // This box: its room has the same name.
+  // The box whose room it is: this one, or another one with `isGuest`.
   box: string;
   own: KeyPair;
-  // The room is ours.
+  // Joins as a guest. The one in the room is then the box itself, by the number 0, and only while it is
+  // there.
+  isGuest?: boolean;
+  // We are in the room.
   hosting: (room: Room) => RoomEvents;
   // Last, and once, unless we closed it. `seconds`: from when the room was ours to when the relay was
   // last heard, so its silence does not count.
@@ -48,6 +51,9 @@ const mostUnread = 4 * megabyte;
 // What waits for the relay, of all guests together.
 const mostUnsent = 64 * megabyte;
 const replacedCode = 4001;
+const tooManyCalls = 429;
+// The box in its own room, for a guest.
+const theBox = 0;
 
 const asText = (data: RawData): string => (Buffer.isBuffer(data) ? data.toString() : '');
 
@@ -99,10 +105,18 @@ export class RelaySocket {
 
   #listen(): void {
     const socket = this.#socket;
-    const { own } = this.#options;
+    const { own, isGuest = false } = this.#options;
     socket.on('open', () => {
-      this.#say({ v: protocolVersion, role: 'host', key: own.publicKey });
+      this.#say({
+        v: protocolVersion,
+        ...(isGuest ? { role: 'guest' } : { role: 'host', key: own.publicKey }),
+      });
     });
+    if (isGuest) {
+      socket.on('unexpected-response', (_, { statusCode }) => {
+        this.#end(statusCode === tooManyCalls ? 'refused' : 'unreachable');
+      });
+    }
     socket.on('message', (data, isBinary) => {
       if (this.#isOver) return;
       this.#heard();
@@ -126,19 +140,27 @@ export class RelaySocket {
     const reading = relayMessage.fromRelay(text);
     if (!reading.ok) return;
     const message = reading.value;
-    if (message.type === 'prove') void this.#prove(message.key);
-    else if (message.type === 'joined') this.#join();
-    else if (message.type === 'guest_joined') this.#room?.joined(message.guest);
-    else if (message.type === 'guest_left') this.#room?.left(message.guest);
+    if (message.type === 'joined') this.#join();
     else if (message.type === 'not_joined' && this.#room === undefined) {
       this.#end(message.error === 'bad_version' ? 'bad_version' : 'refused');
-    }
+    } else if (this.#options.isGuest === true) this.#onBox(message.type);
+    else if (message.type === 'prove') void this.#prove(message.key);
+    else if (message.type === 'guest_joined') this.#room?.joined(message.guest);
+    else if (message.type === 'guest_left') this.#room?.left(message.guest);
+  }
+
+  // One that comes again knows nothing of what was before.
+  #onBox(type: FromRelay['type']): void {
+    if (type === 'host_joined') this.#room?.joined(theBox);
+    else if (type === 'host_left' || type === 'no_host') this.#room?.left(theBox);
   }
 
   #join(): void {
     if (this.#room !== undefined) return;
     this.#joined = this.#seconds;
     this.#room = this.#options.hosting(this.#asRoom());
+    // The relay says at once if it is not.
+    if (this.#options.isGuest === true) this.#room.joined(theBox);
   }
 
   // Once for each connection, or the relay could have as many answers as it likes.
@@ -151,7 +173,8 @@ export class RelaySocket {
   }
 
   #onData(data: Uint8Array<ArrayBuffer>): void {
-    const frame = guestFrame.read(data);
+    const isGuest = this.#options.isGuest === true;
+    const frame = isGuest ? { guest: theBox, sealed: data } : guestFrame.read(data);
     if (frame === undefined || this.#room === undefined) return;
     const cost = data.length + eachCosts;
     this.#unread += cost;
@@ -164,14 +187,23 @@ export class RelaySocket {
   }
 
   #asRoom(): Room {
+    const isGuest = this.#options.isGuest === true;
     return {
       send: (guest, sealed, left) => {
-        this.#send(guestFrame.write({ guest, sealed }), left);
+        this.#send(isGuest ? sealed : guestFrame.write({ guest, sealed }), left);
       },
       drop: (guest) => {
-        this.#say({ type: 'drop', guest });
+        if (isGuest) this.#go();
+        else this.#say({ type: 'drop', guest });
       },
     };
+  }
+
+  // A guest can only go itself. What it has said before that still leaves.
+  #go(): void {
+    if (this.#isOver) return;
+    this.close();
+    this.#options.over('lost', this.#heardAt - this.#joined);
   }
 
   #say(message: object): void {

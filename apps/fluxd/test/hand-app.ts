@@ -56,6 +56,8 @@ const handLine = (
   const answering = serve({
     id,
     type,
+    by: 'them',
+    silent: () => 0,
     send: (sent, left = (): void => {}) => {
       if (Buffer.byteLength(JSON.stringify(sent)) > longestMessage) throw new MessageTooLongError();
       frames.push(read(sent));

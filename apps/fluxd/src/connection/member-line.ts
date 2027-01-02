@@ -4,6 +4,10 @@ import type { Frame } from '@flux/protocol';
 export interface MemberLine {
   id: string;
   type: 'app' | 'full';
+  // Who called.
+  by: 'us' | 'them';
+  // Seconds since it was heard.
+  silent: () => number;
   // Nothing more goes out once the member is not served any more, or the line is gone.
   //
   // A frame has at most `longestMessage` bytes as JSON, and whoever has more to say splits it. A

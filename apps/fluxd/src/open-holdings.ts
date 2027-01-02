@@ -1,5 +1,6 @@
 import { awakeClock, type AwakeClock } from './away/awake-clock.ts';
 import { cleanEnv } from './clean-env.ts';
+import { type BoxesAwake, boxesAwake } from './connection/boxes-awake.ts';
 import { type BesideLog, openBesideLog } from './open-beside-log.ts';
 import { type Github, openGithub } from './pull-requests/open-github.ts';
 import { type Repos, openRepos } from './repos/open-repos.ts';
@@ -25,6 +26,8 @@ export interface Holdings extends BesideLog {
   readonly awake: AwakeClock;
   // Which managers get nothing of what waits for them. The sessions count, and the notifications ask.
   readonly patience: Patience;
+  // What is known of the other boxes.
+  readonly others: BoxesAwake;
 }
 
 // What a box has beside its log: the details of the tools, the files of messages, its repos and the worktrees of them.
@@ -42,5 +45,6 @@ export const openHoldings = (
     reposFolder: top,
     awake: awakeClock(folder, options.now),
     patience: new Patience(),
+    others: boxesAwake(),
   };
 };

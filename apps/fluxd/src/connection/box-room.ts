@@ -5,10 +5,14 @@ import { type Arrival, arrival } from './arrival.ts';
 import type { DoorWithDesk, DoorWithDeskOptions } from './door-with-desk.ts';
 import { doorWithDesk } from './door-with-desk.ts';
 import type { MemberLine } from './member-line.ts';
+import type { OtherBoxesOptions } from './other-boxes.ts';
+import { otherBoxes } from './other-boxes.ts';
 import type { RelayOfBoxOptions } from './relay-of-box.ts';
 import { relayOfBox } from './relay-of-box.ts';
 
-export type BoxRoomOptions = DoorWithDeskOptions & Pick<RelayOfBoxOptions, 'relays' | 'store'>;
+export type BoxRoomOptions = DoorWithDeskOptions &
+  Pick<RelayOfBoxOptions, 'relays' | 'store'> &
+  Pick<OtherBoxesOptions, 'others' | 'now'>;
 
 export interface BoxRoom {
   // To every member that is connected.
@@ -22,9 +26,15 @@ export interface BoxRoom {
   open: () => () => void;
 }
 
-// This box's room at its relay, with the front door in it.
-export const boxRoom = ({ relays, store, ...options }: BoxRoomOptions): BoxRoom => {
-  const { door, desk } = doorWithDesk(options);
+// This box's room at its relay, with the front door in it, and its calls to the other boxes.
+export const boxRoom = ({ relays, store, others, ...options }: BoxRoomOptions): BoxRoom => {
+  const boxes = otherBoxes({
+    ...options,
+    relays,
+    others,
+    visit: (room, other) => door.visit(room, other),
+  });
+  const { door, desk } = doorWithDesk({ ...options, serve: boxes.serve });
   const { self: box, own, warn } = options;
   const arrived = arrival(relays);
   return {
@@ -34,15 +44,25 @@ export const boxRoom = ({ relays, store, ...options }: BoxRoomOptions): BoxRoom 
       door.pass(news);
     },
     arrival: arrived,
-    open: () =>
-      relayOfBox({
+    open: () => {
+      const close = relayOfBox({
         relays,
         store,
         arrival: arrived,
         box,
         own,
         warn,
-        hosting: (room) => door.host(room),
-      }),
+        hosting: (room) => {
+          const events = door.host(room);
+          boxes.online();
+          return events;
+        },
+      });
+      const endCalls = boxes.open();
+      return () => {
+        endCalls();
+        close();
+      };
+    },
   };
 };
