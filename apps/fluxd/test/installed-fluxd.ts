@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { makeManifest } from '../src/release/make-manifest.ts';
 import { madeRelease } from './made-release.ts';
+import type { OnFinished } from './temp-folder.ts';
 import { tempFolder } from './temp-folder.ts';
 
 const source = fileURLToPath(new URL('../src/service/starter.sh', import.meta.url));
@@ -91,8 +92,8 @@ const runIn =
   };
 
 // An installed fluxd in a temp folder: the starter, two versions and nothing else.
-export const installedFluxd = async (): Promise<InstalledFluxd> => {
-  const home = join(realpathSync.native(await tempFolder()), 'a home');
+export const installedFluxd = async (onFinished?: OnFinished): Promise<InstalledFluxd> => {
+  const home = join(realpathSync.native(await tempFolder(onFinished)), 'a home');
   const program = join(home, 'programs', 'fluxd');
   const starter = join(program, 'fluxd');
   const launchd = join(home, 'launchd');

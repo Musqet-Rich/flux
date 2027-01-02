@@ -151,14 +151,31 @@ const withTools = async (
 
 // Ends the turn of this message once the box lets it.
 const letGo = join(process.env['HOME'] ?? '', '.claude', 'made-up-go');
-const waitFor = (given: Given, says: string): void => {
+const waitFor = (given: Given, goOn: () => void): void => {
   watchFile(letGo, { interval: 50, persistent: false }, () => {
     // It is told once too that the file is not there yet.
     if (!existsSync(letGo)) return;
     unwatchFile(letGo);
     rmSync(letGo);
-    finish(given, says);
+    // It was stopped meanwhile.
+    if (current?.given !== given) return;
+    goOn();
     next();
+  });
+};
+
+// As in `steer.jsonl`: what came while the tool ran is read right after it, and the turn goes on.
+const runTool = (given: Given, says: string): void => {
+  const id = `toolu_${given.uuid.replaceAll('-', '_')}`;
+  said({ type: 'tool_use', id, name: 'Bash', input: { command: 'make' } });
+  waitFor(given, () => {
+    const content = [{ tool_use_id: id, type: 'tool_result', content: 'made', is_error: false }];
+    say({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
+    const more = waiting.splice(0);
+    for (const one of more) begins(one);
+    wrote([says, ...more.map((one) => `read in it: ${textOf(one)}`)].join('\n\n'));
+    model.use();
+    end([given, ...more], finished);
   });
 };
 
@@ -196,14 +213,19 @@ const next = (): void => {
   if (work.writes !== undefined) make(work.writes);
   for (const name of work.thenWrites ?? []) make({ name, text: 'one' });
   const usesTools = work.isGiven === true || orders.length > 0;
-  if (!usesTools) write(work.says);
+  if (!usesTools && work.begins !== 'in a tool') write(work.says);
   if (work.begins === undefined && !usesTools) {
     finish(given, work.says);
     next();
     return;
   }
   current = { given, work };
-  if (work.begins === 'until the box lets it') waitFor(given, work.says);
+  if (work.begins === 'until the box lets it') {
+    waitFor(given, () => {
+      finish(given, work.says);
+    });
+  }
+  if (work.begins === 'in a tool') runTool(given, work.says);
   if (usesTools) void withTools(given, work, orders);
 };
 

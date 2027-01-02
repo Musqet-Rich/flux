@@ -3,8 +3,9 @@ import { leaveProgram } from './leave-program.ts';
 // What the scripted agent makes of a message, by its first word. It may say the rest only once `letGo` of
 // `made-up-box.ts` was used, as a turn ends while nobody touches the page.
 export interface Work {
-  // It begins with this, and says the rest only once it is stopped, or once another message comes.
-  begins?: 'until it is stopped' | 'until the next message' | 'until the box lets it';
+  // It begins with this, and says the rest only once it is stopped, or once another message comes. `in a tool`:
+  // a command of its own runs until the box lets it end, and what came meanwhile is read in the same turn.
+  begins?: 'until it is stopped' | 'until the next message' | 'until the box lets it' | 'in a tool';
   says: string;
   // A file that it writes before it answers, in its folder.
   writes?: { name: string; text: string };
@@ -36,6 +37,7 @@ echo made up
 const works: Record<string, (text: string) => Work> = {
   wait: (text) => ({ begins: 'until it is stopped', says: `begun: ${text}` }),
   work: (text) => ({ begins: 'until the next message', says: `begun: ${text}` }),
+  build: (text) => ({ begins: 'in a tool', says: `done: ${text}` }),
   limit: () => ({ says: "You've hit your limit.", isOut: true }),
   show: () => ({ says: report }),
   leave: () => ({
