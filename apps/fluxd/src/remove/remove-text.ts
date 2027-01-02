@@ -32,6 +32,8 @@ export interface Removed extends Taken {
   readonly agents: EndedAgents;
   // Nothing if the data stays.
   readonly data: DataTaken | undefined;
+  // What stays of the service, as the system says it.
+  readonly stays: string | undefined;
 }
 
 const endedLines = (ended: number): string[] => {
@@ -50,7 +52,7 @@ const keptData = (ready: ReadyToRemove, isSet: boolean): string[] => [
 
 const end = (
   ready: ReadyToRemove,
-  { kept, unknown, empty, agents, data }: Removed,
+  { kept, unknown, empty, agents, data, stays }: Removed,
   isSet: boolean,
 ): string =>
   [
@@ -59,6 +61,7 @@ const end = (
     ...(ready.otherService === undefined
       ? []
       : [`The service in ${visible(ready.otherService)} is of another fluxd, so it stays.`]),
+    ...(stays === undefined ? [] : [stays]),
     ...list(
       'These stay, as they are not from the installer or were changed since. Move them away before you install again:',
       kept,

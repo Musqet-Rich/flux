@@ -68,8 +68,7 @@ Without a service, press Ctrl-C where fluxd runs, type `fluxd data back`, and st
 
 fluxd is a service of your own systemd, with the same commands as on a Mac. It runs on when you log out, and starts with the computer. For that the installation turns on what systemd calls lingering, which holds for all services that are yours. If only the administrator may do that, it shows the line to type, and until then fluxd ends when you log out.
 
-- **Before `fluxd remove` type `fluxd service remove`.** As long as the service is there, `fluxd remove` changes nothing and says so.
-- **After `fluxd update --back` type `fluxd service install`.** Until then the service runs the version that you wanted to leave. Back at `3.0.0-rc.3` or earlier, no command of fluxd knows the service. End it with `systemctl --user disable --now me.fluxagent.fluxd.service`, and start `fluxd` yourself.
+- **`fluxd update --back` may ask you to type `fluxd service install`.** That is so if the fluxd that you installed first was `3.0.0-rc.3` or earlier. Until then the service runs the version that you wanted to leave. Back at `3.0.0-rc.3` or earlier, no command of fluxd knows the service. End it with `systemctl --user disable --now me.fluxagent.fluxd.service`, and start `fluxd` yourself.
 - **`git push` with a key that has a passphrase does not work** where the service runs without your login, as it has no ssh agent of your desktop. Use a key without one for it, or `gh auth login` with HTTPS.
 - **If it says that systemd does not answer,** you are mostly in a shell of `su` or `sudo`. On NixOS it can also be that there is no `/bin/systemctl`. Then fluxd cannot be a service, and you start it yourself.
 
@@ -129,7 +128,7 @@ If a new version does not work, type this at the terminal of the box, in a windo
 fluxd update --back
 ```
 
-You see `is in force again`, with the version from before, and on a Mac the service goes on with it. On Linux it does so once you type `fluxd service install`. **It does not wait: turns that run are cut off at once,** and the agents go on after it, as after an update. Without a service, stop fluxd and start it again yourself. This works even if the new version does not start at all. There is one step back, not two. The box does not go to the newer version again until you ask for it. If the files of the version before are damaged, it says so and changes nothing.
+You see `is in force again`, with the version from before, and the service goes on with it. On Linux it may first ask you to type one more line: see [On Linux](#on-linux). **It does not wait: turns that run are cut off at once,** and the agents go on after it, as after an update. Without a service, stop fluxd and start it again yourself. This works even if the new version does not start at all. There is one step back, not two. The box does not go to the newer version again until you ask for it. If the files of the version before are damaged, it says so and changes nothing.
 
 **Back to `3.0.0-rc.2` or earlier:** those versions do not know that Flux now locks its worktrees. Your sessions go on in them, and nothing in them is lost. But that version does not remove them, and says `Somebody locked it with "git worktree lock"`. To remove one there, type `git worktree unlock` and its path in its repo, and then press **Remove worktree…**. Once you update again, Flux removes them as before.
 
@@ -205,7 +204,7 @@ These are the worktrees that had to stay, also those of a box that you set aside
 
 **3. Clear the browser:** on the page of the app, open Chrome's developer tools, **Application**, **Storage**, **Clear site data**.
 
-**4. Take fluxd away.** Where it runs in a terminal window, press Ctrl-C there first. Where it is a service on Linux, type `fluxd service remove` first, which ends the turns that run. Then type one of two lines.
+**4. Take fluxd away.** Where it runs in a terminal window, press Ctrl-C there first. Then type one of two lines.
 
 **To keep your chats** for a later installation:
 

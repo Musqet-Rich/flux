@@ -6,11 +6,14 @@ import { unitFile } from '../src/service/unit-file.ts';
 
 // What systemctl and loginctl do as far as fluxd asks for it, for the services in one home folder. A file in `folder`
 // says what it is like: `loaded` is what the service is, `silent` that systemd does not answer this user,
-// `elsewhere` that it looks for services in another folder, `refuses` that it starts none, and `forbidden` that
+// `elsewhere` that it looks for services in another folder, `bus` the folder without which in XDG_RUNTIME_DIR it is silent too, `refuses` that it starts none, and `forbidden` that
 // nobody may linger.
 const script = (folder: string, file: string): string => `#!/bin/sh
 cd '${folder}' || exit 1
 echo "$*" >> asked
+if [ -f bus ] && [ "$XDG_RUNTIME_DIR" != "$(cat bus)" ]; then
+  echo 'Failed to connect to bus: No medium found' >&2; exit 1
+fi
 case "$*" in *show*) ;; *linger*) ;; *)
   [ ! -f silent ] || { echo 'Failed to connect to bus: No medium found' >&2; exit 1; }
 esac
