@@ -113,6 +113,16 @@ const stops = (time: number, to: string, by: string): KnownEntry =>
     body: { id: `stop-${String(time)}`, to, name: 'session.stop', args: { turn: 'it' }, by },
   }) as unknown as KnownEntry;
 
+// The command with this id came to nothing.
+const refuses = (time: number, id: string): KnownEntry => ({
+  ...base,
+  session: undefined,
+  kind: 'command.result',
+  stamp: time,
+  time,
+  body: { id, state: 'refused', code: 'not_possible' },
+});
+
 // So an update of this box goes from then on.
 const updates = (time: number, state: EntryBodies['box.update']['state']): KnownEntry => ({
   ...base,
@@ -148,5 +158,6 @@ export const madeEntries = {
   cleared,
   orders,
   stops,
+  refuses,
   updates,
 };

@@ -1,19 +1,25 @@
 import type { EntryBodies, KnownEntry } from '@flux/protocol';
 
+import type { Tried } from './trial-ways.ts';
+
 interface Span {
   readonly from: number;
   readonly to: number;
 }
 
-// From when to when an update waited for the turns that ran, until fluxd ended for it, or was killed.
-const spans = (entries: readonly KnownEntry[]): Span[] => {
+// From when to when an update waited for the turns that ran, until fluxd ended for it, or was killed. The next
+// fluxd holds nothing, also if it does not say what became of the update.
+const spans = ({ entries, restarts }: Pick<Tried, 'entries' | 'restarts'>): Span[] => {
   const all: Span[] = [];
   let from: number | undefined;
   for (const { kind, body, time } of entries) {
     if (kind !== 'box.update') continue;
     if (body.state === 'waiting') from ??= time;
     else if (from !== undefined) {
-      all.push({ from, to: time });
+      const since = from;
+      // One of the same moment was before it: two steps can have no time between them.
+      const next = restarts.find((at) => at > since) ?? time;
+      all.push({ from, to: Math.min(next, time) });
       from = undefined;
     }
   }

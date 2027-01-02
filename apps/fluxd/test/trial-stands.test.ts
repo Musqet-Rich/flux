@@ -23,6 +23,7 @@ const stands = (
   { asleep = [], gone = [] }: Partial<Parameters<typeof trialStands>[0]> = {},
 ): string[] =>
   trialStands({
+    restarts: [],
     entries,
     asleep,
     gone,
