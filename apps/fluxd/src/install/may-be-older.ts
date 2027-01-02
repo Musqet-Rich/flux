@@ -8,8 +8,12 @@ import type { Places } from './places-in.ts';
 const versionsIn = (folder: string): string =>
   isThere(folder)
     ? readdirSync(folder)
-        .filter((name) => releaseVersion.read(name) !== undefined)
-        .toSorted()
+        .flatMap((name) => {
+          const version = releaseVersion.read(name);
+          return version === undefined ? [] : [{ name, version }];
+        })
+        .toSorted((a, b) => releaseVersion.compare(a.version, b.version))
+        .map(({ name }) => name)
         .join(', ')
     : '';
 

@@ -27,7 +27,10 @@ beforeEach(async () => {
     box,
     store,
     env,
-    desk: { open: vi.fn<never>(), take: vi.fn<never>(), close: () => {} },
+    room: {
+      desk: { open: vi.fn<never>(), take: vi.fn<never>(), close: () => {} },
+      arrival: { isThere: () => true, within: () => Promise.resolve(true) },
+    },
     relays: relays(store, env),
     updates: undefined,
     tell: () => {},

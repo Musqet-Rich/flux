@@ -36,7 +36,7 @@ export const newMac = (t: TestContext, world: World): NewMac => {
       chmodSync(text, 0o600);
       writeFileSync(text, '}\n');
     },
-    letIn: () => letInOnMac(t, mac.open, mac.installed.data),
+    letIn: () => letInOnMac(t, mac.open),
     type: typeOnMac(t, mac.open),
   };
 };

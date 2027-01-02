@@ -6,7 +6,6 @@ import type { Page } from '../page.ts';
 import { openPage } from '../page.ts';
 import { program } from '../program.ts';
 import { steps } from '../steps.ts';
-import { boxAtRelay } from './box-at-relay.ts';
 
 type Env = Record<string, string>;
 
@@ -25,9 +24,7 @@ export const appOfV3 = async (
   env: Env,
 ): Promise<{ page: Page; address: string }> => {
   const { address } = await startRelay(t, {});
-  const arrived = await boxAtRelay(t, env, address);
   await setRelay(t, env, address);
-  await arrived();
   const page = openPage(await startBrowser(t, 'wide'));
   await steps.letIn(t, env, page);
   return { page, address };

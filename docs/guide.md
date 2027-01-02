@@ -65,7 +65,7 @@ On Linux press Ctrl-C where fluxd runs, type `fluxd data back`, and start `fluxd
 
 ## Let in your browser
 
-**1.** Type `fluxd pair`. You see a link, which works once, for ten minutes.
+**1.** Type `fluxd pair`. You see a link, which works once, for ten minutes. If your box is not at its relay yet, as in the seconds after you chose another relay, it waits for that first, for 40 seconds at most.
 
 **2.** Open the link in Chrome. The page shows six digits, and so does the terminal, which asks `Are they the same?`
 
@@ -135,7 +135,7 @@ fluxd service status
 
 It says whether the service runs, which version is in force and which one you can go back to, where the data is, and whether it finds Node, `claude`, `git` and `gh`. If one of these is `NOT FOUND` although you have it, type `fluxd service install` in a terminal that finds it. That starts the service again, so turns that run are cut off.
 
-**If the page does not open or reaches no box,** type `fluxd relay` at the box to see which relay it uses. The relay passes everything between the app and your box. While it is away the app does not open, but the agents go on, and all is there when it is back.
+**If the page does not open or reaches no box,** or `fluxd pair` says that your box is not at its relay, type `fluxd relay` at the box to see which one it uses. The relay passes everything between the app and your box. While it is away the app does not open, but the agents go on, and all is there when it is back.
 
 ### A box that cannot update itself
 
