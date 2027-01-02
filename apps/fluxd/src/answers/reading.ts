@@ -33,6 +33,7 @@ export interface ReadsFrom {
   // Whether a command of the terminal still runs in this folder.
   hasCommand: (folder: string) => boolean;
   search: Pick<Holdings['search'], 'asker'>;
+  accountWishes: Pick<Holdings['accountWishes'], 'ask'>;
   now: () => number;
 }
 

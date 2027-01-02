@@ -92,6 +92,9 @@ export class Answers {
     return app;
   };
 
+  // Whether one is connected now that could show something.
+  readonly hasApp = (): boolean => [...this.#apps].some(({ isGreeted }) => isGreeted);
+
   // One line that keeps much does not keep the others of its member from asking.
   #limit(member: string): void {
     const lines = [...this.#lines].filter(({ id }) => id === member);
@@ -142,7 +145,7 @@ export class Answers {
       return entries;
     });
     for (const one of fresh) this.#soFar.written(one);
-    if (![...this.#apps].some(({ isGreeted }) => isGreeted)) return;
+    if (!this.hasApp()) return;
     if (sessions.size > mostRows) {
       this.#startAgain();
       return;

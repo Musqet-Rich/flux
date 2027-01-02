@@ -1,5 +1,5 @@
 import type { BoxPresence, OfferedAgent, Usage } from '@flux/protocol';
-import { attachmentLimits, folderFiles, terminalAsks } from '@flux/protocol';
+import { accountAsks, attachmentLimits, folderFiles, terminalAsks } from '@flux/protocol';
 
 import type { Draft } from './pretend-log.ts';
 
@@ -25,6 +25,7 @@ const features = [
   'files',
   folderFiles.shared,
   terminalAsks.name,
+  accountAsks.name,
 ];
 
 const hour = 3_600_000;

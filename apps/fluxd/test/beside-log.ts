@@ -1,3 +1,4 @@
+import { AccountWishes } from '../src/account-wishes.ts';
 import type { Attachments } from '../src/attachments/attachments.ts';
 import { awakeClock, type AwakeClock } from '../src/away/awake-clock.ts';
 import { boxesAwake, type BoxesAwake } from '../src/connection/boxes-awake.ts';
@@ -22,6 +23,8 @@ export const besideLog = (
   attachments: filesIn(folder, now),
   awake: awakeClock(folder, now),
   patience: new Patience(),
+  // Or the boxes of a test would hear of each other's.
+  accountWishes: new AccountWishes(),
   others: boxesAwake(),
   notes: openNotes(folder, () => {}),
 });

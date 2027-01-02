@@ -1,3 +1,4 @@
+import { AccountWishes } from './account-wishes.ts';
 import { awakeClock, type AwakeClock } from './away/awake-clock.ts';
 import { cleanEnv } from './clean-env.ts';
 import { type BoxesAwake, boxesAwake } from './connection/boxes-awake.ts';
@@ -26,6 +27,8 @@ export interface Holdings extends BesideLog {
   readonly awake: AwakeClock;
   // Which managers get nothing of what waits for them. The sessions count, and the notifications ask.
   readonly patience: Patience;
+  // The apps ask, and whoever looks at the agents is told.
+  readonly accountWishes: AccountWishes;
   // What is known of the other boxes.
   readonly others: BoxesAwake;
 }
@@ -45,6 +48,7 @@ export const openHoldings = (
     reposFolder: top,
     awake: awakeClock(folder, options.now),
     patience: new Patience(),
+    accountWishes: new AccountWishes(),
     others: boxesAwake(),
   };
 };

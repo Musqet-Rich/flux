@@ -1,7 +1,7 @@
 import type { AnswersOptions } from './answers.ts';
 import { Answers } from './answers.ts';
 
-export type AnsweredApps = Pick<Answers, 'serve' | 'live'>;
+export type AnsweredApps = Pick<Answers, 'serve' | 'live' | 'hasApp'>;
 
 // `Answers` beside sessions that run. What these show comes a moment later than they show it, so
 // what the log tells of has to come a moment later too: otherwise a finished piece of text would be

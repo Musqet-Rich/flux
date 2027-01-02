@@ -1,3 +1,5 @@
+import type { AccountRequests } from './account-asks.ts';
+import { accountAsks } from './account-asks.ts';
 import type { PairingRequests } from './pairing-asks.ts';
 import { pairingAsks } from './pairing-asks.ts';
 import type { PushRequests } from './push-asks.ts';
@@ -8,24 +10,27 @@ import type { TerminalRequests } from './terminal-asks.ts';
 import { terminalAsks } from './terminal-asks.ts';
 
 // What an app asks of the box it is connected to that is neither in a log nor a value: to let somebody
-// in, to be told while it is closed, to sign in to an account, and to run a command.
+// in, to be told while it is closed, to sign in to an account, to run a
+// command, and to look who is signed in.
 export interface BoxRequests
-  extends PairingRequests, PushRequests, SignInRequests, TerminalRequests {}
+  extends AccountRequests, PairingRequests, PushRequests, SignInRequests, TerminalRequests {}
 
-const params: typeof pairingAsks.params &
-  typeof pushAsks.params &
-  typeof signInAsks.params &
-  typeof terminalAsks.params = {
+type Of<H extends 'params' | 'results'> = (typeof accountAsks)[H] &
+  (typeof pairingAsks)[H] &
+  (typeof pushAsks)[H] &
+  (typeof signInAsks)[H] &
+  (typeof terminalAsks)[H];
+
+const params: Of<'params'> = {
+  ...accountAsks.params,
   ...pairingAsks.params,
   ...pushAsks.params,
   ...signInAsks.params,
   ...terminalAsks.params,
 };
 
-const results: typeof pairingAsks.results &
-  typeof pushAsks.results &
-  typeof signInAsks.results &
-  typeof terminalAsks.results = {
+const results: Of<'results'> = {
+  ...accountAsks.results,
   ...pairingAsks.results,
   ...pushAsks.results,
   ...signInAsks.results,

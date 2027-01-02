@@ -531,6 +531,18 @@
       }
     },
     {
+      "name": "somebody wants to know who is signed in now",
+      "method": "account.look",
+      "params": {},
+      "result": { "at": 1700000000000 }
+    },
+    {
+      "name": "the same, and nobody could tell",
+      "method": "account.look",
+      "params": {},
+      "result": { "at": null }
+    },
+    {
       "name": "the folders that are left on a box",
       "method": "box.left",
       "params": {},

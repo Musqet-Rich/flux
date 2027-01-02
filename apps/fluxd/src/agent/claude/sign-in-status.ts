@@ -3,6 +3,7 @@ import { NoSignInAnswerError } from '../no-sign-in-answer-error.ts';
 import { askProgram } from '../ask-program.ts';
 import type { Box } from './box.ts';
 import { holdSignIn } from './hold-sign-in.ts';
+import { namesAccount } from './names-account.ts';
 import { parseJson } from '../parse-json.ts';
 import { quiet } from './quiet.ts';
 import { record } from '../record.ts';
@@ -10,6 +11,8 @@ import { settingsFile } from './settings-file.ts';
 
 export interface SignInStatus {
   readonly signedIn: boolean;
+  // It says no, and that may only mean that the keychain did not answer.
+  readonly isUnsure?: true;
   // Left out also when Claude names something that is not an account.
   readonly account?: SignInFound['account'];
 }
@@ -20,6 +23,8 @@ export interface AskSignInStatus {
   // See `privateFolder`.
   readonly privateFolder: string;
   readonly withinMs: number;
+  // Whether Claude keeps its sign-in in a keychain here. Else it is in a file, and no is no.
+  readonly hasKeychain?: boolean;
   // Gives the question up.
   readonly signal?: AbortSignal;
 }
@@ -52,7 +57,14 @@ const accountIn = (status: Readonly<Record<string, unknown>>): SignInFound['acco
 // What it says is in no error and no log.
 export const signInStatus = async (
   place: SignInPlace,
-  { program, box, privateFolder, withinMs, signal }: AskSignInStatus,
+  {
+    program,
+    box,
+    privateFolder,
+    withinMs,
+    signal,
+    hasKeychain = process.platform === 'darwin',
+  }: AskSignInStatus,
 ): Promise<SignInStatus> => {
   const { env, settings } = await holdSignIn({ ...place, agreed: { beside: [] } }, box);
   const file = await settingsFile(
@@ -68,6 +80,11 @@ export const signInStatus = async (
     const { loggedIn } = status;
     if (typeof loggedIn !== 'boolean') throw new NoSignInAnswerError();
     const account = loggedIn && ended ? accountIn(status) : undefined;
+    // A keychain that is locked or fails gives the very same answer as none signed in. After signing
+    // out, though, Claude has no account written down any more.
+    if (!loggedIn && hasKeychain && (await namesAccount({ ...place, env }))) {
+      return { signedIn: false, isUnsure: true };
+    }
     return { signedIn: loggedIn, ...(account && { account }) };
   } finally {
     await file.remove();

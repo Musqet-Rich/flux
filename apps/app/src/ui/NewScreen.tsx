@@ -14,7 +14,14 @@ import { WhoPays } from './WhoPays.tsx';
 interface Props {
   parts: Pick<
     AppParts,
-    'attached' | 'connection' | 'fresh' | 'isPhone' | 'isTouch' | 'navigation' | 'visible'
+    | 'attached'
+    | 'connection'
+    | 'fresh'
+    | 'isPhone'
+    | 'isTouch'
+    | 'isVisible'
+    | 'navigation'
+    | 'visible'
   >;
   now: number;
 }
@@ -22,7 +29,10 @@ interface Props {
 // Where a session begins: what to do, on which box, and in which folder.
 export const NewScreen = ({ parts, now }: Props): ReactElement => {
   const { fresh, navigation } = parts;
-  const { starting, isStill, waitsFor, isUp, pays, model, start, ...place } = useNew(parts, now);
+  const { starting, isStill, waitsFor, isUp, pays, look, model, start, ...place } = useNew(
+    parts,
+    now,
+  );
   const isTouch = useWatched(parts.isTouch);
   const { isChat } = useWatched(navigation);
   const about = useId();
@@ -32,7 +42,7 @@ export const NewScreen = ({ parts, now }: Props): ReactElement => {
   }, [isChat]);
 
   // It tells Start what it comes to, also from within a closed menu.
-  const whoPays = <WhoPays id={about} lines={pays.lines} />;
+  const whoPays = <WhoPays id={about} lines={pays.lines} look={look} />;
   return (
     <>
       <ScreenBar back={navigation.back}>

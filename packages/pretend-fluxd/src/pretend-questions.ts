@@ -92,6 +92,8 @@ export class PretendQuestions {
     if (!requests.isParams(method, params)) return no('bad_request', 'this makes no sense');
     if (method === 'sessions.list') return pretendAnswers.list(from);
     if (method === 'box.repos') return pretendAnswers.repos(to);
+    // Nobody signs in or out of a made-up box.
+    if (method === 'account.look') return { parts: [{ at: Date.now() }] };
     if (method === 'box.left') return pretendAnswers.left(to);
     if (method === 'values.list') return pretendAnswers.values(from);
     if (method === 'detail.get' && requests.isParams(method, params)) {

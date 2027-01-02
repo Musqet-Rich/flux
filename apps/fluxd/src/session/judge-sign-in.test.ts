@@ -9,7 +9,7 @@ import type { LogStore } from '../log/log-store.ts';
 import { boxAccounts } from './box-accounts.ts';
 import { judgeSignIn, type SignInVerdict } from './judge-sign-in.ts';
 
-const { address, and, cloud, key, managed, nobody, repoKey, subscription } = signIns;
+const { address, and, cloud, idOf, key, managed, nobody, repoKey, subscription } = signIns;
 const now = (): number => 1000;
 
 const logOf = async (): Promise<LogStore> => {
@@ -163,18 +163,63 @@ test('an account that ran out after it was picked is not tried, until it is pick
 test('signed out is written of the picked account too, and not only of the one used last', async () => {
   const log = await logOf();
   log.append([
+    ...['picked', 'last'].map((account) => ({
+      kind: 'account.state' as const,
+      body: { account, signedIn: true, readAt: 1 },
+    })),
     { kind: 'account.using', body: { account: 'last' } },
     {
       kind: 'setting',
       body: { name: settings.writeName({ sort: 'current', box: BOX }), value: 'picked' },
     },
   ]);
-  const written = { signedIn: false, readAt: 1000 };
+  const written = { signedIn: false, outUntil: 0, readAt: 1000 };
   const { entries } = judge(log, nobody);
   expect(entries).toEqual([
-    { kind: 'account.state', body: { account: 'picked', ...written } },
     { kind: 'account.state', body: { account: 'last', ...written } },
+    { kind: 'account.state', body: { account: 'picked', ...written } },
   ]);
   log.append(entries);
   expect(judge(log, nobody).entries).toEqual([]);
+});
+
+const unsure: SignInFound = { ...nobody, isUnsure: true };
+
+test('a no that is in doubt is no answer, and nothing is written', async () => {
+  const log = await logOf();
+  log.append(boxAccounts(log, BOX, now).seen(idOf(subscription), subscription.account, true));
+  const verdict = judge(log, unsure);
+  expect(verdict).toMatchObject({ go: false, state: { run: 'needs_you', why: 'no_answer' } });
+  expect(verdict.entries).toEqual([]);
+});
+
+test('but not once the account was refused, as then it is known', async () => {
+  const log = await logOf();
+  const accounts = boxAccounts(log, BOX, now);
+  log.append(accounts.seen(idOf(subscription), subscription.account, true));
+  log.append(accounts.signedOut(idOf(subscription)));
+  expect(judge(log, unsure)).toMatchObject({
+    go: false,
+    state: { run: 'waiting_for_account', why: 'no_account' },
+    entries: [],
+  });
+});
+
+test('that nobody is signed in is written with it', async () => {
+  const log = await logOf();
+  log.append(boxAccounts(log, BOX, now).seen(idOf(subscription), subscription.account, true));
+  expect(judge(log, nobody)).toMatchObject({
+    go: false,
+    state: { why: 'no_account' },
+    entries: [{ body: { account: idOf(subscription), signedIn: false } }],
+  });
+});
+
+test('if it is signed in to what Flux does not know, nobody is written as signed out', async () => {
+  const log = await logOf();
+  log.append(boxAccounts(log, BOX, now).seen(idOf(subscription), subscription.account, true));
+  expect(judge(log, { pays: 'unknown', others: [] })).toMatchObject({
+    state: { why: 'no_account' },
+    entries: [],
+  });
 });

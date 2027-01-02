@@ -54,6 +54,19 @@ test('one that is refused, senseless or unanswered leaves the others alone', asy
   await expect(silent).rejects.toMatchObject({ code: 'no_answer' });
 });
 
+test('a box may take longer to look who is signed in, but not for ever', async () => {
+  const { seam, connection } = start();
+  seam.line.hello();
+  const looked = connection.ask('account.look', {});
+  const asked = seam.line.last('account.look');
+  const silent = connection.ask('account.look', {});
+  vi.advanceTimersByTime(70_000);
+  seam.line.answer(asked, { at: 1000 });
+  await expect(looked).resolves.toEqual({ at: 1000 });
+  vi.advanceTimersByTime(5000);
+  await expect(silent).rejects.toMatchObject({ code: 'no_answer' });
+});
+
 test('a slow answer in parts is waited for as long as parts keep coming', async () => {
   const { seam, connection } = start();
   seam.line.hello();

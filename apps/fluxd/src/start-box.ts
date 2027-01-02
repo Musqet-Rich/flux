@@ -62,12 +62,12 @@ const endAll = async (ends: End[]): Promise<void> => {
 };
 
 const whatItIs = (
-  { id: self, version, features }: Box,
+  { id: self, version, features, log, warn }: Box,
   name: string | undefined,
   at: () => readonly string[],
-): Omit<Parameters<typeof sayBoxInfo>[0], 'store' | 'warn' | 'folder' | 'now'> => {
+): Omit<Parameters<typeof sayBoxInfo>[0], 'folder' | 'now'> => {
   const { platform } = process;
-  return { self, name, version, platform, features, relays: at };
+  return { self, name, version, platform, features, relays: at, store: log.store, warn };
 };
 
 // Everything that works on an open box, in the order in which each needs the ones before it. The
@@ -91,15 +91,14 @@ const startAll = async (
 ): Promise<void> => {
   const { id: self, pair: own, members, log, version, features, warn } = box;
   const at = relays(log.store, env);
-  const its = whatItIs(box, await name?.(), at);
-  const info = sayBoxInfo({ ...its, store: log.store, warn, folder, now });
+  const info = sayBoxInfo({ ...whatItIs(box, await name?.(), at), folder, now });
   const { store } = info;
   started(info.close);
   const { close, ...held } = openHoldings(folder, { store, now, warn, self, env, home });
   started(close);
   const parts = { self, store, ...held, members, features, now, warn };
   started(mendFromOthers(parts));
-  const { serve, live, hasCommand, ...answering } = answerWithShell({
+  const { serve, live, hasCommand, hasApp, ...answering } = answerWithShell({
     ...parts,
     folder,
     version,
@@ -114,7 +113,8 @@ const startAll = async (
   const here = await runs(folder, held.env);
   const agents = info.tellOf(here.agents);
   const updating = update && { here: update, folder, version };
-  const { end, updates } = runBox({ ...parts, ...here, agents, live, hasCommand, fault, updating });
+  const whileOpen = { live, hasCommand, hasApp, fault };
+  const { end, updates } = runBox({ ...parts, ...here, agents, ...whileOpen, updating });
   started(end);
   // Before the agents, which may take a while to end.
   started(answering.endCommands);

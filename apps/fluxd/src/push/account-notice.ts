@@ -1,7 +1,7 @@
 import type { AccountState, PushNotice, SessionState } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
-import { boxAccounts } from '../session/box-accounts.ts';
+import { type BoxAccounts, boxAccounts } from '../session/box-accounts.ts';
 import { hasOtherWay } from '../session/has-other-way.ts';
 import { settingOf } from '../session/setting-of.ts';
 import { team } from '../team/team.ts';
@@ -38,8 +38,13 @@ const gotName = 'box:account:got';
 // An account that is used up again has a new time by then. One that only moved a little is the same.
 const later = 60 * 60_000;
 
-const troubleIn = (state: AccountState | undefined, now: number): Trouble | undefined => {
-  if (state?.signedIn === false) return { why: 'signed-out', resets: undefined };
+const troubleOf = (accounts: BoxAccounts, now: number): Trouble | undefined => {
+  const state = accounts.paying();
+  // With another account signed in on this box the sessions ask about that one, which rings by itself.
+  if (state?.signedIn === false)
+    return accounts.isOtherThere(state.account)
+      ? undefined
+      : { why: 'signed-out', resets: undefined };
   const why = state?.out?.why;
   if ((state?.outUntil ?? 0) <= now || (why !== 'limit' && why !== 'billing')) return undefined;
   return { why, resets: state?.out?.resets ?? undefined };
@@ -83,7 +88,7 @@ export const accountNotice = ({ self, store, file, now }: AccountNoticeOptions):
       .values('session.state')
       .some(({ session, body }) => waits(body) && isOurs(store, self, session));
   const trouble = (): Trouble | undefined =>
-    hasOtherWay() ? undefined : troubleIn(accounts.paying(), now());
+    hasOtherWay() ? undefined : troubleOf(accounts, now());
 
   const forget = (): void => {
     file.notice({ session: rowName, since: now() }, null, '');
@@ -93,7 +98,7 @@ export const accountNotice = ({ self, store, file, now }: AccountNoticeOptions):
   return {
     see: (sessions = []) => {
       const state = accounts.paying();
-      const isFree = state?.signedIn === true && typeof state.outUntil !== 'number';
+      const isFree = state !== undefined && !accounts.wasRefused(state.account);
       if (isFree && hasReason() && [...sessions].some((one) => works({ store, self }, one, state)))
         forget();
       if (settingOf(store, { sort: 'notifications' })?.['work-stops'] !== true) return;

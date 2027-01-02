@@ -1,3 +1,4 @@
+import { AccountWishes } from '../src/account-wishes.ts';
 import type { SessionParts } from '../src/session/session-parts.ts';
 import { noDetails } from './no-details.ts';
 import { noGithub } from './no-github.ts';
@@ -18,6 +19,7 @@ export const bareBox = {
   pullRequests,
   others: { of: (): undefined => undefined, watch: (): void => {} },
   hasCommand: (): boolean => false,
+  accountWishes: new AccountWishes(),
   notes: {
     path: (session: string): string => `/notes/${session}.md`,
     begin: (): void => {},

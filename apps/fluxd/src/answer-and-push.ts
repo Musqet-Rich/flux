@@ -23,12 +23,12 @@ export const answerAndPush = ({
   ...options
 }: AnswerAndPushOptions): AnsweredAndPushed => {
   const { asked, close } = pushes({ ...options, folder, pushParts });
-  const { serve, live } = answerApps({
+  const { serve, live, hasApp } = answerApps({
     ...options,
     more: (line) => {
       const { methods, gone } = pairs(line);
       return { methods: { ...methods, ...asked(line.id) }, gone };
     },
   });
-  return { serve, live, close };
+  return { serve, live, hasApp, close };
 };

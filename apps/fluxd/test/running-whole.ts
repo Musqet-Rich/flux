@@ -41,6 +41,7 @@ export const runningWhole = async (
         reposFolder: folder,
         features: [],
         live: () => {},
+        hasApp: () => false,
         ...besideLog(folder, now),
         github,
         now,

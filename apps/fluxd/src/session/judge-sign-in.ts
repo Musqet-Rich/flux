@@ -55,7 +55,7 @@ const wait = (
 
 const byAccount = (
   accounts: BoxAccounts,
-  { account }: SignInFound,
+  { account, isUnsure, pays }: SignInFound,
   agreed: AgreedSignIn,
   kept: Kept | undefined,
 ): SignInVerdict => {
@@ -65,11 +65,15 @@ const byAccount = (
     if (agreed.beside.some(({ from }) => from === 'managed')) {
       return { go: true, agreed, payer: {}, entries: [] };
     }
-    // The one that is to pay is not always the one that was used last, and nobody is signed in to either.
-    const signedOut = [...new Set([picked, using])].flatMap((id) =>
-      id === null ? [] : accounts.signedOut(id),
-    );
-    return wait('waiting_for_account', 'no_account', signedOut);
+    // Never written down as signed out. If it was known before, there is no doubt about it.
+    if (isUnsure === true) {
+      return accounts.isSignedOut()
+        ? wait('waiting_for_account', 'no_account')
+        : wait('needs_you', 'no_answer');
+    }
+    // Somebody may be signed in all the same, in a way that Flux does not know.
+    const entries = pays === 'unknown' ? [] : accounts.signedOutAll();
+    return wait('waiting_for_account', 'no_account', entries);
   }
   const id = accountId(account);
   // Only that agent has it. One that has to be started anew signs in with what is found. If that is
@@ -88,7 +92,9 @@ const byAccount = (
   if (account.pays === 'api' && picked !== id) {
     return wait('waiting_for_account', 'no_account', accounts.seen(id, account, false));
   }
-  if (accounts.isOut(id)) return wait('waiting_for_account', 'no_account');
+  if (accounts.isOut(id)) {
+    return wait('waiting_for_account', 'no_account', accounts.seen(id, account, false));
+  }
   return {
     go: true,
     agreed,

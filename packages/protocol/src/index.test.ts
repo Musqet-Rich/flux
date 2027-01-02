@@ -7,6 +7,7 @@ import * as protocol from './index.ts';
 
 const publicNames = [
   'SecureError',
+  'accountAsks',
   'attachmentLimits',
   'branchName',
   'buildStamp',
@@ -120,6 +121,7 @@ test('there are such examples of every kind, topic and method, and every command
   const ofPairing = ['pairing.answer', 'pairing.cancel'];
   const ofSignIn = ['signin.cancel'];
   const anyRecord = [
+    'account.look',
     'command.send',
     'session.leave',
     'push.target',
@@ -134,6 +136,7 @@ test('there are such examples of every kind, topic and method, and every command
   expect(
     [
       ...named('params'),
+      'account.look',
       'box.left',
       'box.repos',
       'push.key',

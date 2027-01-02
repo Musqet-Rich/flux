@@ -117,6 +117,7 @@ test.each([
   ['context_full', 'context is full', 'Try again'],
   ['sign_in', 'needs your yes or no', 'Look again'],
   ['no_answer', 'does not say which account', 'Look again'],
+  ['no_answer', 'its sign-in may have ended, or cannot be read', 'Look again'],
   ['unusable_agent', 'cannot be used. Mend it there', 'Look again'],
   ['service', 'tries again by itself', undefined],
   ['from_later', 'a reason this app does not know', undefined],
