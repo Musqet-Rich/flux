@@ -1,7 +1,7 @@
 import { removeFluxd } from '../src/remove/remove-fluxd.ts';
 import type { InstallWorld } from './install-world.ts';
 import { type DiskStep, diskSteps } from './disk-steps.ts';
-import { toRemove } from './remove-world.ts';
+import { toRemoveThere } from './to-remove-there.ts';
 
 // `fluxd remove` in a program of its own, so that a test can kill it ahead of a step on the disk.
 
@@ -28,7 +28,7 @@ diskSteps(all, () => {
   if (steps === killAt) process.kill(process.pid, 'SIGKILL');
 });
 const code = await removeFluxd({
-  ...toRemove(world, () => {}),
+  ...toRemoveThere(world, () => {}),
   ...(withData !== undefined && {
     env: withData,
     isWithData: true,

@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 
 import { dataWorld } from '../../test/data-world.ts';
-import { bundled } from '../../test/install-script.ts';
-import { version } from '../../test/install-world.ts';
+import { keptInstall } from '../../test/kept-install.ts';
 import { ignoring, put, triedData } from '../../test/tried-data.ts';
 
 // What the system says against a step of `fluxd remove --with-data`: the path and its own error are named, and
@@ -12,7 +11,7 @@ import { ignoring, put, triedData } from '../../test/tried-data.ts';
 
 let installer = '';
 beforeAll(async () => {
-  installer = await bundled('test/install-entry.ts', version);
+  installer = await keptInstall.ahead();
 });
 
 test('what git was not told is said before the box goes, and the path that stops it is named', async () => {

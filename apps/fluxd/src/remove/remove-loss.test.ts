@@ -12,7 +12,8 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest';
 
 import { bundled } from '../../test/install-script.ts';
 import { version } from '../../test/install-world.ts';
-import { type RemoveWorld, removeWorld, toRemove } from '../../test/remove-world.ts';
+import { type RemoveWorld, removeWorld } from '../../test/remove-world.ts';
+import { toRemoveThere } from '../../test/to-remove-there.ts';
 import { serviceLeft } from '../../test/service-left.ts';
 import { serviceCommand } from '../service/service-command.ts';
 import { serviceFile } from '../service/service-file.ts';
@@ -51,7 +52,7 @@ test('a file of the service that somebody changed is in the way, and the way on 
   expect(readFileSync(file, 'utf8')).toContain('<key>Nice</key>');
   expect(askedOf(world)).not.toContain('bootout');
 
-  const { home, launchd, print, program } = toRemove(world, () => {});
+  const { home, launchd, print, program } = toRemoveThere(world, () => {});
   expect.assert(launchd !== undefined);
   const at = { env: {}, home, launchd, print, warn: print };
   expect(await serviceCommand.run('remove', program(), at)).toBe(0);

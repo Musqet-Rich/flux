@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 
 import { dataWorld, type DataWorld } from '../../test/data-world.ts';
-import { bundled } from '../../test/install-script.ts';
-import { version } from '../../test/install-world.ts';
+import { keptInstall } from '../../test/kept-install.ts';
 import { serviceLeft } from '../../test/service-left.ts';
 import { ignoring, put, triedData } from '../../test/tried-data.ts';
 import type { EndedAgents } from './end-agents.ts';
@@ -15,7 +14,7 @@ import type { ToRemove } from './to-remove.ts';
 
 let installer = '';
 beforeAll(async () => {
-  installer = await bundled('test/install-entry.ts', version);
+  installer = await keptInstall.ahead();
 });
 
 const leaving = (left: Partial<EndedAgents>): Pick<ToRemove, 'endAgents'> => ({

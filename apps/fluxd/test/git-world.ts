@@ -121,6 +121,11 @@ const worldIn = (root: string): GitWorld => {
     filled: (path) => firstRepo(kept, root, path),
     program,
     before: (line) => {
+      // Each call of git would go through it all the same.
+      if (line === '') {
+        rmSync(join(bin, 'git'), { force: true });
+        return;
+      }
       program('git', `#!/bin/sh\n${line}\nexec ${programs}/git "$@"\n`);
     },
     ...opening({ env, folder: data, box: BOX, reposFolder: top, home }),

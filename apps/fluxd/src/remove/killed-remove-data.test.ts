@@ -5,8 +5,7 @@ import { beforeAll, expect, test } from 'vitest';
 
 import { dataWorld, type DataWorld } from '../../test/data-world.ts';
 import { halfMadeIn } from '../../test/half-made-in.ts';
-import { bundled } from '../../test/install-script.ts';
-import { version } from '../../test/install-world.ts';
+import { keptInstall } from '../../test/kept-install.ts';
 import { removeAgain } from '../../test/remove-again.ts';
 import { removeIn } from '../../test/remove-in.ts';
 import { serviceLeft } from '../../test/service-left.ts';
@@ -16,7 +15,7 @@ import { serviceLeft } from '../../test/service-left.ts';
 
 let installer = '';
 beforeAll(async () => {
-  installer = await bundled('test/install-entry.ts', version);
+  installer = await keptInstall.ahead();
 });
 
 const world = async (): Promise<DataWorld & { work: string }> => {

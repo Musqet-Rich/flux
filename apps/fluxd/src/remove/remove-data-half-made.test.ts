@@ -4,8 +4,7 @@ import { beforeAll, expect, test } from 'vitest';
 
 import { dataWorld } from '../../test/data-world.ts';
 import { halfMadeIn } from '../../test/half-made-in.ts';
-import { bundled } from '../../test/install-script.ts';
-import { version } from '../../test/install-world.ts';
+import { keptInstall } from '../../test/kept-install.ts';
 import { mountedAt } from '../../test/mounted-disk.ts';
 import { removeIn } from '../../test/remove-in.ts';
 import { put, triedData } from '../../test/tried-data.ts';
@@ -15,7 +14,7 @@ import { put, triedData } from '../../test/tried-data.ts';
 
 let installer = '';
 beforeAll(async () => {
-  installer = await bundled('test/install-entry.ts', version);
+  installer = await keptInstall.ahead();
 });
 
 const begunToMake = (folder: string): string =>

@@ -16,7 +16,7 @@ import { type Ended, installStarter, type Started, type Typed } from './start-in
 import { madeRelease } from './made-release.ts';
 import { type StandInReleases, standInReleases } from './stand-in-releases.ts';
 import { someTools } from './some-tools.ts';
-import { tempFolder } from './temp-folder.ts';
+import { type OnFinished, tempFolder } from './temp-folder.ts';
 
 export const version = '3.0.0-rc.1';
 
@@ -61,8 +61,8 @@ else {
 `;
 
 // A home folder with nothing in it, a PATH with a Node and little else, and a stand-in for launchctl.
-const madeUpComputer = async () => {
-  const top = realpathSync.native(await tempFolder());
+const madeUpComputer = async (onFinished: OnFinished | undefined) => {
+  const top = realpathSync.native(await tempFolder(onFinished));
   const at = (name: string): string => join(top, name);
   const [home, temp, path, launchctl] = [at('a home'), at('temp'), at('bin'), at('launchctl')];
   mkdirSync(home, { mode: 0o700 });
@@ -76,12 +76,16 @@ const madeUpComputer = async () => {
 };
 
 // A made-up home folder in which fluxd is to be installed, with a stand-in for GitHub. `installer` is the
-// bundled `install-entry.ts`. Nothing of this machine is found there but some tools.
-export const installWorld = async (installer: string): Promise<InstallWorld> => {
-  const here = await madeUpComputer();
+// bundled `install-entry.ts`. Nothing of this machine is found there but some tools. It lasts for one test, or for
+// as long as `onFinished` has it.
+export const installWorld = async (
+  installer: string,
+  onFinished?: OnFinished,
+): Promise<InstallWorld> => {
+  const here = await madeUpComputer(onFinished);
   const { home, temp, path, launchctl, log } = here;
   const starter = changedStarter(here.top, launchctl);
-  const github = await standInReleases();
+  const github = await standInReleases(onFinished);
   const places = placesIn(home);
   const start = installStarter({ ...here, version, github, path: `${path}:${places.bin}` });
   const world: InstallWorld = {
