@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -255,19 +255,18 @@ test('a remote without a commit says so', async () => {
   await expect(asking).rejects.toThrow('The remote has no default branch. It may be empty.');
 });
 
-test('what a try has left that was cut short is put right by the next one', async () => {
+test('one that the log knows nothing of stays, and the next one is made beside it', async () => {
   const { web, main, data, git, open } = await withClone();
   const first = await open().worktree(wanted(web.name));
-  // The log knows nothing of it yet, and the next fluxd begins again.
-  writeFileSync(join(first.folder, 'file.txt'), 'half');
-  // As git locks it while it makes one.
-  git(main, 'worktree', 'unlock', first.folder);
-  git(main, 'worktree', 'lock', '--reason', 'initializing', first.folder);
+  // As if fluxd was killed right then. Nobody can say whether somebody has worked in it since.
+  writeFileSync(join(first.folder, 'file.txt'), 'mine');
   const other = join(data, 'other');
   git(main, 'worktree', 'add', '--quiet', '-b', 'other', other);
   const commit = web.commit('two');
   const again = await open().worktree(wanted(web.name));
-  expect([again.folder, again.branch]).toEqual([first.folder, first.branch]);
+  expect(again.folder).toBe(first.folder.replace(/-1$/u, '-2'));
+  expect(again.branch).toBe(`${first.branch}-2`);
+  expect(readFileSync(join(first.folder, 'file.txt'), 'utf8')).toBe('mine');
   expect(git(again.folder, 'rev-parse', 'HEAD')).toBe(commit);
   expect(git(again.folder, 'status', '--porcelain')).toBe('');
   expect(git(main, 'worktree', 'list')).toContain(other);
@@ -281,7 +280,7 @@ test('if the files cannot be written, nothing is left of it', async () => {
     `case "$*" in *"worktree add"*) ${half}; echo "fatal: No space left on device" >&2; exit 128;; esac`,
   );
   await expect(open().worktree(wanted(web.name))).rejects.toThrow('The disk of this box is full.');
-  expect(existsSync(join(data, 'worktrees', '01234567-89ab-4cde-8f01-23456789abcd-1'))).toBe(false);
+  expect(readdirSync(join(data, 'worktrees'))).toEqual([]);
   expect(git(main, 'worktree', 'list').split('\n')).toHaveLength(1);
 });
 

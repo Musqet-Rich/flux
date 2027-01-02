@@ -4,7 +4,7 @@ import type { SessionParts } from './session-parts.ts';
 
 // Finishes the removals of worktrees that a fluxd that is gone had begun. A folder that the log still
 // gives to a session is back in its place once this returns. It goes by the name, which has the
-// session and its term in it, so that the way to the data folder makes no difference.
+// session and a number in it, so that the way to the data folder makes no difference.
 export const finishRemovals = ({
   log,
   repos,

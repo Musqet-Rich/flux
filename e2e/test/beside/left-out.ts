@@ -51,7 +51,8 @@ export const leftOut: Acts & { asServices: Acts } = {
   // V2 has to be the same.
   v3Acts: [
     { path: /^data$/u, why: 'the data folder of V3' },
-    ...ofGit('flux-', String.raw`${uuid}-\d+`),
+    // git names it after the folder it was made in, before that went to its place.
+    ...ofGit('flux-', `-making-${uuid}-${uuid}`),
     {
       path: /^home\/\.claude\/projects\/made-up$/u,
       why: 'the pretend agent of V3 keeps its sessions there. All other records are compared',

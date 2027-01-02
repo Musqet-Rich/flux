@@ -6,12 +6,15 @@ import { errorCode } from '../error-code.ts';
 import { repoNotes, type RepoNotes } from './repo-notes.ts';
 
 const uuid = String.raw`[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}`;
-const own = new RegExp(`^(?<session>${uuid})-\\d{1,15}$`, 'u');
+const own = new RegExp(`^(?<session>${uuid})-(?<number>\\d{1,15})$`, 'u');
 // Hidden, and with a letter of its own at the end, so that two of one name are no trouble.
 const aside = new RegExp(`^\\.gone-(?<name>${uuid}-\\d{1,15})-${uuid}$`, 'u');
 
 // Only git is ever told of such a place.
 const lost = new RegExp(`^\\.lost-(?<name>${uuid}-\\d{1,15})$`, 'u');
+
+// A worktree while it is being made. Nobody else gives a folder such a name, so what has it may be deleted.
+const making = new RegExp(`^\\.making-(?<session>${uuid})-${uuid}$`, 'u');
 
 export interface Standing {
   readonly folder: string;
@@ -26,7 +29,19 @@ export interface OwnWorktrees {
   readonly top: string;
   // Which repo each is of.
   readonly notes: RepoNotes;
-  // The folder for a session and its term.
+  // Where one is made for the session of this folder, before it gets its place.
+  readonly makingFor: (folder: string) => string;
+  // All that a fluxd that is gone had begun to make. No agent ever worked in them: whoever clears up the
+  // folder for them may delete them, and need not ask git.
+  readonly unfinished: () => string[];
+  // Whether git was told of a place where one is being made.
+  readonly isMaking: (name: string) => boolean;
+  // This folder, or the one with the next number that is free: with nothing there, whatever it is, and no
+  // note of one that git still has to forget.
+  readonly freeFor: (folder: string) => string;
+  // All of the same session as this folder that there is a note of, whatever their numbers are.
+  readonly notedLike: (folder: string) => string[];
+  // The folder for a session and its term. Once it is made the number can be a higher one.
   readonly pathOf: (session: string, term: number) => string;
   // The folder of a session, and whether it is in the folder for them, by its name alone.
   readonly at: (folder: string) => { folder: string; isOwn: boolean };
@@ -84,14 +99,51 @@ const leftIn = (top: string): ReturnType<OwnWorktrees['left']> => {
   });
 };
 
+const sessionIn = (name: string): string | undefined => own.exec(name)?.groups?.['session'];
+
+const isNameOf = (name: string, folder: string): boolean => {
+  const its = basename(folder);
+  const session = making.exec(name)?.groups?.['session'];
+  return (
+    [name, lost.exec(name)?.groups?.['name'], aside.exec(name)?.groups?.['name']].includes(its) ||
+    (session !== undefined && session === sessionIn(its))
+  );
+};
+
+const unfinishedIn = (top: string): string[] => {
+  try {
+    return readdirSync(top)
+      .filter((name) => making.test(name))
+      .map((name) => join(top, name));
+  } catch {
+    // Mostly there was no worktree on this box yet.
+    return [];
+  }
+};
+
+const nextAfter = (folder: string): string => {
+  const { session = '', number = '' } = own.exec(basename(folder))?.groups ?? {};
+  return join(dirname(folder), `${session}-${String(Number(number) + 1)}`);
+};
+
 // The folder in the data folder that holds the worktrees of the sessions of this box.
 export const ownWorktrees = (data: string): OwnWorktrees => {
   const top = join(data, 'worktrees');
   const isGone = (folder: string): boolean =>
     !isThere(folder) && !isThere(join(top, basename(folder)));
+  const notes = repoNotes(top, (name) => own.test(name));
+  const freeFor = (folder: string): string =>
+    isThere(folder) || notes.of(folder) !== undefined ? freeFor(nextAfter(folder)) : folder;
   return {
     top,
-    notes: repoNotes(top, (name) => own.test(name)),
+    notes,
+    makingFor: (folder) =>
+      join(top, `.making-${sessionIn(basename(folder)) ?? ''}-${crypto.randomUUID()}`),
+    unfinished: () => unfinishedIn(top),
+    isMaking: (name) => making.test(name),
+    freeFor,
+    notedLike: (folder) =>
+      notes.all().filter((one) => sessionIn(basename(one)) === sessionIn(basename(folder))),
     pathOf: (session, term) => join(top, `${session}-${String(term)}`),
     at: (folder) => ({ folder, isOwn: folder.startsWith(top + sep) }),
     standing: async (folder, session) => {
@@ -107,10 +159,7 @@ export const ownWorktrees = (data: string): OwnWorktrees => {
       }
     },
     isThere,
-    isNameOf: (name, folder) =>
-      [name, lost.exec(name)?.groups?.['name'], aside.exec(name)?.groups?.['name']].includes(
-        basename(folder),
-      ),
+    isNameOf,
     nowhere: (beside, folder) => join(beside, `.lost-${basename(folder)}`),
     isGone,
     putAside: (folder) => {

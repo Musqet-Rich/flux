@@ -276,8 +276,8 @@ test('one that is deleted in a copy stays in the other, also while that is away'
 });
 
 test('what an earlier try has left in the repo is no hindrance', async () => {
-  const { folder, main, repos, lock } = await lockWorld();
-  const own = join(main, '.git/worktrees', basename(folder));
+  const { folder, git, repos, lock } = await lockWorld();
+  const own = git(folder, 'rev-parse', '--absolute-git-dir');
   writeFileSync(join(own, 'gitdir.flux'), 'x', { mode: 0o444 });
   rmSync(folder, { recursive: true });
   await repos.forget(folder);

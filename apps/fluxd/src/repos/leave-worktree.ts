@@ -4,6 +4,7 @@ import { realpath } from 'node:fs/promises';
 import { filesInGit } from './files-in-git.ts';
 import { gitRecord } from './git-record.ts';
 import type { Git } from './open-git.ts';
+import { unfinished } from './unfinished.ts';
 import { whatWouldGo } from './what-would-go.ts';
 import { type LockParts, worktreeLock } from './worktree-lock.ts';
 
@@ -121,6 +122,7 @@ export const leaveWorktree = {
       !places.isThere(was) && isNamed(was) ? 'back' : 'gone',
     );
     for (const { put, was } of back) putBack(put, was);
+    const half = places.unfinished();
     // What cannot be done now is tried again by the next fluxd.
     const clearing = await Promise.allSettled(
       gone.map(async ({ put, was }) => {
@@ -136,6 +138,7 @@ export const leaveWorktree = {
     const standing = (await places.all()).map(({ folder }) => folder);
     await Promise.allSettled([
       ...clearing.map((one) => (one.status === 'fulfilled' ? one.value() : undefined)),
+      ...half.map((folder) => unfinished.clear(its, folder)),
       worktreeLock.catchUp(its, { lost, standing }),
     ]);
   },

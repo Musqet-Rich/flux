@@ -94,19 +94,28 @@ test('a repo that gives no answer holds up neither the start nor another repo', 
   expect(lock()).toBe('');
 });
 
-test.each(['worktree lock', '.git rev-parse'])(
-  'without an answer to %s it works all the same, and the next fluxd locks it',
-  async (asked) => {
+test.each([
+  ['worktree lock', ''],
+  // It is locked before that, where it was made.
+  ['.git rev-parse', `locked ${ours}`],
+])(
+  'without an answer to %s it works all the same, and the next fluxd locks it at its place',
+  async (asked, locked) => {
     const given = await gitWorld();
     const web = given.filled('team/web');
     const main = personsClone(given, web);
     given.before(`case "$*" in *'${asked}'*) exit 1 ;; esac`);
     const { folder } = await given.open().worktree(wanted(web.name));
     const list = (): string => given.git(main, 'worktree', 'list', '--porcelain');
-    expect(list()).not.toContain('locked');
+    expect(
+      list()
+        .split('\n')
+        .filter((line) => line.startsWith('locked'))
+        .join(),
+    ).toBe(locked);
     given.before('');
     await given.open().finish(() => true);
-    expect(list()).toContain(`locked ${ours}`);
+    expect(list()).toMatch(new RegExp(`^worktree ${folder}\n.*\n.*\nlocked ${ours}$`, 'mu'));
     expect(given.git(folder, 'status', '--porcelain')).toBe('');
   },
 );
@@ -130,12 +139,12 @@ test('a new one at the same place is locked, though there is a note of the one b
   expect(lock()).toBe(ours);
 });
 
-test('the note of the one before does not outlive it if the next one cannot be locked', async () => {
-  const { folder, name, repos, before, open, lock, note } = await lockWorld();
+test('a new one that cannot be locked is not taken for locked by the note of the one before', async () => {
+  const { folder, name, repos, before, open, lock } = await lockWorld();
   rmSync(folder, { recursive: true });
   before(`case "$*" in *'worktree lock'*) exit 1 ;; esac`);
   await repos.worktree(wanted(name));
-  expect([lock(), existsSync(note)]).toEqual(['', false]);
+  expect(lock()).toBe('');
   before('');
   await open().finish(() => true);
   expect(lock()).toBe(ours);
