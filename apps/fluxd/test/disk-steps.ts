@@ -12,7 +12,8 @@ export type DiskStep =
   | 'rmdirSync'
   | 'chmodSync'
   | 'symlinkSync'
-  | 'rmSync';
+  | 'rmSync'
+  | 'unlinkSync';
 
 // From now on `before` is called ahead of each of these in this process, and what it throws comes out of
 // the step, which is then not done. Gives what ends it.

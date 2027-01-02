@@ -1,9 +1,8 @@
 import { renameSync } from 'node:fs';
-import { realpath } from 'node:fs/promises';
 
 import { filesInGit } from './files-in-git.ts';
 import { gitRecord } from './git-record.ts';
-import type { Git } from './open-git.ts';
+import { placeOf } from './place-of.ts';
 import { unfinished } from './unfinished.ts';
 import { whatWouldGo } from './what-would-go.ts';
 import { type LockParts, worktreeLock } from './worktree-lock.ts';
@@ -21,6 +20,8 @@ export interface WorktreeToLeave {
 }
 
 export interface Taken {
+  // Where its folder is until it is deleted. Nothing if there was none.
+  readonly put: string | undefined;
   // Puts it back where it was.
   readonly back: () => void;
   // Has git forget it, so that its branch is free for the next one. Never rejects.
@@ -40,23 +41,6 @@ export type Leaving =
     };
 
 const notOurs = 'It is no worktree that Flux made for this session, so it stays.';
-
-interface Place {
-  // Where git keeps all of the repo, and what of it is about this worktree alone.
-  readonly common: string;
-  readonly own: string;
-}
-
-// Nothing if this is not a worktree beside the main checkout.
-const placeOf = async (git: Git, folder: string): Promise<Place | undefined> => {
-  const asked = ['--show-toplevel', '--git-dir', '--git-common-dir'];
-  const { how, output } = await git.run(folder, ['rev-parse', '--path-format=absolute', ...asked]);
-  const [top, own = '', common = '', ...more] = output.trimEnd().split('\n');
-  const isWhole = how === 'done' && more.length === 0 && own !== '' && common !== '';
-  return isWhole && top === (await realpath(folder)) && own !== common
-    ? { own, common }
-    : undefined;
-};
 
 const putBack = (put: string, was: string): void => {
   try {
@@ -78,6 +62,7 @@ export const leaveWorktree = {
     const nothing = Promise.resolve();
     if (standing === 'gone') {
       const none: Taken = {
+        put: undefined,
         back: () => {},
         forget: () => worktreeLock.forgetLost(its, folder),
         clear: () => nothing,
@@ -94,6 +79,7 @@ export const leaveWorktree = {
       take: () => {
         const put = places.putAside(folder);
         return {
+          put,
           back: () => {
             renameSync(put, folder);
           },

@@ -5,6 +5,7 @@ import { aside } from '../src/aside/aside.ts';
 import { holdFolder } from '../src/hold-folder.ts';
 import { cutAtKey } from './cut-at-key.ts';
 import { version } from './install-world.ts';
+import { listHead } from './list-head.ts';
 import { type RemoveWorld, removeWorld } from './remove-world.ts';
 
 const [here, other] = ['a'.repeat(22), 'b'.repeat(22)];
@@ -12,7 +13,11 @@ const [here, other] = ['a'.repeat(22), 'b'.repeat(22)];
 // Puts a box into this folder, of which every file says which one it is.
 const boxIn = (folder: string, id: string): void => {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const files = { key: `{"id":"${id}"}`, 'members.db': `of ${id}`, 'data-format': '1\n' };
+  const files = {
+    key: `{"id":"${id}"}`,
+    'members.db': `${listHead}of ${id}`,
+    'data-format': '1\n',
+  };
   for (const [name, text] of Object.entries(files)) {
     writeFileSync(join(folder, name), text, { mode: 0o600 });
   }

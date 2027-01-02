@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { isOfAnotherUser } from '../is-of-another-user.ts';
@@ -22,14 +22,23 @@ const named = (folder: string): AsideFolder[] =>
     return number === undefined ? [] : [{ name, path: join(dirname(folder), name), number }];
   });
 
+const own = (folder: string): AsideFolder[] =>
+  named(folder).filter(({ path }) => {
+    const found = lstatSync(path);
+    return found.isDirectory() && !isOfAnotherUser(found);
+  });
+
 // The boxes that were set aside from this data folder, the last one first.
 const all = (folder: string): AsideFolder[] =>
-  named(folder)
-    .filter(({ path }) => {
-      const found = lstatSync(path);
-      return found.isDirectory() && !isOfAnotherUser(found) && whatStays.hasBox(path);
-    })
+  own(folder)
+    .filter(({ path }) => whatStays.hasBox(path))
     .toSorted((one, other) => other.number - one.number);
+
+// Those that a move or a deletion was cut off in, with no box in them any more. Each of these has this file.
+const emptied = (folder: string): string[] =>
+  own(folder)
+    .map(({ path }) => path)
+    .filter((path) => !whatStays.hasBox(path) && existsSync(join(path, 'fluxd.lock')));
 
 // The name for the next one. Always the highest number, so the last one is known by it.
 const next = (folder: string): string => {
@@ -37,4 +46,8 @@ const next = (folder: string): string => {
   return `${basename(folder)}.aside-${String(last + 1)}`;
 };
 
-export const asideFolders: { all: typeof all; next: typeof next } = { all, next };
+export const asideFolders: { all: typeof all; emptied: typeof emptied; next: typeof next } = {
+  all,
+  emptied,
+  next,
+};

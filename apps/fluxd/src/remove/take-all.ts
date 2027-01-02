@@ -1,20 +1,29 @@
 import { endService } from '../service/end-service.ts';
+import type { DataToTake } from './data-to-take.ts';
 import type { ReadyToRemove } from './look-before-remove.ts';
+import { refuseNotAsShown } from './refuse-not-as-shown.ts';
 import type { Removed } from './remove-text.ts';
+import { takeData } from './take-data.ts';
 import { takeFolders } from './take-folders.ts';
 import { takeProgram } from './take-program.ts';
 import type { ToRemove } from './to-remove.ts';
 
 // For who has the lock, has looked with it, and has a yes if one is needed. The program goes last, as it is
-// what one types this to again. `letGo` gives the lock back.
+// what one types this to again. `letGo` gives the lock back. `plan`: what of
+// the data goes, if the person has agreed to that. Then nothing of it goes as long as anything still runs.
 export const takeAll = async (
-  { launchd, endAgents }: Pick<ToRemove, 'launchd' | 'endAgents'>,
-  { places, lines, service, data, box }: ReadyToRemove,
+  at: ToRemove,
+  ready: ReadyToRemove,
   letGo: () => void,
+  plan?: DataToTake,
 ): Promise<Removed> => {
-  const agents = await endAgents(box.boxes, async () => {
+  const { places, lines, service, data, box } = ready;
+  const { launchd } = at;
+  const agents = await at.endAgents(box.boxes, async () => {
     if (service !== undefined && launchd !== undefined) await endService(service, launchd);
   });
+  if (plan !== undefined) await refuseNotAsShown(at, ready, agents, plan);
+  const dataTaken = plan && (await takeData(plan, at));
   const taken = takeProgram(places, data);
-  return { agents, ...taken, empty: takeFolders(places, lines, letGo) };
+  return { agents, data: dataTaken, ...taken, empty: takeFolders(places, lines, letGo) };
 };

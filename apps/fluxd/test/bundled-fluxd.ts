@@ -13,6 +13,7 @@ import { build } from 'tsdown';
 import { afterAll } from 'vitest';
 
 import { noLaunchctl } from './no-launchctl.ts';
+import { onlyTemp } from './only-temp.ts';
 
 const fluxd = fileURLToPath(new URL('..', import.meta.url));
 
@@ -27,7 +28,7 @@ export const bundledFluxd = async (): Promise<string> => {
   symlinkSync(join(fluxd, 'node_modules'), join(folder, 'node_modules'));
   await build({ cwd: fluxd, outDir: join(folder, 'dist'), logLevel: 'silent' });
   const file = join(folder, 'dist', 'fluxd.mjs');
-  writeFileSync(file, noLaunchctl.takenOutOf(readFileSync(file, 'utf8')));
+  writeFileSync(file, onlyTemp.into(noLaunchctl.takenOutOf(readFileSync(file, 'utf8'))));
   // These have the real one in them, and no test needs them from here.
   for (const name of ['install.sh', 'starter.sh']) rmSync(join(folder, 'dist', name));
   return file;

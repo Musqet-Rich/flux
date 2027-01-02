@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { makeManifest } from '../src/release/make-manifest.ts';
 import { madeRelease } from './made-release.ts';
 import { noLaunchctl } from './no-launchctl.ts';
+import { onlyTemp } from './only-temp.ts';
 
 export interface VersionBefore {
   readonly version: string;
@@ -46,7 +47,10 @@ const published = (bundle: string, files: string): VersionBefore => {
     (name) => !/^(?:manifest\.json|licences\.txt)/u.test(name),
   );
   const changed = new Map(
-    names.map((name) => [name, madeRelease.bytesOf(noLaunchctl.takenOutOf(String(read(name))))]),
+    names.map((name) => [
+      name,
+      madeRelease.bytesOf(onlyTemp.into(noLaunchctl.takenOutOf(String(read(name))))),
+    ]),
   );
   const asIs: Contents = new Map([
     ['licences.txt', read('licences.txt')],

@@ -1,9 +1,10 @@
 import { createInterface } from 'node:readline';
 
 import { askYesNo } from '../terminal/ask-yes-no.ts';
+import type { Typed } from '../terminal/drain-input.ts';
 
 export interface PersonHere {
-  readonly input: NodeJS.ReadableStream;
+  readonly input: Typed;
   readonly output: NodeJS.WritableStream;
 }
 
@@ -12,6 +13,7 @@ export interface PersonHere {
 export const askHere = async (
   { input, output }: PersonHere,
   question: string,
+  how: typeof askYesNo = askYesNo,
 ): Promise<boolean> => {
   const lines = createInterface({ input, output });
   const gone = new AbortController();
@@ -19,7 +21,7 @@ export const askHere = async (
     gone.abort();
   });
   try {
-    return await askYesNo(
+    return await how(
       {
         say: () => {},
         ask: (text) => {

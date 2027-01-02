@@ -70,6 +70,19 @@ test.each<[string, (data: string) => void]>([
       writeFileSync(join(data, 'data-format'), 'x');
     },
   ],
+  [
+    'that has lost its member list, such as in a deletion that was cut off',
+    (data) => {
+      rmSync(join(data, 'members.db'));
+      writeFileSync(join(data, 'log.db'), 'x');
+    },
+  ],
+  [
+    'whose member list is empty, as a fluxd leaves it that was started on half a box',
+    (data) => {
+      writeFileSync(join(data, 'members.db'), '');
+    },
+  ],
 ])('data %s: the lines set it aside, one after the other', async (_, change) => {
   const world = await mendWorld(installer);
   world.publish(version, fluxd);
@@ -81,8 +94,8 @@ test.each<[string, (data: string) => void]>([
   execFileSync('/bin/sh', ['-c', move]);
   expect(await world.type({ args: ['--set-aside'] })).toMatchObject({ code: 0, error: '' });
   looksInstalled(world);
-  expect(existsSync(join(`${world.data}.aside-1`, 'members.db'))).toBe(true);
-  expect(existsSync(join(world.data, 'members.db'))).toBe(false);
+  expect(existsSync(join(`${world.data}.aside-1`, 'key'))).toBe(true);
+  expect(existsSync(join(world.data, 'key'))).toBe(false);
 });
 
 test('data of a later form: the version that was there is not named, as it cannot read it', async () => {

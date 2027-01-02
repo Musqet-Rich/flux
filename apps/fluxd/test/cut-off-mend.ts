@@ -25,8 +25,8 @@ const damage = ({ places }: MendWorld): void => {
 };
 
 export const mendCases = {
-  later: { to: next, change: () => {}, count: 137 },
-  damaged: { to: version, change: damage, count: 153 },
+  later: { to: next, change: () => {}, count: 139 },
+  damaged: { to: version, change: damage, count: 155 },
 } satisfies Record<string, MendCase>;
 
 const keep = ['--keep-box'];

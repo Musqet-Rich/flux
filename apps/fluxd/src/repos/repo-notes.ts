@@ -24,6 +24,8 @@ export interface RepoNotes {
   // The folders that there is a note for, whether they are there or not.
   readonly all: () => string[];
   readonly drop: (folder: string) => void;
+  // Whether a file beside the worktrees is such a note by its name, or the start of one.
+  readonly isNote: (name: string) => boolean;
 }
 
 const start = '.repo-';
@@ -71,5 +73,7 @@ export const repoNotes = (top: string, isName: (name: string) => boolean): RepoN
     drop: (folder) => {
       rmSync(file(folder), { force: true });
     },
+    isNote: (name) =>
+      name.startsWith(start) && isName(name.slice(start.length).replace(/\.new$/u, '')),
   };
 };

@@ -2,7 +2,7 @@ import { lstat, readdir, realpath } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import { inBatches } from './in-batches.ts';
-import { filesInGit } from './files-in-git.ts';
+import { type FilesInGit, filesInGit } from './files-in-git.ts';
 import { gitSays } from './git-says.ts';
 import type { WorktreeToLeave } from './leave-worktree.ts';
 import type { Git } from './open-git.ts';
@@ -13,6 +13,8 @@ import { worktreeLock } from './worktree-lock.ts';
 export interface WorktreeFacts extends Omit<WorktreeToLeave, 'session'> {
   // What git keeps for this worktree alone.
   readonly own: string;
+  // Its removal was cut off, so files that it has a commit of may be gone.
+  readonly isCutOff?: boolean;
 }
 
 const within = 60_000;
@@ -115,15 +117,15 @@ const changed = 'It has changes or new files without a commit.';
 // Why a worktree has to stay, or what goes with it though git does not know it: the ignored files.
 // Nothing is changed by it. Rejects with RepoError if that cannot be said.
 export const whatWouldGo = async (git: Git, facts: WorktreeFacts): Promise<Found> => {
-  const { folder, own } = facts;
+  const { folder, own, isCutOff = false } = facts;
   const inGit = new Set(await readdir(own));
   const sign = signs.find(([name]) => inGit.has(name));
   if (sign) return { why: sign[1] };
   if (await worktreeLock.isByOther(own)) {
     return { why: 'Somebody locked it with "git worktree lock".' };
   }
-  const files = await filesInGit(git, folder);
-  if (!files.isClean) return { why: changed };
+  const isSaved = (now: FilesInGit): boolean => (isCutOff ? now.isOnlyLess : now.isClean);
+  if (!isSaved(await filesInGit(git, folder))) return { why: changed };
   if (await hasOverlooked(git, folder)) {
     return { why: 'git was told to overlook changes in some of its files.' };
   }
@@ -133,6 +135,6 @@ export const whatWouldGo = async (git: Git, facts: WorktreeFacts): Promise<Found
   if ('why' in found) return found;
   // That can take long, and somebody may have saved or committed something meanwhile.
   const now = await filesInGit(git, folder);
-  const whyNow = now.isClean ? await whyNotSafe(git, facts) : changed;
+  const whyNow = isSaved(now) ? await whyNotSafe(git, facts) : changed;
   return whyNow === undefined ? { ignored: [...now.not, ...found.ignored] } : { why: whyNow };
 };

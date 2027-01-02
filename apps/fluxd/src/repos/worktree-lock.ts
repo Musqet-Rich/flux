@@ -23,12 +23,18 @@ export interface LockParts {
 // Whether the repo gave an answer. If not, whatever else there is to do in it can wait.
 type Answered = boolean;
 
+interface Asked {
+  readonly isDone: boolean;
+  readonly isAnswered: Answered;
+}
+
 // In the folder of the worktrees, as the repo may be on a drive that gives no answer.
-const ask = async (
-  { git, places }: LockParts,
+const askRepo = async (
   own: string,
+  parts: LockParts,
   ...args: readonly string[]
-): Promise<{ isDone: boolean; isAnswered: Answered }> => {
+): Promise<Asked> => {
+  const { git, places } = parts;
   const { how } = await git.run(places.top, [`--git-dir=${gitRecord.commonOf(own)}`, ...args]);
   return { isDone: how === 'done', isAnswered: how !== 'late' };
 };
@@ -54,8 +60,8 @@ const recordOf = async (
   return hasMoved ? record : undefined;
 };
 
-const lockAt = (parts: LockParts, own: string, at: string): ReturnType<typeof ask> =>
-  ask(parts, own, 'worktree', 'lock', '--reason', reason, '--', at);
+const lockAt = (parts: LockParts, own: string, at: string): Promise<Asked> =>
+  askRepo(own, parts, 'worktree', 'lock', '--reason', reason, '--', at);
 
 const putIn = async (parts: LockParts, folder: string): Promise<Answered> => {
   const { places } = parts;
@@ -65,7 +71,7 @@ const putIn = async (parts: LockParts, folder: string): Promise<Answered> => {
   const link = await gitRecord.link(place);
   if (!link) return true;
   const { own, stamp } = link;
-  const asked = await ask(parts, own, 'rev-parse', '--git-dir');
+  const asked = await askRepo(own, parts, 'rev-parse', '--git-dir');
   if (!asked.isDone) return asked.isAnswered;
   const record = await recordOf(parts, own, folder);
   if (!record) return true;
@@ -90,7 +96,7 @@ const forgetIn = async (parts: LockParts, own: string, folder: string): Promise<
   // Looked at now, and in both places that it can have: the wait for the turn may have been long.
   if (!places.isGone(folder)) return true;
   places.notes.begin(folder, own);
-  const asked = await ask(parts, own, 'rev-parse', '--git-dir');
+  const asked = await askRepo(own, parts, 'rev-parse', '--git-dir');
   if (!asked.isDone) return asked.isAnswered;
   const record = await recordOf(parts, own, folder);
   if (!record) {
@@ -102,11 +108,11 @@ const forgetIn = async (parts: LockParts, own: string, folder: string): Promise<
   await gitRecord.lead(own, nowhere);
   if (!places.isGone(folder)) return putIn(parts, folder);
   if (record.lock !== undefined) {
-    const unlocked = await ask(parts, own, 'worktree', 'unlock', '--', nowhere);
+    const unlocked = await askRepo(own, parts, 'worktree', 'unlock', '--', nowhere);
     if (!unlocked.isDone) return unlocked.isAnswered;
     if (!places.isGone(folder)) return putIn(parts, folder);
   }
-  const removed = await ask(parts, own, 'worktree', 'remove', '--', nowhere);
+  const removed = await askRepo(own, parts, 'worktree', 'remove', '--', nowhere);
   if (removed.isDone) places.notes.drop(folder);
   return removed.isAnswered;
 };
@@ -136,6 +142,30 @@ const inRepo = (
   common: string,
   steps: readonly (() => Promise<Answered>)[],
 ): Promise<void> => untilLate(steps.map((step) => () => inTurn(common, step)));
+
+// Where git takes one that was being made to be, if that is its place here, or one at which nothing is, as
+// after the data folder was moved. In a copy of the data folder the one in the other is meant.
+const makingAt = async (
+  { places }: LockParts,
+  own: string,
+  folder: string,
+): Promise<string | undefined> => {
+  const at = (await gitRecord.read(own))?.at;
+  if (at === undefined || basename(at) !== basename(folder)) return undefined;
+  const isHere = gitRecord.isSame(dirname(at), await realpath(places.top));
+  return isHere || !places.isThere(at) ? at : undefined;
+};
+
+const forgetMakingIn = async (parts: LockParts, own: string, folder: string): Promise<boolean> => {
+  if (!(await askRepo(own, parts, 'rev-parse', '--git-dir')).isDone) return false;
+  if ((await makingAt(parts, own, folder)) === undefined) return true;
+  // git would delete what it finds there, with any disk in it. So it is led to where nothing is, under the same
+  // name, by which the next one goes on with it after a stop.
+  const nowhere = join(folder, basename(folder));
+  await gitRecord.lead(own, nowhere);
+  const args = ['worktree', 'remove', '--force', '--force', '--', nowhere];
+  return (await askRepo(own, parts, ...args)).isDone;
+};
 
 const giveItsPlace = (places: OwnWorktrees, made: string, path: string): string => {
   // To rename a folder replaces an empty one without a word. So fluxd looks right before it, and does nothing
@@ -196,6 +226,21 @@ export const worktreeLock = {
       return isHere ? [() => forgetIn(parts, own, was)] : [];
     });
     await untilLate(steps);
+  },
+
+  // Whether the repo of this one gives an answer. Also if it is of none.
+  isAnswered: async (parts: LockParts, folder: string): Promise<boolean> => {
+    const link = await gitRecord.link(folder);
+    return !link || (await askRepo(link.own, parts, 'rev-parse', '--git-dir')).isDone;
+  },
+
+  // Has git forget one whose making did not come to its end, while its folder is still there, as only that says
+  // where the repo is. Gives whether git knows it no more.
+  forgetMaking: async (parts: LockParts, folder: string): Promise<boolean> => {
+    const link = await gitRecord.link(folder);
+    if (!link) return true;
+    const { own } = link;
+    return parts.inTurn(gitRecord.commonOf(own), () => forgetMakingIn(parts, own, folder));
   },
 
   // The same for one that somebody has deleted by hand, if its note says where the repo is.
