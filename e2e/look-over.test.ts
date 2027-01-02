@@ -166,3 +166,23 @@ await breaks(
   'on the way',
   `addEventListener('keydown', () => { document.querySelector = undefined; });`,
 );
+
+await test('the keyboard is seen also where Tab left the page just before', async (t) => {
+  const browser = await startBrowser(t);
+  const ring = '<style>:focus-visible { outline: 2px solid #700; }</style>';
+  // It begins at the last one, so the first Tab leaves the page.
+  const last = `document.querySelectorAll('button')[1].focus();`;
+  await openPage(browser).open(pageOf(`${ring}${buttons('Only', 2)}`, last));
+  // A second Tab follows each one before the browser is done with the first, as on a slow machine. Of the two
+  // controls and the place outside the page, it still comes to each.
+  const held: (object | undefined)[] = [];
+  const ask: typeof browser.ask = async (method, params) => {
+    if (method !== 'Input.dispatchKeyEvent') return browser.ask(method, params);
+    held.push(params);
+    if (held.length < 2) return {};
+    const press = held.splice(0);
+    await Promise.all([...press, ...press].map((each) => browser.ask(method, each)));
+    return {};
+  };
+  assert.deepEqual(await lookOver({ ...browser, ask }, 'leaves'), []);
+});

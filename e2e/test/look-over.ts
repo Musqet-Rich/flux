@@ -143,10 +143,17 @@ const walk = async (browser: Browser, fruitless = 0, steps = 1): Promise<string[
     return [...wrong, 'Tab comes to something new for ever', ...(await listOf(browser, left))];
   return [...wrong, ...(await walk(browser, without, steps + 1))];
 };
+
+// Behind its last control Tab leaves the page, and the browser takes the focus from its window. That may come only
+// once the next Tab is in the page again, and then the control there has the keyboard but not its ring. So for this
+// walk the page counts as the one that is used, all the way.
 const byKeyboard = async (browser: Browser): Promise<string[]> => {
   if (browser.isTouched) return [];
+  await browser.ask('Emulation.setFocusEmulationEnabled', { enabled: true });
   const broken = await listOf(browser, begin);
-  return broken.length > 0 ? broken : walk(browser);
+  const found = broken.length > 0 ? broken : await walk(browser);
+  await browser.ask('Emulation.setFocusEmulationEnabled', { enabled: false });
+  return found;
 };
 
 const inLook = async (browser: Browser, name: string, look: string): Promise<string[]> => {
