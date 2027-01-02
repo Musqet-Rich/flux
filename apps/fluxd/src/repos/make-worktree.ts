@@ -1,13 +1,14 @@
-import { lstat, mkdir, rm } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import type { AboutRepo } from './about-repo.ts';
 import type { Git, GitRun } from './open-git.ts';
-import type { InTurn } from './in-turn.ts';
 import type { StartPoint } from './ask-remote.ts';
+import { gitRecord } from './git-record.ts';
 import { startPoint } from './start-point.ts';
 import { whyGitFailed } from './why-git-failed.ts';
 import { worktreeBranch } from './worktree-branch.ts';
+import { type LockParts, worktreeLock } from './worktree-lock.ts';
 
 export interface WorktreeAsk {
   // Where it is to be. What is there is a try that was not finished, and goes.
@@ -17,8 +18,6 @@ export interface WorktreeAsk {
   readonly tag: string;
   readonly mark?: GitRun['mark'];
   readonly fetchWithin?: number;
-  // One at a time in each repo.
-  readonly inTurn: InTurn;
 }
 
 export interface Worktree {
@@ -34,9 +33,14 @@ const tooLong = 'It took more than ten minutes to write the files.';
 
 // Takes away what an unfinished try has left. Other worktrees whose folder cannot be seen now, as
 // their disk is not there, are not forgotten with it.
-const clear = async (git: Git, { path, repo }: WorktreeAsk): Promise<void> => {
+const clear = async ({ git, places }: LockParts, { path, repo }: WorktreeAsk): Promise<void> => {
   await rm(path, { recursive: true, force: true, maxRetries: 3 });
   await git.run(repo.folder, ['worktree', 'remove', '--force', '--force', path]);
+  // So git has one that it was about to forget, if that was cut short.
+  const lost = places.nowhere(await realpath(places.top), path);
+  await git.run(repo.folder, ['worktree', 'remove', '--force', '--force', lost]);
+  // It was about the one before.
+  places.notes.drop(path);
 };
 
 const add = async (git: Git, ask: WorktreeAsk, { branch, commit }: StartPoint): Promise<string> => {
@@ -86,7 +90,8 @@ const onSubmodules = async (path: string): Promise<string> => {
 // Makes a worktree of a repo on this box. Neither the main checkout nor another worktree changes.
 // Rejects with RepoError, and then its folder is gone. A branch that was made or moved ahead for it can
 // stay, and the next try uses that.
-export const makeWorktree = async (git: Git, ask: WorktreeAsk): Promise<Worktree> => {
+export const makeWorktree = async (its: LockParts, ask: WorktreeAsk): Promise<Worktree> => {
+  const { git, inTurn } = its;
   const { path, repo, branch, mark, fetchWithin } = ask;
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const start = await startPoint(git, {
@@ -95,14 +100,15 @@ export const makeWorktree = async (git: Git, ask: WorktreeAsk): Promise<Worktree
     ...(mark && { mark }),
     ...(fetchWithin !== undefined && { within: fetchWithin }),
   });
-  return ask.inTurn(repo.folder, async () => {
-    await clear(git, ask);
+  return inTurn(await gitRecord.commonIn(git, repo.folder), async () => {
+    await clear(its, ask);
     try {
       const own = await add(git, ask, start);
+      await worktreeLock.put(its, path);
       const text = textOf(ask, own, start.branch) + (await onSubmodules(path));
       return { folder: path, repo, branch: own, text };
     } catch (error) {
-      await clear(git, ask).catch(() => {});
+      await clear(its, ask).catch(() => {});
       throw error;
     }
   });

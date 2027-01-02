@@ -36,7 +36,8 @@ export interface HandRepos {
 
 const fine = (): Promise<void> => Promise.resolve();
 
-const handLooks = (): Pick<HandRepos, 'looked' | 'found' | 'did'> & Pick<Repos, 'leaving'> => {
+const handLooks = (): Pick<HandRepos, 'looked' | 'found' | 'did'> &
+  Pick<Repos, 'leaving' | 'forget'> => {
   const looked: WorktreeToLeave[] = [];
   const looking: PromiseWithResolvers<Leaving>[] = [];
   const did: string[] = [];
@@ -55,6 +56,7 @@ const handLooks = (): Pick<HandRepos, 'looked' | 'found' | 'did'> & Pick<Repos, 
   return {
     looked,
     did,
+    forget: (folder) => does(`forget ${folder}`),
     found: (what) => {
       const one = looking.shift();
       if (!one) throw new TypeError('nobody looks at a worktree');
@@ -106,7 +108,7 @@ export const handRepos = (): HandRepos => {
   const checked: HandRepos['checked'] = [];
   let answer = fine;
   const { isClean, ...cleans } = handCleans();
-  const { leaving, ...looks } = handLooks();
+  const { leaving, forget, ...looks } = handLooks();
   const gone = new Set<string>();
   const { list, ...those } = handList();
   return {
@@ -123,6 +125,7 @@ export const handRepos = (): HandRepos => {
       list,
       isGone: (folder) => gone.has(folder),
       isClean,
+      forget,
       finish: () => Promise.resolve(),
       leaving,
       files: noRepos.files,

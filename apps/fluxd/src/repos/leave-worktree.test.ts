@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -119,6 +120,10 @@ test('git is asked for what it was told to overlook, and is not in the middle of
   expect(await look()).toEqual(why('in the middle'));
   renameSync(join(own, 'MERGE_HEAD'), join(own, 'locked'));
   expect(await look()).toEqual(why('locked it'));
+  // A lock that goes while it is looked at is none.
+  rmSync(join(own, 'locked'));
+  symlinkSync('nothing', join(own, 'locked'));
+  expect(await look()).toEqual(free);
 });
 
 test('a repo inside it, also where git does not look, keeps it by its own work', async () => {
@@ -198,7 +203,8 @@ test('one that the log names no more is deleted by the next fluxd, and one made 
   take(await look());
   await repos.worktree(wanted(web.name));
   await open().finish(() => true);
-  expect(readdirSync(join(data, 'worktrees'))).toEqual([basename(folder)]);
+  const name = basename(folder);
+  expect(readdirSync(join(data, 'worktrees')).toSorted()).toEqual([`.repo-${name}`, name]);
   expect(git(folder, 'status', '--porcelain')).toBe('');
 });
 

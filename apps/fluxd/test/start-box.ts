@@ -42,6 +42,7 @@ const ringing = (repos: CommandParts['repos'], ring: () => void): CommandParts['
   },
   isClean: (folder) => repos.isClean(folder),
   isGone: (folder) => repos.isGone(folder),
+  forget: (folder) => repos.forget(folder),
   finish: (isNamed) => repos.finish(isNamed),
   worktree: (wanted) => {
     const making = repos.worktree(wanted);

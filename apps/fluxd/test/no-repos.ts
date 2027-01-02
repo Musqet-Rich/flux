@@ -22,6 +22,7 @@ export const noRepos: Repos = {
   isClean: () => Promise.reject(new RepoError('There are no repos here.')),
   standing: () => Promise.resolve([]),
   isGone: () => false,
+  forget: () => Promise.resolve(),
   finish: () => Promise.resolve(),
   close: () => {},
 };

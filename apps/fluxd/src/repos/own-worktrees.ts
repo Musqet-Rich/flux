@@ -3,11 +3,15 @@ import { lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 
 import { errorCode } from '../error-code.ts';
+import { repoNotes, type RepoNotes } from './repo-notes.ts';
 
 const uuid = String.raw`[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}`;
 const own = new RegExp(`^(?<session>${uuid})-\\d{1,15}$`, 'u');
 // Hidden, and with a letter of its own at the end, so that two of one name are no trouble.
 const aside = new RegExp(`^\\.gone-(?<name>${uuid}-\\d{1,15})-${uuid}$`, 'u');
+
+// Only git is ever told of such a place.
+const lost = new RegExp(`^\\.lost-(?<name>${uuid}-\\d{1,15})$`, 'u');
 
 export interface Standing {
   readonly folder: string;
@@ -18,6 +22,10 @@ export interface Standing {
 }
 
 export interface OwnWorktrees {
+  // The folder for them.
+  readonly top: string;
+  // Which repo each is of.
+  readonly notes: RepoNotes;
   // The folder for a session and its term.
   readonly pathOf: (session: string, term: number) => string;
   // The folder of a session, and whether it is in the folder for them, by its name alone.
@@ -26,6 +34,10 @@ export interface OwnWorktrees {
   // folder for them, under a name that it gives, and no link.
   readonly standing: (folder: string, session: string) => Promise<'ours' | 'gone' | 'other'>;
   readonly isThere: (folder: string) => boolean;
+  // Whether this is the name of that folder, or one that it has while it is taken away or forgotten.
+  readonly isNameOf: (name: string, folder: string) => boolean;
+  // A place beside it at which nothing ever is, in this folder for them.
+  readonly nowhere: (top: string, folder: string) => string;
   // Whether a folder that the log gives a session is there no more. One that moved with the data folder
   // is: its next worktree would be made in its place, over the work in it.
   readonly isGone: (folder: string) => boolean;
@@ -57,12 +69,29 @@ const standingIn = async (top: string): Promise<Standing[]> => {
   return found.flat();
 };
 
+const leftIn = (top: string): ReturnType<OwnWorktrees['left']> => {
+  let all: Dirent[];
+  try {
+    all = readdirSync(top, { withFileTypes: true });
+  } catch {
+    // Mostly there was no worktree on this box yet.
+    return [];
+  }
+  return all.flatMap((one) => {
+    const name = aside.exec(one.name)?.groups?.['name'];
+    const isOne = one.isDirectory() && name !== undefined;
+    return isOne ? [{ put: join(top, one.name), was: join(top, name) }] : [];
+  });
+};
+
 // The folder in the data folder that holds the worktrees of the sessions of this box.
 export const ownWorktrees = (data: string): OwnWorktrees => {
   const top = join(data, 'worktrees');
   const isGone = (folder: string): boolean =>
     !isThere(folder) && !isThere(join(top, basename(folder)));
   return {
+    top,
+    notes: repoNotes(top, (name) => own.test(name)),
     pathOf: (session, term) => join(top, `${session}-${String(term)}`),
     at: (folder) => ({ folder, isOwn: folder.startsWith(top + sep) }),
     standing: async (folder, session) => {
@@ -78,6 +107,11 @@ export const ownWorktrees = (data: string): OwnWorktrees => {
       }
     },
     isThere,
+    isNameOf: (name, folder) =>
+      [name, lost.exec(name)?.groups?.['name'], aside.exec(name)?.groups?.['name']].includes(
+        basename(folder),
+      ),
+    nowhere: (beside, folder) => join(beside, `.lost-${basename(folder)}`),
     isGone,
     putAside: (folder) => {
       const put = join(dirname(folder), `.gone-${basename(folder)}-${crypto.randomUUID()}`);
@@ -86,19 +120,6 @@ export const ownWorktrees = (data: string): OwnWorktrees => {
     },
     clear: (put) => rm(put, { recursive: true, force: true, maxRetries: 3 }),
     all: () => standingIn(top),
-    left: () => {
-      let all: Dirent[];
-      try {
-        all = readdirSync(top, { withFileTypes: true });
-      } catch {
-        // Mostly there was no worktree on this box yet.
-        return [];
-      }
-      return all.flatMap((one) => {
-        const name = aside.exec(one.name)?.groups?.['name'];
-        const isOne = one.isDirectory() && name !== undefined;
-        return isOne ? [{ put: join(top, one.name), was: join(top, name) }] : [];
-      });
-    },
+    left: () => leftIn(top),
   };
 };

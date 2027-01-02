@@ -1,0 +1,189 @@
+import { realpath } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+
+import { gitRecord } from './git-record.ts';
+import { inBatches } from './in-batches.ts';
+import type { InTurn } from './in-turn.ts';
+import type { Git } from './open-git.ts';
+import type { OwnWorktrees } from './own-worktrees.ts';
+
+// git shows it to whoever tries to remove or move one. A later fluxd knows its own locks by it, so it stays
+// as it is.
+const reason = 'A Flux session uses it';
+
+export interface LockParts {
+  readonly git: Git;
+  readonly places: OwnWorktrees;
+  readonly inTurn: InTurn;
+}
+
+// Whether the repo gave an answer. If not, whatever else there is to do in it can wait.
+type Answered = boolean;
+
+// In the folder of the worktrees, as the repo may be on a drive that gives no answer.
+const ask = async (
+  { git, places }: LockParts,
+  own: string,
+  ...args: readonly string[]
+): Promise<{ isDone: boolean; isAnswered: Answered }> => {
+  const { how } = await git.run(places.top, [`--git-dir=${gitRecord.commonOf(own)}`, ...args]);
+  return { isDone: how === 'done', isAnswered: how !== 'late' };
+};
+
+// Where git takes this worktree to be, and its lock. Nothing if git does not know it, or takes it to be where
+// fluxd did not make it: then somebody moved it, or this is a copy of the data folder and the worktree in
+// the other one is meant, also if that is on a disk that is away.
+const recordOf = async (
+  { places }: LockParts,
+  own: string,
+  folder: string,
+): ReturnType<typeof gitRecord.read> => {
+  const record = await gitRecord.read(own);
+  if (!record || !places.isNameOf(basename(record.at), folder)) return undefined;
+  const top = dirname(record.at);
+  if (gitRecord.isSame(top, await realpath(places.top))) return record;
+  const noted = places.notes.of(folder);
+  const hasMoved =
+    noted !== undefined &&
+    gitRecord.isSame(dirname(noted.at), top) &&
+    noted.top === places.notes.top() &&
+    !places.isThere(join(top, basename(folder)));
+  return hasMoved ? record : undefined;
+};
+
+const putIn = async (parts: LockParts, folder: string): Promise<Answered> => {
+  const { places } = parts;
+  const place = await realpath(
+    places.isThere(folder) ? folder : join(places.top, basename(folder)),
+  );
+  const link = await gitRecord.link(place);
+  if (!link) return true;
+  const { own, stamp } = link;
+  const asked = await ask(parts, own, 'rev-parse', '--git-dir');
+  if (!asked.isDone) return asked.isAnswered;
+  const record = await recordOf(parts, own, folder);
+  if (!record) return true;
+  let { at } = record;
+  if (basename(at) !== basename(folder)) {
+    // A fluxd was about to have git forget it, and it is back.
+    await gitRecord.lead(own, place);
+    at = place;
+  }
+  if (record.lock === undefined) {
+    const locked = await ask(parts, own, 'worktree', 'lock', '--reason', reason, '--', at);
+    if (!locked.isDone) return locked.isAnswered;
+  } else if (record.lock !== reason) return true;
+  places.notes.write(folder, { own, at, stamp, top: places.notes.top() });
+  return true;
+};
+
+// Deleting is left to git, which would also take away a clean folder that is back at its place, with all
+// that it ignores. So git is first told that the worktree is at a place where nothing ever is.
+const forgetIn = async (parts: LockParts, own: string, folder: string): Promise<Answered> => {
+  const { places } = parts;
+  // Looked at now, and in both places that it can have: the wait for the turn may have been long.
+  if (!places.isGone(folder)) return true;
+  places.notes.begin(folder, own);
+  const asked = await ask(parts, own, 'rev-parse', '--git-dir');
+  if (!asked.isDone) return asked.isAnswered;
+  const record = await recordOf(parts, own, folder);
+  if (!record) {
+    places.notes.drop(folder);
+    return true;
+  }
+  if (record.lock !== undefined && record.lock !== reason) return true;
+  const nowhere = places.nowhere(await realpath(places.top), folder);
+  await gitRecord.lead(own, nowhere);
+  if (!places.isGone(folder)) return putIn(parts, folder);
+  if (record.lock !== undefined) {
+    const unlocked = await ask(parts, own, 'worktree', 'unlock', '--', nowhere);
+    if (!unlocked.isDone) return unlocked.isAnswered;
+    if (!places.isGone(folder)) return putIn(parts, folder);
+  }
+  const removed = await ask(parts, own, 'worktree', 'remove', '--', nowhere);
+  if (removed.isDone) places.notes.drop(folder);
+  return removed.isAnswered;
+};
+
+const neverRejects = async (step: Promise<Answered>): Promise<Answered> => {
+  try {
+    return await step;
+  } catch {
+    // Such as a full disk, or a folder for the worktrees that is gone as well.
+    return true;
+  }
+};
+
+// Each starts git a few times.
+const atOnce = 4;
+
+// One after the other in one repo, until it gives no answer: then the rest waits for the next fluxd. So a
+// drive that hangs keeps neither other repos waiting, nor for long whoever wants a new worktree in this one.
+const inRepo = async (
+  parts: LockParts,
+  common: string,
+  steps: readonly (() => Promise<Answered>)[],
+): Promise<void> => {
+  const [step, ...more] = steps;
+  if (!step) return;
+  if (await neverRejects(parts.inTurn(common, step))) await inRepo(parts, common, more);
+};
+
+export const worktreeLock = {
+  // Whether somebody else has locked the worktree of which git keeps this.
+  isByOther: async (own: string): Promise<boolean> => {
+    const lock = await gitRecord.lockOf(own);
+    return lock !== undefined && lock !== reason;
+  },
+
+  // Locks a worktree that is there, so that git does not forget it while its folder cannot be seen, such as
+  // when another tool runs `git worktree prune`. One that somebody else has locked stays as it is. Never
+  // rejects: one that could not be locked works all the same, and the next fluxd tries again. For whoever has
+  // the turn in its repo.
+  put: async (parts: LockParts, folder: string): Promise<void> => {
+    await neverRejects(putIn(parts, folder));
+  },
+
+  // Has git forget a worktree whose folder is gone, so that its branch is free for others. Only our own lock
+  // is taken off. If the folder is back before that, all stays as it was. If it comes back later, its files
+  // stay, but what was staged in it can be lost, and git may know it no more. Never rejects: what cannot be
+  // done now is tried again by the next fluxd.
+  forget: async (parts: LockParts, own: string, folder: string): Promise<void> => {
+    await inRepo(parts, gitRecord.commonOf(own), [() => forgetIn(parts, own, folder)]);
+  },
+
+  // The same for one that somebody has deleted by hand, if its note says where the repo is.
+  forgetLost: async (parts: LockParts, folder: string): Promise<void> => {
+    const note = parts.places.notes.of(folder);
+    if (note) await worktreeLock.forget(parts, note.own, folder);
+  },
+
+  // At the start: has git forget those that are lost, and locks those of the others that fluxd has not locked
+  // yet. One that it has locked once is not asked for again, so that whoever unlocks one is not overruled.
+  // But one that was made at the same place since, such as by an earlier version, is another one.
+  catchUp: async (
+    parts: LockParts,
+    { lost, standing }: Readonly<Record<'lost' | 'standing', readonly string[]>>,
+  ): Promise<void> => {
+    const { notes } = parts.places;
+    const toForget = lost.flatMap((folder) => {
+      const own = notes.of(folder)?.own;
+      return own === undefined ? [] : [{ own, step: () => forgetIn(parts, own, folder) }];
+    });
+    const links = await inBatches(standing, atOnce, async (folder) => {
+      const link = await gitRecord.link(folder);
+      const note = notes.of(folder);
+      return link && (note?.own !== link.own || note.stamp !== link.stamp)
+        ? [{ own: link.own, step: () => putIn(parts, folder) }]
+        : [];
+    });
+    const repos = Map.groupBy([...toForget, ...links.flat()], ({ own }) => gitRecord.commonOf(own));
+    await inBatches([...repos], atOnce, ([common, all]) =>
+      inRepo(
+        parts,
+        common,
+        all.map(({ step }) => step),
+      ),
+    );
+  },
+};

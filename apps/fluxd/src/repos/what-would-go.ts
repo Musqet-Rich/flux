@@ -8,6 +8,7 @@ import type { WorktreeToLeave } from './leave-worktree.ts';
 import type { Git } from './open-git.ts';
 import { reposInside } from './repos-inside.ts';
 import { storesIn } from './stores-in.ts';
+import { worktreeLock } from './worktree-lock.ts';
 
 export interface WorktreeFacts extends Omit<WorktreeToLeave, 'session'> {
   // What git keeps for this worktree alone.
@@ -66,13 +67,12 @@ const hasOwnWork = async (git: Git, folder: string, isClean: boolean): Promise<b
   return (await beyond(git, folder, ['HEAD', '--branches'], '--remotes')) !== '';
 };
 
-// What git leaves there while it waits for somebody to go on, and what a person locks it with.
+// What git leaves there while it waits for somebody to go on.
 const signs: readonly (readonly [string, string])[] = [
   ...['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'].map(
     (name) => [name, 'git is in the middle of something there, such as a merge.'] as const,
   ),
   ['BISECT_LOG', 'git is in the middle of something there, such as a merge.'],
-  ['locked', 'Somebody locked it with "git worktree lock".'],
 ];
 
 type Found = { readonly why: string } | { readonly ignored: readonly string[] };
@@ -119,6 +119,9 @@ export const whatWouldGo = async (git: Git, facts: WorktreeFacts): Promise<Found
   const inGit = new Set(await readdir(own));
   const sign = signs.find(([name]) => inGit.has(name));
   if (sign) return { why: sign[1] };
+  if (await worktreeLock.isByOther(own)) {
+    return { why: 'Somebody locked it with "git worktree lock".' };
+  }
   const files = await filesInGit(git, folder);
   if (!files.isClean) return { why: changed };
   if (await hasOverlooked(git, folder)) {

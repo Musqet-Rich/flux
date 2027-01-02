@@ -30,4 +30,4 @@ So the two do not begin all their work at one moment after a crash. After an upd
 
 ## Known limits
 
-- **Another tool may run `git worktree prune` in the same repo.** git then forgets each worktree whose folder it cannot see at that moment. Keep V3's data folder on a disk that is always connected.
+- **Another tool may run `git worktree prune` in the same repo.** git then forgets each worktree whose folder it cannot see at that moment, such as on a disk that is not connected. V3 locks its own (`git worktree lock`), so git keeps those. One that could not be locked, because its repo did not answer, is locked at the next start of fluxd.

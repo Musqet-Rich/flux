@@ -82,7 +82,10 @@ export class WorktreeRemoval {
     const isWanted = log.waiting().length > 0 && log.state()?.doing === 'none' && isFree();
     if (!had || !isWanted || !log.isOurs() || log.isDeleted()) return;
     try {
-      if (parts.repos.isGone(had.folder)) writeEntries(parts, [log.change({ folder: null })]);
+      if (!parts.repos.isGone(had.folder)) return;
+      writeEntries(parts, [log.change({ folder: null })]);
+      // Nobody waits for it, and it comes before the next one is made in this repo.
+      void parts.repos.forget(had.folder);
     } catch (error) {
       parts.trouble(error);
     }
