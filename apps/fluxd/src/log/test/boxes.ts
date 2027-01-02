@@ -31,7 +31,8 @@ export interface Boxes {
 
 const isFull = (box: string): boolean => box !== logs.limited;
 
-export const testBoxes = (): Boxes => {
+// `now` is the clock of them all.
+export const testBoxes = (now = (): number => 1000): Boxes => {
   const lines = net();
   const worlds: LogWorld[] = [];
   const asks = (method: string) =>
@@ -46,7 +47,7 @@ export const testBoxes = (): Boxes => {
     start: (box) => {
       const world = logs.world();
       worlds.push(world);
-      const store = world.open({ box });
+      const store = world.open({ box, now });
       return { store, copier: lines.add(box, store, isFull), world };
     },
     write: ({ store, copier }, value, size = 0) => {

@@ -16,6 +16,8 @@ const applicationId = 0x46_4c_58_33;
 // Each step takes the file from one version number to the next. A step may only add a table or a
 // column that may be left out. An older 3.x must be able to go on with the file of a newer one
 // (2-messages-versions, 3.4, "Going back"), so a higher number than ours is no reason to refuse.
+// On a full disk a file that lacks a step cannot be opened at all. So a table that can wait is made when it
+// is first needed, and is no step (`intake-table.ts`).
 const steps: readonly string[] = [
   `CREATE TABLE entries (
      log TEXT NOT NULL, seq INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (log, seq)

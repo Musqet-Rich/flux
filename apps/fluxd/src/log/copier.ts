@@ -35,7 +35,8 @@ export interface Copier {
   isCaughtUp: (peer: string) => boolean;
   // Asks again for what is lacking. To be called when the disk has room again, and whenever a read of
   // the log has found something damaged (`damaged` of the store): nothing else asks for that until
-  // the next message comes.
+  // the next message comes. And at the change of the day (UTC), when limited members may bring more:
+  // until something does that, the next message of anyone does it.
   resume: () => void;
 }
 
@@ -129,8 +130,11 @@ const goOn = (desk: Desk): void => {
   desk.asking.next();
 };
 
+// What a full box brings is not counted.
+const limitedOnly = ({ id, isFull }: Peer): string | undefined => (isFull ? undefined : id);
+
 const isRefusal = (one: Taken): boolean =>
-  !['taken', 'held', 'gap', 'own', 'not_allowed'].includes(one);
+  !['taken', 'held', 'gap', 'own', 'not_allowed', 'over'].includes(one);
 
 const readPage = (desk: Desk, peer: Peer, log: string, after: number, result: unknown): void => {
   const { store } = desk;
@@ -140,16 +144,19 @@ const readPage = (desk: Desk, peer: Peer, log: string, after: number, result: un
     desk.asking.giveUpOn(peer, log, after);
     return;
   }
-  const taken = store.take(result.entries, (of) => of === log);
+  const taken = store.take(result.entries, (of) => of === log, limitedOnly(peer));
   desk.repairing.answered(peer, log, after);
   const last = store.whole(log);
   // No more than it gave. This box may hold more, if what came took the place of a damaged entry.
   const shown = Math.min(last, after + result.entries.length);
   if (taken.some((one) => isRefusal(one))) peer.spoilt.add(log);
-  // Without the second it would be asked the same for ever.
-  if (peer.spoilt.has(log) || last <= after) desk.asking.giveUpOn(peer, log, shown);
+  // Without the second it would be asked the same for ever. What is over for today stays wanted.
+  const isStuck = last <= after && !taken.includes('over');
+  if (peer.spoilt.has(log) || isStuck) desk.asking.giveUpOn(peer, log, shown);
   desk.asking.learn(peer, log, shown);
-  if (taken.includes('taken')) announce(desk, log, last);
+  if (!taken.includes('taken')) return;
+  desk.asking.took(log);
+  announce(desk, log, last);
 };
 
 const placeOf = (text: string): Text | undefined => {
@@ -162,12 +169,12 @@ const takeTold = (desk: Desk, peer: Peer, texts: readonly string[]): void => {
   const places = texts.map((text) => placeOf(text));
   // First, as the disk may be full: `resume` then asks for them.
   for (const place of places) if (place) desk.asking.learn(peer, place.log, place.seq);
-  const taken = desk.store.take(texts, isAllowed);
-  const news = places.filter((place, at) => taken[at] === 'taken');
-  tellOthers(
-    desk,
-    news.filter((place) => place !== undefined),
-  );
+  const taken = desk.store.take(texts, isAllowed, limitedOnly(peer));
+  const news = places
+    .filter((place, at) => taken[at] === 'taken')
+    .filter((place) => place !== undefined);
+  for (const { log } of news) desk.asking.took(log);
+  tellOthers(desk, news);
 };
 
 // A limited member shows only its own logs, though it holds no others.
@@ -198,6 +205,8 @@ const newPeer = (id: string, isFull: boolean): Peer => ({
   isFull,
   holds: new Map(),
   wanted: new Set(),
+  later: new Set(),
+  over: undefined,
   spoilt: new Set(),
   asking: new Set(),
 });

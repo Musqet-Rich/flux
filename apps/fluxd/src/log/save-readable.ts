@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { explaining } from './explaining.ts';
+import { intakeTable } from './intake-table.ts';
 import type { LogFile } from './log-file.ts';
 import { stored } from './stored.ts';
 
@@ -85,5 +86,12 @@ export const saveReadable = (db: DatabaseSync, path: string, file: LogFile): voi
   readRows(db, 'clocks', most, ({ box, ahead } = {}) => {
     if (typeof box !== 'string' || typeof ahead !== 'number') return;
     sql('INSERT OR IGNORE INTO clocks VALUES (?, ?)').run(box, ahead);
+  });
+  if (!intakeTable.isThere(db)) return;
+  intakeTable.make(file.db);
+  readRows(db, 'intake', most, ({ box, day, logs, bytes } = {}) => {
+    if (typeof box !== 'string' || typeof day !== 'number') return;
+    if (typeof logs !== 'number' || typeof bytes !== 'number') return;
+    sql('INSERT INTO intake VALUES (?, ?, ?, ?)').run(box, day, logs, bytes);
   });
 };
