@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -50,6 +51,7 @@ test('installs: a file for this user only, and then systemd is told', async () =
   expect(screen).toMatch(
     /^fluxd runs as a service now\. It starts with this computer, also if nobody/u,
   );
+  expect(screen).toContain('lingering was turned on for you, which holds for all services');
   expect(screen).toContain(`What it says goes to ${data}/fluxd-output.txt.`);
   expect(screen).toContain(`  claude: ${fluxd.home}/tools/claude\n`);
   expect(screen).not.toMatch(/NOT FOUND|!/u);
@@ -68,6 +70,7 @@ test('installs once more in place of itself, and keeps what the service had', as
   const before = readFileSync(file, 'utf8');
   delete env['FLUXD_DATA'];
   const { screen } = await typed('install');
+  expect(screen).not.toContain('lingering');
   expect(screen).toContain('The service is started again, so the turns that run now end.\n');
   expect(screen).toContain(`! FLUXD_DATA is not set here and stays ${other}`);
   expect(readFileSync(file, 'utf8')).toBe(before);
@@ -132,6 +135,17 @@ test('status says that it runs, and how it ended if it is down', async () => {
   expect((await typed('status')).screen).toContain('ended the last time with signal 9.');
 });
 
+test('one that systemd calls failed does not run, and is installed anew without a stop', async () => {
+  await typed('install');
+  here.put('loaded', `ActiveState=failed\nMainPID=0\nFragmentPath=${file}\n`);
+  const { code, screen } = await typed('status');
+  expect(code).toBe(1);
+  expect(screen).toContain('The service is installed, but systemd does not run it.');
+  const asked = here.done().length;
+  expect((await typed('install')).screen).not.toContain('started again, so');
+  expect(here.done().slice(asked)).toEqual(taking);
+});
+
 test('remove ends it and takes only what is its own', async () => {
   await typed('install');
   const wants = join(dirname(file), 'default.target.wants');
@@ -145,7 +159,8 @@ test('remove ends it and takes only what is its own', async () => {
   expect(screen).toContain('loginctl disable-linger 501');
   expect(here.done().slice(4)).toEqual([`--user stop --no-block ${unit}`, '--user daemon-reload']);
   expect(existsSync(file)).toBe(false);
-  expect(() => statSync(join(wants, unit))).toThrow('ENOENT');
+  // The link itself, as what it leads to is gone in any case.
+  expect(() => lstatSync(join(wants, unit))).toThrow('ENOENT');
   expect(readFileSync(join(wants, 'other.service'), 'utf8')).toBe('x');
   expect(existsSync(fluxd.starter)).toBe(true);
   expect((await typed('remove')).screen).toContain('nothing was removed');

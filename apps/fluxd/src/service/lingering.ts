@@ -12,13 +12,16 @@ export interface Lingering extends Required<Pick<ServiceManager, 'starts' | 'wor
 export const lingering = (ask: AskSystemd, loginctl: string, user: string): Lingering => {
   const isSo = (): boolean =>
     ask(loginctl, 'show-user', user, '--property=Linger').out.trim() === 'Linger=yes';
+  let wasAllowed = false;
   return {
     allow: () => {
-      if (!isSo()) ask(loginctl, '--no-ask-password', 'enable-linger', user);
+      if (isSo()) return;
+      ask(loginctl, '--no-ask-password', 'enable-linger', user);
+      wasAllowed = isSo();
     },
     starts: () =>
       isSo()
-        ? 'It starts with this computer, also if nobody logs in, and again if it ends.'
+        ? `It starts with this computer, also if nobody logs in, and again if it ends.${wasAllowed ? ' For that, lingering was turned on for you, which holds for all services that are yours.' : ''}`
         : 'It starts when you log in, and again if it ends.',
     worry: () =>
       isSo()

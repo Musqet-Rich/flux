@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -72,7 +72,10 @@ await test('systemd runs it, starts it again, and has it run without a login', a
   const removed = succeeds(installed, 'service', 'remove');
   assert.match(removed, /The service is removed.*\n.*loginctl disable-linger/u);
   assert.ok(!isThere(last), 'it has ended');
-  for (const path of [file, wants]) assert.equal(existsSync(path), false, path);
+  // The link itself, as what it leads to is gone in any case.
+  for (const path of [file, wants]) {
+    assert.equal(lstatSync(path, { throwIfNoEntry: false }), undefined, path);
+  }
   assert.match(ask('show', unit, '--property=LoadState').said, /^LoadState=not-found$/mu);
   assert.ok(existsSync(join(installed.data, 'key')));
 });

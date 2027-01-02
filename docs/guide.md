@@ -13,7 +13,7 @@ This page is for a released version. To build Flux from its source and try it fi
 
 ## What you need
 
-- macOS. On Linux fluxd runs too, but not as a service: you start it yourself.
+- macOS, or Linux. As a service it needs systemd there: see [On Linux](#on-linux). Without that you start fluxd yourself.
 - Node 24.11 or later, and git 2.31 or later.
 - Claude Code or Pi, installed and signed in by yourself.
 - Google Chrome.
@@ -22,13 +22,13 @@ This page is for a released version. To build Flux from its source and try it fi
 
 **1. Get the line.** It is in the notes of the version that you want, on the [page of the releases](https://github.com/Musqet-Rich/flux/releases). Versions that begin with `3.` are V3. The line has its version in it and installs that one and no other.
 
-**2. Type it in a terminal window of your own,** not in a session of an agent, and without `sudo`. The script loads fluxd, checks that it is what was signed, and only then puts it in place. On a Mac fluxd then runs as a service, which starts when you log in. You see, with the version in it:
+**2. Type it in a terminal window of your own,** not in a session of an agent, and without `sudo`. The script loads fluxd, checks that it is what was signed, and only then puts it in place. fluxd then runs as a service. On a Mac it starts when you log in, and on Linux with the computer. You see, with the version in it:
 
 ```
 fluxd … is installed and runs as a service.
 ```
 
-It also says what to type for `fluxd` in this terminal. If `~/.local/bin` is not on your PATH, that is the whole path, and it shows the line to add to the file that your shell reads at its start. It changes no such file itself. On Linux you see `is installed.` and start it yourself by typing `fluxd`.
+It also says what to type for `fluxd` in this terminal. If `~/.local/bin` is not on your PATH, that is the whole path, and it shows the line to add to the file that your shell reads at its start. It changes no such file itself. On Linux without systemd you see `is installed.` and start it yourself by typing `fluxd`.
 
 If it stops, it says why and what to do. Unless it says something else, nothing was changed, and you can type the same line again. It installs nothing into a folder that is a link or that others can write in, and says which one it is. If fluxd is installed already, it says so and changes nothing: to go to a newer version, see [Update](#update).
 
@@ -52,7 +52,7 @@ If you saved the script and typed `sh install.sh`, type `sh install.sh --keep-bo
 
 Neither is done while another fluxd runs on that box. Stop that one first, with Ctrl-C in its window. If it is the service of a fluxd whose program is gone, the script says what to type.
 
-**To go back to a box that was set aside,** type these on a Mac, one after the other:
+**To go back to a box that was set aside,** type these, one after the other:
 
 ```sh
 fluxd service remove
@@ -60,9 +60,18 @@ fluxd data back
 fluxd service install
 ```
 
-On Linux press Ctrl-C where fluxd runs, type `fluxd data back`, and start `fluxd` again. The box that you had until then is set aside in its turn. Devices are as they were in the box that comes back, so one that you removed since is a member again: remove it once more.
+Without a service, press Ctrl-C where fluxd runs, type `fluxd data back`, and start `fluxd` again. The box that you had until then is set aside in its turn. Devices are as they were in the box that comes back, so one that you removed since is a member again: remove it once more.
 
-**If you use `FLUXD_DATA` or `FLUXD_REPOS`,** set them in this terminal before any of these lines, and before the line that installs: `export FLUXD_DATA=…` and `export FLUXD_REPOS=…`, each with the whole path. The service takes them from there. On a Mac, what the file of a service says counts where the terminal sets nothing, so the script may look at another folder than `~/.fluxd`. `fluxd service remove` and `fluxd remove` delete that file. A value that is only put in front of `curl … | sh` reaches `curl` and not the script.
+**If you use `FLUXD_DATA` or `FLUXD_REPOS`,** set them in this terminal before any of these lines, and before the line that installs: `export FLUXD_DATA=…` and `export FLUXD_REPOS=…`, each with the whole path. The service takes them from there. What the file of a service says counts where the terminal sets nothing, so the script may look at another folder than `~/.fluxd`. `fluxd service remove` deletes that file, and on a Mac so does `fluxd remove`. A value that is only put in front of `curl … | sh` reaches `curl` and not the script.
+
+### On Linux
+
+fluxd is a service of your own systemd, with the same commands as on a Mac. It runs on when you log out, and starts with the computer. For that the installation turns on what systemd calls lingering, which holds for all services that are yours. If only the administrator may do that, it shows the line to type, and until then fluxd ends when you log out.
+
+- **Before `fluxd remove` type `fluxd service remove`.** As long as the service is there, `fluxd remove` changes nothing and says so.
+- **After `fluxd update --back` type `fluxd service install`.** Until then the service runs the version that you wanted to leave. Back at `3.0.0-rc.3` or earlier, no command of fluxd knows the service. End it with `systemctl --user disable --now me.fluxagent.fluxd.service`, and start `fluxd` yourself.
+- **`git push` with a key that has a passphrase does not work** where the service runs without your login, as it has no ssh agent of your desktop. Use a key without one for it, or `gh auth login` with HTTPS.
+- **If it says that systemd does not answer,** you are mostly in a shell of `su` or `sudo`. On NixOS it can also be that there is no `/bin/systemctl`. Then fluxd cannot be a service, and you start it yourself.
 
 ## Let in your browser
 
@@ -80,7 +89,7 @@ For one more device, open **Settings**, **Devices**, **Add a device** in a brows
 
 Flux looks for your repos in your home folder, up to four levels down, and puts a repo that it clones there too. On a Mac it does not look in Documents, Desktop, Downloads and the like. If your repos are there, choose that folder; your Mac then asks about it, and the answer must be **Allow**.
 
-To have Flux use another folder, type this on a Mac, with the whole path of yours. Flux then looks in that folder only, so choose one that has all your repos in it:
+To have Flux use another folder, type this with the whole path of yours. Flux then looks in that folder only, so choose one that has all your repos in it:
 
 ```sh
 export FLUXD_REPOS="/the/whole/path"
@@ -91,7 +100,7 @@ Both lines in the same terminal window, and not in a session of an agent. **The 
 
 The folder stays until you set another one or remove the service, also if you type `fluxd service install` again without the first line. To go back to your home folder, set it: `export FLUXD_REPOS="$HOME"`. Leaving it out changes nothing.
 
-On Linux, type the first line and then start `fluxd` in the same window, each time.
+Without a service, type the first line and then start `fluxd` in the same window, each time.
 
 **If your Mac asks whether a program such as `node` may use files on a network volume or another disk,** Flux, or something that an agent runs, wants to read there. If your repos are not on that drive, **Don't Allow** is fine, and everything else works. Flux does not look for repos on other drives that are in your home folder. They are found only if you choose their folder as above, and then the answer must be **Allow**. The same holds if the folder with your repos, such as `~/code`, is a volume of its own: choose it as above, or Flux takes the repos in it for missing and may clone them again.
 
@@ -120,7 +129,7 @@ If a new version does not work, type this at the terminal of the box, in a windo
 fluxd update --back
 ```
 
-You see `is in force again`, with the version from before, and the service goes on with it. **It does not wait: turns that run are cut off at once,** and the agents go on after it, as after an update. Without a service, stop fluxd and start it again yourself. This works even if the new version does not start at all. There is one step back, not two. The box does not go to the newer version again until you ask for it. If the files of the version before are damaged, it says so and changes nothing.
+You see `is in force again`, with the version from before, and on a Mac the service goes on with it. On Linux it does so once you type `fluxd service install`. **It does not wait: turns that run are cut off at once,** and the agents go on after it, as after an update. Without a service, stop fluxd and start it again yourself. This works even if the new version does not start at all. There is one step back, not two. The box does not go to the newer version again until you ask for it. If the files of the version before are damaged, it says so and changes nothing.
 
 **Back to `3.0.0-rc.2` or earlier:** those versions do not know that Flux now locks its worktrees. Your sessions go on in them, and nothing in them is lost. But that version does not remove them, and says `Somebody locked it with "git worktree lock"`. To remove one there, type `git worktree unlock` and its path in its repo, and then press **Remove worktree…**. Once you update again, Flux removes them as before.
 
@@ -144,7 +153,7 @@ It says whether the service runs, which version is in force and which one you ca
 
 Otherwise see whether that computer reaches `github.com`, and type `fluxd update`. If its program is damaged, `fluxd` and mostly what you type behind it show only an error of Node, such as `SyntaxError` with lines of code. Install Flux anew there if it still fails after a day, if fluxd does not start any more, if you see such an error, if it says `Install fluxd again`, or if it says that something newer is not signed as a release is. Take the line from the notes of the newest version, and type it with `| sh -s -- --keep-box` at its end in place of `| sh`.
 
-It checks the release and puts it in the place of what is there, also what is missing or damaged. **Your chats, devices and worktrees stay.** On a Mac the service is started again, so turns that run then end. The version from before stays for `fluxd update --back`, if its files are whole.
+It checks the release and puts it in the place of what is there, also what is missing or damaged. **Your chats, devices and worktrees stay.** The service is started again, so turns that run then end. The version from before stays for `fluxd update --back`, if its files are whole.
 
 It changes nothing and says why if
 
@@ -169,13 +178,14 @@ The first shows all members with their ids. The second removes one for good, and
 
 ## Where things are
 
-| What                              | Where                                             |
-| --------------------------------- | ------------------------------------------------- |
-| The program                       | `~/.local/share/fluxd`                            |
-| The command `fluxd`, a link to it | `~/.local/bin/fluxd`                              |
-| The service, on a Mac             | `~/Library/LaunchAgents/me.fluxagent.fluxd.plist` |
-| Your data                         | `~/.fluxd`, or the folder that `FLUXD_DATA` names |
-| What fluxd says as a service      | `fluxd-output.txt` in the folder of your data     |
+| What                              | Where                                               |
+| --------------------------------- | --------------------------------------------------- |
+| The program                       | `~/.local/share/fluxd`                              |
+| The command `fluxd`, a link to it | `~/.local/bin/fluxd`                                |
+| The service, on a Mac             | `~/Library/LaunchAgents/me.fluxagent.fluxd.plist`   |
+| The service, on Linux             | `~/.config/systemd/user/me.fluxagent.fluxd.service` |
+| Your data                         | `~/.fluxd`, or the folder that `FLUXD_DATA` names   |
+| What fluxd says as a service      | `fluxd-output.txt` in the folder of your data       |
 
 **The data is not encrypted.** Whoever can read your files can read your chats, the files you sent and got, and the key of the box. The coding agents keep their own history of each chat where they always do.
 
@@ -195,7 +205,7 @@ These are the worktrees that had to stay, also those of a box that you set aside
 
 **3. Clear the browser:** on the page of the app, open Chrome's developer tools, **Application**, **Storage**, **Clear site data**.
 
-**4. Take fluxd away.** Where it runs in a terminal window, as on Linux, press Ctrl-C there first. Then type one of two lines.
+**4. Take fluxd away.** Where it runs in a terminal window, press Ctrl-C there first. Where it is a service on Linux, type `fluxd service remove` first, which ends the turns that run. Then type one of two lines.
 
 **To keep your chats** for a later installation:
 

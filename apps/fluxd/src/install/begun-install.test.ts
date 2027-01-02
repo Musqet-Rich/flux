@@ -15,13 +15,24 @@ beforeAll(async () => {
   installer = await bundled('test/install-entry.ts', version);
 });
 
-test('what is not from an installation that was cut off is named and stays', async () => {
+/** An installation that was cut off before its version was in force. */
+const cutOff = async () => {
   const world = await installWorld(installer);
-  const { places } = world;
   expect((await world.type()).code).toBe(0);
-  rmSync(places.inForce);
-  writeFileSync(places.starter, 'mine');
-  expect(await refused(world)).toContain(`${places.starter} is there already and is not from`);
+  rmSync(world.places.inForce);
+  return world;
+};
+
+test('a starter that is not from an installation that was cut off is named', async () => {
+  const world = await cutOff();
+  const { starter } = world.places;
+  writeFileSync(starter, 'mine');
+  expect(await refused(world)).toContain(`${starter} is there already and is not from`);
+});
+
+test('a version that is not from an installation that was cut off is named', async () => {
+  const world = await cutOff();
+  const { places } = world;
   rmSync(places.starter);
   const licences = join(places.versions, version, 'licences.txt');
   writeFileSync(licences, 'mine');
@@ -29,7 +40,12 @@ test('what is not from an installation that was cut off is named and stays', asy
   writeFileSync(licences, 'A licence.\n');
   chmodSync(places.versions, 0o770);
   expect(await refused(world)).toContain(`${places.versions} is there already`);
-  chmodSync(places.versions, 0o700);
+});
+
+test('what is not from an installation that was cut off stays', async () => {
+  const world = await cutOff();
+  const { places } = world;
+  rmSync(places.starter);
   writeFileSync(join(places.program, 'letter'), 'mine');
   expect((await world.type()).code).toBe(0);
   looksInstalled(world);

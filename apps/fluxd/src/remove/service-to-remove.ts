@@ -1,6 +1,7 @@
 import { type OwnService, ownService } from '../service/own-service.ts';
 import { StartError } from '../start-error.ts';
 import { dataToRemove } from './data-to-remove.ts';
+import { refuseUnit } from './refuse-unit.ts';
 import { removeWords } from './remove-words.ts';
 import type { ToRemove } from './to-remove.ts';
 import { visible } from './visible.ts';
@@ -21,6 +22,7 @@ export const serviceToRemove = (
   { env, home, launchd, isWithData }: Pick<ToRemove, 'env' | 'home' | 'launchd' | 'isWithData'>,
   starter: string,
 ): ServiceToRemove => {
+  if (launchd === undefined) refuseUnit(home, starter);
   const now = launchd && ownService({ home, launchd }, starter);
   // With settings it is known to be that of another fluxd, which goes on. Without them it may be this one.
   if (now?.trouble !== undefined && now.settings === undefined) {

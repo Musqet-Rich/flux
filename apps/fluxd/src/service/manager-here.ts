@@ -5,10 +5,13 @@ import { systemdPrograms } from './systemd-programs.ts';
 import { systemd } from './systemd.ts';
 
 // launchd has the services of a Mac and systemd those of Linux, and each user has their own.
-export const managerHere = (): ServiceManager => {
-  const uid = process.getuid?.() ?? 0;
+// Only a test gives these.
+export const managerHere = (
+  uid = process.getuid?.() ?? 0,
+  programsHere = systemdPrograms,
+): ServiceManager => {
   const isMac = process.platform === 'darwin';
-  const programs = isMac ? undefined : systemdPrograms();
+  const programs = isMac ? undefined : programsHere();
   if (!isMac && programs === undefined) {
     throw new StartError(
       'there is no systemd here that fluxd could be a service of. Type `fluxd` in a terminal window instead, and leave that open.',
