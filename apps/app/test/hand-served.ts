@@ -8,16 +8,17 @@ export class HandServed implements ServedApp {
   asked = 0;
   // Whether the browser keeps anything for the next page.
   isKeeping = true;
-  // What the next page is to have, once it was asked for.
-  handed: (() => string) | undefined;
+  // How often it was loaded anew.
+  loads = 0;
 
   readonly version = (): Promise<string | undefined> => {
     this.asked += 1;
     return Promise.resolve(this.is);
   };
   readonly keeps = (): boolean => this.isKeeping;
-  readonly load = (written: () => string): void => {
-    this.handed = written;
+  readonly load = (): void => {
+    this.loads += 1;
   };
+  readonly handOn = (): void => {};
   readonly written = (): undefined => undefined;
 }

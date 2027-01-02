@@ -11,12 +11,14 @@ interface World {
   loads: () => number;
   // The page goes.
   leave: () => void;
+  // The page is there: `persisted` if somebody came back to it as it was.
+  show: (persisted: boolean) => void;
 }
 
 const world = (answer: () => Promise<Response>, fails = false): World => {
   const kept = new Map<string, string>();
   const asked: unknown[] = [];
-  const leaving = new Set<() => void>();
+  const heard = new Map<string, (event: { persisted: boolean }) => void>();
   let loads = 0;
   const reach = (): Map<string, string> => {
     if (fails) throw new DOMException('it keeps nothing', 'SecurityError');
@@ -41,8 +43,8 @@ const world = (answer: () => Promise<Response>, fails = false): World => {
         loads += 1;
       },
     },
-    addEventListener: (_type: string, heard: () => void) => {
-      leaving.add(heard);
+    addEventListener: (type: string, hears: (event: { persisted: boolean }) => void) => {
+      heard.set(type, hears);
     },
   };
   return {
@@ -51,7 +53,10 @@ const world = (answer: () => Promise<Response>, fails = false): World => {
     kept,
     loads: () => loads,
     leave: () => {
-      for (const one of leaving) one();
+      heard.get('pagehide')?.({ persisted: true });
+    },
+    show: (persisted) => {
+      heard.get('pageshow')?.({ persisted });
     },
   };
 };
@@ -77,15 +82,14 @@ test.each([
 });
 
 test('what is written is kept as the page goes, not before, and is there once', () => {
-  const { page, kept, loads, leave } = world(says('{}'));
+  const { page, kept, leave } = world(says('{}'));
   const app = servedApp(page);
   let text = 'half';
-  app.load(() => text);
-  expect(loads()).toBe(1);
+  app.handOn(() => 'of another one');
+  app.handOn(() => text);
   expect(kept.size).toBe(0);
+  // The browser asked, and somebody stayed and wrote on.
   text = 'whole';
-  // The browser asked, somebody stayed, and pressed again.
-  app.load(() => text);
   leave();
   const next = servedApp(page);
   expect(next.written()).toBe('whole');
@@ -93,10 +97,45 @@ test('what is written is kept as the page goes, not before, and is there once', 
   expect(kept.size).toBe(0);
 });
 
+test('with nothing written any more, nothing is left of what was kept before', () => {
+  const { page, kept, leave } = world(says('{}'));
+  const app = servedApp(page);
+  let text: string | undefined = 'half';
+  app.handOn(() => text);
+  leave();
+  expect(kept.size).toBe(1);
+  // Somebody came back to this very page, and sent it.
+  text = undefined;
+  leave();
+  expect(kept.size).toBe(0);
+});
+
+test('once somebody is back on the page as it was, nothing is kept any more', () => {
+  const { page, kept, leave, show } = world(says('{}'));
+  servedApp(page).handOn(() => 'half');
+  leave();
+  show(false);
+  expect(kept.size).toBe(1);
+  show(true);
+  expect(kept.size).toBe(0);
+});
+
+test('an older text does not stay where there is no room for the new one', () => {
+  const { page, kept, leave } = world(says('{}'));
+  servedApp(page).handOn(() => 'longer than the other');
+  kept.set('flux.written', 'sent since');
+  page.sessionStorage.setItem = () => {
+    throw new DOMException('no room', 'QuotaExceededError');
+  };
+  leave();
+  expect(kept.size).toBe(0);
+});
+
 test('a browser that keeps nothing loads it all the same', () => {
   const { page, loads, leave } = world(says('{}'), true);
   const app = servedApp(page);
-  app.load(() => 'half');
+  app.handOn(() => 'half');
+  app.load();
   leave();
   expect(loads()).toBe(1);
   expect(app.written()).toBeUndefined();

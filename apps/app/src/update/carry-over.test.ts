@@ -1,14 +1,16 @@
 import { expect, test } from 'vitest';
 
 import { drafts } from '../chat/drafts.ts';
+import { watched } from '../connection/watched.ts';
 import { newFields } from '../new/new-fields.ts';
+import type { Starting } from '../new/new-session.ts';
 import { instructionsDraft } from '../page/instructions-draft.ts';
 import type { Written } from './carry-over.ts';
 import { carryOver } from './carry-over.ts';
 
 const page = (): Written => ({
   drafts: drafts(),
-  fresh: newFields.make(),
+  fresh: { ...newFields.make(), starting: watched<Starting>({ is: 'nothing' }) },
   changes: { instructions: instructionsDraft() },
 });
 
@@ -58,6 +60,28 @@ test('an answer that makes no sense is left out, and the others are not', () => 
   expect(after.drafts.replies()).toEqual([['b', reply]]);
   carryOver.put('{"replies":{}}', after);
   expect(after.drafts.replies()).toHaveLength(1);
+});
+
+test('what was written for another network is not taken, and for which an older page does not say', () => {
+  const before = { ...page(), self: 'one' };
+  before.fresh.draft.set('a new one');
+  const text = carryOver.take(before);
+  const [same, other, older] = [{ ...page(), self: 'one' }, { ...page(), self: 'two' }, page()];
+  carryOver.put(text, same);
+  carryOver.put(text, other);
+  expect(same.fresh.draft.now()).toBe('a new one');
+  expect(other.fresh.draft.now()).toBe('');
+  older.fresh.draft.set('from before');
+  carryOver.put(carryOver.take(older), other);
+  expect(other.fresh.draft.now()).toBe('from before');
+});
+
+test('a choice with nothing in it, as an older page wrote it, is none', () => {
+  const after = page();
+  carryOver.put('{"fresh":{"choice":{"model":null,"effort":null}}}', after);
+  expect(carryOver.hasAny(after)).toBe(false);
+  carryOver.put('{"fresh":{"choice":{"agent":"other","model":null,"effort":null}}}', after);
+  expect(after.fresh.choice.now()).toMatchObject({ agent: 'other' });
 });
 
 test('instructions that were emptied are empty on the next page too', () => {

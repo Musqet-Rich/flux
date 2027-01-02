@@ -73,7 +73,8 @@ test('it opens once the list has it, and is on its way until then', () => {
   ends(sent()[0]?.id, idOf('new'));
   lists('other');
   expect(open).not.toHaveBeenCalled();
-  expect([fresh.starting.now().is, fresh.draft.now()]).toEqual(['sent', 'Go']);
+  expect(fresh.starting.now()).toMatchObject({ is: 'sent', state: 'done' });
+  expect(fresh.draft.now()).toBe('Go');
   lists('new');
   lists('new');
   expect(open.mock.calls).toEqual([[idOf('new')]]);

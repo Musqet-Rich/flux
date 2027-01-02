@@ -14,7 +14,7 @@ import type { Places, Written } from './written-start.ts';
 import { writtenStart } from './written-start.ts';
 
 // How far the start of a session has come. `sent`: until its box has answered there is no other, or
-// there could be two.
+// there could be two. `done`: until the list has the session.
 export type Starting =
   | { is: 'nothing' }
   | { is: 'sent'; id: string; box: string; state: CommandState['state']; isWithdrawn: boolean }
@@ -87,6 +87,7 @@ export const newSession = ({ connection, navigation, isPhone, ...hands }: Parts)
     if (!now) return;
     if (state.state === 'done') {
       const session = sessionOf(state);
+      starting.set({ ...now, state: 'done' });
       onceListed(connection, session, () => {
         begun(id, written, session);
       });

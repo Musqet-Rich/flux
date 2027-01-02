@@ -4,7 +4,7 @@ import type { Watchable } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
 
 // What is written and not sent, one for each session. It outlives the screen of the session and
-// every break of the line, and ends with the page, unless `carryOver` hands it to the next one.
+// every break of the line, and `carryOver` hands it to the next page in the same tab.
 export interface Drafts {
   of: (session: string) => Watchable<string>;
   // Every one that has something in it, by its session.

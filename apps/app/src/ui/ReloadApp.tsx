@@ -3,7 +3,6 @@ import { useRef, useState } from 'react';
 
 import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
-import { carryOver } from '../update/carry-over.ts';
 import { losses } from '../update/losses.ts';
 
 interface Props {
@@ -23,7 +22,7 @@ export const ReloadApp = ({ parts, canWait = false }: Props): ReactElement => {
   const reload = (): void => {
     const lost = losses.of(parts, document);
     if (lost.some((one) => !named.includes(one))) setNamed(lost);
-    else parts.served.load(() => carryOver.take(parts));
+    else parts.served.load();
   };
   return (
     <output ref={place} tabIndex={-1}>
