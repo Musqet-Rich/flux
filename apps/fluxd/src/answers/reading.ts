@@ -88,11 +88,11 @@ const page = (
 // The details of past turns, and files that came with messages. A pack comes with its slice.
 const detail = (
   { details, attachments }: ReadsFrom,
-  { sort, id, from }: Requests['detail.get']['params'],
+  { sort, id, from, turn }: Requests['detail.get']['params'],
 ): Answered<'detail.get'> => {
   const pieceOf = {
     tools: () => details.piece('tools', id, from),
-    text: () => details.piece('text', id, from),
+    text: () => details.piece('text', id, from, turn),
     attachment: () => attachments.piece(id, from),
   };
   const piece = sort === 'pack' ? undefined : pieceOf[sort]();

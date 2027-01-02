@@ -248,6 +248,21 @@
       }
     },
     {
+      "name": "what a tool was given and gave back",
+      "method": "detail.get",
+      "params": {
+        "sort": "text",
+        "id": "toolu_01",
+        "from": 0,
+        "turn": "t1"
+      },
+      "result": {
+        "data": "Y29tbWFuZDogbHMKCmEudHM",
+        "size": 17,
+        "given": 11
+      }
+    },
+    {
       "name": "the last part of a file for a message",
       "method": "attachment.put",
       "params": {

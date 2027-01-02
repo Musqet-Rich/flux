@@ -42,6 +42,15 @@ interface Given {
   isUnsure: boolean;
 }
 
+// The tools that a turn used, for whoever wants to see what they did.
+export interface UsedTools {
+  turn: string;
+  // The one that ran it, and may still have that.
+  box: string;
+  // As the end of the turn says.
+  count: number;
+}
+
 // One thing in a chat. `key` is the same for as long as the entry is held.
 export type ChatItem = { key: string } & (
   | (Given & {
@@ -65,10 +74,16 @@ export type ChatItem = { key: string } & (
   | { kind: 'report'; report: Report; isSaid: boolean }
   // Somebody stopped a turn. `startedBy`: who had it go on, if no message says so. `more`: what else came
   // of the turn.
-  | { kind: 'stopped'; by: Doer; startedBy: Doer | undefined; more: string | undefined }
+  | {
+      kind: 'stopped';
+      by: Doer;
+      startedBy: Doer | undefined;
+      more: string | undefined;
+      used: UsedTools | undefined;
+    }
   // A file that the agent gave the person.
   // `box`: the one that has it.
   | { kind: 'sent'; file: SentFile; box: string }
-  // A line of Flux's own. `bad`: something went wrong.
-  | { kind: 'line'; text: string; isBad: boolean }
+  // A line of Flux's own. `bad`: something went wrong. `used`: if it is about a turn that used tools.
+  | { kind: 'line'; text: string; isBad: boolean; used?: UsedTools | undefined }
 );

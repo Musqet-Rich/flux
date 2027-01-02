@@ -8,25 +8,20 @@ import { FluxRow } from './FluxRow.tsx';
 import { ReportCard } from './ReportCard.tsx';
 import { SaidMessage } from './SaidMessage.tsx';
 import { SentLine } from './SentLine.tsx';
+import { TurnLine } from './TurnLine.tsx';
 
 interface Props extends ChatItemProps {
   item: ChatItem;
 }
-
-const Line = ({ text, isBad = false }: { text: string; isBad?: boolean }): ReactElement => (
-  <p className={`fact small ${isBad ? 'bad' : 'muted'}`} dir="auto">
-    {text}
-  </p>
-);
 
 // One thing in a chat.
 export const ChatMessage = (props: Props): ReactElement => {
   const { item, session, names, read, parts, goal } = props;
   switch (item.kind) {
     case 'line':
-      return <Line text={item.text} isBad={item.isBad} />;
+      return <TurnLine {...{ parts }} text={item.text} isBad={item.isBad} used={item.used} />;
     case 'stopped':
-      return <Line text={stoppedText(item, names)} />;
+      return <TurnLine {...{ parts }} text={stoppedText(item, names)} used={item.used} />;
     case 'sent':
       return <SentLine {...{ parts }} box={item.box} file={item.file} />;
     case 'answer':

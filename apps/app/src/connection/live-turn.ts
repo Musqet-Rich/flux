@@ -3,8 +3,8 @@ import type { TopicData } from '@flux/protocol';
 type Stream = TopicData['stream'];
 export type ToolCall = TopicData['tool'];
 
-// What the running turn shows before it is in the log. All of it is lost with the line, and the box
-// sends it anew from the start (2-messages-versions, 2.3).
+// What the running turn shows before it is in the log. When the line breaks, the box sends anew what is
+// being written, and the tools that run then (2-messages-versions, 2.3).
 export interface LiveTurn {
   // The piece the agent is writing. Once whole it comes as `msg.agent`.
   writing?: { turn: string; text: string } | undefined;
@@ -23,12 +23,18 @@ const wrote = (live: LiveTurn, { turn, at, text }: Stream): LiveTurn => {
 };
 
 const used = (live: LiveTurn, tool: ToolCall): LiveTurn => {
-  const known = live.tools.some(({ id }) => id === tool.id);
-  const tools = known
-    ? live.tools.map((one) => (one.id === tool.id ? tool : one))
-    : [...live.tools, tool];
+  // Another turn may have the same id.
+  const isIt = ({ turn, id }: ToolCall): boolean => turn === tool.turn && id === tool.id;
+  const known = live.tools.some(isIt);
+  const tools = known ? live.tools.map((one) => (isIt(one) ? tool : one)) : [...live.tools, tool];
   return { ...live, tools };
 };
+
+// The line broke. Nobody says again how a tool ended, so those that are over stay. Of the others nobody
+// knows any more whether they run.
+const broke = ({ tools }: LiveTurn): LiveTurn => ({
+  tools: tools.filter(({ state }) => state !== 'running'),
+});
 
 // An entry copied late may be of a turn long over, and says nothing about the one that runs.
 const pieceEnded = (live: LiveTurn, turn: string): LiveTurn =>
@@ -43,6 +49,7 @@ export const liveTurn: {
   none: LiveTurn;
   wrote: typeof wrote;
   used: typeof used;
+  broke: typeof broke;
   pieceEnded: typeof pieceEnded;
   turnEnded: typeof turnEnded;
-} = { none, wrote, used, pieceEnded, turnEnded };
+} = { none, wrote, used, broke, pieceEnded, turnEnded };

@@ -2,7 +2,7 @@
 // one, in the shapes of `apps/fluxd/test/fixtures/claude`. It answers each message with "re: " and
 // its text, unless its first word is one of those in `scripted-work.ts`, or it holds orders as in
 // `scripted-orders.ts`: then it uses the tools of Flux.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -75,7 +75,8 @@ const wrote = (text: string): void => {
   said({ type: 'text', text });
 };
 const make = ({ name, text }: { name: string; text: string }): void => {
-  const id = `toolu_${name}`;
+  // Of letters, digits and `_`, as those of Claude Code are: fluxd keeps nothing of a call with another one.
+  const id = `toolu_${name.replaceAll(/\W/gu, '_')}`;
   said({ type: 'tool_use', id, name: 'Write', input: { file_path: name, content: text } });
   writeFileSync(join(process.cwd(), name), text);
   const content = [{ tool_use_id: id, type: 'tool_result', content: `File created: ${name}` }];
@@ -148,6 +149,19 @@ const withTools = async (
   next();
 };
 
+// Ends the turn of this message once the box lets it.
+const letGo = join(process.env['HOME'] ?? '', '.claude', 'made-up-go');
+const waitFor = (given: Given, says: string): void => {
+  watchFile(letGo, { interval: 50, persistent: false }, () => {
+    // It is told once too that the file is not there yet.
+    if (!existsSync(letGo)) return;
+    unwatchFile(letGo);
+    rmSync(letGo);
+    finish(given, says);
+    next();
+  });
+};
+
 // The orders in a message, or what it was told to do once it is woken: that it does the first time.
 const ordersIn = (text: string): { work: Work; orders: readonly Order[] } => {
   const told = scriptedOrders.told(text);
@@ -180,6 +194,7 @@ const next = (): void => {
   }
   for (const one of work.before ?? []) wrote(one);
   if (work.writes !== undefined) make(work.writes);
+  for (const name of work.thenWrites ?? []) make({ name, text: 'one' });
   const usesTools = work.isGiven === true || orders.length > 0;
   if (!usesTools) write(work.says);
   if (work.begins === undefined && !usesTools) {
@@ -188,6 +203,7 @@ const next = (): void => {
     return;
   }
   current = { given, work };
+  if (work.begins === 'until the box lets it') waitFor(given, work.says);
   if (usesTools) void withTools(given, work, orders);
 };
 

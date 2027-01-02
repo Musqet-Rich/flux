@@ -8,7 +8,7 @@ import { steps } from './test/steps.ts';
 
 // `journey-work.test.ts` in short, with a finger and on a screen as narrow as that of a phone.
 
-const { send, chatOf, startInRepo } = steps;
+const { send, chatOf, startInRepo, readsOn } = steps;
 
 const useDetails = async (page: Page): Promise<void> => {
   await page.press('Details');
@@ -41,6 +41,10 @@ await test('a day of work with a phone', { timeout: 120_000 }, async (t) => {
   t.diagnostic('a file is written, and the details used');
   await send(page, 'write it down');
   await page.shows('changed 1 file');
+  await page.press('This turn used 1 tool');
+  await page.press('Write');
+  await page.shows('File created: made.txt');
+  await page.press('This turn used 1 tool');
   await useDetails(page);
 
   t.diagnostic('a file that the agent gives is downloaded');
@@ -64,4 +68,8 @@ await test('a day of work with a phone', { timeout: 120_000 }, async (t) => {
   // A picture is fetched when it comes in sight.
   await page.reach('.pic');
   assert.deepEqual(await chatOf(page, before.length), before);
+
+  t.diagnostic('a turn ends while somebody reads what a tool did');
+  await page.press('Back');
+  await readsOn(page, repo, box.letGo);
 });

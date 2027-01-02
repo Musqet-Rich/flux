@@ -23,6 +23,8 @@ export interface MadeUpBox {
   project: string;
   // Signs in to another account on this box, as a person does in a terminal.
   signIn: (email: string) => Promise<void>;
+  // Has the agent go on with what it was told to `note`.
+  letGo: () => Promise<void>;
   // Every message that an agent has read, in all sessions, and in which folder.
   read: () => Promise<Read[]>;
 }
@@ -67,6 +69,7 @@ export const madeUpBox = async (t: TestContext, relay: string): Promise<MadeUpBo
     folder,
     project,
     env,
+    letGo: () => writeFile(join(home, '.claude', 'made-up-go'), ''),
     signIn: (email) => writeFile(join(home, '.claude', 'made-up-sign-in'), email),
     read: async () => {
       const files = await readdir(history);

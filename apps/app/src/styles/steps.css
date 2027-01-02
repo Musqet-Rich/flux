@@ -1,0 +1,77 @@
+/* What tools did, below the line that counts them. */
+.steps {
+  display: grid;
+  gap: 5px;
+  margin: 2px 0 4px 9px;
+  padding-left: 15px;
+  border-left: 1px solid var(--border);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+/* The spinner stays with its word at the end of a line. */
+.steps li .muted:has(.dot) {
+  white-space: nowrap;
+}
+.steps code {
+  font-family: var(--code);
+}
+.steps ul {
+  display: grid;
+  gap: 5px;
+}
+.steps li {
+  min-width: 0;
+}
+.steps .act > button {
+  align-items: flex-start;
+  min-height: 0;
+  margin-left: -3px;
+  padding: 3px 8px 3px 3px;
+  font-size: inherit;
+  color: var(--fg);
+}
+.steps .act > button > :last-child {
+  min-width: 0;
+}
+.did {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+.what,
+.load {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.what {
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+/* Said to a screen reader only. */
+.load:has(> .unseen:only-child) {
+  position: absolute;
+}
+/* A long one scrolls in itself, so that what follows in the chat stays near. */
+.did .lines {
+  max-height: min(60dvh, 32em);
+  padding: 9px 11px;
+  overflow-y: auto;
+  font-family: var(--code);
+  line-height: 1.55;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.steps .dot {
+  display: inline-block;
+  margin: 0 5px 0 3px;
+  vertical-align: -2px;
+}
+/* When a turn ends its steps come into the log as they were (`open-steps.ts`). With a guess for their size
+   the chat would be shorter for a moment, and jump away from what is being read in them. */
+.item:has(.steps) {
+  content-visibility: visible;
+}

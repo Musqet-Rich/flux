@@ -11,7 +11,7 @@ import { steps } from './test/steps.ts';
 
 // A day of work with one agent, as `whole-path.test.ts` with the built parts and a scripted agent.
 
-const { send, chatOf, startInRepo } = steps;
+const { send, chatOf, startInRepo, readsOn } = steps;
 
 const showsReport = async (page: Page): Promise<void> => {
   assert.deepEqual(await page.texts('.ag h1, .ag h2, .ag h3', 1), ['Report']);
@@ -67,6 +67,26 @@ const answerEarlier = async (page: Page): Promise<void> => {
   await page.sees('.found-item', 'show me a report');
 };
 
+// What a tool did is asked of fluxd, and only then.
+const seesTools = async (page: Page): Promise<void> => {
+  await page.press('This turn used 1 tool');
+  await page.press('Write');
+  await page.shows('File created: made.txt');
+  const texts = await page.texts('.did .lines', 2);
+  assert.deepEqual(
+    texts.map((text) => text.trim()),
+    ['file_path: made.txt\ncontent: one\ntwo', 'File created: made.txt'],
+  );
+  await page.press('This turn used 1 tool');
+  await page.lacks('.steps');
+};
+
+const isStillChosen = async (page: Page): Promise<void> => {
+  await page.press('Overview');
+  await page.press('Session');
+  await page.shows('Chosen for this session.');
+};
+
 const seesChanges = async (page: Page): Promise<void> => {
   await page.press('Changes');
   await page.press('made.txt');
@@ -101,6 +121,7 @@ await test('a day of work with one agent', { timeout: 120_000 }, async (t) => {
   t.diagnostic('a file is written, in the worktree and nowhere else');
   await send(page, 'write it down');
   await page.shows('changed 1 file');
+  await seesTools(page);
   await seesChanges(page);
   const folders = new Set((await box.read()).map(({ folder }) => folder));
   assert.equal(folders.size, 1);
@@ -116,8 +137,10 @@ await test('a day of work with one agent', { timeout: 120_000 }, async (t) => {
   await page.reach('.pic');
   assert.deepEqual(await chatOf(page, before.length), before);
   await showsReport(page);
+  await seesTools(page);
   await seesChanges(page);
-  await page.press('Overview');
-  await page.press('Session');
-  await page.shows('Chosen for this session.');
+  await isStillChosen(page);
+
+  t.diagnostic('a turn ends while somebody reads what a tool did');
+  await readsOn(page, repo, box.letGo);
 });

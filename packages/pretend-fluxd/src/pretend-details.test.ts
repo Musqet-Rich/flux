@@ -25,6 +25,7 @@ test('the tools of a turn, and what each did, with the state it has by then', ()
   });
   expect(text(details, 'text', 'a')).toContain('npm test gave');
   expect(text(details, 'text', 'b')).toContain('stopped');
+  expect(details.piece({ sort: 'text', id: 'a', from: 0 })).toMatchObject({ given: 17 });
 });
 
 test('nothing for another turn or tool', () => {
@@ -32,4 +33,17 @@ test('nothing for another turn or tool', () => {
   details.tool({ ...call, state: 'done' });
   expect(details.piece({ sort: 'tools', id: 'a', from: 0 })).toBeUndefined();
   expect(details.piece({ sort: 'text', id: 't', from: 0 })).toBeUndefined();
+});
+
+test('the same id in two turns is two tools, and without a turn the newest is meant', () => {
+  const details = new PretendDetails();
+  details.tool({ ...call, state: 'done' });
+  details.tool({ ...call, turn: 'u', title: 'ls', state: 'done' });
+  details.tool({ ...call, turn: 'v', id: 'b', state: 'done' });
+  const given = (turn?: string): number | undefined =>
+    details.piece({ sort: 'text', id: 'a', from: 0, turn })?.given;
+  expect(given('t')).toBe('command: npm test'.length);
+  expect(given('u')).toBe('command: ls'.length);
+  expect(given()).toBe('command: ls'.length);
+  expect(given('v')).toBeUndefined();
 });

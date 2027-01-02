@@ -1308,20 +1308,22 @@
     {
       "reader": "params",
       "of": "detail.get",
-      "good": { "sort": "pack", "id": "a1", "from": 0 },
+      "good": { "sort": "text", "id": "a1", "from": 0, "turn": "t1" },
       "bad": {
         "sort": ["odd", null],
         "id": ["a b", null],
-        "from": [-1, null]
+        "from": [-1, null],
+        "turn": ["a b", 1, null]
       }
     },
     {
       "reader": "result",
       "of": "detail.get",
-      "good": { "data": "AAAA", "size": 3 },
+      "good": { "data": "AAAA", "size": 3, "given": 1 },
       "bad": {
         "data": ["a+b/=", null],
-        "size": [-1, null]
+        "size": [-1, null],
+        "given": [-1, 0.5, "1", null]
       }
     },
     {

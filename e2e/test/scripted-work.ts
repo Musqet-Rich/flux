@@ -1,12 +1,15 @@
 import { leaveProgram } from './leave-program.ts';
 
-// What the scripted agent makes of a message, by its first word.
+// What the scripted agent makes of a message, by its first word. It may say the rest only once `letGo` of
+// `made-up-box.ts` was used, as a turn ends while nobody touches the page.
 export interface Work {
   // It begins with this, and says the rest only once it is stopped, or once another message comes.
-  begins?: 'until it is stopped' | 'until the next message';
+  begins?: 'until it is stopped' | 'until the next message' | 'until the box lets it';
   says: string;
   // A file that it writes before it answers, in its folder.
   writes?: { name: string; text: string };
+  // Files that it writes after that one, with next to nothing in them.
+  thenWrites?: readonly string[];
   // Whether it gives that file to the person, by the tool of Flux, before it answers.
   isGiven?: boolean;
   // Its account is used up, so it does nothing.
@@ -48,6 +51,13 @@ const works: Record<string, (text: string) => Work> = {
     says: 'I sent you the table.',
     writes: { name: 'planets.csv', text: 'planet,moons\nMars,2\nJupiter,97\n' },
     isGiven: true,
+  }),
+  note: () => ({
+    begins: 'until the box lets it',
+    says: 'It is in notes.txt.',
+    writes: { name: 'notes.txt', text: 'a line of the notes\n'.repeat(60) },
+    // So many that the end of the chat is far below the first.
+    thenWrites: Array.from({ length: 20 }, (_, at) => `part-${at + 1}.txt`),
   }),
   write: () => ({ says: 'It is in made.txt.', writes: { name: 'made.txt', text: 'one\ntwo\n' } }),
 };
