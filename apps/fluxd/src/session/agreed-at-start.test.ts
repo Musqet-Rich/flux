@@ -4,7 +4,7 @@ import { BOX } from '../../test/box-log.ts';
 import { payingBox, waits } from '../../test/paying-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
 import { scriptedAgent } from '../agent/scripted-agent.ts';
-import { accountAtStart } from './account-at-start.ts';
+import { accountNow } from './account-now.ts';
 
 const now = (): number => 1000;
 
@@ -23,5 +23,8 @@ test('a key that ran out and was agreed to again is not said to be used', async 
   signIns.answer(box, session, 'use');
   const agent = scriptedAgent(() => [], { signIn: () => found });
   const parts = { log: box.store, box: BOX, now, reposFolder: '/', signIn: () => ({ env: {} }) };
-  expect(await accountAtStart({ agent, ownModel: 'large' }, parts)).toEqual([]);
+  expect(await accountNow({ agent, ownModel: 'large' }, parts)).toEqual({
+    entries: [],
+    isKnown: true,
+  });
 });

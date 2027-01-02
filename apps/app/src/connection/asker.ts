@@ -34,6 +34,7 @@ interface Open {
   isCommand: boolean;
   sent: (() => void) | undefined;
   parts: unknown[];
+  patience: number;
   timer?: ReturnType<typeof setTimeout> | undefined;
   finish: (parts: unknown[]) => void;
   fail: (error: AskError) => void;
@@ -48,6 +49,10 @@ const away = (): AskError => AskError.own('away', 'there is no line to a box');
 
 // What must never be done twice. Once it may have gone out, only the operator can say "again".
 const onlyOnce: ReadonlySet<Method> = new Set<Method>(['terminal.run']);
+
+// What a box may be silent about for longer. It looks who is signed in twice a minute at most, and a look
+// can take half a minute.
+const slow: ReadonlyMap<Method, number> = new Map<Method, number>([['account.look', 75_000]]);
 
 // Every question that has no answer yet.
 export class Asker {
@@ -95,6 +100,7 @@ export class Asker {
       isCommand: onlyOnce.has(method),
       sent,
       parts: [],
+      patience: Math.max(this.#patience, slow.get(method) ?? 0),
       finish: (parts) => {
         // A detail has one part for each question: put together, these would be a piece of it.
         const isWhole = method !== 'detail.get' || parts.length === 1;
@@ -215,6 +221,6 @@ export class Asker {
       }
       if (open.frame.type === 'req') this.#forget(open.frame.id);
       open.fail(AskError.own('no_answer', 'the box did not answer in time'));
-    }, this.#patience);
+    }, open.patience);
   }
 }

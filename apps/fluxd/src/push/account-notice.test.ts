@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { accountStage } from '../../test/account-stage.ts';
+import { boxAccounts } from '../session/box-accounts.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * 60_000;
@@ -222,4 +223,47 @@ test('nobody is told while no session has stopped', async () => {
   await world.round();
   expect(titles()).toEqual([]);
   expect(world.at().file.reason('box:account')).toBeUndefined();
+});
+
+test('one that only is not there any more is told as signed out, and again only after a turn worked', async () => {
+  const { world, says, session, tries, works, titles } = await accountStage();
+  const one = session({ run: 'working' });
+  // A look found nobody, while the session runs on with what its agent holds.
+  says({ signedIn: false, outUntil: 0 });
+  await world.round();
+  expect(titles()).toEqual([]);
+  world.at().state(one, waiting);
+  await world.round();
+  expect(titles()).toEqual(['Signed out']);
+  // Somebody signed in again, as a look finds.
+  says({ outUntil: null });
+  await world.round();
+  says({ signedIn: false });
+  await world.round();
+  expect(titles()).toHaveLength(1);
+  tries(one);
+  works(one);
+  await world.round();
+  says({ signedIn: false, outUntil: 0 });
+  world.at().state(one, waiting);
+  await world.round();
+  expect(titles()).toHaveLength(2);
+});
+
+test('who signs in to another account once one is used up is not told that nobody is', async () => {
+  const { world, out, session, titles } = await accountStage();
+  out();
+  session();
+  await world.round();
+  const { store, box } = world.at();
+  const accounts = boxAccounts(store, box.id, world.now);
+  const other = { pays: 'subscription', email: 'other@example.com' } as const;
+  // As a look writes it, before the session is tried again.
+  store.append(accounts.seen('org/other@example.com/subscription', other, false));
+  await world.round();
+  expect(accounts.paying()).toMatchObject({ account: plan, signedIn: false });
+  expect(titles()).toEqual(['Account used up']);
+  store.append(accounts.signedOutAll());
+  await world.round();
+  expect(titles()).toEqual(['Account used up', 'Signed out']);
 });

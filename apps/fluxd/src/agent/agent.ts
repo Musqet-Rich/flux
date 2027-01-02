@@ -118,6 +118,9 @@ export interface SignInFound {
     // In milliseconds since 1970.
     readonly signedInUntil?: number;
   };
+  // The agent says that nobody is signed in, but it would say the same if it could not read the
+  // sign-in, and something speaks for that.
+  readonly isUnsure?: true;
   // The agent looks after its sign-ins by itself, and Flux knows nothing of them: there is no account to
   // pick, and nothing to ask the person.
   readonly isItsOwn?: true;

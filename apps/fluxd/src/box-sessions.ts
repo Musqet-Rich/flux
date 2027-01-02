@@ -1,6 +1,6 @@
 import { ids } from '@flux/protocol';
 
-import { accountsAtStart } from './accounts-at-start.ts';
+import { AccountLooks, type AccountLooksOptions } from './account-looks.ts';
 import type { AwakeClock } from './away/awake-clock.ts';
 import { checkAgents } from './check-agents.ts';
 import type { CommandParts } from './commands/may-do.ts';
@@ -39,6 +39,9 @@ export interface BoxSessionsOptions extends Pick<
   members: Members;
   // How long this box was away.
   awake: AwakeClock;
+  // See `AccountLooks`.
+  hasApp: AccountLooksOptions['hasApp'];
+  accountWishes: AccountLooksOptions['accountWishes'];
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
 }
@@ -77,7 +80,13 @@ const looking = (
   awake: AwakeClock,
   running: Pick<RunningSessions, 'look' | 'retry' | 'woke' | 'isWaking' | 'isTakenUp'>,
   { during }: Pick<SessionTroubles, 'during'>,
+  // Somebody may have signed in or out during the sleep.
+  lookAtAccounts: AccountLooks['ask'],
 ): { look: () => void; beat: () => void; waking: CommandParts['waking'] } => {
+  const woke = (): void => {
+    running.woke();
+    void lookAtAccounts();
+  };
   // At once, or a box that is new and soon started again would count as one that was long away.
   if (running.isTakenUp()) awake.up();
   let isDue = false;
@@ -88,14 +97,14 @@ const looking = (
     queueMicrotask(() => {
       isDue = false;
       // Whatever called for it may be the first to run after a sleep.
-      if (awake.beat()) running.woke();
+      if (awake.beat()) woke();
       during(running.look);
     });
   };
   return {
     look,
     waking: (): Promise<void> | undefined => {
-      if (awake.beat()) running.woke();
+      if (awake.beat()) woke();
       if (!running.isWaking()) return undefined;
       look();
       // That look is in the line already, so it comes before whoever waits for this.
@@ -103,7 +112,7 @@ const looking = (
     },
     beat: () => {
       if (awake.beat()) {
-        running.woke();
+        woke();
         look();
       } else if (running.isTakenUp()) {
         awake.up();
@@ -129,6 +138,20 @@ const poking =
     });
   };
 
+// Looks after all that could let something go on. Gives what ends that.
+const watching = (
+  { store, attachments, members }: BoxSessionsOptions,
+  look: () => void,
+): (() => void) => {
+  // A message may have waited for that file.
+  const all = [store.watch(look), attachments.watch(look)];
+  // Somebody who was in doubt may be believed now.
+  members.watch(look);
+  return () => {
+    for (const stop of all) stop();
+  };
+};
+
 // The one place where the sessions of this box are started and ended.
 export const boxSessions = (options: BoxSessionsOptions): BoxSessions => {
   const { self, store, members, warn, awake, ...parts } = options;
@@ -148,30 +171,29 @@ export const boxSessions = (options: BoxSessionsOptions): BoxSessions => {
     },
     awake,
   );
-  const { look, beat, waking } = looking(awake, running, troubles);
+  const accounts = new AccountLooks({ ...options, box: self, log: store, trouble: troubles.say });
+  const { look, beat, waking } = looking(awake, running, troubles, accounts.ask);
   wakes.waking = waking;
-  // A message may have waited for that file.
-  const unwatch = [store.watch(look), parts.attachments.watch(look)];
-  // Somebody who was in doubt may be believed now.
-  members.watch(look);
+  const unwatch = watching(options, look);
   look();
   // Never rejects.
   const renew = (): void => void running.renewHistories();
   renew();
   const endChecks = checkAgents({ agents: parts.agents, env: parts.signIn().env, warn });
   // After the check has begun, as it waits for that.
-  const endLooks = accountsAtStart({ ...parts, box: self, log: store, trouble: troubles.say });
+  accounts.tick();
   const stopClocks = clocks([
     [beat, betweenBeats],
+    [accounts.tick, betweenBeats],
     [look, minute],
     [renew, betweenRenewals],
   ]);
   const end = async (): Promise<void> => {
-    for (const stop of unwatch) stop();
+    unwatch();
     stopClocks();
     // Or one that hangs would be waited for, and whoever ends fluxd may not wait that long.
     for (const here of parts.agents.values()) here?.agent.close();
-    const looked = endLooks();
+    const looked = accounts.close();
     // In the same go as the sessions, or what this ends would count as failed.
     parts.repos.close();
     // The sessions first, so that none goes on while a check is waited for.

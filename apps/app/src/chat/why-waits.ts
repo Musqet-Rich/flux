@@ -76,7 +76,8 @@ const reasons: ReadonlyMap<string, Reason> = new Map<string, Reason>([
   [
     'no_answer',
     (name, _, agent) => ({
-      text: `${agent} on ${name} does not say which account it uses, so nothing is sent.`,
+      text: `${agent} on ${name} does not say which account it uses, so nothing is sent. Look again in a moment. If that does not help, its sign-in may have ended, or cannot be read. Then sign in on that computer itself, in its own terminal:`,
+      command: 'claude auth login',
       goOn: lookAgain,
     }),
   ],

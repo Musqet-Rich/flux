@@ -29,6 +29,7 @@ export const runUpdating = ({ box, agent, now, fault, updating, went }: ToRun): 
     reposFolder: folder,
     features: [],
     live: () => {},
+    hasApp: () => false,
     ...besideLog(folder, now),
     awake: awakeClock(folder, now, undefined, { version, commit: null }, went),
     github: handGithub(),

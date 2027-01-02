@@ -34,6 +34,7 @@ const running = async (
     reposFolder: folder,
     features: [],
     live: () => {},
+    hasApp: () => false,
     ...besideLog(folder),
     github,
     now: () => 1000,

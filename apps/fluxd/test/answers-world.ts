@@ -20,6 +20,7 @@ export interface AnswersWorld {
   file: string;
   answers: Answers;
   attachments: ReturnType<typeof besideLog>['attachments'];
+  accountWishes: ReturnType<typeof besideLog>['accountWishes'];
   // What is known of the other boxes.
   others: ReturnType<typeof besideLog>['others'];
   warnings: string[];
@@ -86,6 +87,7 @@ export const answersWorld = async (repos: Partial<Repos> = {}): Promise<AnswersW
     file,
     answers,
     attachments: beside.attachments,
+    accountWishes: beside.accountWishes,
     others: beside.others,
     warnings,
     session,

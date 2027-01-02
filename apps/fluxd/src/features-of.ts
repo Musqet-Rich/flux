@@ -1,4 +1,10 @@
-import { attachmentLimits, folderFiles, signInAsks, terminalAsks } from '@flux/protocol';
+import {
+  accountAsks,
+  attachmentLimits,
+  folderFiles,
+  signInAsks,
+  terminalAsks,
+} from '@flux/protocol';
 
 import type { Members } from './members/members.ts';
 import { typeOf } from './members/type-of.ts';
@@ -16,6 +22,7 @@ const all: readonly string[] = [
   'changes',
   'files',
   folderFiles.shared,
+  accountAsks.name,
   // It calls other boxes and says which are awake.
   'boxes',
 ];

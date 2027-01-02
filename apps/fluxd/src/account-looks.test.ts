@@ -18,7 +18,7 @@ const full = (): never => {
   throw new DiskFullError(new Error('made up'));
 };
 
-test('a box looks once at its start, starts no turn, and has it in the log', async () => {
+test('a box looks at its start, starts no turn, and has it in the log', async () => {
   const { store, run, opened } = await sessionsWorld();
   const { watched, starts } = watchedAgent(scripted);
   const signIn = vi.fn<Agent['signIn']>(() => found);

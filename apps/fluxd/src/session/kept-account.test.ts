@@ -106,6 +106,16 @@ test('nor is it kept once it was signed out', async () => {
   expect(box.bodies('note', session).at(-1)?.text).toContain(WORK);
 });
 
+test('but it is, if only another account has taken its place on the box', async () => {
+  const { box, session, running } = await working(idOf(other));
+  const account = idOf(subscription);
+  const gone = { account, signedIn: false, outUntil: 0, readAt: 0 };
+  box.store.append([{ kind: 'account.state', body: gone }]);
+  box.sessions.look();
+  expect(running()).toBe(1);
+  expect(box.state(session)?.background).toHaveLength(1);
+});
+
 test('a third account that is signed in by now is asked about, and nothing is sent', async () => {
   const { box, session, finds, running } = await working();
   finds(api);

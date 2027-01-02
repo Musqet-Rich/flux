@@ -11,6 +11,11 @@ export const claudeSignIn = async (
     findSignIns(place, ask.box),
     signInStatus(place, ask),
   ]);
-  const { account } = status;
-  return { pays: whoPays(others, status), ...(account && { account }), others };
+  const { account, isUnsure } = status;
+  return {
+    pays: whoPays(others, status),
+    ...(account && { account }),
+    ...(isUnsure && { isUnsure }),
+    others,
+  };
 };

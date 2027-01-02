@@ -23,6 +23,8 @@ interface Options {
   isRoomy?: boolean;
   isTouch?: boolean;
   isVisible?: boolean;
+  // The same while it changes.
+  shown?: Watched<boolean>;
   // What this device has kept of the setting for a send.
   lastMode?: string | null;
   // Whether the settings are open.
@@ -102,6 +104,7 @@ export const drawPage = (
     isRoomy = false,
     isTouch = isPhone,
     isVisible = true,
+    shown = fixed(isVisible),
     lastMode = null,
     settings,
     isDetails,
@@ -121,7 +124,7 @@ export const drawPage = (
       isPhone: phone,
       isRoomy: fixed(isRoomy),
       isTouch: fixed(isTouch),
-      isVisible: fixed(isVisible),
+      isVisible: shown,
       visible: fixed(null),
       lastMode: { now: () => lastMode, set: none },
       ...device,

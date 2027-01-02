@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { BOX } from '../../test/box-log.ts';
 import { payingBox, waits } from '../../test/paying-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
-import { accountAtStart } from './account-at-start.ts';
+import { accountNow } from './account-now.ts';
 
 const other = {
   ...signIns.subscription,
@@ -15,7 +15,8 @@ test('another account than the one found at the start is asked about once, befor
   const { box, watched, starts, finds } = await payingBox(signIns.subscription);
   const parts = { log: box.store, box: BOX, now: () => 1000, reposFolder: '/' };
   const here = { agent: watched, ownModel: 'large' };
-  box.store.append(await accountAtStart(here, { ...parts, signIn: () => ({ env: {} }) }));
+  const { entries } = await accountNow(here, { ...parts, signIn: () => ({ env: {} }) });
+  box.store.append(entries);
   finds(other);
   const { session } = box.open('one');
   await waits(box, session, 'other_account');

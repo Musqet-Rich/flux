@@ -47,8 +47,9 @@ export const sessionsWorld = async (): Promise<SessionsWorld> => {
         reposFolder: folder,
         features: [],
         live: () => {},
-        ...besideLog(folder),
+        ...besideLog(folder, options.now),
         isPaused: () => false,
+        hasApp: () => false,
         cutsAt: () => {},
         now: () => 1000,
         warn: (sentence) => {

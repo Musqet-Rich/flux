@@ -37,6 +37,7 @@ export interface ConnectionOptions {
 }
 
 type Read =
+  | 'account.look'
   | 'search'
   | 'session.cost'
   | 'box.repos'
