@@ -1,17 +1,18 @@
-import { lstat, mkdir, realpath, rm } from 'node:fs/promises';
+import { lstat, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import type { AboutRepo } from './about-repo.ts';
 import type { Git, GitRun } from './open-git.ts';
-import type { StartPoint } from './ask-remote.ts';
 import { gitRecord } from './git-record.ts';
 import { startPoint } from './start-point.ts';
+import { unfinished } from './unfinished.ts';
 import { whyGitFailed } from './why-git-failed.ts';
 import { worktreeBranch } from './worktree-branch.ts';
 import { type LockParts, worktreeLock } from './worktree-lock.ts';
 
 export interface WorktreeAsk {
-  // Where it is to be. What is there is a try that was not finished, and goes.
+  // Where it is to be, under a name that `pathOf` gives. If something is there, that stays, and it gets the
+  // next number that is free.
   readonly path: string;
   readonly repo: AboutRepo;
   readonly branch: string | undefined;
@@ -31,19 +32,11 @@ export interface Worktree {
 const checkout: GitRun = { within: 10 * 60_000 };
 const tooLong = 'It took more than ten minutes to write the files.';
 
-// Takes away what an unfinished try has left. Other worktrees whose folder cannot be seen now, as
-// their disk is not there, are not forgotten with it.
-const clear = async ({ git, places }: LockParts, { path, repo }: WorktreeAsk): Promise<void> => {
-  await rm(path, { recursive: true, force: true, maxRetries: 3 });
-  await git.run(repo.folder, ['worktree', 'remove', '--force', '--force', path]);
-  // So git has one that it was about to forget, if that was cut short.
-  const lost = places.nowhere(await realpath(places.top), path);
-  await git.run(repo.folder, ['worktree', 'remove', '--force', '--force', lost]);
-  // It was about the one before.
-  places.notes.drop(path);
-};
-
-const add = async (git: Git, ask: WorktreeAsk, { branch, commit }: StartPoint): Promise<string> => {
+const add = async (
+  git: Git,
+  ask: WorktreeAsk,
+  { branch, commit }: Awaited<ReturnType<typeof startPoint>>,
+): Promise<string> => {
   const { path, repo, tag, mark = {} } = ask;
   const { folder } = repo;
   const wanted = ask.branch === undefined ? undefined : branch;
@@ -87,11 +80,19 @@ const onSubmodules = async (path: string): Promise<string> => {
     : '';
 };
 
-// Makes a worktree of a repo on this box. Neither the main checkout nor another worktree changes.
-// Rejects with RepoError, and then its folder is gone. A branch that was made or moved ahead for it can
+const besideOf = ({ isThere }: LockParts['places'], path: string, folder: string): string =>
+  folder !== path && isThere(path)
+    ? ` There was something at ${path} already, where it was to be. That stays there as it is.`
+    : '';
+
+// Makes a worktree of a repo on this box. Neither the main checkout nor another worktree changes. It is made
+// beside its place, under a name that only fluxd gives, and moved there once it is whole. So nothing at the
+// place itself is ever deleted: somebody may have put a folder back there. `open-git.ts` has hooks turned
+// off, so none gets to see the other name. A filter such as that of Git LFS runs in the folder while it has it.
+// Rejects with RepoError, and then its folder is gone, or goes with the next one in this repo. A branch that was made or moved ahead for it can
 // stay, and the next try uses that.
 export const makeWorktree = async (its: LockParts, ask: WorktreeAsk): Promise<Worktree> => {
-  const { git, inTurn } = its;
+  const { git, places, inTurn } = its;
   const { path, repo, branch, mark, fetchWithin } = ask;
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const start = await startPoint(git, {
@@ -100,15 +101,20 @@ export const makeWorktree = async (its: LockParts, ask: WorktreeAsk): Promise<Wo
     ...(mark && { mark }),
     ...(fetchWithin !== undefined && { within: fetchWithin }),
   });
-  return inTurn(await gitRecord.commonIn(git, repo.folder), async () => {
-    await clear(its, ask);
+  const common = await gitRecord.commonIn(git, repo.folder);
+  return inTurn(common, async () => {
+    // Their branches are free then. If it cannot be done, that is no reason not to make this one.
+    await worktreeLock.forgetEarlier(its, common, path);
+    await unfinished.sweep(its, common).catch(() => {});
+    const making = places.makingFor(path);
     try {
-      const own = await add(git, ask, start);
-      await worktreeLock.put(its, path);
-      const text = textOf(ask, own, start.branch) + (await onSubmodules(path));
-      return { folder: path, repo, branch: own, text };
+      const own = await add(git, { ...ask, path: making }, start);
+      const more = await onSubmodules(making);
+      const folder = await worktreeLock.place(its, making, path);
+      const text = textOf(ask, own, start.branch) + more + besideOf(places, path, folder);
+      return { folder, repo, branch: own, text };
     } catch (error) {
-      await clear(its, ask).catch(() => {});
+      await unfinished.undo(its, making).catch(() => {});
       throw error;
     }
   });

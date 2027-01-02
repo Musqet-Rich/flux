@@ -17,39 +17,49 @@ interface Left extends GitWorld {
   session: string;
 }
 
-// What a fluxd leaves that was killed at some step, as it does each only after the one before.
-const steps: [string, (left: Left) => void | Promise<unknown>][] = [
-  ['before it did anything', () => {}],
+// What a fluxd leaves that was killed at some step, as it does each only after the one before, and how
+// many checkouts there are once the next one has made up for it.
+const steps: [string, number, (left: Left) => void | Promise<unknown>][] = [
+  ['before it did anything', 2, () => {}],
   [
     'in the middle of the clone',
+    2,
     ({ top, git }) => {
       git(top, 'init', '--quiet', `.fluxd-clone-${BOX}-11111111-2222-4333-8444-555555555555`);
     },
   ],
   [
     'after the clone',
+    2,
     (left) => {
       personsClone(left, left.web);
     },
   ],
   [
     'in the middle of the worktree',
+    2,
     (left) => {
       const { data, session } = left;
       const main = personsClone(left, left.web);
-      const folder = join(data, 'worktrees', `${session}-1`);
+      const folder = join(
+        data,
+        'worktrees',
+        `.making-${session}-11111111-2222-4333-8444-555555555555`,
+      );
       mkdirSync(join(data, 'worktrees'));
-      left.git(main, 'worktree', 'add', '--quiet', '--no-checkout', '--lock', folder);
+      left.git(main, 'worktree', 'add', '--quiet', '--detach', '--lock', folder);
       writeFileSync(join(folder, 'half'), 'half');
     },
   ],
   [
     'before it was written that all is done',
+    // Nobody knows whose the whole one is that it left: it stays.
+    3,
     ({ open, web, session }) => open().worktree(wanted(web.name, { session })),
   ],
 ];
 
-test.each(steps)('one that was killed %s is made up for by the next', async (_, leave) => {
+test.each(steps)('one that was killed %s is made up for by the next', async (_, count, leave) => {
   const world = await gitWorld();
   const web = world.filled('team/web');
   const { repos, asked, failed } = handRepos();
@@ -70,9 +80,9 @@ test.each(steps)('one that was killed %s is made up for by the next', async (_, 
   expect(world.git(folder, 'rev-parse', String(state?.branch))).toBe(commit);
   expect(world.git(folder, 'status', '--porcelain')).toBe('');
   expect(state?.repo).toEqual({ remote: web.name, box: null, folder: null });
-  // One clone, and in it one worktree beside the main checkout.
+  // One clone, and nothing half made in it.
   const main = join(world.top, 'web');
-  expect(world.git(main, 'worktree', 'list').split('\n')).toHaveLength(2);
+  expect(world.git(main, 'worktree', 'list').split('\n')).toHaveLength(count);
   expect((await world.open().list()).repos).toHaveLength(1);
   expect(next.bodies('msg.agent', session)).toHaveLength(1);
 });

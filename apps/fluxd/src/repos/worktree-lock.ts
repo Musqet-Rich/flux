@@ -1,11 +1,14 @@
+import { renameSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
+import { errorCode } from '../error-code.ts';
 import { gitRecord } from './git-record.ts';
 import { inBatches } from './in-batches.ts';
 import type { InTurn } from './in-turn.ts';
 import type { Git } from './open-git.ts';
 import type { OwnWorktrees } from './own-worktrees.ts';
+import { RepoError } from './repo-error.ts';
 
 // git shows it to whoever tries to remove or move one. A later fluxd knows its own locks by it, so it stays
 // as it is.
@@ -51,6 +54,9 @@ const recordOf = async (
   return hasMoved ? record : undefined;
 };
 
+const lockAt = (parts: LockParts, own: string, at: string): ReturnType<typeof ask> =>
+  ask(parts, own, 'worktree', 'lock', '--reason', reason, '--', at);
+
 const putIn = async (parts: LockParts, folder: string): Promise<Answered> => {
   const { places } = parts;
   const place = await realpath(
@@ -65,12 +71,12 @@ const putIn = async (parts: LockParts, folder: string): Promise<Answered> => {
   if (!record) return true;
   let { at } = record;
   if (basename(at) !== basename(folder)) {
-    // A fluxd was about to have git forget it, and it is back.
+    // It was just made and has its place now, or a fluxd was about to have git forget it and it is back.
     await gitRecord.lead(own, place);
     at = place;
   }
   if (record.lock === undefined) {
-    const locked = await ask(parts, own, 'worktree', 'lock', '--reason', reason, '--', at);
+    const locked = await lockAt(parts, own, at);
     if (!locked.isDone) return locked.isAnswered;
   } else if (record.lock !== reason) return true;
   places.notes.write(folder, { own, at, stamp, top: places.notes.top() });
@@ -119,29 +125,58 @@ const atOnce = 4;
 
 // One after the other in one repo, until it gives no answer: then the rest waits for the next fluxd. So a
 // drive that hangs keeps neither other repos waiting, nor for long whoever wants a new worktree in this one.
-const inRepo = async (
-  parts: LockParts,
-  common: string,
-  steps: readonly (() => Promise<Answered>)[],
-): Promise<void> => {
+const untilLate = async (steps: readonly (() => Promise<Answered>)[]): Promise<void> => {
   const [step, ...more] = steps;
   if (!step) return;
-  if (await neverRejects(parts.inTurn(common, step))) await inRepo(parts, common, more);
+  if (await neverRejects(step())) await untilLate(more);
+};
+
+const inRepo = (
+  { inTurn }: LockParts,
+  common: string,
+  steps: readonly (() => Promise<Answered>)[],
+): Promise<void> => untilLate(steps.map((step) => () => inTurn(common, step)));
+
+const giveItsPlace = (places: OwnWorktrees, made: string, path: string): string => {
+  // To rename a folder replaces an empty one without a word. So fluxd looks right before it, and does nothing
+  // else in between. Another program still could, and would lose no more than the empty folder it made.
+  const folder = places.freeFor(path);
+  try {
+    renameSync(made, folder);
+  } catch (error) {
+    throw new RepoError(
+      `The new worktree could not be put in its place (${errorCode(error) ?? 'unknown'}). See whether fluxd may write in ${places.top} on this box.`,
+    );
+  }
+  return folder;
 };
 
 export const worktreeLock = {
+  isOurs: (lock: string | undefined): boolean => lock === reason,
+
   // Whether somebody else has locked the worktree of which git keeps this.
   isByOther: async (own: string): Promise<boolean> => {
     const lock = await gitRecord.lockOf(own);
     return lock !== undefined && lock !== reason;
   },
 
-  // Locks a worktree that is there, so that git does not forget it while its folder cannot be seen, such as
-  // when another tool runs `git worktree prune`. One that somebody else has locked stays as it is. Never
-  // rejects: one that could not be locked works all the same, and the next fluxd tries again. For whoever has
-  // the turn in its repo.
-  put: async (parts: LockParts, folder: string): Promise<void> => {
-    await neverRejects(putIn(parts, folder));
+  // Gives a worktree that was just made its place, in one go, and has git know and lock it there. It is
+  // locked before, so that git does not forget it in between if another tool runs `git worktree prune`.
+  // Rejects with RepoError if it cannot have its place, and never after that: one that could not be locked works all the same, and the next fluxd tries
+  // again. For whoever has the turn in its repo.
+  place: async (parts: LockParts, made: string, path: string): Promise<string> => {
+    const { places } = parts;
+    const link = await gitRecord.link(made);
+    if (link) await lockAt(parts, link.own, made);
+    const folder = giveItsPlace(places, made, path);
+    await neverRejects(
+      (async () => {
+        // So it can be forgotten even if all else here fails.
+        if (link) places.notes.begin(folder, link.own);
+        return putIn(parts, folder);
+      })(),
+    );
+    return folder;
   },
 
   // Has git forget a worktree whose folder is gone, so that its branch is free for others. Only our own lock
@@ -150,6 +185,17 @@ export const worktreeLock = {
   // done now is tried again by the next fluxd.
   forget: async (parts: LockParts, own: string, folder: string): Promise<void> => {
     await inRepo(parts, gitRecord.commonOf(own), [() => forgetIn(parts, own, folder)]);
+  },
+
+  // The same for all earlier ones of the session of this folder in one repo, for whoever has the turn there.
+  forgetEarlier: async (parts: LockParts, common: string, folder: string): Promise<void> => {
+    const { notes, notedLike } = parts.places;
+    const steps = notedLike(folder).flatMap((was) => {
+      const own = notes.of(was)?.own;
+      const isHere = own !== undefined && gitRecord.isSame(gitRecord.commonOf(own), common);
+      return isHere ? [() => forgetIn(parts, own, was)] : [];
+    });
+    await untilLate(steps);
   },
 
   // The same for one that somebody has deleted by hand, if its note says where the repo is.
