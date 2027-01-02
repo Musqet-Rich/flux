@@ -2,8 +2,9 @@ import { ids } from '@flux/protocol';
 
 import { settingOf } from '../session/setting-of.ts';
 import { openLimit } from '../team/open-limit.ts';
-import { type AccountNotice, accountNotice, type AccountNoticeOptions } from './account-notice.ts';
+import { type AccountNotice, accountNotice } from './account-notice.ts';
 import { isQuiet } from './is-quiet.ts';
+import { type EndsOptions, signInEnds } from './sign-in-ends.ts';
 
 // Under which name the file keeps each. No session is called so.
 const about = {
@@ -22,16 +23,18 @@ const about = {
 const isKey = (key: string): key is keyof typeof about => Object.hasOwn(about, key);
 
 // What the operator should know of the box as a whole: once each time that it begins (3-security, 3.8).
-export const boxNotices = (options: AccountNoticeOptions): AccountNotice => {
+export const boxNotices = (options: EndsOptions): AccountNotice => {
   const { self, store, file, now } = options;
   const ofAccount = accountNotice(options);
+  const ofSignIn = signInEnds(options);
+  const both = [ofAccount, ofSignIn];
   const sinceOf = (key: keyof typeof about): number | undefined =>
     store.values('box.info').find(({ log }) => ids.boxOf(log) === self)?.body[about[key].field] ??
     undefined;
   return {
-    ...ofAccount,
+    isTold: ofAccount.isTold,
     see: (sessions) => {
-      ofAccount.see(sessions);
+      for (const one of both) one.see(sessions);
       for (const key of Object.keys(about).filter((one) => isKey(one))) {
         const since = sinceOf(key);
         if (since === undefined || file.reason(key) === String(since)) continue;
@@ -40,12 +43,21 @@ export const boxNotices = (options: AccountNoticeOptions): AccountNotice => {
     },
     judge: (one) => {
       const { session: key, since } = one;
-      if (!isKey(key)) return ofAccount.judge(one);
+      if (!isKey(key)) return ofAccount.judge(one) ?? ofSignIn.judge(one);
       const setting = settingOf(store, { sort: 'notifications' });
       if (setting?.['needs-you'] !== true || sinceOf(key) !== since) return 'nothing';
       if (isQuiet(setting, now())) return 'wait';
       const { title, text } = about[key];
       return { title, text, tag: key };
+    },
+    forget: (one) => {
+      for (const { forget } of both) forget(one);
+    },
+    came: (one) => {
+      for (const { came } of both) came(one);
+    },
+    dropped: (one) => {
+      for (const { dropped } of both) dropped(one);
     },
   };
 };

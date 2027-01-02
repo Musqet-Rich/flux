@@ -18,7 +18,8 @@ const sorts = [
   {
     sort: 'work-stops',
     label: 'Work stops on a box',
-    about: 'Its account is used up or signed out, or its payment was refused.',
+    about:
+      'Its account is used up or signed out, or its payment was refused. Also once a day in the 7 days before its sign-in ends.',
   },
   {
     sort: 'done',

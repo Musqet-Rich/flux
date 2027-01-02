@@ -40,7 +40,7 @@ const minute = 60_000;
 export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions): PushDesk => {
   const { file, targets, now } = options;
   const trouble = oneTrouble(store, file);
-  const ofBox = boxNotices({ self, store, file, now });
+  const ofBox = boxNotices({ self, store, file, now, targets });
   const sender = pushSender({ ...options, came: ofBox.came });
   const rings = stuckRings({ store, patience, trouble, isTold: ofBox.isTold });
   const said = saidPushes.from({ self, store, file, now });

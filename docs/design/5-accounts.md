@@ -76,7 +76,13 @@ A box that joins adds an `account` entry for each account the network lacks. For
 
 If it fails in the terminal: nothing is offered in the app until `account.state` says signed in, and any step can be run again. At 3 there, an email or type other than the one asked for is refused, with both shown.
 
-**When a sign-in ends.** Claude tells the end date from the moment of signing in, in `claude auth status` and on every result **[proved on a stand-in]**. The real end can be up to 3 days earlier **[read, not tested]**, so `account.state` holds that earlier date. Using Claude does not move it; only a new sign-in does **[read, not tested]**. The operator gets a notice 7 days before it, then one a day. They sign in again from the app, or for an API account with the command that the notice shows. A Console key has no end. After the end the account is signed out, as in 3.3.
+**When a sign-in ends.** Claude tells the end date from the moment of signing in, in `claude auth status` and on every result **[proved on a stand-in]**. The real end can be up to 3 days earlier **[read, not tested]**, so `account.state` holds that earlier date. Using Claude does not move it; only a new sign-in does **[read, not tested]**. The operator gets a notification 7 days before that date, then one a day, until somebody has signed in again or the date is over. They sign in again from the app, or in a terminal on the box. A Console key has no end, and if none is known there is no notification. After the end the account is signed out, as in 3.3.
+
+- It is for the accounts that the box works with: current, next, and the one in use as long as no other is picked that is signed in. Two that end are one notification, and the time in it is that of the first.
+- It says which account by its name, or "an account" if it has none, never by its id. It says which box and when, and "Sign in again on the box's page". No other notification that Flux words itself names an account (3-security, 3.8).
+- A day is 24 hours from when a phone got the last one, also over a restart or a sleep, and what was slept through is not made up for. If the clock was put back, the 24 hours begin anew. While no phone is signed up no day counts.
+- It has the switch `work-stops`, and waits for quiet hours to end, as the notification of 3.3. Once the date is over, or the account is signed out, only that one is left: when work stops for it.
+- The end that counts is the one in `account.state`, so that has to be the end in the folder that the box uses for the account.
 
 ### 3.2 Changing account by choice
 
