@@ -5,6 +5,7 @@ import { asideFolders } from '../aside/aside-folders.ts';
 import { moveMark } from '../aside/move-mark.ts';
 import { dataFolder } from '../data-folder.ts';
 import { openDataFolder } from '../open-data-folder.ts';
+import { unitFile } from '../service/unit-file.ts';
 
 // The commands for the data folder itself. Unlike the others they are done here and not by the fluxd
 // that runs, as none may run on the folder.
@@ -46,14 +47,14 @@ const show = (folder: string): string => {
   ].join('');
 };
 
-// launchd starts a service again that was only stopped.
+// Whoever has the service starts it again if it was only stopped. On Linux not everybody has one.
 const wayBackOf = (
-  { env, platform }: Pick<AtTerminal, 'env' | 'platform'>,
+  { env, home, platform }: Pick<AtTerminal, 'env' | 'home' | 'platform'>,
   folder: string,
 ): string =>
   [
     'To go back, stop fluxd and type: fluxd data back',
-    ...(platform === 'darwin'
+    ...(platform === 'darwin' || existsSync(unitFile.pathIn(home))
       ? [
           'If it runs as a service, type these instead, one after the other:',
           '  fluxd service remove',
@@ -104,7 +105,7 @@ const run = (
   const folder = openDataFolder(env, home, warn, command.type === 'back');
   print(
     command.type === 'aside'
-      ? setAside(folder, wasMoving, wayBackOf({ env, platform }, folder))
+      ? setAside(folder, wasMoving, wayBackOf({ env, home, platform }, folder))
       : putBack(folder, command.name),
   );
 };

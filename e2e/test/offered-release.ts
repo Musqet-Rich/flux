@@ -36,13 +36,15 @@ const type = async (script: string, env: NodeJS.ProcessEnv): ReturnType<OfferedR
 };
 
 // A signed release of fluxd as it is now, under this version, at an address of this computer. `folder` is
-// an empty one. Its fluxd and its starter have the real launchctl.
+// an empty one. Its fluxd and its starter have the real launchctl, and find
+// systemd. `guard` stops on a machine that is not thrown away afterwards.
 export const offeredRelease = async (
   t: TestContext,
   version: string,
   folder: string,
+  guard = thrownAwayMac,
 ): Promise<OfferedRelease> => {
-  thrownAwayMac();
+  guard();
   const [fluxd, installer, starter] = await Promise.all([
     bundle('src/index.ts', version, join(folder, 'fluxd')),
     bundle('test/install-entry.ts', version, join(folder, 'installer')),

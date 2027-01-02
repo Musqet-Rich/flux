@@ -31,6 +31,8 @@ const isProject = (repo: string, home: string): boolean =>
 const whyNot = (folder: string, home: string): string | undefined => {
   if (!isAbsolute(folder)) return 'it depends on the folder one is in';
   const both = [folder, realOf(folder)];
+  // There fnm has a folder for each terminal window, on Linux.
+  if (both.some((one) => one.startsWith('/run/user/'))) return 'it goes when you log out';
   if (both.some((one) => one.split(sep).includes('node_modules'))) return 'it belongs to a project';
   const repos = both.map((one) => repoOf(one));
   const isInProject = repos.some((repo) => repo !== undefined && isProject(realOf(repo), home));

@@ -4,7 +4,8 @@ import { aside } from '../aside/aside.ts';
 import { asideFolders } from '../aside/aside-folders.ts';
 import { dataFormat } from '../aside/data-format.ts';
 import { moveMark } from '../aside/move-mark.ts';
-import { installedProgram } from '../service/installed-program.ts';
+import { type InstalledProgram, installedProgram } from '../service/installed-program.ts';
+import { aboutService } from './about-service.ts';
 import { dataOfProgram } from './data-of-program.ts';
 import { membersAside } from './members-aside.ts';
 
@@ -27,16 +28,11 @@ const listOf = async (path: string): Promise<string> => {
   }
 };
 
-// What becomes of the data once the operator goes back to this version, if anything does. The starter asks for
-// it ahead of the switch and prints it after that (`starter.sh`), so it is about the next start. Changes
-// nothing.
-export const aboutBack = async ({
-  env,
-  home,
-  file = import.meta.filename,
-  own = rcFormat,
-}: AboutBack): Promise<string> => {
-  const program = installedProgram(file);
+// What becomes of the data once the operator goes back to this version, if anything does.
+const ofData = async (
+  program: InstalledProgram | undefined,
+  { env, home, own = rcFormat }: AboutBack,
+): Promise<string> => {
   const folder = program && dataOfProgram(program, env, home);
   if (folder === undefined) return '';
   if (moveMark.isThere(folder)) {
@@ -50,4 +46,12 @@ export const aboutBack = async ({
   }
   if (dataFormat.read(folder) === undefined && asideFolders.all(folder).length === 0) return '';
   return `This version does NOT start on the data in ${folder}: that is of the later version, and nothing that this one can read was set aside from it. To begin as a new box, with that data kept beside it: fluxd data aside\n`;
+};
+
+// What there is to know for whoever goes back to this version: of the data, and of the service on Linux. The
+// starter asks for it ahead of the switch and prints it after that (`starter.sh`), so it is about the next
+// start. Changes nothing.
+export const aboutBack = async (at: AboutBack): Promise<string> => {
+  const program = installedProgram(at.file ?? import.meta.filename);
+  return `${await ofData(program, at)}${aboutService(program?.starter, at.home)}`;
 };

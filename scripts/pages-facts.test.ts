@@ -72,6 +72,8 @@ test('the places in the guide are those of the code', () => {
     ['The program', `\`${short(program)}\``],
     ['The command `fluxd`, a link to it', `\`${short(link)}\``],
     ['The service, on a Mac', `\`${short(serviceFile.pathIn(home))}\``],
+    // Held against the code in pages-linux.test.ts.
+    ['The service, on Linux', '`~/.config/systemd/user/me.fluxagent.fluxd.service`'],
     ['Your data', `\`${short(data)}\`, or the folder that \`FLUXD_DATA\` names`],
     ['What fluxd says as a service', `\`${outputFile.name}\` in the folder of your data`],
   ]);
@@ -177,8 +179,8 @@ test.each([
 // Nothing in the code says these, and without them work is lost, or a bad release goes out again.
 test.each([
   ['guide', 'type `sh install.sh --keep-box` or `sh install.sh --set-aside` instead'],
-  ['guide', 'On Linux you see `is installed.`'],
-  ['guide', 'On Linux press Ctrl-C where fluxd runs, type `fluxd data back`'],
+  ['guide', 'On Linux without systemd you see `is installed.`'],
+  ['guide', 'Without a service, press Ctrl-C where fluxd runs, type `fluxd data back`'],
   ['guide', '`export FLUXD_DATA=…` and `export FLUXD_REPOS=…`'],
   ['guide', 'No session shows the worktrees of a box that was set aside'],
   ['guide', 'type `git status`: it shows what has no commit'],

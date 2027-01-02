@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 
+import type { SystemdPrograms } from '../src/service/systemd-programs.ts';
 import type { ReleaseSource } from '../src/update/release-source.ts';
 import type { Ran } from './installed-fluxd.ts';
 import type { StandInReleases } from './stand-in-releases.ts';
@@ -11,6 +12,8 @@ export interface Typed {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly platform?: NodeJS.Platform;
   readonly uid?: number;
+  // Stand-ins for what systemd is asked with. Without them there is no systemd.
+  readonly systemd?: SystemdPrograms;
   readonly version?: string;
   // Another one than the installer of that home folder.
   readonly installer?: string;
@@ -53,7 +56,7 @@ export const installStarter =
   ({ top, home, temp, launchctl, version, github, path }: InstallerHere) =>
   (program: string, args: readonly string[], input: string | Buffer, how: Typed): Started => {
     const { source = github.source, keys = github.keys, platform = 'linux' } = how;
-    const { killAt, fullFrom, isCounted, isSpoilt, isReading, isWithoutPs, uid } = how;
+    const { killAt, fullFrom, isCounted, isSpoilt, isReading, isWithoutPs, uid, systemd } = how;
     const about = { version: how.version ?? version, source, keys, platform, launchctl };
     const given = JSON.stringify({
       ...about,
@@ -64,6 +67,7 @@ export const installStarter =
       isReading,
       isWithoutPs,
       uid,
+      systemd,
     });
     const child = spawn(program, args, {
       cwd: top,

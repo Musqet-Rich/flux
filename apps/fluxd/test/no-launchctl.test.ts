@@ -13,7 +13,7 @@ import { releasedFluxd } from './released-fluxd.ts';
 // That no fluxd of a test has the real launchctl. What is made is only read here, and nothing of it is started.
 // `installed-without-launchctl.test.ts` starts one.
 
-const { real, program, places, takenOutOf } = noLaunchctl;
+const { real, program, places, systemd, systemdPlace, takenOutOf } = noLaunchctl;
 const version = '3.0.0-rc.5';
 const pathOf = (file: string): string => join(import.meta.dirname, file);
 
@@ -28,6 +28,7 @@ test.each<[string, () => Promise<string>]>([
 ])('the %s does not have it', async (_, make) => {
   const text = await make();
   expect(text).not.toContain(real);
+  expect(text).not.toContain(systemd);
   expect(text).toContain(program);
 });
 
@@ -51,14 +52,15 @@ test('nor do the sources, in the process of the tests or in one of their own', (
 });
 
 const isSource = (name: string): boolean => name.includes('.') && !name.endsWith('.test.ts');
-const naming = (): string[] => {
+const naming = (what: string): string[] => {
   const cwd = pathOf('../src');
   return globSync('**/*.*', { cwd })
-    .filter((name) => isSource(name) && readFileSync(join(cwd, name), 'utf8').includes(real))
+    .filter((name) => isSource(name) && readFileSync(join(cwd, name), 'utf8').includes(what))
     .toSorted();
 };
 
 test('a module that names it is known, and a text without it is an error', () => {
-  expect(naming()).toEqual([...places, 'service/starter.sh'].toSorted());
+  expect(naming(real)).toEqual([...places, 'service/starter.sh'].toSorted());
+  expect(naming(systemd)).toEqual([systemdPlace]);
   expect(() => takenOutOf('launchctl')).toThrow('it does not name /bin/launchctl');
 });

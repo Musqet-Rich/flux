@@ -42,6 +42,8 @@ name: ci
 #                 beside-services-macos.test.ts), and what a person does with the first
 #                 candidates there (e2e/update-macos.test.ts). Refused elsewhere.
 #                 Triggers as check.
+#   service-linux the same service with the real systemd, on a Linux of GitHub's
+#                 (e2e/service-linux.test.ts). Refused elsewhere. Triggers as check.
 #
 # Releases have a workflow of their own, release.yml, which starts only at the tag of a candidate of
 # V3 and makes a draft. GitHub runs a tag's workflows from the tagged commit, so V2's never runs for
@@ -249,6 +251,31 @@ jobs:
       - name: Keep both off the public relays
         run: printf '%s rc.fluxagent.me fluxagent.me\n' 127.0.0.1 ::1 | sudo tee -a /etc/hosts
       - run: corepack pnpm run e2e:service
+
+  # systemd has services for a user too. Its part for the runner's user may not run there, as nobody logs in.
+  service-linux:
+    name: service (systemd on Linux)
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Enable corepack
+        run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: corepack pnpm install --frozen-lockfile
+      # fluxd's service is given no relay by a variable, so its name leads nowhere.
+      - name: Keep it off the public relay
+        run: printf '%s rc.fluxagent.me\n' 127.0.0.1 ::1 | sudo tee -a /etc/hosts
+      - name: Have the systemd of this user run, as after a login, without lingering
+        run: |
+          systemctl --version
+          sudo loginctl disable-linger "$(id -un)"
+          sudo systemctl start "user@$(id -u).service"
+      - run: corepack pnpm run e2e:service-linux
 
   # The e2e flow on Node 26 (see the check-node26 comment above): advisory
   # forward-compat coverage, the required "e2e" context stays the Node 24 job.

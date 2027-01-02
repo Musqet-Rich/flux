@@ -1,3 +1,4 @@
+import type { SystemdPrograms } from '../service/systemd-programs.ts';
 import type { FromElsewhere } from '../update/find-release.ts';
 
 // Only a test gives `source`, `limits` and other `keys`, by an entry of its own.
@@ -14,5 +15,7 @@ export interface ToInstallFluxd extends FromElsewhere {
   // The folder that the script made for this and takes away afterwards.
   readonly temp: string;
   readonly launchctl: string;
+  // Nothing if systemd does not run here.
+  readonly systemd?: SystemdPrograms | undefined;
   readonly print: (line: string) => void;
 }

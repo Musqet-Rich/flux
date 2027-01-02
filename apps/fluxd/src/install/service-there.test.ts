@@ -38,8 +38,14 @@ Then, to let in your browser: fluxd pair
   expect(again).toMatchObject({ code: 0, error: '' });
   expect(again.out).toContain('How it does: fluxd service status');
   service.end();
+});
+
+test('a service that has ended, or is of another fluxd, is not its own', async () => {
+  const world = await installWorld(installer);
+  world.refuse();
+  expect((await world.type(here)).code).toBe(1);
+  serviceLeft(world).end();
   expect(await refused(world, here)).toContain('fluxd service install');
-  // One of another fluxd is not its own.
   serviceLeft(world, {}, '/nowhere/fluxd');
   expect(await refused(world, here)).toContain('fluxd service install');
 });

@@ -32,6 +32,14 @@ test.each(['', '.', 'bin', './node_modules/.bin', '~/bin'])('leaves out %j', (pa
   expect(whyLeft(part)).toBe('it depends on the folder one is in');
 });
 
+test('leaves out what is gone after a logout, as what fnm has for each terminal window', () => {
+  const fnm = '/run/user/501/fnm_multishells/77_1/bin';
+  expect(servicePath(`${fnm}:/usr/bin:/run/users/bin`, home)).toEqual({
+    path: '/usr/bin:/run/users/bin',
+    left: [{ folder: fnm, why: 'it goes when you log out' }],
+  });
+});
+
 test('leaves out what is in a project, by whatever way it leads there', () => {
   folder('home/code/app/.git');
   const bin = folder('home/code/app/tools/bin');

@@ -13,10 +13,9 @@ import type { ToInstallFluxd } from './to-install.ts';
 // StartError if it stops before all of it is there.
 export const install = async (at: ToInstallFluxd): Promise<number> => {
   const { home, version, temp, print, keys } = at;
-  const hasService = at.platform === 'darwin';
   const ready = await lookFirst(at);
   if ('already' in ready) return sayThere(at, placesIn(home), ready.already);
-  const { places, env, box, word, isMend, keepLine, had } = ready;
+  const { places, env, box, word, isMend, keepLine, had, serviceFile } = ready;
   const older = isMend ? mayBeOlder(places, version, had) : undefined;
   if (older !== undefined) print(older);
 
@@ -30,7 +29,7 @@ export const install = async (at: ToInstallFluxd): Promise<number> => {
     release,
     loaded,
     keys,
-    hasService,
+    serviceFile,
     isAside,
     isMend,
     keepLine,

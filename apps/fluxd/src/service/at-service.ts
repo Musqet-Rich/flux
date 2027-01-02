@@ -1,4 +1,4 @@
-import type { Launchd } from './launchd.ts';
+import type { ServiceManager } from './service-manager.ts';
 
 // What the commands for the service have to do with.
 export interface AtService {
@@ -6,5 +6,6 @@ export interface AtService {
   readonly home: string;
   readonly print: (text: string) => void;
   readonly warn: (sentence: string) => void;
-  readonly launchd: Launchd;
+  // Or systemd on Linux, which is asked for the same.
+  readonly launchd: ServiceManager;
 }
