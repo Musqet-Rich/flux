@@ -61,6 +61,6 @@ const naming = (what: string): string[] => {
 
 test('a module that names it is known, and a text without it is an error', () => {
   expect(naming(real)).toEqual([...places, 'service/starter.sh'].toSorted());
-  expect(naming(systemd)).toEqual([systemdPlace]);
+  expect(naming(systemd)).toEqual(['service/starter.sh', systemdPlace]);
   expect(() => takenOutOf('launchctl')).toThrow('it does not name /bin/launchctl');
 });

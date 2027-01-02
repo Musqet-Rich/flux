@@ -147,11 +147,44 @@ start_of() {
   printf '%s' "${begun%_}"
 }
 
+# Whether the service is one of systemd, as on Linux, and not of launchd. systemd makes this folder when it
+# starts the computer. By this name a version knows that its starter does this (about-service.ts).
+has_systemd() {
+  [ -d /run/systemd/system ]
+}
+
+# Asks the systemd of this user. Not each shell has the variable by which it is found (ask-systemd.ts).
+ask_systemd() {
+  (
+    folder=/run/user/$(id -u)
+    if [ -d "$folder" ]; then
+      XDG_RUNTIME_DIR=$folder
+      export XDG_RUNTIME_DIR
+    fi
+    LC_ALL=C /bin/systemctl --user "$@" 2>/dev/null
+  )
+}
+
+# Sets `state` to what the system says of the service of this name. Fails if launchd has none, or if systemd
+# does not answer.
+read_state() {
+  if has_systemd; then
+    state=$(ask_systemd show "$label.service" --property=ActiveState,MainPID,FragmentPath)
+  else
+    state=$(/bin/launchctl print "gui/$(id -u)/$label" 2>/dev/null)
+  fi
+}
+
+# The process of the service by `state`. Nothing if it is down.
+state_pid() {
+  printf '%s\n' "$state" | sed -n -e '/^.pid = [0-9]*$/{s/^.pid = //p;q;}' -e '/^MainPID=[1-9]/{s/^MainPID=//p;q;}'
+}
+
 # For whoever finds the lock of process $1. Loading an update takes as long as the network needs, but it
-# ends with its fluxd. launchd starts that one again at once, and the way to do that is `service install`.
+# ends with its fluxd. The system starts that one again at once, and the way to do that is `service install`.
 refuse_busy() {
   busy='an update or another way back is under way, so nothing was changed. Loading an update can take up to 15 minutes. Wait for it, or'
-  if /bin/launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -Eq "^.pid = $1\$"; then
+  if read_state && [ "$(state_pid)" = "$1" ]; then
     fail "$busy start the service again, which ends the update: fluxd service install. Then type this again."
   fi
   fail "$busy stop fluxd first, then type this again."
@@ -355,23 +388,33 @@ write_new() {
 # There is one service for each user, and it may be that of another installed fluxd. Only its own is
 # asked to end, which is the one whose file names this very starter.
 is_own_file() {
+  if has_systemd; then
+    # As unit-file.ts writes it, which never changes.
+    escaped=$(printf '%s' "$program/fluxd" | sed 's/%/%%/g')
+    grep -Fxq "ExecStart=\"$escaped\" service run" "$its_file" 2>/dev/null
+    return
+  fi
   escaped=$(printf '%s' "$program/fluxd" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')
-  grep -Fq "<string>$escaped</string>" "$plist" 2>/dev/null
+  grep -Fq "<string>$escaped</string>" "$its_file" 2>/dev/null
 }
 
-# That file can also be left over from before another fluxd took its place. launchd says in `state` which
+# That file can also be left over from before another fluxd took its place. The system says in `state` which
 # file the service came from. If it does not, nothing speaks against it.
 is_from_file() {
-  from=$(printf '%s\n' "$state" | sed -n '/^.path = /{s///p;q;}')
+  from=$(printf '%s\n' "$state" | sed -n -e '/^.path = /{s///p;q;}' -e '/^FragmentPath=/{s///p;q;}')
   # shellcheck disable=SC3013
-  [ -z "$from" ] || [ "$from" = "$plist" ] || [ "$from" -ef "$plist" ]
+  [ -z "$from" ] || [ "$from" = "$its_file" ] || [ "$from" -ef "$its_file" ]
 }
 
-# Sets `whose` to `own`, `stopped` or `other`, and `state` to what launchd says of its own.
+# Sets `whose` to `own`, `stopped`, `other` or `unknown`, and `state` to what the system says of its own.
 look_at_service() {
-  plist=${HOME-}/Library/LaunchAgents/$label.plist service=gui/$(id -u)/$label whose=other
+  its_file=${HOME-}/Library/LaunchAgents/$label.plist whose=other
+  ! has_systemd || its_file=${HOME-}/.config/systemd/user/$label.service
   is_own_file || return 0
-  if ! state=$(/bin/launchctl print "$service" 2>/dev/null); then
+  if ! read_state; then
+    whose=stopped
+    ! has_systemd || whose=unknown
+  elif printf '%s\n' "$state" | grep -Eq '^ActiveState=(inactive|failed)$'; then
     whose=stopped
   elif is_from_file; then
     whose=own
@@ -383,7 +426,7 @@ runs_another() {
   [ -n "$current" ] || return 1
   look_at_service
   [ "$whose" = own ] || return 1
-  pid=$(printf '%s\n' "$state" | sed -n '/^.pid = [0-9]*$/{s/^.pid = //p;q;}')
+  pid=$(state_pid)
   [ -n "$pid" ] || return 1
   case $(ps -ww -o args= -p "$pid" 2>/dev/null) in
   *"$program/versions/$current/"*) return 1 ;;
@@ -392,25 +435,34 @@ runs_another() {
   return 1
 }
 
+# Has its own service start anew. systemd does not wait for that here, as it can take 30 seconds.
+end_service() {
+  if has_systemd; then
+    ask_systemd try-restart --no-block "$label.service"
+  else
+    /bin/launchctl kill SIGTERM "gui/$(id -u)/$label"
+  fi >/dev/null 2>&1
+}
+
 tell_service() {
   look_at_service
   case $whose in
-  other)
-    printf 'If a fluxd of this program runs, stop it and start it again.\n'
-    return
-    ;;
-  stopped)
-    printf 'The service is stopped. To start it: fluxd service install\n'
-    return
+  other) told='If a fluxd of this program runs, stop it and start it again.' ;;
+  stopped) told='The service is stopped. To start it: fluxd service install' ;;
+  unknown) told='systemd does not answer in this shell, so if the service runs, it still has the other version. Log in as this user itself, and then type: fluxd service install' ;;
+  own)
+    # One that is ending now is not started anew. It goes on by itself, unless somebody has stopped it. If it
+    # is down at this moment, there is nothing to end, and the system starts it again by itself.
+    if printf '%s\n' "$state" | grep -qx 'ActiveState=deactivating'; then
+      told='The service is ending at this moment. If it has not started again within a minute, type: fluxd service install'
+    elif end_service || [ -z "$(state_pid)" ]; then
+      told='The service goes on with it in a few seconds.'
+    else
+      told='The service could not be told to end, so it still runs the other version. To start it again: fluxd service install'
+    fi
     ;;
   esac
-  # If it is down at this moment, there is nothing to end, and launchd starts it again by itself.
-  if /bin/launchctl kill SIGTERM "$service" >/dev/null 2>&1 ||
-    ! printf '%s\n' "$state" | grep -Eq '^.pid = '; then
-    printf 'The service goes on with it in a few seconds.\n'
-    return
-  fi
-  printf 'The service could not be told to end, so it still runs the other version. To start it again: fluxd service install\n'
+  printf '%s\n' "$told"
 }
 
 read_in_force

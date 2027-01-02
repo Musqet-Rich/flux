@@ -34,7 +34,8 @@ export interface InstalledFluxd {
   // Runs the starter with no more than this environment and the home folder.
   readonly run: (env: Readonly<Record<string, string>>, ...args: readonly string[]) => Promise<Ran>;
   // The stand-in for launchctl, and what it was asked. In `launchd/` of the home folder, each line of the
-  // file `refuses` has it refuse one start, and with `no-kill` it passes on no signal.
+  // file `refuses` has it refuse one start, and with `no-kill` it passes on no signal. With the folder
+  // `systemd/runs` it is on Linux, and `systemd/program` is asked.
   readonly launchctl: string;
   readonly asked: () => string[];
 }
@@ -61,11 +62,14 @@ const script = (path: string, text: string): string => {
 const read = (path: string): string => readFileSync(path, 'utf8');
 
 // The starter, changed only in where it looks beside the PATH, so that it finds nothing of this machine
-// and never the real launchctl.
+// and never the real launchctl or systemd.
 export const changedStarter = (home: string, launchctl: string): string => {
   let text = read(source);
   for (const [path, instead] of [
     ['/bin/launchctl', `"${launchctl}"`],
+    ['/run/systemd/system', `"${home}/systemd/runs"`],
+    ['/run/user/', `"${home}/systemd/user/"`],
+    ['/bin/systemctl', `"${home}/systemd/program"`],
     ['/opt/homebrew/bin', `"${home}/homebrew"`],
     ['/usr/local/bin', `"${home}/local"`],
   ] as const) {
@@ -91,9 +95,12 @@ const runIn =
     return { code: child.exitCode, ...said };
   };
 
-// An installed fluxd in a temp folder: the starter, two versions and nothing else.
-export const installedFluxd = async (onFinished?: OnFinished): Promise<InstalledFluxd> => {
-  const home = join(realpathSync.native(await tempFolder(onFinished)), 'a home');
+// An installed fluxd in a temp folder: the starter, two versions and nothing else. `homeName`: of its home folder.
+export const installedFluxd = async (
+  onFinished?: OnFinished,
+  homeName = 'a home',
+): Promise<InstalledFluxd> => {
+  const home = join(realpathSync.native(await tempFolder(onFinished)), homeName);
   const program = join(home, 'programs', 'fluxd');
   const starter = join(program, 'fluxd');
   const launchd = join(home, 'launchd');

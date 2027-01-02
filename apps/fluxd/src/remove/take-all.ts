@@ -19,11 +19,14 @@ export const takeAll = async (
 ): Promise<Removed> => {
   const { places, lines, service, data, box } = ready;
   const { launchd } = at;
+  const hasEnded = service !== undefined && launchd !== undefined;
   const agents = await at.endAgents(box.boxes, async () => {
-    if (service !== undefined && launchd !== undefined) await endService(service, launchd);
+    if (hasEnded) await endService(service, launchd);
   });
   if (plan !== undefined) await refuseNotAsShown(at, ready, agents, plan);
   const dataTaken = plan && (await takeData(plan, at));
   const taken = takeProgram(places, data);
-  return { agents, data: dataTaken, ...taken, empty: takeFolders(places, lines, letGo) };
+  const empty = takeFolders(places, lines, letGo);
+  const stays = hasEnded ? launchd.stays?.() : undefined;
+  return { agents, data: dataTaken, ...taken, empty, stays };
 };

@@ -80,6 +80,24 @@ await test('systemd runs it, starts it again, and has it run without a login', a
   assert.ok(existsSync(join(installed.data, 'key')));
 });
 
+await test('the way back has a version that runs well end, and the one before start', async (t) => {
+  systemdHere.endAfter(t);
+  // As in a shell that is not that of a login.
+  const env = { ...process.env, XDG_RUNTIME_DIR: undefined };
+  const installed = await installFluxd(t, { folder: await emptyFolder(t), env }, guard);
+  succeeds(installed, 'service', 'install');
+  const pid = await pidOf(installed);
+  assert.doesNotMatch(await installed.output(), /starting fluxd 3\.0\.0-rc\.1\n/u);
+  assert.match(
+    succeeds(installed, 'update', '--back'),
+    /3\.0\.0-rc\.1 is in force again, in place of 3\.0\.0-rc\.2\.\nThe service goes on/u,
+  );
+  await pidOf(installed, pid);
+  assert.ok(!isThere(pid), 'it has ended');
+  assert.match(await installed.output(), /rc\.2\n[^]*starting fluxd 3\.0\.0-rc\.1\n/u);
+  succeeds(installed, 'service', 'remove');
+});
+
 // A command as this version does it, whichever is in force.
 const byVersion =
   ({ program, data }: Installed, version: string): Installed['fluxd'] =>
@@ -94,7 +112,8 @@ const byVersion =
 
 await test('systemd never gives up on one that ends at once, and says how it ended', async (t) => {
   systemdHere.endAfter(t);
-  const installed = await installFluxd(t, undefined, guard);
+  const folder = await oddFolder(await emptyFolder(t));
+  const installed = await installFluxd(t, { folder, env: process.env }, guard);
   succeeds(installed, 'service', 'install');
   const pid = await pidOf(installed);
   await installed.updateToBroken('3.0.0-rc.3');
@@ -110,5 +129,16 @@ await test('systemd never gives up on one that ends at once, and says how it end
     return said.includes('down at the moment') ? said : null;
   });
   assert.match(down, /systemd starts it again within seconds\. It ended the last time with 1\./u);
-  succeeds(before, 'service', 'remove');
+
+  // By the starter alone, and the service goes on with it.
+  assert.match(
+    succeeds(installed, 'update', '--back'),
+    /3\.0\.0-rc\.2 is in force again, in place of 3\.0\.0-rc\.3\.\nThe service goes on/u,
+  );
+  await pidOf(installed);
+  assert.match(await installed.output(), /rc\.3\n[^]*starting fluxd 3\.0\.0-rc\.2\n/u);
+  const again = installed.fluxd('update', '--back');
+  assert.equal(again.status, 1);
+  assert.match(again.said, /gone back to from 3\.0\.0-rc\.3 already, so nothing was changed/u);
+  succeeds(installed, 'service', 'remove');
 });
