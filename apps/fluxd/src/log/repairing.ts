@@ -30,6 +30,7 @@ interface Search {
 
 interface Desk extends Boxes {
   others: () => readonly string[];
+  cannotCopy: (box: string) => boolean;
   // By place, for what is damaged now.
   searches: Map<string, Search>;
   // Where to note the answer of each, by place: with the search in which it was asked. If all were
@@ -64,6 +65,10 @@ const ask = (desk: Desk, place: Place): void => {
   desk.line.ask(peer.id, { method: 'log.page', params: { log, after: seq - 1 } });
 };
 
+// One that copies nothing gives nothing, until it is updated. But what it wrote may be nowhere else.
+const isAwaited = (desk: Desk, box: string, log: string): boolean =>
+  isAskedFor(desk, box, log) && (ids.boxOf(log) === box || !desk.cannotCopy(box));
+
 // Whoever is removed before it answered may have had a good copy, and may have given it to a box that
 // had answered already. So then all are asked again.
 const look = (desk: Desk, place: Place): Search => {
@@ -71,7 +76,7 @@ const look = (desk: Desk, place: Place): Search => {
   const before = desk.searches.get(nameOf(place));
   const isStale = before?.awaited.some((box) => !others.includes(box)) === true;
   const without = isStale ? new Set<string>() : (before?.without ?? new Set<string>());
-  const awaited = others.filter((box) => isAskedFor(desk, box, place.log) && !without.has(box));
+  const awaited = others.filter((box) => isAwaited(desk, box, place.log) && !without.has(box));
   return { without, awaited };
 };
 
@@ -87,10 +92,14 @@ const giveUpOne = (desk: Desk, gaveUp: (log: string) => void): boolean => {
   return true;
 };
 
-export const repairing = (boxes: Boxes, others: () => readonly string[]): Repairing => {
+export const repairing = (
+  boxes: Boxes,
+  { others, cannotCopy }: Pick<Desk, 'others' | 'cannotCopy'>,
+): Repairing => {
   const desk: Desk = {
     ...boxes,
     others,
+    cannotCopy,
     searches: new Map(),
     asked: new WeakMap(),
     failed: new WeakMap(),

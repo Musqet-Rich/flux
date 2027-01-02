@@ -76,7 +76,7 @@ One number: `last`, the highest `seq` it holds. It holds everything below. The n
 
 A **hole** is a `seq` whose entry is gone on purpose. It is stored and passed on as "gone" and counts as held.
 
-An entry **damaged** on the disk is never passed on, and to its peers the box says that its copy ends before it. So it asks for the rest again, and a good copy from another box takes its place. It asks every other full box, and the box that wrote the log. When all of them have answered and none had one, the entry becomes a hole and is counted. **Not built yet:** that the box page says how many were lost, and, as boxes do not connect yet, that others are asked (stage 5).
+An entry **damaged** on the disk is never passed on, and to its peers the box says that its copy ends before it. So it asks for the rest again, and a good copy from another box takes its place. It asks every other full box, and the box that wrote the log. When all of them have answered and none had one, the entry becomes a hole and is counted. A box whose version copies nothing (3.2) is not waited for, unless it wrote the log. One that has not said hello since this box started is. **Not built yet:** that the box page says how many were lost.
 
 - It waits for one that is away and has not answered. An answer goes on counting while its box is away, and is asked for again when that box is back.
 - **If a box is removed before it answered, all the others are asked again.** It may have had a good copy and have given it to one that had answered already. A hole made then would never be put right, as a hole counts as held.
@@ -138,12 +138,14 @@ If it fails here: a failed save is forgotten completely, and the next try uses t
 2. Each asks for what it lacks: "log X after 1200", oldest entry first, in pages of up to 256 KB. One request per log at a time, from any peer that has it.
 3. New entries are sent as they are written.
 4. The receiver takes only the next number. Anything else is dropped and asked for again.
+5. It begins once the other box has said hello (2-messages-versions, 2.3), and only with one that has the feature `boxes`. The clock in that hello is noted before the first entry is taken. One without `boxes` is asked nothing and sent nothing, and goes on without the log of the others until it is updated. If there are two lines to one box, the questions go over one of them; when that one ends, all is asked again on the other.
+6. A disk that is full ends no line. What came is not stored, and is asked for again once a minute while the disk is full, and when a new day begins, as what a box may bring is counted by the day. It is also said and tried again a minute later if the disk fails in another way while nobody waits for an answer.
 
 If it fails here: whole entries that arrived before a cut are kept. A box gives up on silence, never on total time, or a slow link would never finish. After a crash or a drop, copying goes on from `last`.
 
 **[proved]** in 24 random runs with 650 breaks: nothing lost, doubled, changed or out of order, also through a third box that never met the first. All 200 MB took 3.7 s on one machine and 68 s at 5 MB/s with a 50 ms round trip. The real relay was not tested.
 
-**The wait.** It begins after a start or a wake, and with any new connection once the box has had none to another full box for 60 seconds. An app's connection begins it, since a removed app may be the first to call; a limited member's does not. Turns that are running go on; only after a wake are they paused.
+**The wait** (not built yet, stage 5). It begins after a start or a wake, and with any new connection once the box has had none to another full box for 60 seconds. An app's connection begins it, since a removed app may be the first to call; a limited member's does not. Turns that are running go on; only after a wake are they paused.
 
 1. The box exchanges only member records (3-security, 2.4). This ends when each full box it knows has done so or been reported away by the relay, **20 seconds at most from the first connection**. If no connection comes within 20 seconds of a start or wake, it goes on alone, and waits when one does come. A box with no other full boxes does not wait. A limited member cannot ask the relay, so it takes the full 20 seconds unless all have come.
 2. It then **catches up with every peer it reached during the wait,** not only the first. A peer that falls silent (2-messages-versions, 2.3) no longer counts. For a limited member, caught up means it has been given everything in 3-security, 3.5 by each full box it reached: each says "that is everything" (`give`, 2-messages-versions, 2.4). If it reached none, it goes on with what it has.
