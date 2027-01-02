@@ -62,7 +62,15 @@ export const doorOfBox = async (options: Partial<DoorWithDeskOptions> = {}): Pro
     await members.add({ key: who.key, type, name: undefined });
     return who;
   };
-  const atDoor = doorWithDesk({ self, own, members, warn, serve, ...options });
+  const atDoor = doorWithDesk({
+    self,
+    own,
+    members,
+    warn,
+    serve,
+    saidRemoved: () => {},
+    ...options,
+  });
   return { box, ...atDoor, path: join(folder, 'members.db'), served, warnings, warn, member };
 };
 

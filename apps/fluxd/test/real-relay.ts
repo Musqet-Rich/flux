@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { afterEach } from 'vitest';
 
-import type { RelayServer } from '../../relay/src/create-relay-server.ts';
+import type { RelayServer, RelayServerOptions } from '../../relay/src/create-relay-server.ts';
 import { createRelayServer } from '../../relay/src/create-relay-server.ts';
 import type { Person } from './people.ts';
 import type { Inbox } from './inbox.ts';
@@ -24,12 +24,14 @@ afterEach(async () => {
   await Promise.all(all.map((server) => server.close()));
 });
 
-// The relay itself, on a free port, or on the one that it had.
-export const realRelay = async (port = 0): Promise<RealRelay> => {
+export type RelayNumbers = NonNullable<RelayServerOptions['numbers']>;
+
+// The relay itself, on a free port, or on the one that it had. Its numbers are the real ones, but for those given.
+export const realRelay = async (port = 0, numbers: RelayNumbers = {}): Promise<RealRelay> => {
   const server = createRelayServer({
     appFolder: tmpdir(),
     trustProxy: false,
-    numbers: { goodbyeMs: 50 },
+    numbers: { goodbyeMs: 50, ...numbers },
   });
   running.add(server);
   const bound = await server.listen(port);

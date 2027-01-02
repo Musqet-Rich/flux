@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import { badRelay } from '../../test/bad-relay.ts';
 import { calledBox, high, low } from '../../test/called-box.ts';
@@ -15,15 +15,34 @@ test('it calls whatever the ids, the one with the lower id first', async () => {
   await sooner.callIn(1500);
   const { relay, callIn } = await calledBox(high);
   vi.advanceTimersByTime(1499);
-  // Whoever had called by now would be here before this one.
-  const later = new WebSocket(relay.url.href.replace('http', 'ws'));
-  later.addEventListener('open', () => {
-    later.send('{"later":true}');
-  });
-  expect(await (await relay.callers.next()).texts.next()).toEqual({ later: true });
-  later.close();
+  await relay.nobody();
   const caller = await callIn(1501);
   expect(await caller.texts.next()).toEqual({ v: 3, role: 'guest' });
+});
+
+test('whoever waits in the room of this box has half a second to come through before it is called', async () => {
+  // The soonest that chance allows.
+  vi.spyOn(crypto, 'getRandomValues').mockImplementation((values) => values);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const { relay, callIn } = await calledBox(low);
+  vi.advanceTimersByTime(499);
+  await relay.nobody();
+  expect(await (await callIn(1)).texts.next()).toEqual({ v: 3, role: 'guest' });
+});
+
+test('one that said that this box was removed is called again only after it has called itself', async () => {
+  const { other, line, relay, callIn } = await calledBox(low);
+  const caller = await callIn(1500);
+  other.saidRemoved();
+  caller.socket.terminate();
+  other.woke();
+  other.online();
+  vi.advanceTimersByTime(60_000);
+  await relay.nobody();
+  line('them').answering.gone();
+  expect((await callIn(1500)).path).toBe(caller.path);
 });
 
 test('it does not call a box that has called meanwhile', async () => {
@@ -159,4 +178,41 @@ test('it is away if the relay cannot be reached', async () => {
   await vi.waitFor(() => {
     expect(isAwake()).toBe(false);
   });
+});
+
+test('it is not called before this box is in its own room there, and then at once', async () => {
+  const { other, relay, callIn, isDueAt } = await calledBox(low);
+  // The pauses have grown by now.
+  (await callIn(1500)).socket.terminate();
+  (await callIn(30_000)).socket.terminate();
+  (await callIn(30_000)).socket.terminate();
+  isDueAt(relay.url);
+  vi.advanceTimersByTime(60_000);
+  await relay.nobody();
+  isDueAt();
+  other.online();
+  const caller = await callIn(1500);
+  expect(await caller.texts.next()).toEqual({ v: 3, role: 'guest' });
+});
+
+test('it is called at another relay, though this box does not get into its room at its own', async () => {
+  const { relay, choose, isDueAt } = await calledBox(low);
+  isDueAt(relay.url);
+  vi.advanceTimersByTime(10_000);
+  const next = await badRelay();
+  choose(next.url);
+  vi.advanceTimersByTime(1500);
+  await next.callers.next();
+  expect(relay.callers.size()).toBe(0);
+});
+
+test('it is away while this box is not at the relay itself', async () => {
+  const { relay, line, isAwake, isDueAt } = await calledBox(low);
+  isDueAt(relay.url);
+  const one = line('them');
+  one.hello();
+  one.answering.gone();
+  expect(isAwake()).toBe(true);
+  vi.advanceTimersByTime(1500);
+  expect(isAwake()).toBe(false);
 });

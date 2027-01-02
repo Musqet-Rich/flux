@@ -14,12 +14,16 @@ import { tempFolder } from './temp-folder.ts';
 import { joined } from './whole-box.ts';
 
 export interface BenchBox extends Reached {
+  // The file of its fluxd. With another one it is updated, or goes back, at its next start.
+  program: string;
   // Changes its members while it does not run.
   before: (change: (box: Box) => Promise<unknown>) => Promise<void>;
   // Starts fluxd, as a program of its own. Resolves once it is in its room.
   start: () => Promise<void>;
   // Ends it at once.
   kill: () => Promise<void>;
+  // Tells it to end.
+  stop: () => Promise<void>;
   // Falls asleep: it stands still, and its connections are dead afterwards. Wakes when that is called.
   sleep: () => () => void;
   wire: LooseWire;
@@ -57,13 +61,17 @@ export const benchBox = async (
     await tempFolder(),
     await looseWire(relay.port),
   ];
-  const { run, typed, atRelay } = fluxdAt(program);
   const { id, pair, close } = await openBox(folder);
   close();
   const box = { id, pair };
   let running: Running | undefined;
-  return {
+  const end = async (signal: NodeJS.Signals): Promise<void> => {
+    running?.child.kill(signal);
+    await running?.ended;
+  };
+  const bench: BenchBox = {
     ...box,
+    program,
     wire,
     before: async (change) => {
       const open = await openBox(folder);
@@ -72,14 +80,12 @@ export const benchBox = async (
     },
     start: async () => {
       const caller = await callBox(relay, app, box);
-      running = atRelay(home, folder, wire.url.origin);
+      running = fluxdAt(bench.program).atRelay(home, folder, wire.url.origin);
       await joined(caller);
       caller.close();
     },
-    kill: async () => {
-      running?.child.kill('SIGKILL');
-      await running?.ended;
-    },
+    kill: () => end('SIGKILL'),
+    stop: () => end('SIGTERM'),
     sleep: () => {
       running?.child.kill('SIGSTOP');
       wire.freeze();
@@ -87,9 +93,11 @@ export const benchBox = async (
         running?.child.kill('SIGCONT');
       };
     },
-    members: async () => (await run(home, folder, 'members').ended).out,
-    remove: async (who) => removeAt(typed(home, folder, `fluxd members remove ${who}`)),
+    members: async () => (await fluxdAt(bench.program).run(home, folder, 'members').ended).out,
+    remove: async (who) =>
+      removeAt(fluxdAt(bench.program).typed(home, folder, `fluxd members remove ${who}`)),
     app: () => checkApp({ relay, app, box }),
     errors: () => running?.errors() ?? '',
   };
+  return bench;
 };

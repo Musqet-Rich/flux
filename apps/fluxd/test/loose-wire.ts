@@ -2,6 +2,13 @@ import type { Socket } from 'node:net';
 import { connect, createServer } from 'node:net';
 import { onTestFinished } from 'vitest';
 
+export interface RelayCall {
+  // The box whose room it asked for.
+  room: string;
+  // The relay has not let it in, as it had too many.
+  isRefused: boolean;
+}
+
 export interface LooseWire {
   // What the box takes for the relay.
   url: URL;
@@ -10,11 +17,31 @@ export interface LooseWire {
   // What is connected now never brings anything again, and nobody is told: as after a sleep.
   freeze: () => void;
   mend: () => void;
+  // Every connection that has come to the relay so far, and how many there are now.
+  calls: () => readonly RelayCall[];
+  open: () => number;
 }
 
-// Between one box and the relay.
+type Pair = readonly [Socket, Socket];
+
+// What one of them sends goes to the other, and they end together.
+const join = (pair: Pair, pairs: Set<Pair>): void => {
+  const [box, relay] = pair;
+  pairs.add(pair);
+  box.pipe(relay).pipe(box);
+  for (const one of pair) {
+    one.on('error', () => {});
+    one.on('close', () => {
+      pairs.delete(pair);
+      for (const each of pair) each.destroy();
+    });
+  }
+};
+
+// Between one box, or one app, and the relay.
 export const looseWire = async (port: number): Promise<LooseWire> => {
-  const pairs = new Set<readonly [Socket, Socket]>();
+  const pairs = new Set<Pair>();
+  const calls: RelayCall[] = [];
   let isCut = false;
   const server = createServer((box) => {
     if (isCut) {
@@ -22,16 +49,13 @@ export const looseWire = async (port: number): Promise<LooseWire> => {
       return;
     }
     const relay = connect(port, '127.0.0.1');
-    const pair = [box, relay] as const;
-    pairs.add(pair);
-    box.pipe(relay).pipe(box);
-    for (const one of pair) {
-      one.on('error', () => {});
-      one.on('close', () => {
-        pairs.delete(pair);
-        for (const each of pair) each.destroy();
+    box.once('data', (asked) => {
+      const [, room = ''] = /^GET \/v3\/(\S+)/u.exec(String(asked)) ?? [];
+      relay.once('data', (answer) => {
+        calls.push({ room, isRefused: String(answer).startsWith('HTTP/1.1 429') });
       });
-    }
+    });
+    join([box, relay], pairs);
   });
   const { promise: listening, resolve } = Promise.withResolvers<void>();
   server.listen(0, '127.0.0.1', resolve);
@@ -60,5 +84,7 @@ export const looseWire = async (port: number): Promise<LooseWire> => {
     mend: () => {
       isCut = false;
     },
+    calls: () => calls,
+    open: () => pairs.size,
   };
 };

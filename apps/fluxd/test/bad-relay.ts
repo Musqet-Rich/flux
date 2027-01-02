@@ -11,6 +11,8 @@ type Bytes = Uint8Array<ArrayBuffer>;
 
 // A connection of fluxd, as the relay sees it.
 export interface Caller {
+  // The path it asked for, with the id of the room.
+  path: string;
   socket: ServerSocket;
   // What it sent.
   texts: Inbox<unknown>;
@@ -30,6 +32,8 @@ export interface Caller {
 export interface BadRelay {
   url: URL;
   callers: Inbox<Caller>;
+  // Fails if somebody has called by now whom the test has not taken.
+  nobody: () => Promise<void>;
 }
 
 const running: WebSocketServer[] = [];
@@ -45,7 +49,7 @@ afterEach(async () => {
   );
 });
 
-const callerOn = (socket: ServerSocket): Caller => {
+const callerOn = (socket: ServerSocket, path: string): Caller => {
   const texts = inbox<unknown>();
   const data = inbox<Bytes>();
   const { promise: closed, resolve } = Promise.withResolvers<number>();
@@ -59,6 +63,7 @@ const callerOn = (socket: ServerSocket): Caller => {
     socket.send(typeof message === 'string' ? message : JSON.stringify(message));
   };
   return {
+    path,
     socket,
     texts,
     data,
@@ -84,11 +89,18 @@ export const badRelay = async (options: { autoPong?: boolean } = {}): Promise<Ba
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0, autoPong: false, ...options });
   running.push(server);
   const callers = inbox<Caller>();
-  server.on('connection', (socket) => {
-    callers.put(callerOn(socket));
+  server.on('connection', (socket, { url = '' }) => {
+    callers.put(callerOn(socket, url));
   });
   await once(server, 'listening');
   const bound = server.address();
   const port = typeof bound === 'object' && bound !== null ? bound.port : 0;
-  return { url: new URL(`http://127.0.0.1:${port}`), callers };
+  const nobody = async (): Promise<void> => {
+    // Whoever had called before this one would be here first.
+    const later = new WebSocket(`ws://127.0.0.1:${port}/later`);
+    const { path } = await callers.next();
+    later.close();
+    if (path !== '/later') throw new TypeError(`somebody has called: ${path}`);
+  };
+  return { url: new URL(`http://127.0.0.1:${port}`), callers, nobody };
 };

@@ -29,6 +29,8 @@ export interface GuestLineOptions {
   // A member brought these records.
   brought: (from: string, records: readonly string[]) => Promise<void>;
   serve: Serve;
+  // It says that this box was removed.
+  saidRemoved: (by: string) => void;
   // Where somebody goes whom the list of members does not know.
   stranger: (caller: Caller, line: Line) => Stranger;
   warn: (sentence: string) => void;
@@ -230,10 +232,12 @@ export class GuestLine {
         if (this.#answering === undefined) this.end();
         else this.#answer(this.#answering, message);
         break;
+      case 'removed':
+        this.#options.saidRemoved(this.#id ?? '');
+        break;
       // From a newcomer, or a box: a member has no use for them.
       case 'pair':
       case 'not_paired':
-      case 'removed':
       case 'refused':
       case 'unknown':
     }

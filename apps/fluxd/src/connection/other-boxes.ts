@@ -11,6 +11,8 @@ export interface OtherBoxesOptions extends Omit<OtherBoxOptions, 'box'> {
 export interface OtherBoxes {
   // For the front door: its lines, and those to the boxes that were called.
   serve: Serve;
+  // This member says that this box was removed. Only a box that is called matters.
+  saidRemoved: (by: string) => void;
   // This box is in its room at the relay.
   online: () => void;
   // Begins to call them. Gives what ends that.
@@ -87,6 +89,9 @@ export const otherBoxes = ({ members, ...options }: OtherBoxesOptions): OtherBox
   members.watch(look);
   return {
     serve: (line) => (boxes.get(line.id)?.serve ?? serve)(line),
+    saidRemoved: (by) => {
+      boxes.get(by)?.saidRemoved();
+    },
     online: () => {
       for (const box of boxes.values()) box.online();
     },

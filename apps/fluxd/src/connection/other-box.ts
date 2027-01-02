@@ -13,6 +13,8 @@ export interface OtherBoxOptions {
   own: KeyPair;
   // Where it is called. Only the first is used.
   relays: () => readonly string[];
+  // This box itself is not in its room at that relay yet.
+  isDue: (relay: string) => boolean;
   // We are in its room.
   visit: (room: Room, box: { id: string; key: string }) => RoomEvents;
   // Answers what comes on its lines.
@@ -31,6 +33,8 @@ const firstPause = 2000;
 const longestPause = 30_000;
 // So calls of many boxes at one address do not all come at one moment.
 const spreadMs = 1500;
+// Not at once: the other may wait in our room already, and is through by then.
+const soonestMs = 500;
 // What ends a line sooner than this does not end it for good if we call at once.
 const goodSeconds = 60;
 // One that is neither heard nor said to be away counts as awake for so long, as all else here.
@@ -52,6 +56,8 @@ export class OtherBox {
   #again: NodeJS.Timeout | undefined;
   #fails = 0;
   #unheard = 0;
+  // It has said that this box was removed.
+  #hasRemovedUs = false;
   #isClosed = false;
 
   constructor(options: OtherBoxOptions) {
@@ -69,6 +75,14 @@ export class OtherBox {
     this.#look();
   }
 
+  // It says so itself, on a line that it has proved its key on. That is for good, so calling it again would only
+  // bring the same.
+  saidRemoved(): void {
+    this.#hasRemovedUs = true;
+    clearTimeout(this.#again);
+    this.#again = undefined;
+  }
+
   // This computer has slept: no line can be trusted.
   woke(): void {
     this.#endAll();
@@ -80,6 +94,8 @@ export class OtherBox {
     const before = this.#lines.get(line.by);
     const kept = { line, age: 0 };
     this.#lines.set(line.by, kept);
+    // So it does not know of that any more.
+    this.#hasRemovedUs = false;
     // It called again, so it has given up that one.
     before?.line.close();
     // Ours is not up yet and would not stay. The other side does not end its own, or both could go.
@@ -162,10 +178,11 @@ export class OtherBox {
   // Calls it some time soon, unless there is a line or a call.
   #look(): void {
     const isCalled = this.#call !== undefined || this.#again !== undefined;
-    if (this.#isClosed || isCalled || this.#lines.size > 0) return;
+    const isOut = this.#isClosed || this.#hasRemovedUs;
+    if (isOut || isCalled || this.#lines.size > 0) return;
     const pause =
       this.#fails === 0
-        ? spreadMs * random()
+        ? soonestMs + (spreadMs - soonestMs) * random()
         : Math.min(firstPause * 2 ** (this.#fails - 1), longestPause) * (0.5 + random() / 2);
     this.#again = setTimeout(
       () => {
@@ -177,10 +194,17 @@ export class OtherBox {
   }
 
   #dial(): void {
-    const { relays, box, own, visit } = this.#options;
+    const { relays, isDue, box, own, visit } = this.#options;
     const [relay] = relays();
     // Once there is one, this box comes to it, and `online` is called.
     if (relay === undefined) return;
+    // All boxes come back to a relay at about one time. Who calls before that waits in an empty room, and the
+    // other calls as well: too many for the relay's limits, if they are at one address.
+    if (isDue(relay)) {
+      this.#away();
+      this.#look();
+      return;
+    }
     const call = new RelaySocket({
       relay: new URL(relay),
       box: box.id,
