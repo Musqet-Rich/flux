@@ -1,5 +1,5 @@
 import type { KnownEntry } from '@flux/protocol';
-import { entryKinds, stamps } from '@flux/protocol';
+import { entryKinds, settings, stamps } from '@flux/protocol';
 
 import { commandsTo } from './commands-to.ts';
 import type { Facts } from './facts.ts';
@@ -7,9 +7,9 @@ import type { LogFile } from './log-file.ts';
 import { newest, type NewestKind, type Older } from './newest.ts';
 import { openedBySessions } from './opened-by-sessions.ts';
 import type { Place } from './place.ts';
+import { settingVersions } from './setting-versions.ts';
 import type { Steps } from './steps.ts';
 import { stored } from './stored.ts';
-import { directors } from './directors.ts';
 
 // What a manager is still to hear of its team, what it heard already, and what was asked of whom
 // (6-director, 2 and 3.3).
@@ -37,6 +37,8 @@ export interface ManagerReads {
   ) => ReportsNotGiven;
   // Every version of the setting that names the Director, the newest first, also those that name none.
   directors: () => OfKind<'setting'>[];
+  // The same of any setting, by its name.
+  settingVersions: (name: string) => OfKind<'setting'>[];
   // The one of this id that counts, whoever wrote it.
   report: (id: string) => OfKind<'report'> | undefined;
   // Every command to this session that counts, the newest first, whatever came of it. Each few are read
@@ -51,6 +53,8 @@ export interface ManagerReads {
   // are read only when somebody gets that far. `before`: only those older than this one of that session.
   newest: <K extends NewestKind>(kind: K, session: string, before?: Older) => Iterable<OfKind<K>>;
 }
+
+const director = settings.writeName({ sort: 'director' });
 
 interface Orders {
   readonly command: (id: string) => OfKind<'command'> | undefined;
@@ -116,7 +120,8 @@ export const managerReads = (
       run,
       run(() => notGiven([manager, ...nor], sessions)),
     ),
-  directors: () => run(() => directors(file)),
+  directors: () => run(() => settingVersions(file, director)),
+  settingVersions: (name) => run(() => settingVersions(file, name)),
   report: (id) => run(() => report(file, id)),
   commandsTo: (session) => commandsTo(file, run, orders.command, session),
   ordersNotTold: (manager) => run(() => ordersNotTold(orders, notTold(manager))),

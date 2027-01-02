@@ -105,7 +105,7 @@ export const reading = (from: ReadsFrom, isIncomplete: (session: string) => bool
   'sessions.list': () => list(from),
   'values.list': () => valuesAnswer(from),
   'session.page': (params) => page(from, isIncomplete, params),
-  'session.cost': (params) => sessionCost(from.store, params),
+  'session.cost': (params) => sessionCost(from.store, from.members.isFull, params),
   'session.leave': () => ({ parts: [{}] }),
   'detail.get': (params) => detail(from, params),
 });
