@@ -5,6 +5,8 @@ import { damage } from './damage.ts';
 import { EntryRefusedError } from './entry-refused-error.ts';
 import type { Facts } from './facts.ts';
 import { holding } from './holding.ts';
+import type { Intake } from './intake.ts';
+import { intake } from './intake.ts';
 import type { LogFile } from './log-file.ts';
 import type { Draft, LogStore, Taken } from './log-store.ts';
 
@@ -55,12 +57,26 @@ const write = ({ file, known, log, now }: Place, draft: Draft, above: number): E
   return whole;
 };
 
+// Who brings entries, and what of it may be stored.
+interface Bringer {
+  isAllowed: (log: string) => boolean;
+  // Only of what is new here.
+  admits: (size: number, isNewLog: boolean) => boolean;
+}
+
+const bringer = (
+  { admits }: Intake,
+  isAllowed: Bringer['isAllowed'],
+  from: string | undefined,
+): Bringer => ({
+  isAllowed,
+  admits: (size, isNewLog) => from === undefined || admits(from, size, isNewLog),
+});
+
 const take = (
-  file: LogFile,
-  known: Facts,
+  { file, known, log: ownLog }: Place,
   text: unknown,
-  ownLog: string,
-  isAllowed: (log: string) => boolean,
+  { isAllowed, admits }: Bringer,
 ): Taken | 'healed' => {
   const reading = entry.read(text);
   if (!reading.ok) return reading.refusal;
@@ -77,15 +93,14 @@ const take = (
   const last = holding(file).last(value.log);
   if (value.seq <= last) return 'held';
   if (value.seq > last + 1) return 'gap';
+  if (!admits(Buffer.byteLength(value.text), last === 0)) return 'over';
   store(file, value);
   if (value.type === 'entry') known.add(value);
   return 'taken';
 };
 
 const takeAll = (
-  file: LogFile,
-  known: Facts,
-  version: string,
+  { file, known, version }: Place,
   takeOne: (text: unknown) => Taken | 'healed',
   texts: readonly unknown[],
 ): Taken[] =>
@@ -96,8 +111,9 @@ const takeAll = (
     return taken.map((one) => (one === 'healed' ? 'taken' : one));
   });
 
-export const writing = (place: Place): Pick<LogStore, 'append' | 'take'> => {
-  const { file, known, log, version } = place;
+export const writing = (place: Place): Pick<LogStore, 'append' | 'take' | 'overToday'> => {
+  const { file, now } = place;
+  const brought = intake(file, now);
   // The stamp of the last entry this fluxd wrote. It may be damaged since, and others have it.
   let highest = 0;
   return {
@@ -106,7 +122,10 @@ export const writing = (place: Place): Pick<LogStore, 'append' | 'take'> => {
       highest = written.at(-1)?.stamp ?? highest;
       return written;
     },
-    take: (texts, isAllowed = () => true) =>
-      takeAll(file, known, version, (text) => take(file, known, text, log, isAllowed), texts),
+    take: (texts, isAllowed = () => true, from) => {
+      const by = bringer(brought, isAllowed, from);
+      return takeAll(place, (text) => take(place, text, by), texts);
+    },
+    overToday: brought.overToday,
   };
 };

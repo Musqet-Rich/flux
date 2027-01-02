@@ -67,6 +67,12 @@ const aside = (): string => `${path}.damaged-1`;
 // With the side files that SQLite makes where it can still read some of it.
 const allAside = (at = 1): string[] =>
   ['', '-shm', '-wal'].map((end) => `${path}.damaged-${at}${end}`);
+// Only then there is a table of what limited members brought.
+const bringLimited = (): void => {
+  const store = world.open();
+  store.take([logs.writer('limited').text('later', {})], undefined, logs.limited);
+  store.close();
+};
 const values = (store: LogStore): number => Number(store.values('setting')[0]?.body.value);
 
 test('one that is whole is not touched, and only what is still there is named', () => {
@@ -222,6 +228,7 @@ test.each([
 );
 
 test('the list of tables is on the first page alone, or damage elsewhere would take the whole log', () => {
+  bringLimited();
   // What the first page is: 13 if it holds the list itself, 5 if it only says where that is.
   const kind = (): number | undefined => readFileSync(path)[100];
   expect(kind()).toBe(13);
@@ -251,6 +258,15 @@ test('what was lost before is still counted, clocks are kept, and an entry with 
   expect([store.last(by.log), store.whole(by.log)]).toEqual([count, 149]);
   // How far the clocks of others are off, for one that is away.
   expect(logs.table(world.folder, 'clocks')).toEqual([{ box: by.log, ahead: 5000 }]);
+});
+
+test('what limited members brought today is kept too', () => {
+  bringLimited();
+  const before = logs.table(world.folder, 'intake');
+  expect(before).toHaveLength(1);
+  spoil(pageOf("SELECT rootpage FROM sqlite_schema WHERE name = 'd_facts'"));
+  expect(world.open().putAside).toEqual(allAside());
+  expect(logs.table(world.folder, 'intake')).toEqual(before);
 });
 
 test('its side files go with it, and nothing put aside is ever replaced', () => {

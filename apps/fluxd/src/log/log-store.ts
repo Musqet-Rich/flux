@@ -56,7 +56,13 @@ export interface Draft {
 // not the next number of its log. `own`: it claims to be of the log that only this fluxd writes,
 // so another machine may be running as this box. `not_allowed`: whoever sent it may not bring that
 // log.
-export type Taken = 'taken' | 'held' | 'gap' | 'own' | 'not_allowed' | Refusal;
+// `over`: the limited member that brings it has brought all it may today. It is to be asked again on
+// another day.
+export type Taken = 'taken' | 'held' | 'gap' | 'own' | 'not_allowed' | 'over' | Refusal;
+
+// Which limit a member has come to. `logs`: no new log of it is taken, and the known ones go on.
+// `bytes`: nothing is.
+export type Over = 'logs' | 'bytes';
 
 export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   // The log this fluxd writes. A new one each time, so a number is never used twice, whatever
@@ -70,8 +76,12 @@ export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   // All of these belong together: all are stored, or none.
   append: (drafts: readonly Draft[]) => Entry[];
   // Entries of other logs as they came, and holes. One that is refused does not stop the rest. One
-  // that is damaged here is replaced, and counts as `taken`.
-  take: (texts: readonly unknown[], isAllowed?: (log: string) => boolean) => Taken[];
+  // that is damaged here is replaced, and counts as `taken`. `from` is the limited member that brings
+  // them, and only then are they counted: what a full box passes on is not, or one that was away for
+  // long would wait for days.
+  take: (texts: readonly unknown[], isAllowed?: (log: string) => boolean, from?: string) => Taken[];
+  // The limit that this limited member has come to today, once something was refused for it.
+  overToday: (box: string) => Over | undefined;
   // For the page of this box: entries that make no sense to it, those it can read no more, and those
   // that were lost for good that way.
   odd: Facts['odd'];
@@ -118,7 +128,7 @@ export const logStore = (options: LogOptions): LogStore => {
   const holds = holding(file);
   const { run, watch, timesChanged } = steps(known, version);
   const clean = cleanUp(file, known, clock.toOurs, { box, version, now });
-  const { append, take } = writing({ file, known, log, version, now });
+  const { append, take, overToday } = writing({ file, known, log, version, now });
   return {
     ...clock,
     ...holds,
@@ -132,7 +142,8 @@ export const logStore = (options: LogOptions): LogStore => {
       });
     },
     append: (drafts) => run(() => append(drafts)),
-    take: (texts, isAllowed) => run(() => take(texts, isAllowed)),
+    take: (texts, isAllowed, from) => run(() => take(texts, isAllowed, from)),
+    overToday,
     toErase: () => run(clean.toErase),
     erase: (session) => run(() => clean.erase(session)),
     histories: (session) => run(() => clean.histories(session)),

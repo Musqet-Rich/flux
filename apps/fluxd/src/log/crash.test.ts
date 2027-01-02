@@ -70,6 +70,33 @@ test('a write cut off at any point leaves a file with whole steps only', () => {
   expect(seen.size).toBeGreaterThan(4);
 }, 60_000);
 
+test('a cut never leaves an entry of a limited member that is not counted, nor a count without it', () => {
+  const store = world.open();
+  const file = join(world.folder, 'log.db');
+  for (let at = 1; at <= 6; at += 1) {
+    const by = logs.writer('limited', `run${at}`);
+    expect(store.take([by.text('later', {})], undefined, logs.limited)).toEqual(['taken']);
+  }
+  const whole = readFileSync(`${file}-wal`);
+  const seen = new Set<unknown>();
+  for (let cut = 0; cut <= whole.length; cut += Math.ceil(whole.length / 23)) {
+    const folder = join(world.folder, `${cut}`);
+    mkdirSync(folder);
+    copyFileSync(file, join(folder, 'log.db'));
+    writeFileSync(join(folder, 'log.db-wal'), whole.subarray(0, cut));
+    world.open({ file: join(folder, 'log.db') }).close();
+    const count = logs.table(folder, 'entries').length;
+    // The table comes with the first count.
+    const counted = logs
+      .table(folder, 'sqlite_schema')
+      .filter(({ name }) => name === 'intake')
+      .flatMap(() => logs.table(folder, 'intake'));
+    expect(counted.reduce((sum, row) => sum + Number(row['logs']), 0)).toBe(count);
+    seen.add(count);
+  }
+  expect(seen.size).toBeGreaterThan(4);
+}, 60_000);
+
 const said = async (child: ChildProcess, enough: number): Promise<string> => {
   let latest = '';
   if (child.stdout === null) throw new TypeError('its output goes nowhere');

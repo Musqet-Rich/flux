@@ -18,17 +18,19 @@
 //
 // SQLite keeps these words as they are, and its list of tables has to fit on the first page of the file.
 // If it does not, it moves to any other page, and a log with that one damaged cannot be read at all. So
-// they are written without the line breaks, and without `NOT NULL` where the primary key says it already.
+// they are written without the line breaks, and without `NOT NULL` where the primary key says it already,
+// and with `INT`, which is the same as `INTEGER` in these. With the longer word a log that was mended, and has
+// the table of `intake-table.ts` too, would not fit.
 //
 // A log is worked out anew if these words are not the ones it was made with. So whoever changes only what a
 // column means has to change its words too, such as its name.
 export const factTables = `
   CREATE TABLE d_facts (
-    log TEXT, seq INTEGER, stamp INTEGER NOT NULL, term INTEGER NOT NULL,
-    session TEXT, kind TEXT NOT NULL, key TEXT, known INTEGER NOT NULL,
-    understood INTEGER NOT NULL, owned INTEGER NOT NULL, counts INTEGER NOT NULL,
-    raises INTEGER NOT NULL, chat INTEGER NOT NULL, message INTEGER NOT NULL,
-    command TEXT, waits INTEGER NOT NULL,
+    log TEXT, seq INT, stamp INT NOT NULL, term INT NOT NULL,
+    session TEXT, kind TEXT NOT NULL, key TEXT, known INT NOT NULL,
+    understood INT NOT NULL, owned INT NOT NULL, counts INT NOT NULL,
+    raises INT NOT NULL, chat INT NOT NULL, message INT NOT NULL,
+    command TEXT, waits INT NOT NULL,
     PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_facts_order ON d_facts (session, chat, term, stamp, log, seq)
@@ -40,36 +42,36 @@ export const factTables = `
   CREATE INDEX d_facts_senseless ON d_facts (log) WHERE known = 1 AND understood = 0;
   CREATE INDEX d_facts_results ON d_facts (command) WHERE command IS NOT NULL;
   CREATE TABLE d_in_force (
-    key TEXT PRIMARY KEY, kind TEXT NOT NULL, session TEXT, log TEXT NOT NULL, seq INTEGER NOT NULL,
-    waits INTEGER NOT NULL
+    key TEXT PRIMARY KEY, kind TEXT NOT NULL, session TEXT, log TEXT NOT NULL, seq INT NOT NULL,
+    waits INT NOT NULL
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_in_force_kind ON d_in_force (kind, session);
   CREATE INDEX d_in_force_reports ON d_in_force (json_extract(key, '$[2]')) WHERE kind = 'report';
   CREATE INDEX d_in_force_waits ON d_in_force (session, waits) WHERE waits > 0;
   CREATE TABLE d_commands (
-    id TEXT, stamp INTEGER, log TEXT, seq INTEGER,
-    box TEXT NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (id, stamp, log, seq)
+    id TEXT, stamp INT, log TEXT, seq INT,
+    box TEXT NOT NULL, ended INT NOT NULL, PRIMARY KEY (id, stamp, log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_commands_open ON d_commands (id) WHERE ended = 0;
-  CREATE TABLE d_writers (box TEXT PRIMARY KEY, is_full INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+  CREATE TABLE d_writers (box TEXT PRIMARY KEY, is_full INT NOT NULL) STRICT, WITHOUT ROWID;
   CREATE TABLE d_about (
-    log TEXT, seq INTEGER, id TEXT NOT NULL, session TEXT,
-    result INTEGER NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (log, seq)
+    log TEXT, seq INT, id TEXT NOT NULL, session TEXT,
+    result INT NOT NULL, ended INT NOT NULL, PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_about_id ON d_about (id);
   CREATE INDEX d_about_session ON d_about (session) WHERE session IS NOT NULL;
   CREATE TABLE d_reports (
-    log TEXT, seq INTEGER, id TEXT, part INTEGER, key TEXT, session TEXT,
+    log TEXT, seq INT, id TEXT, part INT, key TEXT, session TEXT,
     PRIMARY KEY (log, seq, id, part)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_reports_session ON d_reports (session, part, id, key);
   CREATE TABLE d_damaged (
-    log TEXT, seq INTEGER, PRIMARY KEY (log, seq)
+    log TEXT, seq INT, PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE d_made_by (version TEXT NOT NULL) STRICT;
   CREATE TABLE d_owners (
-    session TEXT, term INTEGER, stamp INTEGER, log TEXT,
-    seq INTEGER, box TEXT NOT NULL, cut_log TEXT NOT NULL, cut_seq INTEGER NOT NULL,
+    session TEXT, term INT, stamp INT, log TEXT,
+    seq INT, box TEXT NOT NULL, cut_log TEXT NOT NULL, cut_seq INT NOT NULL,
     PRIMARY KEY (session, term, stamp, log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_owners_cut ON d_owners (cut_log, session);`
