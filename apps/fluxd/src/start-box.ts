@@ -106,6 +106,7 @@ const startAll = async (
     home,
     pushParts,
     pairs: (line) => room.pairs(line),
+    signsIn: () => agents.get('claude')?.agent,
   });
   started(answering.close);
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });

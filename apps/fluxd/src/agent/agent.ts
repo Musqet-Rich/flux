@@ -60,6 +60,11 @@ export interface Agent {
   // not answer, with AgentUnusableError when it does not do what Flux needs, and with
   // SettingsUnreadableError as `start` does; then nothing may be sent.
   readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
+  // How the person signs in to an account in `accountFolder`, by the agent's own command and in a
+  // browser on any device. Nothing is started by this. Rejects as `signIn` does, and with
+  // SignInChangedError when what an organisation has set would sign in elsewhere. Missing if the agent
+  // has no such command, or looks after its sign-ins by itself.
+  readonly logIn?: (place: LogInPlace) => Promise<LogInCommand>;
   // Resolves when the agent is ready for a message. Until then it holds back its events. Rejects
   // with NoHistoryError when it has no history to resume, with SessionRunningError when an earlier
   // process of that session is not gone yet, with SettingsUnreadableError when it cannot be told
@@ -81,6 +86,23 @@ export interface SignInPlace {
   readonly folder: string;
   readonly accountFolder?: string;
   readonly env: Readonly<Record<string, string>>;
+}
+
+export type LogInPlace = SignInPlace & Required<Pick<SignInPlace, 'accountFolder'>>;
+
+// It says an address, waits for the code from there as one line, and ends with 0 once it has signed in.
+export interface LogInCommand {
+  readonly program: string;
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+  // What it says when it waits for the code, and when it waits for it again as it was not a whole one.
+  readonly asks: RegExp;
+  readonly asksAgain: RegExp;
+  // To be called once it has said anything, or is gone: what it was started with is not needed any more.
+  readonly started: () => Promise<void>;
+  // Once it is gone: signs out whoever it has signed in, by the agent's own command and in the same folder.
+  // What it keeps elsewhere, such as in the keychain of a Mac, goes with that. Whether that went well.
+  readonly undo: (withinMs: number) => Promise<boolean>;
 }
 
 export interface SignInFound {

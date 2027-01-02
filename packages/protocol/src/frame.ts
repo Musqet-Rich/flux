@@ -40,7 +40,8 @@ export type Frame =
 // as it is no member, or a session that nobody knows or that is on a box that is no member, is
 // `not_found`. `disk_full`: nothing was stored. `already_open` and `not_a_full_box` are only for `pairing.open`,
 // `no_folder` for `diff.*`, `files.*` and `terminal.*`, `no_repo` and `too_slow` for the first two of
-// them, `busy` for `terminal.run`, and `overtaken` for `search`. `too_much`: of `attachment.put` more
+// them, `busy` for `terminal.run` and `signin.*`, and `overtaken` for `search`. Those after it are only for
+// `signin.*` (`SignInRequests`). `too_much`: of `attachment.put` more
 // waits of this app than the box keeps, and for `files.read` the file is larger than it sends.
 export type ErrorCode =
   | 'unsupported'
@@ -58,7 +59,14 @@ export type ErrorCode =
   | 'no_repo'
   | 'too_slow'
   | 'busy'
-  | 'overtaken';
+  | 'overtaken'
+  | 'not_allowed'
+  | 'no_agent'
+  | 'bad_link'
+  | 'bad_code'
+  | 'refused'
+  | 'timed_out'
+  | 'not_saved';
 
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 

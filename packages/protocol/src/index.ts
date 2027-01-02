@@ -109,6 +109,8 @@ export type { SettingName, SettingSort } from './settings.ts';
 export { settings } from './settings.ts';
 export type { FoundAddress, FoundSignIn, ServerAddress, SignInAnswer } from './sign-in.ts';
 export { signIn } from './sign-in.ts';
+export type { SignInRequests, SignInWaits } from './sign-in-asks.ts';
+export { signInAsks } from './sign-in-asks.ts';
 export { stamps } from './stamps.ts';
 export type { TeamRole } from './team-role.ts';
 export { teamRole } from './team-role.ts';

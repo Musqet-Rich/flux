@@ -1,4 +1,4 @@
-import type { Agent, AgentCheck } from './agent.ts';
+import type { Agent, AgentCheck, SignInPlace } from './agent.ts';
 import { AgentUnusableError } from './agent-unusable-error.ts';
 
 // The same agent, but no turn starts with one that does not do what Flux needs, as who pays rests
@@ -25,12 +25,18 @@ export const onlyUsable = (agent: Agent, which: () => string = () => ''): Agent 
       if (running === mine) running = undefined;
     }
   };
-  const signIn: Agent['signIn'] = async (place) => {
-    if (!running && isUsable && checked === which()) return agent.signIn(place);
+  const onceUsable = async <T>(place: SignInPlace, act: () => Promise<T>): Promise<T> => {
+    if (!running && isUsable && checked === which()) return act();
     const found = await check(place.env);
     if (!found.usable) throw new AgentUnusableError(found.reason);
     // It may have been updated while it was checked.
-    return signIn(place);
+    return onceUsable(place, act);
   };
-  return { ...agent, check, signIn };
+  const { logIn } = agent;
+  return {
+    ...agent,
+    check,
+    signIn: (place) => onceUsable(place, () => agent.signIn(place)),
+    ...(logIn && { logIn: (place) => onceUsable(place, () => logIn(place)) }),
+  };
 };

@@ -67,6 +67,9 @@ export const undocumented = {
   // Makes Claude ask its permission questions on the same stream, as `control_request`.
   askOnStream: ['--permission-prompt-tool', 'stdio'],
 
+  // What `claude auth login` says on its output when that is no terminal. Tried with 2.1.358.
+  logIn: { asks: /Paste code here/u, asksAgain: /full code/u },
+
   // As root Claude does not start with everything allowed, unless this is set to 1.
   rootMay: 'IS_SANDBOX',
 

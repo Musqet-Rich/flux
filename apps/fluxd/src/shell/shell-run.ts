@@ -1,6 +1,7 @@
 import type { CutShort, Requests, TerminalEnd } from '@flux/protocol';
 import { type ChildProcess, spawn } from 'node:child_process';
 
+import { endsWithFluxd } from './ends-with-fluxd.ts';
 import { NamedTimers } from './named-timers.ts';
 import type { ShellLimits } from './shell-limits.ts';
 
@@ -19,19 +20,11 @@ interface Reader {
   readonly answer: (said: Said) => void;
 }
 
-// Fluxd holds the other end of 3 and never writes to it, so reading it ends when fluxd does, however
-// that comes about. Then the group ends itself: nobody has to find it later, or prove whose it is.
-// The shell itself becomes the command, in the `sh` of the person, without 3. The helper is no child
-// of it, or some shells would wait for that too. The person's environment can set a time limit for
-// `read`, or have a shell end at the first failure: neither is to hold for the helper.
-const inFront = `( (TMOUT=0; set +e; trap '' HUP INT TERM; read -r _ <&3; kill -s KILL 0) >/dev/null 2>&1 & )
-exec 3<&- sh -c "$1"`;
-
 // Nothing for what no shell can even be given, such as a zero byte. `detached` makes a group of the
 // command and all that it starts, so that they can be ended together.
 const begin = ({ command, folder, env }: ShellRunOptions): ChildProcess | undefined => {
   try {
-    return spawn('/bin/sh', ['-c', inFront, 'sh', command], {
+    return spawn('/bin/sh', endsWithFluxd(['sh', '-c', command]), {
       cwd: folder,
       env,
       detached: true,

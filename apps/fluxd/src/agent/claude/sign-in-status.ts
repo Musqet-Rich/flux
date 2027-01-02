@@ -4,6 +4,7 @@ import { askProgram } from '../ask-program.ts';
 import type { Box } from './box.ts';
 import { holdSignIn } from './hold-sign-in.ts';
 import { parseJson } from '../parse-json.ts';
+import { quiet } from './quiet.ts';
 import { record } from '../record.ts';
 import { settingsFile } from './settings-file.ts';
 
@@ -22,9 +23,6 @@ export interface AskSignInStatus {
   // Gives the question up.
   readonly signal?: AbortSignal;
 }
-
-// With these Claude does not try out a key it finds, and does not update itself.
-const quiet = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' };
 
 // Only what fits an account in every part. Anything odd means that something else signs in, from
 // a place Flux does not know.

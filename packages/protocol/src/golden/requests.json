@@ -761,6 +761,50 @@
       "result": { "data": "b25l", "size": 6, "version": "1a-2b-3c" }
     },
     {
+      "name": "a sign-in begins",
+      "method": "signin.begin",
+      "params": {},
+      "result": {
+        "id": "s1",
+        "link": "https://claude.ai/oauth/authorize?abc",
+        "until": 1800000000000
+      }
+    },
+    {
+      "name": "the sign-in of this app that waits",
+      "method": "signin.now",
+      "params": {},
+      "result": {
+        "id": "s1",
+        "link": "https://claude.ai/oauth/authorize?abc",
+        "until": 1800000000000
+      }
+    },
+    {
+      "name": "no sign-in waits",
+      "method": "signin.now",
+      "params": {},
+      "result": {}
+    },
+    {
+      "name": "the code of a sign-in",
+      "method": "signin.code",
+      "params": { "id": "s1", "code": "abc#def" },
+      "result": {
+        "account": {
+          "id": "o/p@example.invalid/subscription",
+          "name": "p@example.invalid",
+          "type": "subscription"
+        }
+      }
+    },
+    {
+      "name": "a sign-in is cancelled",
+      "method": "signin.cancel",
+      "params": { "id": "s1" },
+      "result": {}
+    },
+    {
       "name": "where a command of a session would run",
       "method": "terminal.where",
       "params": { "session": "boxA-boxA_boxA-boxA_01-s1" },

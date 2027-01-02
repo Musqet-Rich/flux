@@ -292,12 +292,12 @@ All of this serves (a). So it cannot claim another session, take part in ownersh
 
 ### 3.6 Who may ask for what
 
-| Asked by                                              | Allowed                                                                                                                                                                                     |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App                                                   | everything, the shared files folder of each box too. A limited member may ask nothing of it                                                                                                 |
-| Session on a full box                                 | its Flux tools as 4 and 6 define them: on any box if it is the Director, on its own team if a Lead. By what it is when the command is done, not when it was written                         |
-| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_push`, `flux_send_file`, and `flux_choices` and `flux_show`, which are not built yet                    |
-| Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), what a box is called, taking over a session, deleting one, updating a box, API accounts, agreeing to a sign-in that was found (5-accounts, 3.6) |
+| Asked by                                              | Allowed                                                                                                                                                                                                                                 |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App                                                   | everything, the shared files folder of each box too. A limited member may ask nothing of it                                                                                                                                             |
+| Session on a full box                                 | its Flux tools as 4 and 6 define them: on any box if it is the Director, on its own team if a Lead. By what it is when the command is done, not when it was written                                                                     |
+| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_push`, `flux_send_file`, and `flux_choices` and `flux_show`, which are not built yet                                                                |
+| Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), what a box is called, taking over a session, deleting one, updating a box, API accounts, signing in to an account (5-accounts, 3.1), agreeing to a sign-in that was found (5-accounts, 3.6) |
 
 The accepting box fills in who asked, and other full boxes believe it (between boxes: not built yet, stage 5). It also refuses what only an app may ask for. Between full boxes this guards only against agents' mistakes.
 

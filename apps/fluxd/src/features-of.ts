@@ -1,4 +1,4 @@
-import { attachmentLimits, folderFiles, terminalAsks } from '@flux/protocol';
+import { attachmentLimits, folderFiles, signInAsks, terminalAsks } from '@flux/protocol';
 
 import type { Members } from './members/members.ts';
 import { typeOf } from './members/type-of.ts';
@@ -11,6 +11,7 @@ const all: readonly string[] = [
   'reply',
   'rename',
   terminalAsks.name,
+  signInAsks.name,
   'worktree',
   'changes',
   'files',

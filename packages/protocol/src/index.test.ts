@@ -49,6 +49,7 @@ const publicNames = [
   'searchText',
   'settings',
   'signIn',
+  'signInAsks',
   'stamps',
   'teamRole',
   'terminalAsks',
@@ -117,12 +118,14 @@ test('there are such examples of every kind, topic and method, and every command
   const none = ['session.clear', 'session.continue'];
   const ofTerminal = ['terminal.run', 'terminal.stop'];
   const ofPairing = ['pairing.answer', 'pairing.cancel'];
+  const ofSignIn = ['signin.cancel'];
   const anyRecord = [
     'command.send',
     'session.leave',
     'push.target',
     'give',
     ...ofPairing,
+    ...ofSignIn,
     ...ofTerminal,
   ];
   expect(named('entry').toSorted()).toEqual(entryKinds.all.toSorted());
@@ -135,6 +138,8 @@ test('there are such examples of every kind, topic and method, and every command
       'box.repos',
       'push.key',
       'sessions.list',
+      'signin.begin',
+      'signin.now',
       'values.list',
     ].toSorted(),
   ).toEqual(requests.all.toSorted());
