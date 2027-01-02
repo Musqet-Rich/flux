@@ -20,6 +20,8 @@ export interface Notifications {
   'needs-you'?: boolean | null | undefined;
   idle?: boolean | null | undefined;
   done?: boolean | null | undefined;
+  // Work on a box has stopped, as its account is used up, signed out or refused.
+  'work-stops'?: boolean | null | undefined;
   // Quiet hours, as `HH:MM` in the time zone named.
   quiet?: { from: string; to: string; zone: string } | null | undefined;
   'muted-until'?: number | null | undefined;
@@ -102,6 +104,7 @@ export const settingValues: { [K in keyof SettingValues]: Guard<SettingValues[K]
     'needs-you': isMaybe(isBoolean),
     idle: isMaybe(isBoolean),
     done: isMaybe(isBoolean),
+    'work-stops': isMaybe(isBoolean),
     quiet: isMaybe(
       isShape<{ from: string; to: string; zone: string }>({
         from: isClock,

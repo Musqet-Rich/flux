@@ -1,8 +1,18 @@
-import { whenText } from '../list/when-text.ts';
 import type { BoxAccounts } from '../new/box-accounts.ts';
+import { type WhyOut, whyOut } from '../new/why-out.ts';
 import type { WhyWaits } from './why-waits.ts';
 
 const again = 'Look again';
+
+const outText = ({ isRefused, isBack, when }: WhyOut, hasQueue: boolean): WhyWaits => {
+  const what = isRefused ? 'The payment for the account was refused' : 'The account is used up';
+  if (hasQueue)
+    return { text: `${what}. It ${isBack ? 'continues' : 'tries again'} ${when}.`, goOn: again };
+  const text = isBack
+    ? `${what}, and can be used again ${when}. Let it go on, and it does so then.`
+    : `${what}. Let it go on, and it tries again ${when}.`;
+  return { text, goOn: 'Go on' };
+};
 
 // One word of the box for three things, which what it says of its accounts tells apart.
 export const noAccount = (
@@ -22,18 +32,12 @@ export const noAccount = (
     };
   }
   const meant = picked === undefined ? signedIn : [picked];
-  const until = Math.min(
-    ...meant.map(({ state }) => state?.outUntil ?? 0).filter((time) => time > now),
-  );
-  if (Number.isFinite(until)) {
-    const when = whenText(until, now);
-    return hasQueue
-      ? { text: `The account is used up. It continues ${when}.`, goOn: again }
-      : {
-          text: `The account is used up, and can be used again ${when}. Let it go on, and it does so then.`,
-          goOn: 'Go on',
-        };
-  }
+  const [first] = meant
+    .flatMap(({ state }) => state ?? [])
+    .filter(({ outUntil }) => (outUntil ?? 0) > now)
+    .toSorted((a, b) => (a.outUntil ?? 0) - (b.outUntil ?? 0));
+  const out = whyOut(first, now);
+  if (out !== undefined) return outText(out, hasQueue);
   const paid = picked === undefined ? signedIn.filter(({ type }) => type === 'api') : [];
   return paid.length === 0
     ? { text: `No account can be used on ${name} now.`, goOn: again }

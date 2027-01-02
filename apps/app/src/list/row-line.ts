@@ -20,8 +20,8 @@ const notes = (row: SessionRow, standing: Standing, of: TeamNotes): RowNotes => 
 // What a row says below the title. A Lead that is gone comes first, as a long question would push it out
 // of sight.
 const text = (item: InboxItem, now: number, isForManager: boolean): string => {
-  const { row, standing, notes: own = {} } = item;
-  const { line } = describeSession(row, standing, now, isForManager);
+  const { row, standing, account, notes: own = {} } = item;
+  const { line } = describeSession(row, standing, now, isForManager, account);
   // It says already that it is settled.
   const main =
     standing === 'settled' && own.first !== undefined ? line.slice('Settled'.length) : line;

@@ -25,6 +25,12 @@ const pick = (value: string): [string, object] => [
   { name: `box/${box}/current`, value },
 ];
 
+const outAlone = (out?: object): string | undefined => {
+  const state = madeState({ run: 'waiting_for_account', why: 'no_account' });
+  const values = boxValues(stateOf(plan, { outUntil: noon + 3_600_000, out }));
+  return whyWaits(madeRow('one', { state }), values, noon, false)?.text;
+};
+
 test('a session that does not wait, or for something else, says nothing here', () => {
   expect(waits({ run: 'finished', why: 'no_agent' })).toBeUndefined();
   expect(waits({ run: 'needs_you', why: 'question' })).toBeUndefined();
@@ -59,8 +65,28 @@ test('used up: until when, by the first that is back', () => {
     text: 'The account is used up. It continues at 13:00.',
     goOn: 'Look again',
   });
+  const over = noAccount(stateOf(plan, { outUntil: noon - 1 }), stateOf(key, { outUntil: two }));
+  expect(over?.text).toContain('at 13:00.');
   const later = noAccount(stateOf(plan, { outUntil: noon + 72 * 3_600_000 }));
   expect(later?.text).toMatch(/It continues on [A-Z][a-z]+day at \d\d:\d\d\.$/u);
+});
+
+test.each([
+  [{ why: 'limit', resets: noon + 3_600_000 }, 'The account is used up. It continues at 13:00.'],
+  [{ why: 'limit', resets: null }, 'The account is used up. It tries again at 13:00.'],
+  [{ why: 'billing' }, 'The payment for the account was refused. It tries again at 13:00.'],
+  [{ why: 'rain' }, 'The account is used up. It continues at 13:00.'],
+])('why it is out: %j', (out, text) => {
+  expect(noAccount(stateOf(plan, { outUntil: noon + 3_600_000, out }))?.text).toBe(text);
+});
+
+test('with no message waiting it says what to press', () => {
+  expect(outAlone()).toBe(
+    'The account is used up, and can be used again at 13:00. Let it go on, and it does so then.',
+  );
+  expect(outAlone({ why: 'billing' })).toBe(
+    'The payment for the account was refused. Let it go on, and it tries again at 13:00.',
+  );
 });
 
 test('only an API account: that it costs, and that it is not used by itself', () => {

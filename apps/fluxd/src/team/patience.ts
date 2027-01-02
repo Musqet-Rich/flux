@@ -51,6 +51,11 @@ export class Patience {
       .map(([manager]) => manager);
   }
 
+  // It has the whole time again, from now on.
+  again(manager: string): void {
+    this.#kept.delete(manager);
+  }
+
   // Since when a manager is stuck. Nothing if it is not, nor if it stands otherwise by now than at the
   // last beat. That is only asked if it matters.
   stuckSince(manager: string, now: () => Waiting): number | undefined {

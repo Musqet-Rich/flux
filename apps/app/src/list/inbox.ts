@@ -2,6 +2,7 @@ import type { SessionRow } from '@flux/protocol';
 import { needsOperator } from '@flux/protocol';
 
 import type { SessionsView } from '../connection/session-list.ts';
+import { accountWorry } from '../page/account-worry.ts';
 import { mayPlace } from './may-place.ts';
 import type { GroupName } from './group-of.ts';
 import { groupOf } from './group-of.ts';
@@ -29,6 +30,8 @@ export interface InboxItem {
   // Those that report to it, each with its own.
   team: readonly InboxItem[];
   notes?: RowNotes | undefined;
+  // Why its account cannot be used, for one that waits for it.
+  account?: string | undefined;
 }
 
 export type Inbox = Readonly<Record<GroupName, readonly InboxItem[]>>;
@@ -38,6 +41,8 @@ export interface InboxOptions extends Judge {
   hold?: { session: string; standing: Standing; since: number } | undefined;
   // Also those that are not in the list, for what is said of a team.
   everyone?: Pick<SessionsView, 'sessions' | 'state'>;
+  // What the boxes have said of their accounts.
+  values?: Parameters<typeof accountWorry>[0];
 }
 
 interface Placed {
@@ -49,6 +54,7 @@ interface Placed {
   canPutAway: boolean;
   canMove: boolean;
   notes: RowNotes | undefined;
+  account: string | undefined;
 }
 
 const rank = ({ put }: Placed): number => (put === 'finished' ? 1 : 0);
@@ -71,6 +77,7 @@ const item = (one: Placed, team: InboxItem[], hasManager = false): InboxItem => 
   key: one.key,
   team,
   notes: one.notes,
+  account: one.account,
 });
 
 // By their titles, so that a team that is unfolded stays as it is while they come to stand
@@ -110,7 +117,7 @@ const teamsOf = (placed: readonly Placed[], director: string | undefined): Inbox
 
 // The session list as it is shown: the groups, and in them each session with its team.
 export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): Inbox => {
-  const { hold, director, everyone } = options;
+  const { hold, director, everyone, values = [] } = options;
   const notes = everyone && teamNotes(everyone.sessions, everyone.state === 'ready');
   const placed = sessions
     .map((row): Placed => {
@@ -123,6 +130,8 @@ export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): I
         canPutAway: mayPlace.canPutAway(row, options),
         canMove: mayPlace.canMove(row, options),
         notes: notes && rowLine.notes(row, now, notes),
+        account:
+          now === 'waiting' ? accountWorry(values, row.owner, options.now)?.short : undefined,
       };
       return hold?.session === row.session
         ? { ...own, put: hold.standing, key: placeKey(row, hold.since) }

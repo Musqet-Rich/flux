@@ -86,6 +86,15 @@ test('each sort is changed alone, and the rest is kept', () => {
   });
 });
 
+test('that work stops on a box has a switch of its own, which is on', () => {
+  const one = opened({ 'needs-you': false });
+  expect(field(one, 'Work stops on a box').checked).toBe(true);
+  tick(one, 'Work stops on a box');
+  expect(lastSet(one)).toMatchObject({
+    body: { value: { 'needs-you': false, 'work-stops': false } },
+  });
+});
+
 test('quiet hours begin with a night here, and end with nothing', () => {
   const one = opened();
   tick(one, 'Quiet hours');

@@ -657,6 +657,7 @@
         "fiveHour": 1,
         "weekly": 1,
         "outUntil": 5,
+        "out": { "why": "limit", "resets": 5 },
         "readAt": 5
       },
       "bad": {
@@ -666,6 +667,9 @@
         "fiveHour": ["1"],
         "weekly": ["1"],
         "outUntil": [-1],
+        "out": ["limit"],
+        "out.why": ["", null],
+        "out.resets": [-1],
         "readAt": [-1, null]
       }
     },
@@ -722,6 +726,7 @@
           "needs-you": true,
           "idle": true,
           "done": true,
+          "work-stops": true,
           "quiet": { "from": "22:00", "to": "07:30", "zone": "UTC" },
           "muted-until": 5
         }
@@ -732,6 +737,7 @@
         "value.needs-you": ["yes"],
         "value.idle": ["yes"],
         "value.done": ["yes"],
+        "value.work-stops": ["yes"],
         "value.quiet": ["22:00"],
         "value.quiet.from": ["24:00", null],
         "value.quiet.to": ["7:30", null],

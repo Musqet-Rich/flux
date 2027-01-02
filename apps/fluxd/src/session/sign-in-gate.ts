@@ -159,10 +159,12 @@ export class SignInGate {
     this.shut();
     const now = this.#parts.now();
     const until = Math.max(event.resetsAt ?? now + outWithoutReset, now + pause);
+    // One that is over already, as by a clock that is ahead, says nothing.
+    const resets = (event.resetsAt ?? 0) > now ? (event.resetsAt ?? null) : null;
     const refused = (id: string): MayGo['entries'] =>
       event.why === 'signed-out'
         ? this.#accounts.signedOut(id)
-        : [this.#accounts.ranOut(id, until)];
+        : [this.#accounts.ranOut(id, until, { why: event.why, resets })];
     return {
       entries: account === undefined ? [] : refused(account),
       // Nobody but the person can say what is to pay in its place.

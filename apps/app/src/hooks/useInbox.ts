@@ -52,7 +52,7 @@ export const useInbox = (
   const { hold, release } = useHold(session, found, isFree);
   return {
     deleted: view.deleted,
-    inbox: inbox(view.sessions, { ...judge, hold, everyone: all }),
+    inbox: inbox(view.sessions, { ...judge, hold, everyone: all, values }),
     state: view.state,
     now,
     director: director ?? undefined,

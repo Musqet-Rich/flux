@@ -16,6 +16,11 @@ const sorts = [
     about: 'It asks you something, or its work cannot go on without you.',
   },
   {
+    sort: 'work-stops',
+    label: 'Work stops on a box',
+    about: 'Its account is used up or signed out, or its payment was refused.',
+  },
+  {
     sort: 'done',
     label: 'An agent finishes',
     about: 'Its work is over, and nothing of it waits or still runs.',

@@ -1,4 +1,4 @@
-import type { AccountState } from '@flux/protocol';
+import type { AccountOut, AccountState } from '@flux/protocol';
 import { ids, settings } from '@flux/protocol';
 
 import type { SignInFound } from '../agent/agent.ts';
@@ -17,7 +17,9 @@ export interface BoxAccounts {
   readonly using: () => string | null;
   // Whether it was refused, and may not be tried yet.
   readonly isOut: (account: string) => boolean;
-  // Until when the one that is to pay is used up. Nothing if it is not known to be.
+  // What is known of the one that is to pay.
+  readonly paying: () => AccountState | undefined;
+  // Until when that one is used up. Nothing if it is not known to be.
   readonly outUntil: () => number | undefined;
   // Whether it ran out or was signed out when it was used last.
   readonly wasRefused: (account: string) => boolean;
@@ -25,7 +27,7 @@ export interface BoxAccounts {
   readonly seen: (id: string, account: SignedIn, isUsed: boolean) => Draft[];
   readonly signedOut: (account: string) => Draft[];
   // `until`: when it can be tried again.
-  readonly ranOut: (account: string, until: number) => Draft;
+  readonly ranOut: (account: string, until: number, out: AccountOut) => Draft;
   // That an account which ran out or was refused is used again, as the person wants it.
   readonly usedAgain: (account: string) => Draft[];
 }
@@ -59,11 +61,15 @@ export const boxAccounts = (log: LogStore, box: string, now: () => number): BoxA
   });
   const using = (): string | null =>
     log.values('account.using').find((one) => ids.boxOf(one.log) === box)?.body.account ?? null;
+  const paying = (): AccountState | undefined => {
+    const account = picked(log, box).value ?? using();
+    return account === null ? undefined : known(account)?.body;
+  };
   const news = (id: string, signInEnds: number | null, isUsed: boolean): Draft[] => {
     const before = known(id)?.body;
     const isSame = before?.signedIn === true && (before.signInEnds ?? null) === signInEnds;
     if (isSame && !(isUsed && isRefused(before))) return [];
-    return [state(id, { signInEnds, ...(isUsed && { outUntil: null }) })];
+    return [state(id, { signInEnds, ...(isUsed && { outUntil: null, out: null }) })];
   };
   return {
     current: () => picked(log, box).value,
@@ -75,10 +81,8 @@ export const boxAccounts = (log: LogStore, box: string, now: () => number): BoxA
       const { value, stamp } = picked(log, box);
       return value !== account || stamp < last.stamp;
     },
-    outUntil: () => {
-      const account = picked(log, box).value ?? using();
-      return (account === null ? undefined : known(account)?.body.outUntil) ?? undefined;
-    },
+    paying,
+    outUntil: () => paying()?.outUntil ?? undefined,
     wasRefused: (account) => isRefused(known(account)?.body),
     seen: (id, { pays, email, signedInUntil }, isUsed) => [
       ...(log.values('account').some(({ body }) => body.id === id)
@@ -91,8 +95,8 @@ export const boxAccounts = (log: LogStore, box: string, now: () => number): BoxA
     ],
     signedOut: (account) =>
       known(account)?.body.signedIn === false ? [] : [state(account, { signedIn: false })],
-    ranOut: (account, until) => state(account, { outUntil: until }),
+    ranOut: (account, until, out) => state(account, { outUntil: until, out }),
     usedAgain: (account) =>
-      isRefused(known(account)?.body) ? [state(account, { outUntil: null })] : [],
+      isRefused(known(account)?.body) ? [state(account, { outUntil: null, out: null })] : [],
   };
 };

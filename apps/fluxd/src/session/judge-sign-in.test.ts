@@ -159,3 +159,22 @@ test('an account that ran out after it was picked is not tried, until it is pick
   pick();
   expect(why(judge(log, subscription))).toBe('go');
 });
+
+test('signed out is written of the picked account too, and not only of the one used last', async () => {
+  const log = await logOf();
+  log.append([
+    { kind: 'account.using', body: { account: 'last' } },
+    {
+      kind: 'setting',
+      body: { name: settings.writeName({ sort: 'current', box: BOX }), value: 'picked' },
+    },
+  ]);
+  const written = { signedIn: false, readAt: 1000 };
+  const { entries } = judge(log, nobody);
+  expect(entries).toEqual([
+    { kind: 'account.state', body: { account: 'picked', ...written } },
+    { kind: 'account.state', body: { account: 'last', ...written } },
+  ]);
+  log.append(entries);
+  expect(judge(log, nobody).entries).toEqual([]);
+});

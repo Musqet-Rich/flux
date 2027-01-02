@@ -22,6 +22,16 @@
       "name": "about what is no session",
       "value": { "title": "Fix it", "text": "It ended.", "tag": "x", "session": "s1" },
       "good": false
+    },
+    {
+      "name": "with a time that the text speaks of",
+      "value": { "title": "Account used up", "text": "It goes on.", "tag": "x", "at": 5 },
+      "good": true
+    },
+    {
+      "name": "with a time that is none",
+      "value": { "title": "Account used up", "text": "It goes on.", "tag": "x", "at": "14:00" },
+      "good": false
     }
   ]
 }

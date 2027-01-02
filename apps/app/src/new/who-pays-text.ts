@@ -1,11 +1,11 @@
 import type { SignInAnswer } from '@flux/protocol';
 
-import { whenText } from '../list/when-text.ts';
 import type { BoxAccount, BoxAccounts } from './box-accounts.ts';
 import { payerOf } from './payer-of.ts';
 import { payerText } from './payer-text.ts';
 import { placeText } from './place-text.ts';
 import { usedAccounts } from './used-accounts.ts';
+import { type WhyOut, whyOut } from './why-out.ts';
 
 export interface PaysLine {
   text: string;
@@ -25,13 +25,20 @@ interface At {
 const hasEnded = (state: BoxAccount['state'], now: number): boolean =>
   (state?.signInEnds ?? Infinity) <= now;
 
+const outText = ({ isRefused, isBack, when }: WhyOut): string => {
+  const what = isRefused ? 'Its payment was refused' : 'It is used up';
+  return ` ${what}, and ${isBack ? 'can go on' : 'can be tried again'} ${when}.`;
+};
+
 const stateText = ({ state }: BoxAccount, { now, isSending }: At): string => {
   if (state?.signedIn === false) {
     return ` It is signed out there${isSending ? ', so your message will wait' : ''}.`;
   }
-  const until = state?.outUntil ?? 0;
-  const out = until > now ? ` It is used up, and can go on ${whenText(until, now)}.` : '';
-  return out + (hasEnded(state, now) ? ' Its sign-in may have ended.' : '');
+  const out = whyOut(state, now);
+  return (
+    (out === undefined ? '' : outText(out)) +
+    (hasEnded(state, now) ? ' Its sign-in may have ended.' : '')
+  );
 };
 
 const pickedLine = (account: BoxAccount, at: At): PaysLine => {

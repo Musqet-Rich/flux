@@ -309,3 +309,22 @@ test('what is wrong with a box as a whole shows on its row, closed or not, until
   });
   expect(worries()).toEqual([]);
 });
+
+test('says why the account of a box cannot be used, for as long as it is so', () => {
+  const one = begin();
+  const said = (): string[] =>
+    [...one.page.querySelectorAll('dialog:not(.new-menu) li > p.small')].map(
+      ({ textContent }) => textContent,
+    );
+  const state = { account: 'plan', signedIn: false, readAt: 1 };
+  one.box(() => {
+    one.seam.line.entries(madeValue(1, 'account.using', { account: 'plan' }));
+    one.seam.line.entries(madeValue(2, 'account.state', state));
+  });
+  expect(said()).toEqual(['Claude Code is signed out here. Sign in on that computer itself.']);
+  expect(one.page.querySelector('dialog:not(.new-menu) li > p.bad')).toBeNull();
+  one.box(() => {
+    one.seam.line.entries(madeValue(3, 'account.state', { ...state, signedIn: true }));
+  });
+  expect(said()).toEqual([]);
+});

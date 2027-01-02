@@ -114,6 +114,15 @@ export interface Account {
   limit?: number | null | undefined;
 }
 
+export interface AccountOut {
+  // `limit`: it is used up. `billing`: its payment was refused. A reader that meets another one goes by
+  // `outUntil` alone.
+  why: string;
+  // When it can be used again, as the agent said it. `null` if it did not: then `outUntil` is only when it is
+  // tried again.
+  resets?: number | null | undefined;
+}
+
 export interface AccountState {
   account: string;
   signedIn: boolean;
@@ -123,6 +132,8 @@ export interface AccountState {
   fiveHour?: number | null | undefined;
   weekly?: number | null | undefined;
   outUntil?: number | null | undefined;
+  // Why it is out. Counts only beside an `outUntil`. Missing from a box before 3.0.0-rc.4.
+  out?: AccountOut | null | undefined;
   readAt: number;
 }
 
@@ -241,6 +252,7 @@ export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]
     fiveHour: isMaybe(isNumber),
     weekly: isMaybe(isNumber),
     outUntil: isMaybe(isTime),
+    out: isMaybe(isShape<AccountOut>({ why: isName, resets: isMaybe(isTime) })),
     readAt: isTime,
   }),
   'account.using': isShape<{ account: string | null }>({ account: isEither(isNull, isName) }),
