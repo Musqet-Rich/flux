@@ -128,9 +128,15 @@ export interface AccountState {
   signedIn: boolean;
   // When the operator has to sign in again. `null` has no end, as an API key has.
   signInEnds?: number | null | undefined;
-  // Per cent used.
+  // Per cent used of what 5 hours and a week allow, from 0 to 100. Once its time in `...Resets` has passed, a
+  // number says nothing any more, and the box does not write that it is 0 again.
   fiveHour?: number | null | undefined;
   weekly?: number | null | undefined;
+  // When each begins anew. These three are missing from a box before 3.0.0-rc.4.
+  fiveHourResets?: number | null | undefined;
+  weeklyResets?: number | null | undefined;
+  // When the agent said these numbers. `readAt` is about the sign-in, and can be much later.
+  usageReadAt?: number | null | undefined;
   outUntil?: number | null | undefined;
   // Why it is out. Counts only beside an `outUntil`. Missing from a box before 3.0.0-rc.4.
   out?: AccountOut | null | undefined;
@@ -251,6 +257,9 @@ export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]
     signInEnds: isMaybe(isTime),
     fiveHour: isMaybe(isNumber),
     weekly: isMaybe(isNumber),
+    fiveHourResets: isMaybe(isTime),
+    weeklyResets: isMaybe(isTime),
+    usageReadAt: isMaybe(isTime),
     outUntil: isMaybe(isTime),
     out: isMaybe(isShape<AccountOut>({ why: isName, resets: isMaybe(isTime) })),
     readAt: isTime,

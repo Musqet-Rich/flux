@@ -114,6 +114,8 @@ export class ClaudeStream {
   }
 
   #limited(limit: unknown): void {
+    const used = undocumented.usedIn(record(limit));
+    if (used) this.#parts.emit({ kind: 'account-used', ...used });
     const { status, overageStatus: extra } = record(limit);
     if (!this.turn || status !== 'rejected') return;
     // Extra usage that is paid for goes on where the limit ends, until it is used up as well.

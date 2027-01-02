@@ -11,7 +11,7 @@ import { writeEntries } from './write-entries.ts';
 type Told = Extract<
   AgentEvent,
   | { kind: 'text-part' | 'text' | 'tool-started' | 'tool-ended' }
-  | { kind: 'background' | 'published' | 'answering' }
+  | { kind: 'background' | 'published' | 'answering' | 'account-used' }
 >;
 
 interface Its {
@@ -20,6 +20,8 @@ interface Its {
   readonly leftRunning: LeftRunning;
   // The one that runs.
   readonly turn: () => Turn | undefined;
+  // What pays for it, if that is known.
+  readonly account: () => string | undefined;
   // It answers with this model.
   readonly answering: (model: string) => void;
 }
@@ -55,6 +57,11 @@ export class HeardInTurn {
       case 'published':
         this.#published(event);
         return;
+      case 'account-used': {
+        const account = this.#its.account();
+        if (account !== undefined) this.#its.parts.accountUse.heard(account, event);
+        return;
+      }
       case 'answering':
         this.#its.answering(event.model);
     }

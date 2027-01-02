@@ -1,4 +1,4 @@
-import type { Agent } from '../agent/agent.ts';
+import type { AccountUsed, Agent } from '../agent/agent.ts';
 import type { Attachments } from '../attachments/attachments.ts';
 import type { Details } from '../details/details.ts';
 import type { LogStore } from '../log/log-store.ts';
@@ -13,6 +13,15 @@ export interface AgentHere {
   readonly agent: Agent;
   // The name of the model it uses if nobody chose one.
   readonly ownModel: string;
+}
+
+export interface AccountUse {
+  // An agent said it of the account that pays for it.
+  readonly heard: (account: string, used: AccountUsed) => void;
+  // Writes what had to wait: of this one, whose turn was refused just now.
+  readonly writeNow: (account: string) => void;
+  // Or of any, if it is time. To be called all the time.
+  readonly writeDue: () => void;
 }
 
 // Where an agent of this box finds its sign-in.
@@ -57,6 +66,8 @@ export interface SessionParts {
   readonly pullRequests: Pick<PullRequestLooks, 'last' | 'look'>;
   // Which managers of this box get nothing of what waits for them.
   readonly patience: Pick<Patience, 'started' | 'beat' | 'stuckSince'>;
+  // How much of each account is used, as the agents say it.
+  readonly accountUse: AccountUse;
   // Something could not be written, so it was not done either. For the person at this box.
   readonly trouble: (error: unknown) => void;
   // To be asked before anything is given to an agent: nothing goes out before it is known how long the

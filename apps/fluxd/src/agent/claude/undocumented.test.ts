@@ -53,3 +53,40 @@ test('a message with pictures has its text first, and each picture as the API ta
     },
   });
 });
+
+const window = (utilization: unknown, resetsAt: unknown = 1_800_000_000): object => ({
+  utilization,
+  resetsAt,
+  status: 'allowed',
+});
+const weekly = { percent: 50, resets: 1_800_000_000_000 };
+
+test('how much is used comes as a part of one, and its time in seconds', () => {
+  const unifiedWindows = { five_hour: window(0.29), seven_day: window(0.5), other: window(0.9) };
+  expect(undocumented.usedIn({ unifiedWindows })).toEqual({
+    fiveHour: { percent: 29, resets: 1_800_000_000_000 },
+    weekly,
+  });
+});
+
+test.each([[-0.2], [Number.NaN], ['0.5'], [null]])('a part of %s is not known', (part) => {
+  const unifiedWindows = { five_hour: window(part), seven_day: window(0.5) };
+  expect(undocumented.usedIn({ unifiedWindows })).toEqual({ weekly });
+  expect(undocumented.usedIn({ unifiedWindows: { seven_day: window(part) } })).toBeUndefined();
+});
+
+// Over the limit with the last answer before a refusal, or with extra usage, which is never refused.
+test.each([['rejected'], ['allowed']])('above one is all of it, with %s', (status) => {
+  const unifiedWindows = { five_hour: window(1.03), seven_day: window(0.5) };
+  expect(undocumented.usedIn({ status, unifiedWindows })).toEqual({
+    fiveHour: { percent: 100, resets: 1_800_000_000_000 },
+    weekly,
+  });
+});
+
+test('nor is one without a time, and an answer without any says nothing', () => {
+  const unifiedWindows = { five_hour: window(0, null), seven_day: window(0) };
+  const nothing = { percent: 0, resets: 1_800_000_000_000 };
+  expect(undocumented.usedIn({ unifiedWindows })).toEqual({ weekly: nothing });
+  expect(undocumented.usedIn({ status: 'allowed' })).toBeUndefined();
+});
