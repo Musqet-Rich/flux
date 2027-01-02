@@ -19,7 +19,8 @@ const pass = async (seconds: number, isOver: () => boolean = () => false): Promi
   await realPause(20);
   await pass(seconds - 0.2, isOver);
 };
-const areLinked = (boxes: Pair): boolean => boxes.every(({ lines }) => lines.size === 1);
+const areLinked = (boxes: Pair): boolean => boxes.every(({ lines }) => lines.size > 0);
+const haveOneLine = (boxes: Pair): boolean => boxes.every(({ lines }) => lines.size === 1);
 
 type Pair = [RoomOfBox, RoomOfBox];
 
@@ -34,6 +35,13 @@ const twoAt = async (relay: URL): Promise<Pair> => {
   return one.box.id < other.box.id ? [one, other] : [other, one];
 };
 
+// If both have called there are two lines. One goes once the other was heard again, which is after 25 seconds at
+// the latest.
+const settle = async (boxes: Pair): Promise<void> => {
+  await pass(30, () => haveOneLine(boxes));
+  expect(haveOneLine(boxes)).toBe(true);
+};
+
 // The second moves so many seconds after the first.
 test.each<[string, (boxes: Pair) => Pair, number]>([
   ['the one with the lower id first', (boxes) => boxes, 8],
@@ -46,6 +54,7 @@ test.each<[string, (boxes: Pair) => Pair, number]>([
     const boxes = inOrder(await twoAt(relays[0].url));
     await pass(10, () => areLinked(boxes));
     expect(areLinked(boxes)).toBe(true);
+    await settle(boxes);
     for (const { url } of relays.slice(1)) {
       boxes[0].choose(url);
       // oxlint-disable-next-line eslint/no-await-in-loop
@@ -57,6 +66,8 @@ test.each<[string, (boxes: Pair) => Pair, number]>([
       // oxlint-disable-next-line eslint/no-await-in-loop
       await pass(14, () => areLinked(boxes));
       expect(areLinked(boxes)).toBe(true);
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await settle(boxes);
     }
   },
   30_000,

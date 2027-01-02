@@ -1,5 +1,6 @@
 import { onTestFinished } from 'vitest';
 
+import type { Frame } from '@flux/protocol';
 import type { BoxRoom } from '../src/connection/box-room.ts';
 import { boxRoom } from '../src/connection/box-room.ts';
 import { boxesAwake } from '../src/connection/boxes-awake.ts';
@@ -16,6 +17,10 @@ export interface RoomOfBox {
   // Chooses another relay. The box itself moves there a few seconds later.
   choose: (relay: URL) => void;
 }
+
+// Every box says it. Without it the other does not know that this one is awake, and so keeps two lines to it if
+// both have called.
+const hello: Frame = { type: 'hello', version: '3.0.0', features: [], clock: 1 };
 
 // A box in its room at this relay, with its calls to the others. `prepare` is before it goes there.
 export const roomOfBox = async (
@@ -43,6 +48,7 @@ export const roomOfBox = async (
     warn: () => {},
     serve: (line) => {
       lines.add(line);
+      line.send(hello);
       return {
         frame: () => {},
         gone: () => {

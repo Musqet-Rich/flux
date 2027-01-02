@@ -19,6 +19,8 @@ export interface FrontDoorOptions {
   serve: Serve;
   // Where somebody goes whom the list of members does not know.
   stranger: GuestLineOptions['stranger'];
+  // A member says, with its own key, that this box was removed.
+  saidRemoved: (by: string) => void;
   // Says a sentence to the operator.
   warn: (sentence: string) => void;
 }

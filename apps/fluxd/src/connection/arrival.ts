@@ -8,6 +8,8 @@ export interface Arrival {
   isThere: () => boolean;
   // Waits until it is. Gives whether it came to that in time, before whoever waits was gone.
   within: (seconds: number, gone: AbortSignal) => Promise<boolean>;
+  // Whether this box is on its way to its room at this relay, or back to it, and not there yet.
+  isDue: (relay: string) => boolean;
   // What to host with at this relay, so that it is known here.
   at: (relay: string, hosting: Hosting) => Hosting;
   // Another relay may have been chosen.
@@ -17,15 +19,16 @@ export interface Arrival {
 // Knows at which relay this box is in its room. `relays` is where it is to be reached, as it is now.
 export const arrival = (relays: () => readonly string[]): Arrival => {
   let here: string | undefined;
+  let due: string | undefined;
   const waiting = new Set<() => void>();
   const isThere = (): boolean => here !== undefined && here === relays()[0];
   const look = (): void => {
-    if (waiting.size === 0 || !isThere()) return;
-    for (const arrived of waiting) arrived();
+    if (isThere()) for (const arrived of waiting) arrived();
   };
   return {
     isThere,
     look,
+    isDue: (relay) => relay === due && relay !== here,
     within: async (seconds, gone) => {
       if (gone.aborted) return false;
       if (isThere()) return true;
@@ -47,16 +50,19 @@ export const arrival = (relays: () => readonly string[]): Arrival => {
         waiting.delete(arrived);
       }
     },
-    at: (relay, hosting) => (room) => {
-      const events = hosting(room);
-      here = relay;
-      look();
-      return {
-        ...events,
-        over: () => {
-          here = undefined;
-          events.over();
-        },
+    at: (relay, hosting) => {
+      due = relay;
+      return (room) => {
+        const events = hosting(room);
+        here = relay;
+        look();
+        return {
+          ...events,
+          over: () => {
+            here = undefined;
+            events.over();
+          },
+        };
       };
     },
   };

@@ -10,7 +10,7 @@ import { otherBoxes } from './other-boxes.ts';
 import type { RelayOfBoxOptions } from './relay-of-box.ts';
 import { relayOfBox } from './relay-of-box.ts';
 
-export type BoxRoomOptions = DoorWithDeskOptions &
+export type BoxRoomOptions = Omit<DoorWithDeskOptions, 'saidRemoved'> &
   Pick<RelayOfBoxOptions, 'relays' | 'store'> &
   Pick<OtherBoxesOptions, 'others' | 'now'>;
 
@@ -28,15 +28,17 @@ export interface BoxRoom {
 
 // This box's room at its relay, with the front door in it, and its calls to the other boxes.
 export const boxRoom = ({ relays, store, others, ...options }: BoxRoomOptions): BoxRoom => {
+  const arrived = arrival(relays);
   const boxes = otherBoxes({
     ...options,
     relays,
+    isDue: arrived.isDue,
     others,
     visit: (room, other) => door.visit(room, other),
   });
-  const { door, desk } = doorWithDesk({ ...options, serve: boxes.serve });
+  const { serve, saidRemoved } = boxes;
+  const { door, desk } = doorWithDesk({ ...options, serve, saidRemoved });
   const { self: box, own, warn } = options;
-  const arrived = arrival(relays);
   return {
     desk,
     pairs: ({ send }) => appPairing({ open: desk.open, key: own.publicKey, relays, send, warn }),

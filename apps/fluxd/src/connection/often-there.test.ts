@@ -19,8 +19,10 @@ const calling = async (): Promise<Inbox<Caller>> => {
   await roomOfBox(url, ({ members }) =>
     members.add({ key: other.key, type: 'full', name: undefined }),
   );
-  // Its own room.
-  await callers.next();
+  // Its own room, where it has to be before it calls.
+  const own = await callers.next();
+  await own.letIn();
+  await own.ping();
   vi.advanceTimersByTime(3000);
   return callers;
 };

@@ -2,7 +2,7 @@ import type { BenchBox } from './bench-box.ts';
 import { benchBox } from './bench-box.ts';
 import type { Person } from './people.ts';
 import { person } from './people.ts';
-import type { RealRelay } from './real-relay.ts';
+import type { RealRelay, RelayNumbers } from './real-relay.ts';
 import { realRelay } from './real-relay.ts';
 
 export interface BoxesBench {
@@ -14,10 +14,15 @@ export interface BoxesBench {
 }
 
 // So many boxes at one relay, each a full member to all others, and one app. `programs`: the file of the
-// fluxd of each. None runs yet.
-export const boxesBench = async (programs: readonly string[]): Promise<BoxesBench> => {
-  const [relay, app] = [await realRelay(), await person()];
+// fluxd of each, in the order of `boxes`. None runs yet.
+export const boxesBench = async (
+  programs: readonly string[],
+  numbers: RelayNumbers = {},
+): Promise<BoxesBench> => {
+  const [relay, app] = [await realRelay(0, numbers), await person()];
   const made = await Promise.all(programs.map((program) => benchBox(relay, app, program)));
+  const boxes = made.toSorted((a, b) => (a.id < b.id ? -1 : 1));
+  for (const [at, program] of programs.entries()) Object.assign(boxes[at] ?? {}, { program });
   await Promise.all(
     made.map(({ id, before }) =>
       before(async ({ members }) => {
@@ -31,5 +36,5 @@ export const boxesBench = async (programs: readonly string[]): Promise<BoxesBenc
       }),
     ),
   );
-  return { relay, app, boxes: made.toSorted((a, b) => (a.id < b.id ? -1 : 1)) };
+  return { relay, app, boxes };
 };

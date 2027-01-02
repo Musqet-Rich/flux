@@ -39,6 +39,7 @@ const world = async (now = (): number => 1000): Promise<World> => {
     others,
     now,
     relays: () => [url.origin],
+    isDue: () => false,
     visit: () => ({
       joined: () => {},
       left: () => {},

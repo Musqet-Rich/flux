@@ -24,6 +24,8 @@ export interface CalledBox {
   relay: BadRelay;
   // Chooses another one.
   choose: (url: URL) => void;
+  // This box is not in its own room there, until this is called with nothing.
+  isDueAt: (url?: URL) => void;
   other: OtherBox;
   others: BoxesAwake;
   isAwake: () => boolean | undefined;
@@ -62,6 +64,7 @@ const lineTo = (other: OtherBox, id: string, by: MemberLine['by']): Line => {
 export const calledBox = async (self: string, now = (): number => 1000): Promise<CalledBox> => {
   const relay = await badRelay();
   let { url } = relay;
+  let due: URL | undefined;
   const [own, its] = [await keyPair.make(), await keyPair.make()];
   const box = { id: self === low ? high : low, key: its.publicKey };
   const others = boxesAwake();
@@ -72,6 +75,7 @@ export const calledBox = async (self: string, now = (): number => 1000): Promise
     others,
     now,
     relays: () => [url.origin],
+    isDue: (at) => at === due?.origin,
     visit: () => ({
       joined: () => {},
       left: () => {},
@@ -95,6 +99,9 @@ export const calledBox = async (self: string, now = (): number => 1000): Promise
     relay,
     choose: (next) => {
       url = next;
+    },
+    isDueAt: (at) => {
+      due = at;
     },
     callIn: (ms) => {
       vi.advanceTimersByTime(ms);

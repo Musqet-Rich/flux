@@ -1,8 +1,7 @@
-import type { SecureChannel } from '@flux/protocol';
 import { handshake } from '@flux/protocol';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-import type { Caller } from '../../test/bad-relay.ts';
+import type { BadRelay, Caller } from '../../test/bad-relay.ts';
 import { badRelay } from '../../test/bad-relay.ts';
 import type { Person } from '../../test/people.ts';
 import { person } from '../../test/people.ts';
@@ -36,6 +35,7 @@ test('a full box that called is told that it was removed, and then nothing more'
   await vi.waitFor(() => {
     expect(world.lines.size).toBe(1);
   });
+  expect(await caller.read()).toMatchObject({ type: 'hello' });
   remove(world, other);
   expect(world.lines.size).toBe(1);
   expect(await caller.read()).toEqual({ type: 'removed' });
@@ -46,11 +46,12 @@ test('a full box that called is told that it was removed, and then nothing more'
   expect(caller.got.size()).toBe(0);
 });
 
-// Is the box that was called, until it is served.
-const answer = async (
-  call: Caller,
-  { pair }: Person,
-): Promise<{ channel: SecureChannel; read: () => Promise<unknown> }> => {
+type Called = Record<'read', () => Promise<unknown>> & {
+  say: (message: object) => Promise<void>;
+};
+
+// Is the box that was called, and has done the handshake.
+const answer = async (call: Caller, { pair }: Pick<Person, 'pair'>): Promise<Called> => {
   await call.letIn();
   const hello = await handshake.receive(await call.data.next());
   if (hello.type !== 'caller') throw new TypeError(hello.type);
@@ -60,27 +61,48 @@ const answer = async (
   call.socket.send(answered.hello);
   const read = async (): Promise<unknown> => JSON.parse(await channel.open(await call.data.next()));
   await read();
-  call.socket.send(await channel.seal(JSON.stringify({ type: 'members', records: [] })));
-  // Its list.
-  await read();
-  return { channel, read };
+  return {
+    read,
+    say: async (message) => {
+      call.socket.send(await channel.seal(JSON.stringify(message)));
+    },
+  };
 };
 
-test('a full box that was called is told that it was removed, and then nothing more', async () => {
+const timersByHand = (): void => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  const [{ url, callers }, other] = [await badRelay(), await person()];
-  const world = await roomOfBox(url, (box) => add(box, other));
-  // Its own room.
-  await callers.next();
+};
+
+// A box in its own room at a relay that does what it likes, which has these for full boxes.
+const among = async (relay: BadRelay, others: readonly Person[]): Promise<RoomOfBox> => {
+  const world = await roomOfBox(relay.url, async (box) => {
+    // One after the other, as each is judged by those before it.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    for (const other of others) await add(box, other);
+  });
+  const own = await relay.callers.next();
+  await own.letIn();
+  await own.ping();
+  return world;
+};
+
+test('a full box that was called is told that it was removed, and then nothing more', async () => {
+  timersByHand();
+  const [relay, other] = [await badRelay(), await person()];
+  const world = await among(relay, [other]);
   vi.advanceTimersByTime(3000);
-  const call = await callers.next();
-  const { read } = await answer(call, other);
+  const call = await relay.callers.next();
+  const { say, read } = await answer(call, other);
+  await say({ type: 'members', records: [] });
+  // Its list.
+  await read();
   await vi.waitFor(() => {
     expect(world.lines.size).toBe(1);
   });
+  expect(await read()).toMatchObject({ type: 'hello' });
   remove(world, other);
   expect(await read()).toEqual({ type: 'removed' });
   await call.closed;
@@ -88,5 +110,69 @@ test('a full box that was called is told that it was removed, and then nothing m
   expect(world.lines.size).toBe(0);
   // Nor is it called again. It waits half a minute at most after a call that failed.
   vi.advanceTimersByTime(35_000);
-  expect(callers.size()).toBe(0);
+  await relay.nobody();
+});
+
+const isTo =
+  ({ id }: Person) =>
+  ({ path }: Caller): boolean =>
+    path.endsWith(id);
+
+test('a box that says that this one was removed is not called again', async () => {
+  timersByHand();
+  const [relay, one, other] = [await badRelay(), await person(), await person()];
+  await among(relay, [one, other]);
+  vi.advanceTimersByTime(3000);
+  const calls = [await relay.callers.next(), await relay.callers.next()];
+  const [toOne, toOther] = [calls.find(isTo(one)), calls.find(isTo(other))] as [Caller, Caller];
+  await (await answer(toOne, one)).say({ type: 'removed' });
+  await vi.waitFor(() => {
+    // Our list was for it, as it is a member here.
+    expect(toOne.data.size()).toBe(1);
+  });
+  toOne.socket.terminate();
+  toOther.socket.terminate();
+  // The other one is called on.
+  await vi.waitFor(() => {
+    vi.advanceTimersByTime(1000);
+    expect(relay.callers.size()).toBe(1);
+  });
+  const next = await relay.callers.next();
+  expect(next.path).toBe(toOther.path);
+  await next.letIn();
+  next.say({ type: 'no_host' });
+  await next.ping();
+  // The longest pause is half a minute.
+  vi.advanceTimersByTime(35_000);
+  await relay.nobody();
+});
+
+test.each<[string, (call: Caller) => Promise<unknown>]>([
+  [
+    'the relay',
+    async (call) => {
+      await call.letIn();
+      call.say({ type: 'removed' });
+    },
+  ],
+  [
+    'who has not its key',
+    async (call) => {
+      const { pair } = await person();
+      await (await answer(call, { pair })).say({ type: 'removed' });
+    },
+  ],
+])('that a box was removed is not believed from %s', async (_, say) => {
+  timersByHand();
+  const [relay, other] = [await badRelay(), await person()];
+  await among(relay, [other]);
+  vi.advanceTimersByTime(3000);
+  const call = await relay.callers.next();
+  await say(call).catch(() => null);
+  call.socket.terminate();
+  await vi.waitFor(() => {
+    vi.advanceTimersByTime(1000);
+    expect(relay.callers.size()).toBe(1);
+  });
+  expect((await relay.callers.next()).path).toBe(call.path);
 });
