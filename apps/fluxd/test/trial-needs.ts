@@ -1,6 +1,7 @@
 import type { KnownEntry } from '@flux/protocol';
 
 import { ofKind } from './entries-in.ts';
+import { refusedIn } from './refused-in.ts';
 import { awakeBefore } from './trial-awake.ts';
 import { trialHeld } from './trial-held.ts';
 import { trialOpenCauses } from './trial-open-causes.ts';
@@ -105,14 +106,6 @@ const born = (): Manager => ({
 const isStoppedAfter = (command: string, before: boolean): boolean =>
   command === 'session.stop' || (before && command !== 'session.continue');
 
-// The commands that came to nothing: such a Stop stops nobody.
-const refusedIn = (entries: readonly KnownEntry[]): ReadonlySet<string> =>
-  new Set(
-    ofKind(entries, 'command.result').flatMap(({ body }) =>
-      body.state === 'refused' ? [body.id] : [],
-    ),
-  );
-
 const isStopByOperator = (one: KnownEntry): one is Extract<KnownEntry, { kind: 'command' }> =>
   one.kind === 'command' && one.body.name === 'session.stop' && !one.body.by.startsWith('session:');
 
@@ -149,7 +142,7 @@ const silentOnes = (refused: ReadonlySet<string>): Silent => {
 const unwoken = (tried: Tried): string[] => {
   const { entries, team } = tried;
   // Nobody is woken while an update waits.
-  const asleep = tried.asleep.concat(trialHeld.spans(entries));
+  const asleep = tried.asleep.concat(trialHeld.spans(tried));
   const passed = awakeBefore({ entries, asleep });
   const managers = new Map(
     [...team.directors, ...team.members.keys()].map((one) => [one, born()] as const),

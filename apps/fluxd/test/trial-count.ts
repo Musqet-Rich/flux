@@ -37,6 +37,7 @@ const lines = (counts: TrialCounts): string[] =>
 // What neither the log nor an agent knows, so that one that was never tried is seen as well.
 const ofTheRun = [
   'a kill',
+  'a kill during an update',
   'a sleep',
   'a death at rest',
   'an order in the middle of losses',
@@ -52,6 +53,7 @@ const ofTheRun = [
   'an update',
   'an update that waits for ten minutes',
   'a way back',
+  'a way back from a version that never came up',
 ] as const;
 
 export type RunKind = (typeof ofTheRun)[number];

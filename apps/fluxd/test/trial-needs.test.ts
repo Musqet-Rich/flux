@@ -14,6 +14,7 @@ const wrongOf = (entries: readonly KnownEntry[]): string[] => {
   return trialNeeds({
     entries: [...entries, ...quiet],
     asleep: [],
+    restarts: [],
     team: {
       directors: ['boss', 'next'],
       members: new Map([['one', ['builder']]]),

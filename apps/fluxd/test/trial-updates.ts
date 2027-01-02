@@ -3,6 +3,7 @@ import type { BoxUpdate } from '@flux/protocol';
 import { saidUpdate } from '../src/update/said-update.ts';
 import { BOX } from './box-log.ts';
 import { rounds } from './rounds.ts';
+import type { RunKind } from './trial-count.ts';
 import { trialMoves } from './trial-moves.ts';
 import type { TrialRun } from './trial-run.ts';
 
@@ -23,7 +24,7 @@ const saysAfter = (last: BoxUpdate | undefined, from: string): Partial<BoxUpdate
 };
 
 // The operator goes back, and the one before starts in place of the one that runs, or of one that never did.
-const startBefore = async (run: TrialRun): Promise<void> => {
+const startBefore = async (run: TrialRun, kinds: readonly RunKind[]): Promise<void> => {
   const { dice, versions, now, startNext, steps, count } = run;
   const from = versions.inForce().version;
   const says = saysAfter(said(run), from);
@@ -32,14 +33,16 @@ const startBefore = async (run: TrialRun): Promise<void> => {
   await startNext(dice.pick([0, 10, 180]) * second);
   const last = said(run);
   const isSaid = last?.state === says.state && last?.version === says.version;
-  count('a way back', { accepted: 1, worked: isSaid ? 1 : 0 });
+  for (const kind of kinds) count(kind, { accepted: 1, worked: isSaid ? 1 : 0 });
   if (!isSaid) run.wrong.push(`gone back from ${from}, it says ${JSON.stringify(last)}`);
 };
 
-const back = async (run: TrialRun): Promise<void> => {
-  run.count('a way back', { tried: 1 });
-  await startBefore(run);
+const backAs = async (run: TrialRun, kinds: readonly RunKind[]): Promise<void> => {
+  for (const kind of kinds) run.count(kind, { tried: 1 });
+  await startBefore(run, kinds);
 };
+
+const back = (run: TrialRun): Promise<void> => backAs(run, ['a way back']);
 
 // People write meanwhile, and what they wrote may not begin before the next version.
 const untilItEnds = async (run: TrialRun, left: number): Promise<void> => {
@@ -96,7 +99,7 @@ const updateOnce = async (run: TrialRun): Promise<void> => {
   }
   // The new one may never come up.
   if (dice.below(4) === 0) {
-    await back(run);
+    await backAs(run, ['a way back', 'a way back from a version that never came up']);
     return;
   }
   await startNext(dice.pick([0, 3, 60]) * second);

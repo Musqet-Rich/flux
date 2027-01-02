@@ -25,8 +25,20 @@ test('what waits while an update does has not stood still meanwhile', () => {
   const word = queue(0, { id: 'word', from: 'operator', status: 'waiting' });
   const stands = (...its: readonly KnownEntry[]): string[] => {
     const entries = [rests(0), word, ...its, ended(12 * minute, {})];
-    return trialStands({ entries, asleep: [], gone: [], came: new Map() });
+    return trialStands({ entries, asleep: [], gone: [], came: new Map(), restarts: [] });
   };
   expect(stands()).toHaveLength(1);
   expect(stands(updates(minute, 'waiting'), updates(10 * minute, 'updated'))).toEqual([]);
+});
+
+test('an update holds until it says more, and no longer than its fluxd runs', () => {
+  const entries = [updates(minute, 'waiting'), updates(60 * minute, 'looking')];
+  const spans = (...restarts: readonly number[]): unknown => trialHeld.spans({ entries, restarts });
+  const until = (to: number): unknown => [{ from: minute, to }];
+  expect(spans()).toEqual(until(60 * minute));
+  // Killed, and the next one says nothing of it.
+  expect(spans(0, 3 * minute, 5 * minute)).toEqual(until(3 * minute));
+  // It began in the moment in which its fluxd started.
+  expect(spans(minute)).toEqual(until(60 * minute));
+  expect(spans(70 * minute)).toEqual(until(60 * minute));
 });

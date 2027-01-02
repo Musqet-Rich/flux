@@ -73,12 +73,12 @@ const learn = (now: Now, one: KnownEntry, came: Tried['came']): void => {
 // Nobody stands still for longer than there is a reason for: whoever has something waiting, and is free to
 // begin it, does so within a few minutes of being awake. Nor does anybody begin while an update waits.
 export const trialStands = (
-  tried: Pick<Tried, 'entries' | 'asleep' | 'gone' | 'came'>,
+  tried: Pick<Tried, 'entries' | 'asleep' | 'gone' | 'came' | 'restarts'>,
 ): string[] => {
   const all = new Map<string, Now>();
   const { entries, came } = tried;
   // Nothing begins either while there is no fluxd, or while an update waits.
-  const away = tried.asleep.concat(tried.gone, trialHeld.spans(entries));
+  const away = tried.asleep.concat(tried.gone, trialHeld.spans(tried));
   let outUntil = 0;
   const held = trialHeld.wrong(entries);
   const stands = entries.flatMap((one, at) => {
