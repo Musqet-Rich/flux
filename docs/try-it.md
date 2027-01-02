@@ -223,6 +223,7 @@ If Flux had to leave a worktree and you have deleted it here, type `git worktree
 - On a Mac, some programs that an agent left running go on after Flux is stopped, and the next start does not find them. After a crash of Flux, or a second Ctrl-C, this was not tried.
 - A pull request opened without `gh` is not known to its session.
 - Files that git ignores go with a worktree, and are named only afterwards if they came while you looked.
+- If `fluxd remove --with-data` is cut off while it deletes a worktree with submodules, what is left of that worktree can stay: git cannot say any more what is in it. It is named, and nothing is lost by it. Delete it yourself.
 - A picture that is damaged in the middle can be refused each time. Clear the context, or begin a new session.
 - A large picture that moves reaches the agent only as a file.
 

@@ -5,6 +5,7 @@ import { installList } from '../install/install-list.ts';
 import type { Places } from '../install/places-in.ts';
 import type { InstalledProgram } from '../service/installed-program.ts';
 import { StartError } from '../start-error.ts';
+import { visible } from './visible.ts';
 
 export interface ProgramToRemove {
   readonly program: InstalledProgram;
@@ -38,7 +39,7 @@ export const programToRemove = (
   );
   if (lines === undefined || !isFolder || !sameFolder(program.folder, places.program)) {
     throw new StartError(
-      `the fluxd in ${program.folder} was not put there by an installer, or its list is gone, so nobody can say what is its own. Nothing was changed. To take it away yourself: fluxd service remove, if it is a service, and then delete that folder.`,
+      `the fluxd in ${visible(program.folder)} was not put there by an installer, or its list is gone, so nobody can say what is its own. Nothing was changed. To take it away yourself: fluxd service remove, if it is a service, and then delete that folder.`,
     );
   }
   return { program, lines, movedAway: movedAway(places) };

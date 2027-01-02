@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 import { noLaunchctl } from './apps/fluxd/test/no-launchctl.ts';
+import { onlyTemp } from './apps/fluxd/test/only-temp.ts';
 import { iconPath } from './scripts/icon-path.ts';
 import { loadAgain } from './scripts/load-again.ts';
 
@@ -13,8 +14,8 @@ import { loadAgain } from './scripts/load-again.ts';
 // test file fails the run everywhere, not only under CI=1 (Vitest's default).
 
 export default defineConfig({
-  // No test reaches the real launchd (engineering.md § Testing).
-  plugins: [noLaunchctl.plugin],
+  // No test reaches the real launchd or a real data folder (engineering.md § Testing).
+  plugins: [noLaunchctl.plugin, onlyTemp.plugin],
   test: {
     include: ['{src,test}/**/*.test.{ts,tsx}'],
     allowOnly: false,

@@ -8,6 +8,7 @@ import { onTestFinished } from 'vitest';
 import type { FromElsewhere } from '../src/update/find-release.ts';
 import { madeRelease } from './made-release.ts';
 import { noLaunchctl } from './no-launchctl.ts';
+import { onlyTemp } from './only-temp.ts';
 
 const fluxd = fileURLToPath(new URL('..', import.meta.url));
 const version = '0.0.0-any';
@@ -36,6 +37,8 @@ export const releasedFluxd = async (
     rmSync(folder, { recursive: true, force: true });
   });
   await build({ cwd: fluxd, outDir: folder, logLevel: 'silent', plugins: [instead(elsewhere)] });
-  const text = noLaunchctl.takenOutOf(readFileSync(join(folder, 'fluxd.mjs'), 'utf8'));
+  const text = onlyTemp.into(
+    noLaunchctl.takenOutOf(readFileSync(join(folder, 'fluxd.mjs'), 'utf8')),
+  );
   return (its) => text.replaceAll(version, its);
 };

@@ -182,7 +182,7 @@ The first shows all members with their ids. The second removes one for good, and
 
 **1. Stop the work.** Press **Stop**, the filled square, in every session that still works. On a Mac some programs that an agent left running go on after Flux has ended, and then nothing shows them any more. So stop them now: **Details**, **Overview** lists what a session left running, with a button for each. What an agent started with `nohup` is not in that list: ask it to stop that itself.
 
-**2. Save the work,** while Flux still runs. For each session with a repo: **Details**, **Overview**, **Session**, **Remove worktree…**. If there is work in it that is nowhere else, Flux says so and leaves the folder. **That does not save it: step 5 deletes that folder.** Commit and push that work, or copy it to another place, and try again. Files that git ignores, such as `.env`, go with the folder.
+**2. Save the work,** while Flux still runs. For each session with a repo: **Details**, **Overview**, **Session**, **Remove worktree…**. If there is work in it that is nowhere else, Flux says so and leaves the folder. Commit and push that work, or copy it to another place, and try again. Files that git ignores, such as `.env`, go with the folder.
 
 Then look at what is left:
 
@@ -190,11 +190,13 @@ Then look at what is left:
 ls ~/.fluxd/worktrees ~/.fluxd/files
 ```
 
-**What you see here is deleted in step 5:** the worktrees that had to stay, also those of a box that you set aside, and the files that agents gave you. No session shows the worktrees of a box that was set aside, and nothing warns you of them. Go into each folder that is left in `~/.fluxd/worktrees` and type `git status`: it shows what has no commit, but not the files that git ignores. Commit and push what you want to keep, or copy it. `No such file or directory` is fine.
+These are the worktrees that had to stay, also those of a box that you set aside, and the files that agents gave you. No session shows the worktrees of a box that was set aside. Go into each folder that is left in `~/.fluxd/worktrees` and type `git status`: it shows what has no commit, but not the files that git ignores. Commit and push what you want to keep, or copy it. **Nothing in step 4 deletes work that may be nowhere else, or the files from agents.** But whoever deletes the folder by hand later loses them. `No such file or directory` is fine.
 
 **3. Clear the browser:** on the page of the app, open Chrome's developer tools, **Application**, **Storage**, **Clear site data**.
 
-**4. Take fluxd away.** Where it runs in a terminal window, as on Linux, press Ctrl-C there first. Then:
+**4. Take fluxd away.** Where it runs in a terminal window, as on Linux, press Ctrl-C there first. Then type one of two lines.
+
+**To keep your chats** for a later installation:
 
 ```sh
 fluxd remove
@@ -202,21 +204,26 @@ fluxd remove
 
 If sessions are at work, it names them and asks first. If none is, it does not ask. It ends the service and takes away the program, the command and the folders that the installation made, if nothing else is in them. What agents left running is ended too, as far as it is found. One that still runs is named, with what to type to end it.
 
-You see `fluxd is removed.` Go on only then. **Your data is still there,** and it says where, also the boxes that were set aside, and gives the line with which a later installation goes on with it. What is not from the installer or was changed stays too, and is named. Move it away before you install again. If it does not say that fluxd is removed, see [below](#if-fluxd-remove-stops).
+You see `fluxd is removed.` **Your data is still there,** and it says where, also the boxes that were set aside, and gives the line with which a later installation goes on with it. What is not from the installer or was changed stays too, and is named. Move it away before you install again.
 
-**5. Delete the data,** only if you want nothing of it any more. This cannot be undone, and takes all chats, members, worktrees and files with it. Look once more, as in step 2:
-
-```sh
-ls ~/.fluxd/worktrees ~/.fluxd/files
-```
-
-Only if nothing is there that you want to keep:
+**If you want nothing of it any more:**
 
 ```sh
-rm -rf ~/.fluxd
+fluxd remove --with-data
 ```
 
-If you had named another folder in `FLUXD_DATA`, it is that one, here and in step 2. The boxes that were set aside are beside it, such as `~/.fluxd.aside-1`. If a repo still lists a deleted worktree, `git worktree list` in that repo shows it. Flux locks its worktrees, so that no other tool has git forget them. So type `git worktree unlock` with its path first, and then `git worktree remove` with the same path. That takes it out, and its branch stays. The same helps if you moved the data folder to another disk, and a worktree that you deleted there still holds its branch.
+It does the same, but asks in any case, and **deletes the data of this box for good:** its key and its pairing with your devices and other boxes, all sessions with their whole history, attachments and notes, and the boxes that were set aside, with all of that. Before anything is changed it shows the whole list, each folder by its path, and asks once. Only the whole word `yes` goes on. Anything else changes nothing, and so does a line that is not typed at a terminal. What you typed or pasted before the question is there does not count.
+
+After the `yes` it ends fluxd and what its agents left running, and looks once more before it deletes anything. If something may still run, or if what git ignores in a worktree is not as it was in the list, **it stops with fluxd ended and all of the data still there.** It says what runs and how to end it, or which worktree it is, and gives the line to type: that shows the list anew and asks again. If it stops for the same worktree each time, a program of yours writes there, such as a server that you started: end that first.
+
+- **Worktrees** go if all work in them is saved: committed, and at a remote or, in a repo without one, in the branch that the repo itself is on. What git ignores in them goes too, such as `.env`, and the list names it. git forgets them, and their branches stay. **One with work that may be nowhere else stays** and is named, with the lines to type once you have saved it. One in which another disk is mounted stays too, whatever else is in it, and is named apart from the others: **take that disk out (unmount it) before you type its lines or delete anything there.** Else git, or whoever deletes the folder, deletes what is on the disk. So does one with something in it that cannot be read, as nobody can say whether a disk is in there. One whose removal had begun before is looked at in the same way. One that fluxd had only begun to make goes too, as no agent has worked in it. After those lines the folder `~/.fluxd/worktrees` is still there: delete it yourself once nothing in it is needed and no other disk is mounted in it any more.
+- **Your shared files stay,** in `~/.fluxd/files`. So does whatever else you have put into the data folder, whatever is behind a link, and a folder beside it that is only named like a box that was set aside. If another disk is mounted somewhere in the data, fluxd touches nothing on it and names it. Take it out before you delete the folder that it is in. If the data folder is itself where a disk is mounted, it is emptied and the folder stays.
+- **Your repos stay,** and so does what Claude Code itself keeps of its chats. What Pi keeps of them is in the data, and goes.
+- **Your other boxes still list this one.** It gives the line that takes it off there.
+
+You see `fluxd and its data are removed.` and what is still there. If you see neither of the two, see [below](#if-fluxd-remove-stops).
+
+A version before `3.0.0-rc.3` does not know `--with-data`: type `fluxd update` first. If you have typed `fluxd remove` and want the data gone after all, type the line that it gave you, which installs fluxd again, and then `fluxd remove --with-data`.
 
 ### If `fluxd remove` stops
 
@@ -228,9 +235,20 @@ It says why, and mostly what to type. Nothing was changed if
 - the data folder is in the folder of the versions, `~/.local/share/fluxd/versions`, or `FLUXD_DATA` in your terminal is not the folder of the service;
 - an update is under way, or it cannot read a folder that it has to look at.
 
+With `--with-data` it also stops if
+
+- the data folder is not there, or no box is in it. So it never deletes a folder that only has the name;
+- your home folder or the program is in the data folder;
+- a fluxd runs on a box that was set aside;
+- there are worktrees and git does not work, as then nobody can say whether work in them is saved.
+
+If something cannot be deleted, it stops there and names it, with what the system says against it. By then some of the data may be gone. Mend that, and type the line that it gives.
+
+**If you deleted worktrees by hand,** a repo may still list them: `git worktree list` in that repo shows it. Flux locks its worktrees, so that no other tool has git forget them. So type `git worktree unlock` with its path first, and then `git worktree remove` with the same path. That takes it out, and its branch stays. The same helps if you moved the data folder to another disk, and a worktree that you deleted there still holds its branch.
+
 If the data folder is not there just then, such as on a disk that is not connected, it says which one it was. If a box was being set aside or put back when that was cut off, it names the folders that the box is in. No box is lost by it.
 
-If it was cut off, type it again. If the command is gone by then but `~/.local/share/fluxd` is still there, type the line that installs once more, with `--keep-box` behind it if you have a box, and then `fluxd remove`. A program that you had moved aside to `~/.local/share/fluxd.damaged` stays: delete it yourself.
+If it was cut off, type the same again: it goes on with what is left. Only a worktree with submodules that was cut off in the middle can stay, see the [known limits](try-it.md#known-limits). If there is no box any more by then, it says so, and you type `fluxd remove`. If the command is gone by then but `~/.local/share/fluxd` is still there, type the line that installs once more, with `--keep-box` behind it if you have a box, and then the same as before. A program that you had moved aside to `~/.local/share/fluxd.damaged` stays: delete it yourself.
 
 ## Known limits
 

@@ -34,7 +34,7 @@ const blocksOf = (page: string): string[] =>
 
 const look = `ls ${short(worktrees)} ${short(data)}/files`;
 
-test('the guide gives just these lines to type, in this order: a look before anything is deleted', () => {
+test('the guide gives just these lines to type, in this order: a look before anything is removed', () => {
   expect(blocksOf(guide)).toEqual([
     'fluxd … is installed and runs as a service.',
     'shasum -a 256 install.sh\nsh install.sh',
@@ -45,8 +45,7 @@ test('the guide gives just these lines to type, in this order: a look before any
     'fluxd members\nfluxd members remove <id>',
     look,
     'fluxd remove',
-    look,
-    `rm -rf ${short(data)}`,
+    'fluxd remove --with-data',
   ]);
   expect(guide).toContain(`in the folder of the versions, \`${short(versions)}\`,`);
   expect(read('apps/fluxd/src/files/shared-folder.ts')).toContain("join(data, 'files')");
@@ -55,11 +54,12 @@ test('the guide gives just these lines to type, in this order: a look before any
 test('the guide says what that look is for', () => {
   const [, rest = ''] = guide.split('**2. Save the work,**');
   const [step = ''] = rest.split('**3. ');
-  expect(step).toContain('**That does not save it: step 5 deletes that folder.** Commit and push');
-  expect(step).toContain(`${look}\n\`\`\`\n\n**What you see here is deleted in step 5:**`);
-  expect(step).toContain('also those of a box that you set aside');
-  expect(guide).toMatch(/\*\*5\. Delete the data,\*\*/u);
-  expect(guide).toContain('Only if nothing is there that you want to keep:\n\n```sh\nrm -rf ');
+  expect(step).toContain(
+    `${look}\n\`\`\`\n\nThese are the worktrees that had to stay, also those of a box`,
+  );
+  expect(step).toContain('**Nothing in step 4 deletes work that may be nowhere else,');
+  // Nobody is told any more to delete the data by hand, where nothing looks for work in it.
+  expect(guide).not.toContain('rm -rf');
 });
 
 test('the places in the guide are those of the code', () => {
@@ -183,6 +183,8 @@ test.each([
   ['guide', 'No session shows the worktrees of a box that was set aside'],
   ['guide', 'type `git status`: it shows what has no commit'],
   ['guide', '**Your data is still there,**'],
+  ['guide', '**One with work that may be nowhere else stays** and is named'],
+  ['guide', 'Only the whole word `yes` goes on. Anything else changes nothing'],
   ['guide', 'Safari on a Mac is known for it. **iPhone is untested.**'],
   ['guide', '\n- **iPhone is untested.**\n'],
   ['guide', '**It does not wait: turns that run are cut off at once,**'],
@@ -202,14 +204,13 @@ test.each([
   expect({ guide, runbook: releasing }[page]).toContain(words);
 });
 
-// Neither works: the data stays, and GitHub has a rule for the tags of V3.
-test('no page speaks of removing the data by a command, or of moving or deleting a tag', () => {
+// That does not work: GitHub has a rule for the tags of V3.
+test('no page speaks of moving or deleting a tag', () => {
   // The branch of the rehearsal is the one thing that is pushed over.
   const all = `${guide}\n${releasing}\n${read('docs/relay-image.md')}`.replace(
     'git push --force origin <commit>:refs/heads/v3-rehearsal',
     '',
   );
-  expect(all).not.toContain('--with-data');
   expect(all).not.toMatch(
     /git (?:tag|push)[^\n]* (?:-f|--force|-d|--delete)\b|--cleanup-tag|:refs\/tags/u,
   );

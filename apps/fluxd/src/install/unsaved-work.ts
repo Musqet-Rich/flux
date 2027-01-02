@@ -1,11 +1,9 @@
 import { join } from 'node:path';
 
-import { inBatches } from '../repos/in-batches.ts';
 import { inTurn } from '../repos/in-turn.ts';
-import { leaveWorktree } from '../repos/leave-worktree.ts';
+import { lookAtAll } from '../repos/look-at-all.ts';
 import { openGit } from '../repos/open-git.ts';
 import { ownWorktrees } from '../repos/own-worktrees.ts';
-import { RepoError } from '../repos/repo-error.ts';
 
 export interface Unsaved {
   readonly folder: string;
@@ -25,15 +23,9 @@ export const unsavedWork = async (
   const all = await its.places.all();
   // Git is asked about each, which can take a while.
   if (all.length > 0) print(`Looking for unsaved work in ${join(data, 'worktrees')} …`);
-  const found = await inBatches(all, 4, async ({ folder, session }): Promise<Unsaved[]> => {
-    try {
-      const leaving = await leaveWorktree.look(its, { session, folder, merged: [] });
-      return 'why' in leaving ? [{ folder, why: leaving.why }] : [];
-    } catch (error) {
-      if (!(error instanceof RepoError)) throw error;
-      return [{ folder, why: error.message }];
-    }
-  });
+  const found = await lookAtAll(its, all);
   git.close();
-  return found.flat().toSorted((a, b) => (a.folder < b.folder ? -1 : 1));
+  return found
+    .flatMap(({ folder, leaving }) => ('why' in leaving ? [{ folder, why: leaving.why }] : []))
+    .toSorted((a, b) => (a.folder < b.folder ? -1 : 1));
 };

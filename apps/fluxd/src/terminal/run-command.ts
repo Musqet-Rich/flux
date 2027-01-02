@@ -32,7 +32,8 @@ export const runCommand = async (
     dataCommand.run(ofData, at);
     return 0;
   }
-  if (args.join(' ') === 'remove') return removeHere(at);
+  if (args.join(' ') === 'remove') return removeHere(at, false);
+  if (args.join(' ') === 'remove --with-data') return removeHere(at, true);
   const ofService = serviceCommand.read(args);
   if (ofService !== undefined) {
     const program = installedProgram(import.meta.filename);

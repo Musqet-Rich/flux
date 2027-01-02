@@ -1,10 +1,11 @@
 import { ids } from '@flux/protocol';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { asideFolders } from '../aside/aside-folders.ts';
 import { moveMark } from '../aside/move-mark.ts';
 import { whatStays } from '../aside/what-stays.ts';
+import { isBox } from '../is-box.ts';
 import { isOurFolder } from '../is-our-folder.ts';
 
 export interface BoxThere {
@@ -18,6 +19,11 @@ export interface BoxThere {
   readonly worktrees: string | undefined;
   // The folders of the boxes that were set aside from it.
   readonly aside: readonly string[];
+  // Those of them that are boxes for certain, and not only by the name of the folder.
+  readonly asideBoxes: readonly string[];
+  // Whether one of all of these boxes does not say its id, so that what its agents left running is not known
+  // as its own.
+  readonly isUnnamed: boolean;
   // The ids of all of these boxes, as far as their keys say them. Their agents are ended.
   readonly boxes: ReadonlySet<string>;
 }
@@ -49,27 +55,35 @@ const asideFrom = (data: string, isKnown: boolean): string[] => {
 };
 
 // A person may have something of that name too, so by itself it has to say what fluxd writes there.
-const isMark = (data: string): boolean => {
+const markIn = (data: string): ReturnType<typeof moveMark.read> => {
   try {
-    return moveMark.read(data) !== undefined;
+    return moveMark.read(data);
   } catch {
-    return false;
+    return undefined;
   }
 };
 
 // What is in a data folder and beside it. Changes nothing. Throws what the system says if it cannot look.
 export const boxThere = (data: string): BoxThere => {
   const isThere = existsSync(data);
-  const isOurs = isThere && (isMark(data) || isOurFolder(data));
+  const mark = isThere ? markIn(data) : undefined;
+  const isOurs = isThere && (mark !== undefined || isOurFolder(data));
   const isMoving = isOurs && moveMark.isThere(data);
+  const hasBox = isOurs && whatStays.hasBox(data);
   const aside = asideFrom(data, isOurs || !isThere);
+  // In parts of one, after a move that was cut off, there need be neither its key nor its list.
+  const moving = new Set([mark?.out, mark?.in, mark?.gone]);
+  const asideBoxes = aside.filter((path) => isBox(path) || moving.has(basename(path)));
+  const boxes = [...(hasBox ? [data] : []), ...asideBoxes];
   return {
     isThere,
     isOurs,
-    hasBox: isOurs && whatStays.hasBox(data),
+    hasBox,
     isMoving,
     worktrees: worktreesIn(data, isOurs),
     aside,
+    asideBoxes,
+    isUnnamed: boxes.some((path) => idIn(path).length === 0),
     boxes: new Set([...(isOurs ? [data] : []), ...aside].flatMap((one) => idIn(one))),
   };
 };

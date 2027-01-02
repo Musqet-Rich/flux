@@ -5,6 +5,7 @@ import { LeftoversError } from '../session/leftovers-error.ts';
 import { processTable } from '../session/process-table.ts';
 import { StartError } from '../start-error.ts';
 import { runsBeside } from './runs-beside.ts';
+import { visible } from './visible.ts';
 
 // Else the program would be gone under a fluxd that runs. What it is can only be told by its command.
 export const refuseBeside = async (
@@ -22,7 +23,7 @@ export const refuseBeside = async (
   const named = await Promise.all(
     found.map(async (pid) => {
       const program = await processTable.programOf(pid);
-      return `process ${String(pid)}${program === undefined ? '' : ` (${program})`}`;
+      return `process ${String(pid)}${program === undefined ? '' : ` (${visible(program)})`}`;
     }),
   );
   const [what, it] = found.length === 1 ? ['a program uses', 'it'] : ['programs use', 'them'];

@@ -48,6 +48,7 @@ const handLooks = (): Pick<HandRepos, 'looked' | 'found' | 'did'> &
   const take = (): Taken => {
     did.push('take');
     return {
+      put: undefined,
       back: () => void did.push('back'),
       forget: () => does('forget'),
       clear: () => does('clear'),

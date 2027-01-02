@@ -7,9 +7,11 @@ import { toRemove } from './remove-world.ts';
 
 export interface RemoveGiven extends Pick<InstallWorld, 'home' | 'places' | 'launchctl'> {
   readonly killAt?: number;
+  // With the data too, and git as it is with these. Then the question gets a yes.
+  readonly withData?: Readonly<Record<string, string>>;
 }
 
-const { killAt, ...world } = JSON.parse(process.env['REMOVE_TEST'] ?? '') as RemoveGiven;
+const { killAt, withData, ...world } = JSON.parse(process.env['REMOVE_TEST'] ?? '') as RemoveGiven;
 const all: readonly DiskStep[] = [
   'writeFileSync',
   'mkdirSync',
@@ -18,11 +20,19 @@ const all: readonly DiskStep[] = [
   'renameSync',
   'rmSync',
   'rmdirSync',
+  'unlinkSync',
 ];
 let steps = 0;
 diskSteps(all, () => {
   steps += 1;
   if (steps === killAt) process.kill(process.pid, 'SIGKILL');
 });
-const code = await removeFluxd(toRemove(world, () => {}));
+const code = await removeFluxd({
+  ...toRemove(world, () => {}),
+  ...(withData !== undefined && {
+    env: withData,
+    isWithData: true,
+    askForGood: () => Promise.resolve(true),
+  }),
+});
 console.log(`${String(code)} after ${String(steps)} steps`);

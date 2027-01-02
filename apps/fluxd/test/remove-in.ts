@@ -13,12 +13,21 @@ export interface RemoveEnded {
 export const removeIn = (
   { home, places, launchctl }: RemoveWorld,
   killAt?: number,
+  withData?: RemoveGiven['withData'],
 ): Promise<RemoveEnded> =>
   new Promise((resolve) => {
-    const given: RemoveGiven = { home, places, launchctl, ...(killAt !== undefined && { killAt }) };
+    const given: RemoveGiven = {
+      home,
+      places,
+      launchctl,
+      ...(killAt !== undefined && { killAt }),
+      ...(withData !== undefined && { withData }),
+    };
     const env = { ...process.env, REMOVE_TEST: JSON.stringify(given) };
-    const entry = join(import.meta.dirname, 'remove-entry.ts');
-    execFile(process.execPath, [entry], { env }, (error, stdout) => {
+    const [hooks, entry] = ['without-launchctl.ts', 'remove-entry.ts'].map((name) =>
+      join(import.meta.dirname, name),
+    );
+    execFile(process.execPath, ['--import', hooks ?? '', entry ?? ''], { env }, (error, stdout) => {
       resolve({ out: stdout, signal: error?.signal });
     });
   });

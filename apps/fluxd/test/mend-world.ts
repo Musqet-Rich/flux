@@ -3,12 +3,17 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { installWorld, type InstallWorld } from './install-world.ts';
+import { listHead } from './list-head.ts';
 import type { Ended, Typed } from './start-installer.ts';
 
 export const next = '3.0.0-rc.2';
 export const third = '3.0.0-rc.3';
 
-export const box = { key: `{"id":"${'a'.repeat(22)}"}`, 'members.db': 'x', 'data-format': '1\n' };
+export const box = {
+  key: `{"id":"${'a'.repeat(22)}"}`,
+  'members.db': listHead,
+  'data-format': '1\n',
+};
 
 export interface MendWorld extends InstallWorld {
   // Types the line with the word for it.

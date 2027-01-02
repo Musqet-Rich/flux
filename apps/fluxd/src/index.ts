@@ -32,6 +32,7 @@ fluxd update                go on to the newest version, once the turns that run
 fluxd update --now          the same without waiting for them, also for one that is under way
 fluxd update --back         go back to the version before (an installed fluxd only)
 fluxd remove                take this fluxd and its service away; the data stays
+fluxd remove --with-data    the same and delete the data too; shows first what goes, and asks
 fluxd --version             say which one this is`;
 
 const isService = process.argv.slice(2).join(' ') === 'service run';
