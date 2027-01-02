@@ -7,6 +7,7 @@ import { bundledFluxd } from '../test/bundled-fluxd.ts';
 import type { Running } from '../test/fluxd-program.ts';
 import { fluxdAt } from '../test/fluxd-program.ts';
 import { plainBox } from '../test/plain-box.ts';
+import { type RealRelay, realRelay } from '../test/real-relay.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
 
 const file = await bundledFluxd();
@@ -25,11 +26,14 @@ afterEach(() => {
 
 const fluxd = (...args: readonly string[]): Running => program.run(home, folder, ...args);
 const typed = (line: string): Running => program.typed(home, folder, line);
-const started = async (): Promise<Running> => {
-  const running = fluxd();
+const isStarted = async (running: Running): Promise<Running> => {
   await running.until('data folder');
   return running;
 };
+const started = (): Promise<Running> => isStarted(fluxd());
+// At a relay that is there, which a link needs.
+const startedAt = ({ url }: RealRelay): Promise<Running> =>
+  isStarted(program.atRelay(home, folder, url.origin));
 
 test.each(['SIGINT', 'SIGTERM'] as const)('runs until %s, and ends cleanly', async (signal) => {
   const { child, ended } = await started();
@@ -42,7 +46,7 @@ test.each(['SIGINT', 'SIGTERM'] as const)('runs until %s, and ends cleanly', asy
 });
 
 test('ends cleanly while somebody is pairing, and never writes the link itself', async () => {
-  const { child, ended } = await started();
+  const { child, ended } = await startedAt(await realRelay());
   const pair = typed('fluxd pair');
   await pair.until('Ctrl-C');
   child.kill('SIGTERM');
@@ -151,12 +155,13 @@ test('after a kill the commands say that none runs, and the next one starts', as
 });
 
 test('Ctrl-C at `fluxd pair` ends the pairing, and the next one can open', async () => {
-  await started();
+  const relay = await realRelay();
+  await startedAt(relay);
   const first = typed('fluxd pair');
-  expect(await first.until('Ctrl-C')).toContain('through the relay http://127.0.0.1:9\r\n');
+  expect(await first.until('Ctrl-C')).toContain(`through the relay ${relay.url.origin}\r\n`);
   first.child.stdin.write('\u0003');
   await first.ended;
-  expect(await typed('fluxd pair').until('Ctrl-C')).toContain('http://127.0.0.1:9/#');
+  expect(await typed('fluxd pair').until('Ctrl-C')).toContain(`${relay.url.origin}/#`);
 });
 
 test('only a person can update it, and one from a checkout says that it is one', async () => {

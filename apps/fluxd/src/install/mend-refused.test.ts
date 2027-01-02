@@ -137,6 +137,17 @@ test('so it does for an in-force that is closed', async () => {
   expect(await refused(world, { args: keep })).toContain(`chmod u+rwX '${file}'`);
 });
 
+test('and for the folder of the program', async () => {
+  const world = await mendWorld(installer);
+  const { program } = world.places;
+  chmodSync(program, 0);
+  const { code, error } = await world.keep();
+  chmodSync(program, 0o700);
+  expect(code).toBe(1);
+  expect(error).toContain(`Nothing was changed. To open it: chmod u+rwX '${program}'`);
+  expect(await world.starts()).toContain(`fluxd ${version},`);
+});
+
 test('without a box and with nothing in force there is nothing to go on with', async () => {
   const world = await mendWorld(installer);
   rmSync(world.places.inForce);

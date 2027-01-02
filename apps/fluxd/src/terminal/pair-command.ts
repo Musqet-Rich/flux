@@ -1,6 +1,7 @@
 import type { MemberType } from '@flux/protocol';
 import { pairingLink } from '@flux/protocol';
 
+import type { Arrival } from '../connection/arrival.ts';
 import type { PairingDesk } from '../pairing/pairing-desk.ts';
 import { PairingRefusedError } from '../pairing/pairing-refused-error.ts';
 import type { Pairing } from '../pairing/pairing.ts';
@@ -16,6 +17,8 @@ export interface PairOptions {
   key: string;
   // Where it can be reached, the first one first.
   relays: () => readonly string[];
+  // Whether it is at the first one.
+  arrival: Pick<Arrival, 'isThere' | 'within'>;
   fault: (error: unknown) => void;
 }
 
@@ -66,12 +69,37 @@ const question = ({ digits, name, type, warning }: Question): string =>
     '',
   ].join('\n');
 
+// Another relay is gone to after some seconds, and one that was away is tried again every half a minute
+// at most. Then it has to let the box in. Too short for one case: a try that hangs takes 20 seconds, and the
+// wait after it up to 30. Who meets that reads that the box is not there yet, and types it again.
+const patience = 40;
+
+// The relay that the link names, once this box is there. A link that is opened sooner finds no box, and
+// that uses it up.
+const relayReached = async (
+  terminal: Terminal,
+  { relays, arrival }: Pick<PairOptions, 'relays' | 'arrival'>,
+): Promise<string> => {
+  if (!arrival.isThere()) {
+    terminal.say(
+      `Waiting until this box is at the relay ${relays()[0]}, for ${patience} seconds at most.`,
+    );
+  }
+  const isThere = await arrival.within(patience, terminal.gone);
+  const [relay = ''] = relays();
+  if (isThere) return relay;
+  throw new CommandFailedError(
+    `this box is not at the relay ${relay}, so nobody could be let in and there is no link. ` +
+      '`fluxd relay` shows which relay it uses. See whether that one runs, and type `fluxd pair` again.',
+  );
+};
+
 // `fluxd pair`: one pairing, for as long as the terminal is there (3-security, 3.1). Neither the
 // link nor the digits are written anywhere else.
 export const pairCommand = async (
   terminal: Terminal,
   type: MemberType,
-  { desk, key, relays, fault }: PairOptions,
+  { desk, key, fault, ...where }: PairOptions,
 ): Promise<void> => {
   const over = Promise.withResolvers<Outcome>();
   const decide = async (asked: Question): Promise<void> => {
@@ -92,7 +120,7 @@ export const pairCommand = async (
     }
   };
   // Before it is open, as nothing would close it again if this fails.
-  const [relay = ''] = relays();
+  const relay = await relayReached(terminal, where);
   const pairing = open();
   const cancel = (): void => {
     pairing.cancel();

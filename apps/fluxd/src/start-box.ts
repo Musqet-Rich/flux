@@ -109,7 +109,7 @@ const startAll = async (
   });
   started(answering.close);
   const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
-  const { desk, pass: tell, open } = room;
+  const { pass: tell, open } = room;
   const here = await runs(folder, held.env);
   const agents = info.tellOf(here.agents);
   const updating = update && { here: update, folder, version };
@@ -119,7 +119,7 @@ const startAll = async (
   started(answering.endCommands);
   started(open());
   started(
-    await serveTerminal({ folder, box, store, env, desk, relays: at, updates, tell, fault, now }),
+    await serveTerminal({ folder, box, store, env, room, relays: at, updates, tell, fault, now }),
   );
 };
 

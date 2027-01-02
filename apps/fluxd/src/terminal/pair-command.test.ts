@@ -8,12 +8,15 @@ import type { World } from '../../test/pairing-world.ts';
 import { pairingWorld } from '../../test/pairing-world.ts';
 import type { Phone } from '../../test/phone.ts';
 import { tempFolder } from '../../test/temp-folder.ts';
+import type { Arrival } from '../connection/arrival.ts';
 import { pairCommand } from './pair-command.ts';
 import type { TerminalOptions } from './terminal-server.ts';
 import { terminalServer } from './terminal-server.ts';
 
 const relays = ['http://127.0.0.1:9', 'http://127.0.0.1:10'];
 const findRelays = vi.fn<() => readonly string[]>();
+const isThere = vi.fn<() => boolean>();
+const within = vi.fn<Arrival['within']>();
 const fault = vi.fn<(error: unknown) => void>();
 const yes = '(yes/no) ';
 
@@ -25,6 +28,8 @@ beforeEach(async () => {
   world = await pairingWorld(folder);
   fault.mockClear();
   findRelays.mockReset().mockReturnValue(relays);
+  isThere.mockReset().mockReturnValue(true);
+  within.mockReset().mockResolvedValue(true);
   const over = Promise.withResolvers<void>();
   isOver = over.promise;
   const run: TerminalOptions['run'] = async (command, terminal) => {
@@ -34,6 +39,7 @@ beforeEach(async () => {
         desk: world.desk,
         key: world.box.pair.publicKey,
         relays: () => findRelays(),
+        arrival: { isThere, within },
         fault,
       });
     } finally {
@@ -75,6 +81,41 @@ test('shows a link to this box at the first relay, and which relay that is', asy
   expect(text).not.toContain('fluxd join');
   world.desk.close();
   await at.code;
+});
+
+test('until the box is at the relay it says that it waits, and shows no link', async () => {
+  const arrived = Promise.withResolvers<boolean>();
+  isThere.mockReturnValue(false);
+  within.mockReturnValueOnce(arrived.promise);
+  const at = atTerminal(folder, 'pair');
+  const before = await at.until('at most.');
+  expect(before).toBe(
+    `Waiting until this box is at the relay ${relays[0]}, for 40 seconds at most.`,
+  );
+  await vi.waitFor(() => {
+    expect(within).toHaveBeenCalledExactlyOnceWith(40, expect.any(AbortSignal));
+  });
+  // Another one was chosen meanwhile.
+  findRelays.mockReturnValue(relays.toReversed());
+  arrived.resolve(true);
+  const text = await at.until('Ctrl-C ends it.');
+  expect(pairingLink.read(/http:\S+#\S+/u.exec(text)?.[0])?.relay).toBe(relays[1]);
+  expect(at.screen().split('#')).toHaveLength(2);
+});
+
+test('a box that does not get to its relay gives no link, says why, and the next can open', async () => {
+  isThere.mockReturnValueOnce(false);
+  within.mockResolvedValueOnce(false);
+  const at = atTerminal(folder, 'pair');
+  expect(await at.code).toBe(1);
+  expect(at.screen()).not.toContain('#');
+  expect(at.complaints).toEqual([
+    `this box is not at the relay ${relays[0]}, so nobody could be let in and there is no link. ` +
+      '`fluxd relay` shows which relay it uses. See whether that one runs, and type `fluxd pair` again.',
+  ]);
+  const next = await nextLink();
+  expect(next).toContain('#');
+  expect(next).not.toContain('Waiting');
 });
 
 test('for a machine it is a line to run there', async () => {

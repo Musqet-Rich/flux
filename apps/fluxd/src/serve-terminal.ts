@@ -1,5 +1,5 @@
+import type { BoxRoom } from './connection/box-room.ts';
 import type { Box } from './open-box.ts';
-import type { PairingDesk } from './pairing/pairing-desk.ts';
 import type { News } from './members/member-news.ts';
 import { membersCommand } from './terminal/members-command.ts';
 import { pairCommand } from './terminal/pair-command.ts';
@@ -16,7 +16,7 @@ export interface ServeTerminalOptions {
   // Not the one of the box: what is written here may not get in before the `box.info`.
   store: Box['log']['store'];
   env: NodeJS.ProcessEnv;
-  desk: PairingDesk;
+  room: Pick<BoxRoom, 'desk' | 'arrival'>;
   relays: () => readonly string[];
   // Nothing if this fluxd cannot be updated.
   updates: UpdateCommandParts['updates'];
@@ -29,7 +29,8 @@ export interface ServeTerminalOptions {
 
 // Takes the commands typed at this machine. Gives what ends it.
 export const serveTerminal = async (options: ServeTerminalOptions): Promise<() => void> => {
-  const { folder, box, store, env, desk, relays, updates, tell, fault, now } = options;
+  const { folder, box, store, env, room, relays, updates, tell, fault, now } = options;
+  const { desk, arrival } = room;
   const { id: self, members, pair } = box;
   const unset = unsetRelay(env);
   const run: TerminalOptions['run'] = async (command, terminal, tellFault) => {
@@ -38,6 +39,7 @@ export const serveTerminal = async (options: ServeTerminalOptions): Promise<() =
         desk,
         key: pair.publicKey,
         relays,
+        arrival,
         fault: tellFault,
       });
     } else if (command.type === 'members') {

@@ -23,7 +23,7 @@ export const canMend = ({ home, places, version }: ToMend): InForce | undefined 
   const { folders, versions, inForce: file } = places;
   checkFolders(home, { ...places, folders: [...folders, versions] });
   refuseForeignPaths(places);
-  refuseClosed(places, version);
+  for (const path of [file, versions, join(versions, version)]) refuseClosed(path);
   const had = isThere(file) ? inForce.read(readFileSync(file, 'utf8')) : undefined;
   if (had !== undefined) refuseOld(version, had);
   refuseOtherFiles(join(versions, version));

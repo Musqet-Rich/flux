@@ -93,9 +93,15 @@ export interface FluxdAt {
   typed: (home: string, folder: string, line: string) => Running;
 }
 
+interface FluxdBy extends FluxdAt {
+  // The same as `run`, without a command and at a relay that is there.
+  atRelay: (home: string, folder: string, relay: string) => Running;
+}
+
 // fluxd as a program, which Node runs with these arguments.
-const fluxdBy = (program: readonly string[]): FluxdAt => ({
+const fluxdBy = (program: readonly string[]): FluxdBy => ({
   run: (home, folder, ...args) => watched(home, folder, process.execPath, [...program, ...args]),
+  atRelay: (home, folder, relay) => watched(home, folder, process.execPath, program, { relay }),
   typed: (home, folder, line) =>
     watched(
       home,
@@ -107,7 +113,7 @@ const fluxdBy = (program: readonly string[]): FluxdAt => ({
 });
 
 // The same, of which the program is this file.
-export const fluxdAt = (file: string): FluxdAt => fluxdBy([file]);
+export const fluxdAt = (file: string): FluxdBy => fluxdBy([file]);
 
 // An installed fluxd, by its starter.
 export const installedAt = (starter: string): FluxdAt => ({
@@ -117,12 +123,8 @@ export const installedAt = (starter: string): FluxdAt => ({
 });
 
 // From its sources, which takes it a while to load on a busy machine.
-export const { run: fluxdProgram, typed: typedProgram } = fluxdBy(sources);
+export const { run: fluxdProgram, typed: typedProgram, atRelay: fluxdAtRelay } = fluxdBy(sources);
 
 // The same, with this folder first on its PATH.
 export const fluxdWith = (home: string, folder: string, first: string): Running =>
   watched(home, folder, process.execPath, sources, { first });
-
-// The same, at a relay that is there.
-export const fluxdAtRelay = (home: string, folder: string, relay: string): Running =>
-  watched(home, folder, process.execPath, sources, { relay });

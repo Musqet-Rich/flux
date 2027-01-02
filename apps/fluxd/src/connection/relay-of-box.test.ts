@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { BadRelay } from '../../test/bad-relay.ts';
 import { badRelay } from '../../test/bad-relay.ts';
 import type { Change } from '../log/facts.ts';
+import { type Arrival, arrival } from './arrival.ts';
 import { relayOfBox } from './relay-of-box.ts';
 
 let end = (): void => {};
@@ -24,6 +25,7 @@ interface Housed {
   choose: (relays: readonly BadRelay[], kind?: string) => void;
   hosted: () => number;
   listeners: () => number;
+  arrival: Arrival;
 }
 
 const nothing = (): void => {};
@@ -33,12 +35,14 @@ const housed = async (): Promise<Housed> => {
   const own = await keyPair.make();
   let relays = [first.url.origin, second.url.origin];
   let rooms = 0;
+  const arrived = arrival(() => relays);
   const listeners = new Set<(change: Change) => void>();
   end = relayOfBox({
     box: await memberId.of(own.publicKey),
     own,
     warn: nothing,
     relays: () => relays,
+    arrival: arrived,
     store: {
       watch: (listener) => {
         listeners.add(listener);
@@ -71,6 +75,7 @@ const housed = async (): Promise<Housed> => {
     },
     hosted: () => rooms,
     listeners: () => listeners.size,
+    arrival: arrived,
   };
 };
 
@@ -136,4 +141,49 @@ test('closed, it goes nowhere any more, also if it was about to move', async () 
   expect(second.callers.size()).toBe(0);
   expect(listeners()).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+const stays = new AbortController().signal;
+
+test('it is where its link leads only once it is in its room there', async () => {
+  const { first, second, choose, arrival: arrived } = await housed();
+  expect(arrived.isThere()).toBe(false);
+  const began = arrived.within(40, stays);
+  await (await first.callers.next()).letIn();
+  expect(await began).toBe(true);
+  expect(arrived.isThere()).toBe(true);
+  choose([second]);
+  expect(arrived.isThere()).toBe(false);
+  const moved = arrived.within(40, stays);
+  vi.advanceTimersByTime(5000);
+  await (await second.callers.next()).letIn();
+  expect(await moved).toBe(true);
+  expect(arrived.isThere()).toBe(true);
+});
+
+test('chosen and taken back before it moved, it is there still', async () => {
+  const { first, second, choose, arrival: arrived } = await housed();
+  const began = arrived.within(40, stays);
+  await (await first.callers.next()).letIn();
+  await began;
+  choose([second]);
+  const back = arrived.within(40, stays);
+  choose([first]);
+  expect(await back).toBe(true);
+});
+
+test('its room is over: it is not there until it is in again', async () => {
+  const { first, arrival: arrived } = await housed();
+  const began = arrived.within(40, stays);
+  const caller = await first.callers.next();
+  await caller.letIn();
+  await began;
+  caller.socket.close();
+  await vi.waitFor(() => {
+    expect(arrived.isThere()).toBe(false);
+  });
+  const again = arrived.within(40, stays);
+  vi.advanceTimersByTime(1000);
+  await (await first.callers.next()).letIn();
+  expect(await again).toBe(true);
 });
