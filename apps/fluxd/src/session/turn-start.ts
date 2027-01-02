@@ -171,6 +171,8 @@ export class TurnStart {
     const start = async (): Promise<Session | undefined> => {
       process.expectHistory();
       current.noBackground();
+      // Or the start would be held against whoever paid for the last turn, and taken back each time.
+      current.paidBy({ payer, entries: current.gate.beforeItWorks(verdict) });
       const session = await this.#start({ agreed, payer, looked });
       if (session === 'taken back') return undefined;
       // It was started with the model that is chosen by now. What it holds may be too large for that

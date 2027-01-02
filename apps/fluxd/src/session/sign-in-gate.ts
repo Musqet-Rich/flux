@@ -127,6 +127,14 @@ export class SignInGate {
     return isStillAgreed({ log, box, accounts: this.#accounts }, agreed, payer, hasWork);
   }
 
+  // What is written of who pays for anything but a turn. Only the end of a turn says whether one that was
+  // refused works again or not, so until then it stands as it did.
+  beforeItWorks({ payer, entries }: Pick<MayGo, 'payer' | 'entries'>): MayGo['entries'] {
+    const { account } = payer;
+    if (account === undefined || !this.#accounts.wasRefused(account)) return entries;
+    return entries.filter(({ kind }) => kind !== 'account.state');
+  }
+
   // Only of a subscription is it known that a further turn costs nothing.
   mayCost({ account, found }: Payer): boolean {
     if (found !== undefined || account === undefined) return true;
