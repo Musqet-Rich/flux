@@ -216,7 +216,7 @@ test('no page speaks of moving or deleting a tag', () => {
   );
 });
 
-test.each(['3.0.0-rc.1', '3.0.0-rc.2'])(
+test.each(['3.0.0-rc.1', '3.0.0-rc.2', '3.0.0-rc.3'])(
   'the notes of %s say that iPhone is untested',
   (version) => {
     expect(read(`scripts/release/notes/${version}.md`)).toContain('\n- iPhone is untested.\n');

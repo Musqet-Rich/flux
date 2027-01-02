@@ -122,6 +122,8 @@ FLUXD_REPOS=/the/whole/path corepack pnpm start
 
 **Answer an earlier message.** Press **Reply** below it, the bent arrow, and write. The agent gets your words together with what you answer, and your message shows which one that was: a press on it leads back there. A command such as `/compact` goes alone.
 
+**What the agent did.** Once a turn has used tools, a line in the chat says how many, such as `This turn used 3 tools`. Press it, and then a tool: you see what it was given and what it gave back. While the turn runs, the tools that are done open in the same way.
+
 **Questions.** A session whose agent ends with a question comes to the top of the list, with the question in its row. Answer in the chat.
 
 **Details.** The button at the top right of a chat opens them. On a narrow screen they lie over the chat.
