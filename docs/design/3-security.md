@@ -325,6 +325,8 @@ A full box sends straight to the browser maker's push service, encrypted for tha
 
 **A third says that work on the box has stopped** for its account (5-accounts, 3.3), under `work-stops` and outside quiet hours. Its tag is `box:account/` and the id of the box, so that two boxes do not take the place of each other. It holds the name of the box and no name or address of the account. A time in it goes beside the words, in `at`, and the app says it by its own clock. An app that does not know `at` shows the words alone.
 
+**A fourth says that a sign-in will end** (5-accounts, 3.1), once a day for the box, under the same switch and outside quiet hours. Its tag is `box:sign-in/` and the id of the box. It names the account, which is an email address until somebody renames it, as the operator has to know which one to sign in to again. So the address can stand on a locked phone, and never the id of the account. The push service sees none of it.
+
 A browser gives notifications only to a page that came over https, or from this computer. An iPhone or iPad gives them only to the app on its home screen, which is a member of its own and is paired by itself, with the field for a link (3.1). _Not tried on a real iPhone or iPad, or with a real push service._
 
 ### 3.9 The public demo
