@@ -66,6 +66,7 @@ export class CurrentTurn {
       log,
       leftRunning: this.#leftRunning,
       turn: () => this.#turn,
+      account: () => this.#payer.account,
       answering: (model) => {
         this.answering(model);
       },

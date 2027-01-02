@@ -9,7 +9,12 @@ import { list } from '../../src/agent/list.ts';
 import { record } from '../../src/agent/record.ts';
 
 export type Answer =
-  | { readonly say: string; readonly afterMs?: number; readonly thinks?: string }
+  | {
+      readonly say: string;
+      readonly afterMs?: number;
+      readonly thinks?: string;
+      readonly headers?: Record<string, string>;
+    }
   // Begins to answer and never ends.
   | { readonly begin: string }
   // `size`: how many tokens it says that it was sent.
@@ -88,6 +93,8 @@ const stream = (response: ServerResponse, model: unknown, id: number, answer: An
     content: [],
     usage: used,
   };
+  const headers = 'headers' in answer ? answer.headers : undefined;
+  for (const [name, value] of Object.entries(headers ?? {})) response.setHeader(name, value);
   response.setHeader('content-type', 'text/event-stream');
   send('message_start', { message: { ...message, stop_reason: null, stop_sequence: null } });
   const block = (index: number, content_block: object, ...deltas: object[]): void => {

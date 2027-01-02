@@ -70,6 +70,7 @@ const partsWith = (
   },
   notes: { path: () => '', begin: () => {}, read: () => {} },
   pullRequests: { last: () => {}, look: () => Promise.resolve('no_program') },
+  accountUse: { heard: () => {}, writeNow: () => {}, writeDue: () => {} },
   waking: () => {},
   isPaused: () => false,
   cutsAt: () => {},

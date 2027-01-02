@@ -173,7 +173,7 @@
     },
     {
       "name": "how an account stands on a box",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":47,\"stamp\":1047,\"time\":1798000000047,\"kind\":\"account.state\",\"body\":{\"account\":\"org-1 a@example.com subscription\",\"signedIn\":true,\"signInEnds\":1800000000000,\"fiveHour\":40.5,\"weekly\":12,\"outUntil\":null,\"readAt\":1798000000000}}",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":47,\"stamp\":1047,\"time\":1798000000047,\"kind\":\"account.state\",\"body\":{\"account\":\"org-1 a@example.com subscription\",\"signedIn\":true,\"signInEnds\":1800000000000,\"fiveHour\":40.5,\"weekly\":12,\"fiveHourResets\":1798010000000,\"weeklyResets\":1798400000000,\"usageReadAt\":1797999000000,\"outUntil\":null,\"readAt\":1798000000000}}",
       "key": "[\"account.state\",\"\",\"boxA-boxA_boxA-boxA_01\",\"org-1 a@example.com subscription\"]"
     },
     {

@@ -1,7 +1,7 @@
 import type { OfferedModel } from '@flux/protocol';
 
 import { cutText } from '../../cut-text.ts';
-import type { AgentMessage, AgentOffers } from '../agent.ts';
+import type { AccountUsed, AgentMessage, AgentOffers, PartUsed } from '../agent.ts';
 import { list } from '../list.ts';
 import { record } from '../record.ts';
 
@@ -44,6 +44,16 @@ const modelIn = (one: unknown): OfferedModel[] => {
         .slice(0, most.efforts),
     },
   ];
+};
+
+// It has the part as 0 to 1 and the time in seconds. What makes no sense is not known. Above 1 is
+// all of it: so it comes when the last answer went over the limit, and with extra usage that is paid for.
+const partIn = (one: unknown): PartUsed | undefined => {
+  const { utilization: part, resetsAt } = record(one);
+  if (typeof part !== 'number' || !(part >= 0)) return undefined;
+  if (typeof resetsAt !== 'number') return undefined;
+  // 0.29 times 100 is a little less than 29.
+  return { percent: Math.round(Math.min(part, 1) * 1000) / 10, resets: resetsAt * 1000 };
 };
 
 // How the documentation has a message with pictures: the words first. Without any it stays as it was.
@@ -191,6 +201,17 @@ export const undocumented = {
 
   // The totals in the answer to `requests.usage`, in the form a `result` has them.
   totalsIn: (answer: Message): unknown => record(answer['session'])['model_usage'],
+
+  // How much of a subscription is used, in the `rate_limit_info` of a `rate_limit_event`. It passes on
+  // what came with the last answer of the server, when that has changed, and with the first one of each
+  // process. Never for a key. The answer to `requests.usage` has such numbers too, but it gives kept ones
+  // of any age when the server does not answer, and does not say so.
+  usedIn: (info: Message): AccountUsed | undefined => {
+    const { five_hour: short, seven_day: long } = record(info['unifiedWindows']);
+    const [fiveHour, weekly] = [partIn(short), partIn(long)];
+    if (!fiveHour && !weekly) return undefined;
+    return { ...(fiveHour && { fiveHour }), ...(weekly && { weekly }) };
+  },
 
   // How far Claude is with a message it was given. `cancelled` is also said of one that was read,
   // when its turn failed or was stopped.

@@ -1,10 +1,8 @@
 import type { AwakeClock } from '../away/awake-clock.ts';
-import { finishRemovals } from '../session/finish-removals.ts';
-import { settingOf } from '../session/setting-of.ts';
-import { writeEntries } from '../session/write-entries.ts';
+import { accountUse } from '../session/account-use.ts';
 import { EraseSessions } from './erase-sessions.ts';
 import { actOnCommands } from './act-on-commands.ts';
-import { interruptedCommands } from './interrupted-commands.ts';
+import { beginning } from './beginning.ts';
 import type { CommandParts } from './may-do.ts';
 import { SessionRunners } from './session-runners.ts';
 import { tidyWorktrees } from './tidy-worktrees.ts';
@@ -41,38 +39,6 @@ const later =
     });
   };
 
-// What comes first of all, after a start and after a wake.
-const beginning = (
-  parts: CommandParts,
-  runners: SessionRunners,
-  awake: Pick<AwakeClock, 'asks'> | undefined,
-): { begin: () => void; woke: () => void; isDone: () => boolean } => {
-  let isBegun = false;
-  let isUp = false;
-  return {
-    // Boxes do not connect to each other yet, so there is no wait before it (1-log, 3.2).
-    begin: () => {
-      if (isUp) return;
-      if (!isBegun) {
-        // What the last fluxd of this box left behind.
-        const left = interruptedCommands(parts);
-        if (left.length > 0) writeEntries(parts, left);
-        // Before any session runs, as one whose folder is not in its place would get a new one. Never
-        // after a wake, when a removal may be under way.
-        finishRemovals(parts);
-        isBegun = true;
-      }
-      const away = awake?.asks(settingOf(parts.log, { sort: 'away' }));
-      isUp = true;
-      runners.takeUp(away);
-    },
-    woke: () => {
-      isUp = false;
-    },
-    isDone: () => isUp,
-  };
-};
-
 // What it stops at was not done at all, and the next look tries it again.
 const trying =
   ({ trouble }: Pick<CommandParts, 'trouble'>) =>
@@ -87,10 +53,12 @@ const trying =
 // Runs the sessions of this box, and does the commands that are for them. `awake`: says whether the
 // person is asked before they go on, after a start or a wake.
 export const runSessions = (
-  given: CommandParts,
+  given: Omit<CommandParts, 'accountUse'>,
   awake?: Pick<AwakeClock, 'asks'>,
 ): RunningSessions => {
-  const parts = { ...given, live: later(given.live) };
+  const live = later(given.live);
+  const use = accountUse({ ...given, live });
+  const parts = { ...given, live, accountUse: use };
   const runners = new SessionRunners(parts);
   const tidy = tidyWorktrees(parts, runners);
   const erasing = new EraseSessions(parts, runners);
@@ -119,7 +87,9 @@ export const runSessions = (
       if (!isClosed) runners.poke(session);
     },
     retry: () => {
-      if (!isClosed) runners.retry();
+      if (isClosed) return;
+      runners.retry();
+      tryIt(use.writeDue);
     },
     woke: start.woke,
     isWaking: () => !isClosed && !start.isDone(),

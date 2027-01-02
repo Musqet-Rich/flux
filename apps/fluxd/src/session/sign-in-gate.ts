@@ -169,6 +169,8 @@ export class SignInGate {
     const until = Math.max(event.resetsAt ?? now + outWithoutReset, now + pause);
     // One that is over already, as by a clock that is ahead, says nothing.
     const resets = (event.resetsAt ?? 0) > now ? (event.resetsAt ?? null) : null;
+    // Before it is out, as nothing is written of one that is.
+    if (account !== undefined) this.#parts.accountUse.writeNow(account);
     const refused = (id: string): MayGo['entries'] =>
       event.why === 'signed-out'
         ? this.#accounts.signedOut(id)

@@ -337,6 +337,19 @@ export interface BackgroundWork {
   readonly sort?: 'agent' | 'command';
 }
 
+// Of what one stretch of time allows.
+export interface PartUsed {
+  // From 0 to 100.
+  readonly percent: number;
+  // In milliseconds since 1970: when it begins anew.
+  readonly resets: number;
+}
+
+export interface AccountUsed {
+  readonly fiveHour?: PartUsed;
+  readonly weekly?: PartUsed;
+}
+
 export type AgentEvent =
   // `agent`: it opened the turn by itself, as when background work ended.
   // Such a turn can end with nothing said or used, as after a resume that cut background work.
@@ -354,6 +367,9 @@ export type AgentEvent =
   | { readonly kind: 'model'; readonly model: string }
   // The model that gave the answers from here on in this turn, by its full name.
   | { readonly kind: 'answering'; readonly model: string }
+  // How much of its account is used, for as much of it as the agent says. Said whenever that has changed,
+  // also between two turns.
+  | ({ readonly kind: 'account-used' } & AccountUsed)
   // Live text. The finished piece follows as `text` and is the one to keep.
   | { readonly kind: 'text-part'; readonly text: string }
   // `within` is the id of the tool call whose subagent this belongs to.

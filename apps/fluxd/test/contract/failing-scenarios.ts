@@ -1,3 +1,4 @@
+import { accountScenario } from './account-scenario.ts';
 import { A } from './message-ids.ts';
 import type { Answer } from './pretend-server.ts';
 import type { Scenario } from './scenario.ts';
@@ -19,8 +20,9 @@ const failing = (
   ...more,
 });
 
-// Turns that end with an error of the server.
+// Turns that end with an error of the server, and before them what it says as long as all is well.
 export const failingScenarios: readonly Scenario[] = [
+  accountScenario,
   failing('signed-out', { status: 401, error: 'authentication_error' }, [
     'out signed-out [a] files=0',
   ]),

@@ -41,6 +41,9 @@ const asText = (event: AgentEvent, calls: ReadonlySet<string>): string => {
       return `background [${event.work.map(({ description }) => description).join(', ')}]`;
     case 'published':
       return `published${event.again === true ? ' again' : ''} ${event.address}`;
+    case 'account-used':
+      // When it begins anew is another time with each recording.
+      return `account-used ${event.fiveHour?.percent} ${event.weekly?.percent}`;
     case 'exited':
       return `exited ${event.how} ${event.reason}`;
     case 'turn-ended':

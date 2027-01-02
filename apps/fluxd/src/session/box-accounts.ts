@@ -41,6 +41,8 @@ export interface BoxAccounts extends KnownAccounts {
   readonly signedOut: (account: string) => Draft[];
   // Nobody is signed in here.
   readonly signedOutAll: () => Draft[];
+  // What is known of this one, if it was not refused. It may only not be there any more.
+  readonly usable: (account: string) => AccountState | undefined;
   // `until`: when it can be tried again.
   readonly ranOut: (account: string, until: number, out: AccountOut) => Draft;
   // That an account which ran out or was refused is used again, as the person wants it.
@@ -164,6 +166,7 @@ export const boxAccounts = (log: LogStore, box: string, now: () => number): BoxA
         : [state(account, { signedIn: false, ...notGone(last) })];
     },
     signedOutAll: () => gone(),
+    usable: (account) => (isRefused(known(account)) ? undefined : known(account)),
     ranOut: (account, until, out) => state(account, { outUntil: until, out }),
     usedAgain: (account) =>
       isRefused(known(account)) ? [state(account, { outUntil: null, out: null })] : [],
