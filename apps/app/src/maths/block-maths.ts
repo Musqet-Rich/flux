@@ -3,8 +3,8 @@ import type { MathsFound } from './maths-found.ts';
 
 // Neither goes over an empty line.
 const dollars =
-  /^ {0,3}\$\$((?:(?!\n[ \t]*\n)(?:\\[^]|[^\\$])){1,2000})\$\$[ \t]*[.,]?[ \t]*(?:\n|$)/u;
-const square = /^ {0,3}\\\[((?:(?!\\\]|\n[ \t]*\n)[^]){1,2000})\\\][ \t]*[.,]?[ \t]*(?:\n|$)/u;
+  /^ {0,3}\$\$((?:(?!\n[ \t]*\n)(?:\\[^]|[^\\$])){1,2000})\$\$[ \t]*(?:[.,][ \t]*)?(?:\n|$)/u;
+const square = /^ {0,3}\\\[((?:(?!\\\]|\n[ \t]*\n)[^]){1,2000})\\\][ \t]*(?:[.,][ \t]*)?(?:\n|$)/u;
 // `\[1\]` is rather a note, and `\[x\]` a box that is ticked.
 const aNote = /^\s*(?:[\d,\s]*|\w)\s*$/u;
 
