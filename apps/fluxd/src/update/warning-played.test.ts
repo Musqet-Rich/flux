@@ -20,6 +20,11 @@ beforeEach(async () => {
   world = await serviceAtRelay();
   session = await world.app.begin('build it');
   turn = await world.app.running(session);
+  // Before that it may have read nothing yet, and what it has not read is given again after the update.
+  await world.app.page(session);
+  await world.app.wait('a tool that runs', () =>
+    world.app.live('tool').find(({ state }) => state === 'running'),
+  );
 }, patience);
 
 const update = (...more: readonly string[]): AtTerminal =>
