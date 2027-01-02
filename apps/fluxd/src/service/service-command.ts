@@ -28,6 +28,8 @@ const remove = async (starter: string, at: AtService): Promise<void> => {
   at.print(
     'The service is removed, and its fluxd has ended. The data and the program are still there.\n',
   );
+  const stays = at.launchd.stays?.();
+  if (stays !== undefined) at.print(`${stays}\n`);
 };
 
 // Gives the exit code, and throws a StartError if it cannot be done. `program` is missing in a build

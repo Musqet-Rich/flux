@@ -24,6 +24,7 @@ test('all of it is there, for this user only, and named in the list', async () =
     out: `Loading fluxd ${version} …
 
 fluxd ${version} is installed.
+It is no service, as there is no systemd here, so it runs while its window is open.
 To start it: fluxd
 Then, in a second window, to let in your browser: fluxd pair
 `,

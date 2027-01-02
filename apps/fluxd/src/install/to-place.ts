@@ -8,7 +8,7 @@ export interface ToPlaceProgram {
   // The folder that it was loaded into and checked.
   readonly loaded: string;
   readonly keys: readonly string[];
-  readonly hasService: boolean;
+  readonly serviceFile: string | undefined;
   // The line that goes on with what is there.
   readonly keepLine: string;
   // It comes into the place of a fluxd that an installer put there, whole or damaged.

@@ -15,7 +15,7 @@ export const placeProgram = async (
   order: ToPlaceProgram,
   first: () => void,
 ): Promise<Installed | undefined> => {
-  const { home, places, hasService } = order;
+  const { places, serviceFile } = order;
   const made = places.folders.filter((folder) => !isThere(folder));
   for (const folder of places.folders) if (folder !== places.bin) makeFolder(folder);
   const release = programLock(places.program);
@@ -28,7 +28,7 @@ export const placeProgram = async (
     // Somebody may have been here since it was looked at.
     const found = canPlace(order);
     if (found !== undefined) return found;
-    installList.write({ places, made, home, hasService, starter: starterOf(order) });
+    installList.write({ places, made, serviceFile, starter: starterOf(order) });
     first();
     await fillProgram(order);
     return undefined;

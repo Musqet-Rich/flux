@@ -8,7 +8,6 @@ import type { AtService } from './at-service.ts';
 import { foundPrograms } from './found-programs.ts';
 import { lookBeforeInstall, type ToInstall } from './look-before-install.ts';
 import { outputFile } from './output-file.ts';
-import { serviceFile } from './service-file.ts';
 
 const taken = new Set(['FLUXD_DATA', 'FLUXD_REPOS']);
 const notTaken = (env: NodeJS.ProcessEnv): string[] =>
@@ -45,12 +44,12 @@ const write = (file: string, text: string): void => {
   }
 };
 
-// Writes the file of the service and has launchd start it, also in place of one that is there already.
+// Writes the file of the service and has launchd or systemd start it, also in place of one that is there already.
 export const installService = async (starter: string, at: AtService): Promise<void> => {
   const { print, launchd } = at;
   const all = lookBeforeInstall(starter, at);
   const { now, data, settings } = all;
-  const text = serviceFile.write(settings);
+  const text = launchd.file.write(settings);
   const found = foundPrograms(starter, settings);
   if (typeof found.node !== 'string') {
     throw new StartError(
@@ -65,8 +64,10 @@ export const installService = async (starter: string, at: AtService): Promise<vo
   write(now.file, text);
   await launchd.start(now.file);
 
-  print(`fluxd runs as a service now. It starts when you log in, and again if it ends.
+  print(`fluxd runs as a service now. ${launchd.starts()}
 The data folder is ${data}. What it says goes to ${join(data, outputFile.name)}.
 ${foundPrograms.lines(found)}`);
   tellRest(all, at);
+  const worry = launchd.worry?.();
+  if (worry !== undefined) at.warn(worry);
 };

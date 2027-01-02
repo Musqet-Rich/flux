@@ -3,27 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { StartError } from '../start-error.ts';
 import { serviceFile } from './service-file.ts';
-
-export interface ServiceState {
-  // As launchd says it, such as `running`.
-  readonly state?: string;
-  readonly pid?: number;
-  // The file that it came from.
-  readonly path?: string;
-  // How it ended the last time.
-  readonly lastExit?: string;
-}
-
-export interface Launchd {
-  // Its name as launchctl takes it.
-  readonly service: string;
-  // Nothing if it does not know the service.
-  readonly state: () => ServiceState | undefined;
-  // Rejects if launchd does not take it, also after some tries.
-  readonly start: (file: string) => Promise<void>;
-  // Resolves once its fluxd has ended and launchd has forgotten the service.
-  readonly stop: () => Promise<void>;
-}
+import type { ServiceManager, ServiceState } from './service-manager.ts';
 
 // macOS promises nothing about this text, so whatever is not found in it is left out. What belongs to
 // the service itself is one step in.
@@ -48,7 +28,7 @@ const patience = 45_000;
 const tries = 6;
 
 // launchd, for the service of this user only. `program` is another one in tests, always.
-export const launchd = (uid: number, program: string, betweenTries = 1000): Launchd => {
+export const launchd = (uid: number, program: string, betweenTries = 1000): ServiceManager => {
   const domain = `gui/${String(uid)}`;
   const service = `${domain}/${serviceFile.label}`;
   const ask = (...args: readonly string[]): { ok: boolean; out: string; error: string } => {
@@ -67,6 +47,10 @@ export const launchd = (uid: number, program: string, betweenTries = 1000): Laun
     return untilGone(until);
   };
   return {
+    name: 'launchd',
+    toEnd: `launchctl bootout ${service}`,
+    file: serviceFile,
+    starts: () => 'It starts when you log in, and again if it ends.',
     state,
     service,
     start: async (file) => {

@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 
 import { errorCode } from '../error-code.ts';
 import { trustedKeys } from '../release/trusted-keys.ts';
+import { type SystemdPrograms, systemdPrograms } from '../service/systemd-programs.ts';
 import { StartError } from '../start-error.ts';
 import type { FromElsewhere } from '../update/find-release.ts';
 import { install } from './install.ts';
@@ -22,6 +23,7 @@ export interface ToRun extends Pick<ToInstallFluxd, 'version' | 'temp'>, FromEls
   readonly platform?: NodeJS.Platform;
   readonly uid?: number;
   readonly launchctl?: string;
+  readonly systemd?: SystemdPrograms;
 }
 
 // The installer as it is typed at a terminal: what is asked for, and what comes of it.
@@ -35,6 +37,7 @@ export const runInstall = async (about: ToRun): Promise<void> => {
       platform: process.platform,
       uid: process.getuid?.(),
       launchctl: '/bin/launchctl',
+      systemd: systemdPrograms(),
       print: (line) => {
         console.log(line);
       },

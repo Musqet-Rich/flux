@@ -5,21 +5,25 @@ import { dataFolder } from '../data-folder.ts';
 import type { AtService } from './at-service.ts';
 import { foundPrograms } from './found-programs.ts';
 import { installedProgram } from './installed-program.ts';
-import type { ServiceState } from './launchd.ts';
 import { outputFile } from './output-file.ts';
 import { ownService } from './own-service.ts';
+import type { ServiceManager, ServiceState } from './service-manager.ts';
 
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-const stateLine = (state: ServiceState | undefined, isOwn: boolean): string => {
+const stateLine = (
+  name: ServiceManager['name'],
+  state: ServiceState | undefined,
+  isOwn: boolean,
+): string => {
   if (state === undefined) {
     const way = isOwn ? ' To start it: fluxd service install' : '';
-    return `The service is installed, but launchd does not run it.${way}`;
+    return `The service is installed, but ${name} does not run it.${way}`;
   }
   if (state.pid !== undefined) return `The service runs, as process ${String(state.pid)}.`;
   const last =
     state.lastExit === undefined ? '' : ` It ended the last time with ${state.lastExit}.`;
-  return `The service is down at the moment, and launchd starts it again within seconds.${last}`;
+  return `The service is down at the moment, and ${name} starts it again within seconds.${last}`;
 };
 
 const versionLines = (starter: string): string => {
@@ -38,7 +42,7 @@ const versionLines = (starter: string): string => {
 // Says how the service does and what it does not find any more. Gives the exit code: 0 only if it runs
 // and finds its Node.
 export const serviceStatus = (at: AtService, starter?: string): number => {
-  const { home, print } = at;
+  const { home, print, launchd } = at;
   const { file, settings, state, trouble } = ownService(at, starter);
   if (settings === undefined) {
     print(
@@ -48,12 +52,14 @@ export const serviceStatus = (at: AtService, starter?: string): number => {
     );
     return 1;
   }
-  print(`${stateLine(state, trouble === undefined)}\n`);
+  print(`${stateLine(launchd.name, state, trouble === undefined)}\n`);
   if (trouble !== undefined) {
     print(`${sentence(trouble)}\n`);
     return 1;
   }
   if (settings.isChanged) print(`${file} was changed since fluxd wrote it.\n`);
+  const worry = launchd.worry?.();
+  if (worry !== undefined) print(`${sentence(worry)}\n`);
   const data = dataFolder(settings.env, home);
   const found = foundPrograms(settings.starter, settings);
   print(versionLines(settings.starter));

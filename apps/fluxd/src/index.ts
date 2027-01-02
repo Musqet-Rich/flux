@@ -25,7 +25,7 @@ fluxd relay clear           clear the setting
 fluxd data                  show the data folder, and what was set aside from it
 fluxd data aside            set this box aside and begin as a new one, while fluxd is stopped
 fluxd data back [name]      put back the last one that was set aside, or the one of this name
-fluxd service install       run this box as a service from now on (macOS)
+fluxd service install       run this box as a service from now on
 fluxd service status        show how the service does, and what it does not find
 fluxd service remove        end the service and take it away; the data stays
 fluxd update                go on to the newest version, once the turns that run are over

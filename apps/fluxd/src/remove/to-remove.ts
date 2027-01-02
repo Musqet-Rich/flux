@@ -1,5 +1,5 @@
 import type { InstalledProgram } from '../service/installed-program.ts';
-import type { Launchd } from '../service/launchd.ts';
+import type { ServiceManager } from '../service/service-manager.ts';
 import type { EndedAgents } from './end-agents.ts';
 
 // What `fluxd remove` has to do with.
@@ -11,7 +11,7 @@ export interface ToRemove {
   // Looked at anew each time, as an update may come between.
   readonly program: () => InstalledProgram | undefined;
   // Nothing where a system has none.
-  readonly launchd: Launchd | undefined;
+  readonly launchd: ServiceManager | undefined;
   readonly print: (text: string) => void;
   // Whether the data goes too.
   readonly isWithData: boolean;

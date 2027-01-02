@@ -21,12 +21,13 @@ export interface Installed {
 }
 
 // As an installer leaves it: two versions, of which the later one is in force. In a folder of its own, or
-// in this one.
+// in this one. `guard` stops on a machine that is not thrown away afterwards.
 export const installFluxd = async (
   t: TestContext,
-  given?: { readonly folder: string; readonly env: Readonly<Record<string, string>> },
+  given?: { readonly folder: string; readonly env: Readonly<Record<string, string | undefined>> },
+  guard = thrownAwayMac,
 ): Promise<Installed> => {
-  thrownAwayMac();
+  guard();
   const { folder, env } = given ?? { folder: await emptyFolder(t), env: process.env };
   const program = join(folder, 'the program');
   const data = join(folder, 'data');

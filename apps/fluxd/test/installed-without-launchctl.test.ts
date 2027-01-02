@@ -7,11 +7,11 @@ import { bundled } from './install-script.ts';
 import { version } from './install-world.ts';
 import { noLaunchctl } from './no-launchctl.ts';
 
-// What it comes to on a Mac, and elsewhere, where fluxd is no service.
+// What it comes to on a Mac, and elsewhere, where a fluxd of a test finds no systemd.
 const end =
   process.platform === 'darwin'
     ? 'launchd did not take the service (there is no launchctl in a test. It was asked to: bootstrap gui/'
-    : 'fluxd can be a service only on a Mac';
+    : 'there is no systemd here that fluxd could be a service of';
 
 test('the real fluxd, installed as on a Mac, ends at what stands in for launchctl', async () => {
   const [installer, fluxd] = await Promise.all([

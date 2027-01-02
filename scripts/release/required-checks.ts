@@ -5,5 +5,6 @@ export const requiredChecks = [
   'e2e (Playwright flow against the built relay, daemon and PWA)',
   // All there is of an update under launchd.
   'service (launchd on macOS)',
+  'service (systemd on Linux)',
   'whole path (Chrome, app, relay, fluxd, scripted agent)',
 ] as const;

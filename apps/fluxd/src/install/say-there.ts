@@ -7,7 +7,7 @@ import type { Installed } from './what-is-installed.ts';
 
 // Says what is installed already, and what to type. Gives the exit code.
 export const sayThere = (at: ToInstallFluxd, places: Places, there: Installed): number => {
-  const { print, env, platform } = at;
+  const { print, env } = at;
   const service = serviceHere(at, places);
   print(there.says);
   if (there.toMove !== undefined) {
@@ -24,6 +24,6 @@ export const sayThere = (at: ToInstallFluxd, places: Places, there: Installed): 
     print(`Then, to let in your browser: ${name} pair`);
     return 1;
   }
-  print(platform === 'darwin' ? 'How it does: fluxd service status' : 'To start it: fluxd');
+  print(service === undefined ? 'To start it: fluxd' : 'How it does: fluxd service status');
   return 0;
 };
