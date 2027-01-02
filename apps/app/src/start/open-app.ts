@@ -25,7 +25,9 @@ export const openApp = (page: Window): ((seam: Seam, isPretend?: boolean) => App
       { ...screen, push: { ...push, browser }, served },
       seam,
     );
-    carryOver.put(served.written(), parts);
+    const written = { ...parts, self: seam.membership?.self };
+    carryOver.put(served.written(), written);
+    served.handOn(() => (carryOver.hasAny(written) ? carryOver.take(written) : undefined));
     askBeforeLeaving(page, onItsWay(parts));
     return parts;
   };

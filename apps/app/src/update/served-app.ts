@@ -8,8 +8,11 @@ export interface ServedApp {
   version: () => Promise<string | undefined>;
   // Whether this browser would keep that text for the next page.
   keeps: (written: string) => boolean;
-  // Loads it in place of the one that is open. `written` is what the next page is to have.
-  load: (written: () => string) => void;
+  // Loads it in place of the one that is open.
+  load: () => void;
+  // What the next page in this tab is to have, asked as this one goes, whoever loads it anew. Nothing:
+  // there is nothing to hand on. Only what was given here last counts.
+  handOn: (written: () => string | undefined) => void;
   // What the page before this one left for it, once.
   written: () => string | undefined;
 }
@@ -23,16 +26,29 @@ const versionIn = (said: unknown): string | undefined =>
 
 type Page = Pick<Window, 'fetch' | 'sessionStorage' | 'location' | 'addEventListener'>;
 
+const leave = (page: Page, text?: string): void => {
+  try {
+    // First, or what was left before would stay if there is no room for this.
+    page.sessionStorage.removeItem(name);
+    if (text !== undefined) page.sessionStorage.setItem(name, text);
+  } catch {
+    // A browser can be set to keep nothing.
+  }
+};
+
+const keepFrom = (page: Page, written: () => string | undefined): void => {
+  page.addEventListener('pagehide', () => {
+    leave(page, written());
+  });
+  // Somebody may come back to this very page, which has all of it still.
+  page.addEventListener('pageshow', ({ persisted }) => {
+    if (persisted) leave(page);
+  });
+};
+
 // The relay serves the app, comes from the same release, and says which one that is.
 export const servedApp = (page: Page): ServedApp => {
-  let keep: (() => string) | undefined;
-  const leaving = (): void => {
-    try {
-      if (keep) page.sessionStorage.setItem(name, keep());
-    } catch {
-      // A browser can be set to keep nothing.
-    }
-  };
+  let keep: (() => string | undefined) | undefined;
   return {
     own: buildStamp.version,
     version: async (): Promise<string | undefined> => {
@@ -53,11 +69,14 @@ export const servedApp = (page: Page): ServedApp => {
         return false;
       }
     },
-    // Kept only as the page goes: the browser may ask, and then the person may stay and write on.
-    load: (written) => {
-      if (keep === undefined) page.addEventListener('pagehide', leaving);
-      keep = written;
+    load: () => {
       page.location.reload();
+    },
+    // Kept only as the page goes, so that what was sent or deleted until then is never in it. And a tab
+    // that is made as a copy of this one finds nothing.
+    handOn: (written) => {
+      if (keep === undefined) keepFrom(page, () => keep?.());
+      keep = written;
     },
     written: (): string | undefined => {
       try {

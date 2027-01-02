@@ -231,6 +231,7 @@ If Flux had to leave a worktree and you have deleted it here, type `git worktree
 
 - A file over 20 MB is not shown in the Files tab, not even its beginning. If an agent gave it to you, it can be downloaded.
 - A download ends when you close or reload the page, and then begins anew. A break of the line does not end it.
+- What you have written in a message box and not sent stays when you reload the page, and so do the instructions for all agents. All else that you wrote is lost: files that you added, a repo that you chose for a new session, a change of a message that waits, a message that could not be sent, and what you typed in another field, such as a command at the terminal.
 - A private window downloads at most 250 MB at a time.
 - An agent can send you a file that git ignores, but not one whose name says that it holds secrets.
 - After a reload, a change that waits for a sleeping computer is not shown. It is not lost.

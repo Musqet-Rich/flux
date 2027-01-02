@@ -60,7 +60,11 @@ const answerEarlier = async (page: Page): Promise<void> => {
   await page.press('Reply');
   await page.isAt('Message');
   await page.sees('.comp .reply', 'In reply to your own message');
-  await send(page, 'is that all');
+  await page.write('Message', 'is that all');
+  // As with F5. Nothing of it is lost, and it is sent from the next page.
+  await page.reload();
+  await page.sees('.comp .reply', 'In reply to your own message');
+  await page.press('Send');
   await steps.answers(page, "re: In reply to the operator's own earlier message:");
   await steps.answers(page, 'is that all');
   await page.press('In reply to your own message');

@@ -20,7 +20,7 @@ const serves = async (one: OpenPage, version: string): Promise<void> => {
 };
 const begin = (): OpenPage => openPage([madeRow('one')], { open });
 
-test('a newer app is offered and never loaded by itself, and what is written goes with it', async () => {
+test('a newer app is offered and never loaded by itself', async () => {
   const one = begin();
   await one.settled();
   expect(notice(one)).toBe('nothing');
@@ -28,11 +28,9 @@ test('a newer app is offered and never loaded by itself, and what is written goe
   expect(notice(one)).toBe('nothing');
   await serves(one, '3.1.0-rc.1');
   expect(notice(one)).toContain('A newer version of this app is there: 3.1.0-rc.1.');
-  expect(one.served.handed).toBeUndefined();
+  expect(one.served.loads).toBe(0);
   one.click('Reload');
-  // Whoever is asked by the browser and stays may write on.
-  one.parts.drafts.of(open).set('Half');
-  expect(one.served.handed?.()).toContain('Half');
+  expect(one.served.loads).toBe(1);
 });
 
 test('what would be lost is said first, and again if there is more by then', async () => {
@@ -41,13 +39,13 @@ test('what would be lost is said first, and again if there is more by then', asy
   one.parts.fresh.repo.set({ is: 'address', text: 'example.com/team/web' });
   one.click('Reload');
   expect(notice(one)).toContain('you lose: the repo that you chose for a new session.');
-  expect(one.served.handed).toBeUndefined();
+  expect(one.served.loads).toBe(0);
   one.parts.attached.add('', [new File(['a'], 'a.txt')]);
   one.click('Reload all the same');
   expect(notice(one)).toContain('the files that you added, the repo');
-  expect(one.served.handed).toBeUndefined();
+  expect(one.served.loads).toBe(0);
   one.click('Reload all the same');
-  expect(one.served.handed).toBeDefined();
+  expect(one.served.loads).toBe(1);
 });
 
 test('a browser that keeps nothing loses what is written, which is said first', async () => {
@@ -58,9 +56,9 @@ test('a browser that keeps nothing loses what is written, which is said first', 
   one.click('Reload');
   expect(notice(one)).toContain('you lose: all that you have written.');
   expect(notice(one)).not.toContain('stays');
-  expect(one.served.handed).toBeUndefined();
+  expect(one.served.loads).toBe(0);
   one.click('Reload all the same');
-  expect(one.served.handed).toBeDefined();
+  expect(one.served.loads).toBe(1);
 });
 
 test('it can be put off until there is a still newer one, and is on the help page meanwhile', async () => {
