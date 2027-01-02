@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -76,6 +77,18 @@ await test('systemd runs it, starts it again, and has it run without a login', a
   assert.ok(existsSync(join(installed.data, 'key')));
 });
 
+// A command as this version does it, whichever is in force.
+const byVersion =
+  ({ program, data }: Installed, version: string): Installed['fluxd'] =>
+  (...args) => {
+    const fluxd = join(program, 'versions', version, 'fluxd.mjs');
+    const { status, stdout, stderr } = spawnSync(process.execPath, [fluxd, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, FLUXD_DATA: data },
+    });
+    return { status, said: `${stdout}${stderr}` };
+  };
+
 await test('systemd never gives up on one that ends at once, and says how it ended', async (t) => {
   systemdHere.endAfter(t);
   const installed = await installFluxd(t, undefined, guard);
@@ -87,10 +100,12 @@ await test('systemd never gives up on one that ends at once, and says how it end
   await until('it has failed more than five times', async () =>
     (await installed.output()).split('TypeError: a broken one').length > 6 ? true : null,
   );
+  // What is in force cannot even say how it does, so the one before is asked.
+  const before = { fluxd: byVersion(installed, '3.0.0-rc.2') };
   const down = await until('somebody looks while it is down', () => {
-    const { said } = installed.fluxd('service', 'status');
+    const { said } = before.fluxd('service', 'status');
     return said.includes('down at the moment') ? said : null;
   });
   assert.match(down, /systemd starts it again within seconds\. It ended the last time with 1\./u);
-  succeeds(installed, 'service', 'remove');
+  succeeds(before, 'service', 'remove');
 });
