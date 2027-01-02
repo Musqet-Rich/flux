@@ -68,6 +68,7 @@ test('what else Flux says is a short row, and one of a later kind a message', ()
   expect(shownOf({ what: 'carry_on' })).toMatchObject({ kind: 'flux', what: 'carry_on' });
   expect(shownOf({ what: 'worktree' })).toMatchObject({ kind: 'flux', what: 'worktree' });
   expect(shownOf({ what: 'pull_request' })).toMatchObject({ kind: 'flux', what: 'pull_request' });
+  expect(shownOf({ what: 'update' })).toMatchObject({ kind: 'flux', what: 'update' });
   // From before Flux said what it is.
   expect(shownOf({})).toMatchObject({ kind: 'flux', what: 'work' });
   expect(shownOf({ what: 'from_later' })).toMatchObject({ kind: 'said', from: 'flux' });

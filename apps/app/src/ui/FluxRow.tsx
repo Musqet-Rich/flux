@@ -20,6 +20,7 @@ const told: Readonly<Record<FluxWhat, string>> = {
   carry_on: 'Flux: carry on with the work',
   worktree: 'Flux: about its worktree',
   pull_request: 'Flux: what became of a pull request',
+  update: 'Flux: an update is coming',
   work: 'Flux: about its work',
 };
 

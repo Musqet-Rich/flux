@@ -102,10 +102,13 @@ test('a report opens its session, and one that is not here leaves the words of t
   expect(one.parts.navigation.now().session).toBe(idOf('two'));
 });
 
-test('what else Flux says is a short row with the whole text in it', () => {
-  const one = openTeam(given('p1', 'All checks passed.', { from: 'flux', what: 'pull_request' }));
+test.each([
+  ['pull_request', 'Flux: what became of a pull request'],
+  ['update', 'Flux: an update is coming'],
+])('what else Flux says, as a %s, is a short row with the whole text in it', (what, row) => {
+  const one = openTeam(given('p1', 'All checks passed.', { from: 'flux', what }));
   expect(messages(one).textContent).not.toContain('All checks passed.');
-  one.click('Flux: what became of a pull request');
+  one.click(row);
   expect(messages(one).textContent).toContain('All checks passed.');
 });
 

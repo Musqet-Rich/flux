@@ -12,7 +12,9 @@ export type FluxItem =
   // What became of a pull request that the session waited for.
   | 'pull_request'
   // It has no text and is never anything but `given`: the agent read these reports itself.
-  | 'reports_read';
+  | 'reports_read'
+  // That an update is about to cut its turn. It only ever goes into a turn that runs, so it is never `waiting`.
+  | 'update';
 
 const ofItsWork = new Set<string>(['carry_on', 'worktree'] satisfies FluxItem[]);
 
@@ -26,6 +28,10 @@ const isOfItsWork = ({ from, what }: Pick<QueueItem, 'from' | 'what'>): boolean 
 const isWake = ({ from, what }: Pick<QueueItem, 'from' | 'what'>): boolean =>
   from === 'flux' && what === 'wake';
 
+// Whether it only warns of an update. Nothing is asked with it, and it is never given again.
+const isOfUpdate = ({ from, what }: Pick<QueueItem, 'from' | 'what'>): boolean =>
+  from === 'flux' && what === 'update';
+
 // Whether the operator or a manager wrote it. What Flux puts there, of whatever kind, is nobody's word:
 // nobody asks for more with it, and nobody has to send it again.
 const isWritten = ({ from }: { readonly from?: unknown }): boolean => from !== 'flux';
@@ -33,5 +39,6 @@ const isWritten = ({ from }: { readonly from?: unknown }): boolean => from !== '
 export const fluxItem: {
   isOfItsWork: typeof isOfItsWork;
   isWake: typeof isWake;
+  isOfUpdate: typeof isOfUpdate;
   isWritten: typeof isWritten;
-} = { isOfItsWork, isWake, isWritten };
+} = { isOfItsWork, isWake, isOfUpdate, isWritten };

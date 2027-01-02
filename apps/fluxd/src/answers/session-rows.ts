@@ -8,7 +8,14 @@ import { reportNow } from './report-now.ts';
 
 type Log = Pick<
   LogStore,
-  'values' | 'activity' | 'lastWords' | 'lastReport' | 'lastReports' | 'turns' | 'toOurs'
+  | 'values'
+  | 'activity'
+  | 'lastWords'
+  | 'lastReport'
+  | 'lastReports'
+  | 'turns'
+  | 'queueItem'
+  | 'toOurs'
 >;
 type Of<K extends KnownEntry['kind']> = Extract<KnownEntry, { kind: K }>;
 

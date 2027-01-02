@@ -44,6 +44,8 @@ export interface HowToUpdate {
 
 interface Run extends HowToUpdate {
   isNow: boolean;
+  // While it waits for what runs: until when at the latest.
+  cutsAt?: number | undefined;
   version?: string;
   checkedAt?: number;
   passedOver?: true;
@@ -82,6 +84,11 @@ export class BoxUpdates {
   // Whether no new turn may begin, as fluxd is about to end.
   get isPaused(): boolean {
     return this.#isPaused;
+  }
+
+  // When the one that waits for what runs cuts it at the latest. Nothing once it is not to wait any longer.
+  get cutsAt(): number | undefined {
+    return this.#run?.isNow === true ? undefined : this.#run?.cutsAt;
   }
 
   // The sessions that an update would wait for now.
@@ -199,9 +206,11 @@ export class BoxUpdates {
       now,
       isOver: () => run.isNow || signal.aborted,
       tell: (sessions, until) => {
+        run.cutsAt = until;
         this.#say(run, { state: 'waiting', sessions: [...sessions], until });
       },
     });
+    run.cutsAt = undefined;
     if (signal.aborted) return this.#failed(run, 'fluxd is ending.');
     // The mark counts only beside a note that is new, and fluxd makes none in its first ten minutes.
     mark.write(now());

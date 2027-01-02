@@ -14,6 +14,8 @@ export interface AgentEventsParts {
   readonly compacting: CompactStep;
   // Gives the turn that runs what waits for it.
   readonly steer: () => Promise<void> | undefined;
+  // Tells the turn that runs of an update that is about to cut it, if a tool of it runs.
+  readonly warn: () => Promise<void> | undefined;
   // Has the agent stop its turn.
   readonly halt: () => Promise<void>;
   // Closes a turn that the agent does not close itself.
@@ -80,9 +82,12 @@ export class AgentEvents {
       case 'exited':
         this.#exited(event.reason);
         return;
+      case 'tool-started':
+        this.#its.current.heard.hear(event);
+        this.#its.alsoWait(this.#its.warn());
+        return;
       case 'text-part':
       case 'text':
-      case 'tool-started':
       case 'tool-ended':
       case 'background':
       case 'published':

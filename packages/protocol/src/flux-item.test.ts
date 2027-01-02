@@ -7,7 +7,7 @@ import { fluxItem } from './flux-item.ts';
 import golden from './golden/entry-kinds.json' with { type: 'json' };
 import type { QueueItem } from './session-bodies.ts';
 
-const { isOfItsWork, isWritten } = fluxItem;
+const { isOfItsWork, isOfUpdate, isWritten } = fluxItem;
 
 test.each([
   ['carry_on', true],
@@ -15,6 +15,7 @@ test.each([
   ['wake', false],
   ['pull_request', false],
   ['reports_read', false],
+  ['update', false],
   // From a later 3.x.
   ['weather', false],
 ])('an item that is a %s', (what, is) => {
@@ -31,6 +32,12 @@ test('what anybody but Flux wrote never is, whatever it says', () => {
   expect(isOfItsWork({ from: 'operator' })).toBe(false);
   expect(isOfItsWork({ from: 'operator', what: 'carry_on' })).toBe(false);
   expect(isOfItsWork({ from: session, what: 'carry_on' })).toBe(false);
+});
+
+test('only what Flux itself says of an update is of one', () => {
+  expect(isOfUpdate({ from: 'flux', what: 'update' })).toBe(true);
+  expect(isOfUpdate({ from: 'flux', what: 'wake' })).toBe(false);
+  expect(isOfUpdate({ from: 'operator', what: 'update' })).toBe(false);
 });
 
 test('only what the operator or a manager sent was written by somebody', () => {

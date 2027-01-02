@@ -257,14 +257,24 @@ test('a Lead that a Director stopped which is gone by now rings, as nobody else 
   expect(world.shown()).toEqual(['Paint the gate: It needs an answer, and its Lead is stopped.']);
 });
 
-test('what it was only to know is nothing given, and no reason to ring again', async () => {
+const onlyToKnow = { from: 'operator', mode: 'queue', onlyToKnow: true } as const;
+const ofAnUpdate = { from: 'flux', what: 'update', mode: 'steer' } as const;
+
+test.each([
+  ['what it was only to know', onlyToKnow],
+  ['that an update is coming', ofAnUpdate],
+])('%s is nothing given, and no reason to ring again', async (_, how) => {
   const world = await asked({ run: 'waiting_for_account' });
   const { boss } = world;
   world.waits([boss]);
   await world.round();
   await world.round();
-  const how = { from: 'operator', mode: 'queue', status: 'given', onlyToKnow: true } as const;
-  const body = { id: crypto.randomUUID(), ...how, message: { text: 'By the way' } };
+  const body = {
+    id: crypto.randomUUID(),
+    ...how,
+    status: 'given',
+    message: { text: 'So' },
+  } as const;
   world.at().store.append([{ kind: 'queue', session: boss, term: 1, body }]);
   world.waits([boss]);
   await world.round();

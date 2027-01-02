@@ -91,6 +91,7 @@ const start = (
       awake,
       agents,
       isPaused: () => its?.updates.isPaused === true,
+      cutsAt: () => its?.updates.cutsAt,
       isUpdated: awake.isUpdated,
       // Before the sessions run, as in `run-box.ts`.
       around: (written) => {

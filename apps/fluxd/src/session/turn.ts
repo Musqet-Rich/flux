@@ -1,12 +1,14 @@
-import type { LatestTurn, SessionState } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
+import type { LatestTurn, QueueItem, SessionState, TurnHow } from '@flux/protocol';
 
-import type { AgentEvent } from '../agent/agent.ts';
+import type { AgentEvent, AgentHistory, TurnEnded } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
 import type { ToldInTurn } from './flux-tool.ts';
 import { reportsRead } from './reports-read.ts';
-import type { SessionLog } from './session-log.ts';
+import type { Away, SessionLog } from './session-log.ts';
 import type { SessionParts } from './session-parts.ts';
 import { toolTitle } from './tool-title.ts';
+import type { GivenMessage } from './turn-entries.ts';
 import { type AtEnd, type SaidOfTurn, turnReport } from './turn-report.ts';
 
 type Tells = Pick<SessionParts, 'live' | 'details'>;
@@ -15,6 +17,33 @@ type OfTool = Extract<AgentEvent, { kind: 'tool-started' | 'tool-ended' }>;
 type Before = Pick<SessionState, 'run' | 'why'>;
 
 const ofItsWork = new Set<unknown>(['question', 'failed', 'cut']);
+
+export interface Left {
+  // Nothing if none ran.
+  readonly turn: Pick<LatestTurn, 'id' | 'openedBy'> | undefined;
+  // The last it wrote.
+  readonly said: string;
+  readonly given: readonly GivenMessage[];
+}
+
+export interface Cutting {
+  // For the person.
+  readonly text?: string;
+  readonly history: AgentHistory | undefined;
+  // What waited when it went wrong.
+  readonly waited: readonly QueueItem[];
+  // Nothing needs to wait for the person.
+  readonly goOn: boolean;
+  // The box was away, and the person is asked first.
+  readonly away?: Away | undefined;
+}
+
+interface SortedOut {
+  readonly read: readonly GivenMessage[];
+  // They may have been read, so they are not given again.
+  readonly unsure: readonly GivenMessage[];
+  readonly unread: readonly GivenMessage[];
+}
 
 // A turn that runs: what is shown of it live, and what its end will tell.
 export class Turn {
@@ -38,6 +67,9 @@ export class Turn {
   // It was made before the agent read one more message, so it may not say all.
   #isOld = false;
   #wasAsked = false;
+  // The agent opened it for the warning of an update. `idle`: it has used no tool since, and `at work`: it has,
+  // and so went on with its work. `as any`: it has read something else as well, or had failed before.
+  #forWarning: 'idle' | 'at work' | 'as any' | undefined;
   // After its end: none was written, as the agent was to go on with a message that it had not read.
   #owesReport = true;
   // Nothing again once it has read one more message, as it works on then.
@@ -68,9 +100,53 @@ export class Turn {
     this.tools = undefined;
   }
 
+  // Whether a tool of the agent itself runs, and not only one of a subagent.
+  get isInTool(): boolean {
+    return this.#running.size > 0;
+  }
+
+  isForWarning(): void {
+    this.#forWarning = 'idle';
+  }
+
+  // It uses a tool. Of a turn that failed nothing else is told after this one, so this one has to tell what
+  // came of the work. One that was lost to the service is followed by a "carry on", which does that.
+  isAtWork(): void {
+    this.#forWarning = this.#before?.why === 'failed' ? 'as any' : 'at work';
+  }
+
+  // It was given something else as well.
+  isAsked(): void {
+    if (this.#forWarning) this.#forWarning = 'as any';
+  }
+
+  // And nothing is asked of it.
+  get isOnlyForWarning(): boolean {
+    return this.#forWarning === 'idle' || this.#forWarning === 'at work';
+  }
+
+  // Nothing came of it so far, so the session stands as it did before.
+  get isAside(): boolean {
+    return this.#forWarning === 'idle';
+  }
+
+  // Whether the session stands as before once it ends so. If it finished, the agent would have said by itself
+  // what somebody has to know.
+  endsAside(how: TurnHow): boolean {
+    if (how !== 'finished') return how !== 'stopped' && this.isAside;
+    return this.isOnlyForWarning && !this.#report && !turnReport.asks(this.#soFar);
+  }
+
+  // The same, as what the log says. `goesOn`: something waits. If that was for the service, it has answered.
+  leavesAside(how: TurnHow, goesOn: boolean): Before | undefined {
+    const isBack = how === 'finished' && goesOn && this.#before?.why === 'service';
+    return isBack ? { run: 'finished', why: null } : this.#before;
+  }
+
   // What the agent is asked as the turn is about to end, or nothing. Once in a turn, and not with a
   // message that it has not read: that one opens the next turn by itself, and it is asked there.
   atEnd(hasUnread: boolean): string | undefined {
+    if (this.isOnlyForWarning) return undefined;
     if (this.#wasAsked || hasUnread || (this.#report && !this.#isOld)) return undefined;
     this.#wasAsked = true;
     this.#saidWhenAsked = this.said;
@@ -79,6 +155,7 @@ export class Turn {
 
   // A steer reaches the agent with the answer of a tool, and that can be the one it reports with.
   messageRead(): void {
+    this.isAsked();
     this.#isOld = this.#report !== undefined;
     this.#saidWhenAsked = undefined;
   }
@@ -95,6 +172,38 @@ export class Turn {
     this.#owesReport = last.#owesReport;
   }
 
+  // What became of the messages an agent had when it went.
+  sortOut(given: readonly GivenMessage[], history: AgentHistory | undefined): SortedOut {
+    // Without a history to say so, whatever it said or did speaks against "unread".
+    const didSomething = this.said !== '' || (this.tools ?? 0) > 0;
+    const placeOf = ({ item, sent, saidRead }: GivenMessage): keyof SortedOut => {
+      if (history?.read.has(item.id) === true) return 'read';
+      // Nobody has to say what is to come of a warning of an update, and it is never given again. Pi writes one
+      // that it did not read into its history as it ends, so there it counts as read, and stands in front of
+      // the "carry on". That is accepted, as the "carry on" says that the update is over. If the agent said that
+      // it read it, or opened this turn for it, no history has to say so: what it did since is lost otherwise.
+      if (fluxItem.isOfUpdate(item)) {
+        return saidRead || this.#forWarning ? 'read' : 'unread';
+      }
+      if (!sent) return 'unread';
+      return (history?.doubtful ?? (saidRead || didSomething)) ? 'unsure' : 'unread';
+    };
+    const { read = [], unsure = [], unread = [] } = Object.groupBy(given, placeOf);
+    return { read, unsure, unread };
+  }
+
+  // What came of it once it was cut. `nothing`: not even its message was read. `unsure`: a message may have
+  // been read or not, and only the person can say what is to come of it.
+  cameOf(
+    given: readonly GivenMessage[],
+    history: AgentHistory | undefined,
+  ): 'nothing' | 'unsure' | 'some' {
+    const { unread, unsure } = this.sortOut(given, history);
+    if (unsure.length > 0) return 'unsure';
+    const isUntouched = unread.length > 0 && unread.length === given.length;
+    return this.openedBy !== 'agent' && isUntouched ? 'nothing' : 'some';
+  }
+
   // The last one counts, and is written with the end. Gives back whether there was one.
   keepReport(report: SaidOfTurn): boolean {
     const hadOne = this.#report !== undefined;
@@ -106,14 +215,16 @@ export class Turn {
   // What the session comes to again when it ends, if the turn itself says nothing of that. After an order
   // that the program answered it still needs somebody for what the agent did before. What kept a turn
   // from starting is over, as this one did.
-  leaves(isOwnOrder: boolean): Before | undefined {
+  leaves({ how, isOwnOrder }: Pick<TurnEnded, 'how' | 'isOwnOrder'>): Before | undefined {
     if (this.#isOnlyClosing) return this.#before;
-    if (!isOwnOrder) return undefined;
+    if (isOwnOrder !== true || how !== 'finished') return undefined;
     const isOpen = this.#before?.run === 'needs_you' && ofItsWork.has(this.#before.why);
     return isOpen ? this.#before : { run: 'finished', why: null };
   }
 
   reportAtEnd(end: AtEnd): SaidOfTurn | undefined {
+    // Nobody asked it for anything in it. What it asks by itself has to reach somebody.
+    if (this.isOnlyForWarning && !this.#report && !turnReport.asks(this.#soFar)) return undefined;
     const report = this.#owesReport ? turnReport.atEnd(this.#soFar, end) : undefined;
     this.#owesReport &&=
       !report && end.goesOn && end.how === 'finished' && !end.isStopping && !end.isOwnOrder;

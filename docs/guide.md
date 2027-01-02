@@ -105,7 +105,7 @@ Flux updates only when you ask for it.
 
 If the notes of a version say that all devices have to be let in again, it sets your box aside and begins as a new one. Nothing is deleted, but your chats are not shown there any more.
 
-The box loads the new version and checks it while everything goes on. Then it begins no new turn and waits up to ten minutes for those that run. **What still runs then is cut off.** The agent goes on after the update and is told that there was one. What its subagents had not written down may be lost. **Update now, without waiting** or `fluxd update --now` cuts at once.
+The box loads the new version and checks it while everything goes on. Then it begins no new turn and waits up to ten minutes for those that run. Agents that use a tool meanwhile are warned, so that they can write down what they know. The chat shows that as `Flux: an update is coming`. **What still runs then is cut off.** The agent goes on after the update and is told that there was one. What its subagents had not written down may be lost. **Update now, without waiting** or `fluxd update --now` cuts at once, and without a warning if none was given yet.
 
 fluxd is away for some seconds and comes back by itself. If it does not run as a service, it waits for no turn: the new version is in force from the next start, and you stop fluxd and start it again yourself.
 
@@ -254,7 +254,7 @@ If it was cut off, type the same again: it goes on with what is left. Only a wor
 
 - **After a restart of the Mac, Flux starts only once you have logged in.** Until then no agent works and the box cannot be reached.
 - **If the relay is away, the app does not open.** The sessions go on.
-- **An update cuts off turns that still run after ten minutes,** and the agents are told only afterwards.
+- **An update cuts off turns that still run after ten minutes.** An agent that uses no tool meanwhile, or one that takes longer, learns of it only afterwards. Going back with `fluxd update --back`, installing with `--keep-box` and `fluxd remove` warn no agent.
 - **A browser that loses its key has to be let in again,** as a new device.
 - **iPhone is untested.**
 - A Mac that sleeps does not work. Flux does not keep it awake.

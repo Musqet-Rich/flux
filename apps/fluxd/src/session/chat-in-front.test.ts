@@ -233,3 +233,16 @@ test('of an old message that answers another, its own words are there as if it a
   expect(line).toMatch(/^> \(In reply to an earlier message from your Lead, "T+ \[shortened\]$/u);
   expect(line?.length).toBeLessThan(120);
 });
+
+test('that an update was coming is not told again, as it is over', async () => {
+  const warning = { id: 'u', from: 'flux', what: 'update', mode: 'steer', status: 'given' };
+  const text = await textOf(
+    user('a', 'Hi.'),
+    { kind: 'queue', session, term: 1, body: { ...warning, turn: 't' } },
+    user('u', 'Begin nothing long.', 'flux'),
+    ended(['a', 'u']),
+    user('next', 'And now?'),
+  );
+  expect(text).toContain('The operator:\n> Hi.');
+  expect(text).not.toContain('Begin nothing long.');
+});

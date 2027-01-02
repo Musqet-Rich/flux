@@ -19,7 +19,7 @@ export const carriedOnEnough = (log: SessionLog, store: LogStore, withFailed = f
   for (const turn of sinceTurn.ends(store, log.session)) {
     const { body, time } = turn;
     if (time < since) break;
-    if (isItsOwn(turn)) continue;
+    if (isItsOwn(store, log.session, turn)) continue;
     const read = body.read.flatMap((id) => store.queueItem(log.session, id)?.body ?? []);
     if (read.some((one) => fluxItem.isWritten(one))) break;
     const isOfIts = read.some(({ what }) => what === 'carry_on');

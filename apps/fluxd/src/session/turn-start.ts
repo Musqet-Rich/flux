@@ -58,6 +58,12 @@ export class TurnStart {
     return this.#parts.isBroken() ? undefined : this.#steering.give();
   }
 
+  // A tool of the agent began, so it can be told of an update that waits. Never rejects. Nothing is broken
+  // then, as its agent is ended with that and is not heard any more.
+  warn(): Promise<void> | undefined {
+    return this.#steering.warn();
+  }
+
   // What the person is to know of what waits.
   word(): string | undefined {
     return this.#steering.waiting.word();

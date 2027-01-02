@@ -116,6 +116,7 @@ export class SessionRunner {
       choice: this.#choice,
       compacting: this.#between.compacting,
       steer: () => this.#start.steer(),
+      warn: () => this.#start.warn(),
       halt: () => this.#halt(),
       cut: (how, text) => this.#cut(how, { text }),
       next: () => {
@@ -385,7 +386,7 @@ export class SessionRunner {
       if (this.#isOver || this.#current.turn !== turn || !this.#current.isBusy) return;
       const hasWaiting = this.#log.waiting().length > 0 || this.#current.isUnread(history);
       const isFree = goOn || (this.#isWanted && hasWaiting);
-      this.#current.cut(how, {
+      const isClosed = this.#current.cut(how, {
         history,
         waited,
         goOn: isFree,
@@ -394,7 +395,7 @@ export class SessionRunner {
       });
       this.#isCutting = false;
       this.#isWanted = false;
-      if (how === 'cut') this.#away = undefined;
+      if (how === 'cut' && isClosed) this.#away = undefined;
       this.next(isFree);
     } catch (error) {
       // What waited before the first try to write this still counts.

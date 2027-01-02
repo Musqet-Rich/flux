@@ -158,6 +158,7 @@ test('a wake that had a cause is followed by one, also if its session is stopped
 test.each<[string, Partial<QueueItem>]>([
   ['the reports that it read itself', { what: 'reports_read' }],
   ['going on with its own work', { what: 'carry_on' }],
+  ['word of an update', { what: 'update', mode: 'steer' }],
   ['something that is only to be known', { from: 'operator', onlyToKnow: true }],
 ])('not again after %s', async (_, item) => {
   const { lead, builder, pass, item: given, asks, wakes } = await world();

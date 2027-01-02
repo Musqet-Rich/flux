@@ -148,6 +148,18 @@ test('a Lead that gets it in the last moment is no news', async () => {
   expect(team.due()).toEqual([]);
 });
 
+test('a Lead that is only warned of an update still gets nothing, and that is not told again', async () => {
+  const { boss, lead, run, team, item } = await asked();
+  run(31);
+  const [what] = team.due();
+  expect(what).toBe(boss);
+  item(boss, { id: 'told', what: 'wake', stuck: [{ id: lead }] });
+  expect(team.due()).toEqual([]);
+  item(lead, { id: 'warned', what: 'update', mode: 'steer' });
+  run(61);
+  expect(team.due()).toEqual([]);
+});
+
 test('nothing for a report that wakes nobody, nor for a Lead that is settled', async () => {
   const world = await stuckWorld();
   const { lead, builder, state, report, run, team, settle } = world;

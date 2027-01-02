@@ -1,4 +1,5 @@
 import type { Notifications, PushNotice, SessionRow } from '@flux/protocol';
+import { fluxItem } from '@flux/protocol';
 
 import type { LogStore } from '../log/log-store.ts';
 import { managerWaits } from '../team/manager-waits.ts';
@@ -42,7 +43,8 @@ const tops = (log: LogStore): SessionRow[] => {
 
 const lastGiven = (log: LogStore, session: string): string => {
   for (const { body, stamp } of log.newest('queue', session)) {
-    if (body.status === 'given' && body.onlyToKnow !== true) return String(stamp);
+    const isToAct = body.onlyToKnow !== true && !fluxItem.isOfUpdate(body);
+    if (body.status === 'given' && isToAct) return String(stamp);
   }
   return 'never';
 };

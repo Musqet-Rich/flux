@@ -1,4 +1,4 @@
-import type { QueueItem } from '@flux/protocol';
+import { fluxItem, type QueueItem } from '@flux/protocol';
 
 import { firstOf } from '../first-of.ts';
 import type { LogStore } from '../log/log-store.ts';
@@ -12,5 +12,5 @@ const lastGiven = (log: LogStore, session: string, is: (item: QueueItem) => bool
 // Whether the Director was told that this Lead gets nothing, and the Lead got nothing since.
 export const wasToldOf = (log: LogStore, director: string, lead: string): boolean => {
   const told = lastGiven(log, director, ({ stuck }) => (stuck ?? []).some(({ id }) => id === lead));
-  return told > lastGiven(log, lead, ({ onlyToKnow }) => onlyToKnow !== true);
+  return told > lastGiven(log, lead, (one) => one.onlyToKnow !== true && !fluxItem.isOfUpdate(one));
 };

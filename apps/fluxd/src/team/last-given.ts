@@ -31,7 +31,10 @@ export interface LastGiven {
 
 // Not what goes on with its own work, nor what it was told beside something else.
 const isNews = (item: Item): boolean =>
-  !fluxItem.isOfItsWork(item) && item.what !== 'reports_read' && item.onlyToKnow !== true;
+  !fluxItem.isOfItsWork(item) &&
+  !fluxItem.isOfUpdate(item) &&
+  item.what !== 'reports_read' &&
+  item.onlyToKnow !== true;
 
 // Whether the operator had stopped it by then, whatever anybody asked of it since.
 const wasStopped = (log: LogStore, session: string, stamp: number): boolean => {

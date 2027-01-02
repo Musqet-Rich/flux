@@ -7,7 +7,10 @@ import {
   watchPullRequests,
 } from './pull-requests/watch-pull-requests.ts';
 
-export type RunBoxOptions = Omit<BoxSessionsOptions, 'pullRequests' | 'updates' | 'isPaused'> &
+export type RunBoxOptions = Omit<
+  BoxSessionsOptions,
+  'pullRequests' | 'updates' | 'isPaused' | 'cutsAt'
+> &
   Pick<PullRequestWatchParts, 'github' | 'fault'> & {
     // Without it, this fluxd cannot be updated.
     readonly updating?: UpdatesOptions | undefined;
@@ -28,6 +31,7 @@ export const runBox = ({ updating, ...options }: RunBoxOptions): RunningParts =>
     pullRequests: looks,
     updates,
     isPaused: () => updates?.isPaused === true,
+    cutsAt: () => updates?.cutsAt,
   });
   const unwatch = watchPullRequests({
     ...options,
