@@ -7,6 +7,7 @@ This page is for a released version. To build Flux from its source and try it fi
 ## Before you begin
 
 - **Agents may do everything without asking.** An agent can run any command that you can, change any file that you can, and use what you are signed in to.
+- **What an agent's tools read and print is kept as it is,** passwords and keys too, on the box that ran them: for 90 days after the session is settled, or as long as "Keep tool details" in the settings says. Of a session that is never settled it stays. Every browser that you let in can open it in the chat.
 - **Flux uses the coding agent that you have installed, with its sign-in.** It never signs you in. What agents do counts against your own account there. For Claude Code the app says before each start who pays, as far as it knows: on the screen, or in the menu "..." if it is the normal sign-in. For Pi it does not know.
 - **V2 can stay.** Both can run side by side for one person: [beside-v2.md](beside-v2.md).
 

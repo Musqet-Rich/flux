@@ -64,7 +64,7 @@ test('of each there is what went in and what came out', () => {
   expect(text('a')).toBe('command: run a\n\nout of a');
   start('empty', { input: {} });
   end('empty', '');
-  expect(details.piece('text', 'empty', 0)).toEqual({ data: '', size: 0 });
+  expect(details.piece('text', 'empty', 0)).toEqual({ data: '', size: 0, given: 0 });
 });
 
 test('a call that ends after its turn says how it went, in its own session only', () => {
@@ -95,7 +95,7 @@ test('a long text comes in pieces that fit in a part, and is cut in the middle',
   expect(first?.data).toHaveLength(240_000);
   expect(whole?.length).toBe(first?.size);
   expect(whole?.match(/\[Flux left out \d+ bytes here\]/gu)).toHaveLength(2);
-  expect(details.piece('text', 'a', 600_000)).toEqual({ data: '', size: whole?.length });
+  expect(details.piece('text', 'a', 600_000)).toMatchObject({ data: '', size: whole?.length });
 });
 
 test('the same id in two turns stays apart in the lists, and the newest gives its text', () => {

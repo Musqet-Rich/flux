@@ -112,14 +112,27 @@ export class Asker {
     };
   }
 
-  // The same as a promise, for what is only read.
+  // The same as a promise, for what is only read. Once `signal` is over nobody waits for it any more, and it
+  // is not asked again.
   read<M extends Method>(
     method: M,
     params: Requests[M]['params'],
     to?: string,
+    signal?: AbortSignal,
   ): Promise<Requests[M]['result']> {
     const { promise, resolve, reject } = Promise.withResolvers<Requests[M]['result']>();
-    this.ask({ method, params, to, answered: resolve, failed: reject });
+    const unwanted = (): void => {
+      reject(AskError.own('closed', 'nobody waits for this any more'));
+    };
+    if (signal?.aborted === true) {
+      unwanted();
+      return promise;
+    }
+    const stop = this.ask({ method, params, to, answered: resolve, failed: reject });
+    signal?.addEventListener('abort', () => {
+      stop();
+      unwanted();
+    });
     return promise;
   }
 

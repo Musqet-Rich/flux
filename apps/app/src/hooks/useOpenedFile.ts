@@ -32,9 +32,13 @@ interface Doing {
   take: (step: () => Promise<Partial<Got>>) => Promise<void>;
 }
 
-const useDoing = (): Doing => {
-  const [got, setGot] = useState<Got>({ isLoading: true, isOld: false });
-  const here = useRef<SoFar | undefined>(undefined);
+const useDoing = (handed: SoFar | undefined): Doing => {
+  const [got, setGot] = useState<Got>({
+    isLoading: handed === undefined,
+    said: handed,
+    isOld: false,
+  });
+  const here = useRef(handed);
   const isShown = useRef(false);
   useEffect(() => {
     isShown.current = true;
@@ -58,9 +62,10 @@ const useDoing = (): Doing => {
 
 // A file as far as somebody has read it. It stays as it is while it is read: whenever `when` is
 // another, it is only asked whether it has changed.
-// `read` stays the same function: whoever shows another file starts anew.
-export const useOpenedFile = (read: ReadPart, when: string): OpenedFile => {
-  const { got, here, take } = useDoing();
+// `read` stays the same function: whoever shows another file starts anew. `handed`: what is here of it
+// already, and stays the same too.
+export const useOpenedFile = (read: ReadPart, when: string, handed?: SoFar): OpenedFile => {
+  const { got, here, take } = useDoing(handed);
   const asked = useRef(when);
   // As it was when all of it was asked for.
   const all = useRef<SoFar | undefined>(undefined);
@@ -74,8 +79,8 @@ export const useOpenedFile = (read: ReadPart, when: string): OpenedFile => {
     [read, take],
   );
   useEffect(() => {
-    void again();
-  }, [again]);
+    if (handed === undefined) void again();
+  }, [again, handed]);
   useEffect(() => {
     const { current: file } = here;
     if (asked.current === when || file === undefined) return;

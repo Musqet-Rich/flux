@@ -4,6 +4,7 @@ import { useReplying } from '../hooks/useReplying.ts';
 import { replyContext } from '../page/reply-context.ts';
 import type { ChatColumnProps } from './ChatColumn.tsx';
 import { ChatColumn } from './ChatColumn.tsx';
+import { KeptSteps } from './KeptSteps.tsx';
 import { RowFocus } from './RowFocus.tsx';
 
 interface Props extends ChatColumnProps {
@@ -24,7 +25,9 @@ export const ChatMessages = ({ box, column, field, leftOver, ...all }: Props): R
       <div className="col" ref={column} data-rows="chat">
         <RowFocus rows="chat" otherwise={leftOver}>
           <replyContext.Provider value={reply}>
-            <ChatColumn {...all} />
+            <KeptSteps>
+              <ChatColumn {...all} />
+            </KeptSteps>
           </replyContext.Provider>
         </RowFocus>
       </div>

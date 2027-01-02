@@ -122,12 +122,13 @@ export class Connection implements Watched<LineState> {
   };
 
   // Reads something, or signs this app up. Asked again by itself if the line breaks, but for
-  // a command at the terminal. Fails with an `AskError`.
+  // a command at the terminal. Fails with an `AskError`, also once `signal` is over.
   readonly ask = <M extends Read>(
     method: M,
     params: Requests[M]['params'],
     to?: string,
-  ): Promise<Requests[M]['result']> => this.#asker.read(method, params, to);
+    signal?: AbortSignal,
+  ): Promise<Requests[M]['result']> => this.#asker.read(method, params, to, signal);
 
   // Asks what belongs to the line it is asked on. It is never asked again: without a line, or once
   // that line ends, it fails with `away`.
@@ -140,8 +141,9 @@ export class Connection implements Watched<LineState> {
   readonly detail = (
     { sort, id }: Pick<Requests['detail.get']['params'], 'sort' | 'id'>,
     to?: string,
+    signal?: AbortSignal,
   ): Promise<Uint8Array<ArrayBuffer>> =>
-    wholeDetail((params) => this.#asker.read('detail.get', params, to), { sort, id });
+    wholeDetail((params) => this.#asker.read('detail.get', params, to, signal), { sort, id });
 
   // One part of a file that comes with a message, to the box connected to. Insists until it has
   // answered.

@@ -3,8 +3,10 @@ import type { Requests } from '@flux/protocol';
 import { AskError } from '../connection/ask-error.ts';
 import { bytesOf } from '../connection/bytes-of.ts';
 
+type Part = Requests['files.read']['result'] & Pick<SoFar, 'given'>;
+
 // Asks for the part from this byte on.
-export type ReadPart = (from: number) => Promise<Requests['files.read']['result']>;
+export type ReadPart = (from: number) => Promise<Part>;
 
 // What is here of a file, from its first byte on.
 export interface SoFar {
@@ -12,6 +14,8 @@ export interface SoFar {
   has: number;
   size: number;
   version: string;
+  // Of what a tool did: how much of it, from the first byte on, is what it was given.
+  given?: number | undefined;
 }
 
 // How often one that changes on the way is started again.
@@ -23,11 +27,11 @@ const isStill = (file: SoFar, { size, version }: Pick<SoFar, 'size' | 'version'>
 const senseless = (text: string): AskError => AskError.own('bad_answer', text);
 
 const start = async (read: ReadPart): Promise<SoFar> => {
-  const { data, size, version } = await read(0);
+  const { data, size, version, given } = await read(0);
   const part = bytesOf(data);
   if (part.length > size) throw senseless('a file is larger than it says');
   if (part.length === 0 && size > 0) throw senseless('a file ended before its end');
-  return { parts: [part], has: part.length, size, version };
+  return { parts: [part], has: part.length, size, version, ...(given !== undefined && { given }) };
 };
 
 // With one part more. Nothing if it is another file by now.

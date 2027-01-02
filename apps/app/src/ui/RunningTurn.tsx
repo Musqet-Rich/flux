@@ -1,14 +1,18 @@
 import type { ReactElement } from 'react';
-import { useState } from 'react';
 
 import type { RunningTurn as Running } from '../chat/running-turn.ts';
 import type { SessionView } from '../connection/live-session.ts';
+import type { AppParts } from '../page/app-parts.ts';
 import { Icon } from './Icon.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 import { Markdown } from './Markdown.tsx';
 import { Spinner } from './Spinner.tsx';
+import { RunningTools } from './RunningTools.tsx';
 
 interface Props {
+  parts: Pick<AppParts, 'connection'>;
+  // The one that runs it.
+  box: string;
   view: Pick<SessionView, 'tools' | 'writing'>;
   running: Running | undefined;
   // Said if the agent does not say what it is doing.
@@ -17,41 +21,6 @@ interface Props {
   stop: (turn: string) => void;
 }
 
-// No count: to an app that opens the session, or connects again, in the middle of a turn the box
-// sends only the tools that run then (2-messages-versions, 2.3).
-const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
-  const [isOpen, setOpen] = useState(false);
-  return (
-    <div className="act">
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        onClick={() => {
-          setOpen(!isOpen);
-        }}
-      >
-        <Icon name="chevron" />
-        <span className="ell">Latest tools of this turn</span>
-      </button>
-      {isOpen ? (
-        <ul className="steps">
-          {tools.map(({ id, name, title, state }) => (
-            <li key={id}>
-              {name} <code dir="auto">{title}</code>{' '}
-              {state === 'done' ? null : (
-                <span className="muted">
-                  {state === 'running' ? <Spinner /> : null}
-                  {state}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-};
-
 const Written = ({ writing }: { writing: NonNullable<SessionView['writing']> }): ReactElement => (
   <div className="ag">
     <Markdown text={writing.text} isWriting />
@@ -59,9 +28,10 @@ const Written = ({ writing }: { writing: NonNullable<SessionView['writing']> }):
 );
 
 const Turn = (props: Props): ReactElement => {
-  const { view, running, line, isStopping, stop } = props;
+  const { parts, box, view, running, line, isStopping, stop } = props;
   const { tools, writing } = view;
   const turn = running?.stops;
+  const used = tools.at(-1)?.turn;
   return (
     <>
       {writing === undefined ? null : (
@@ -73,7 +43,9 @@ const Turn = (props: Props): ReactElement => {
         </ItemGuard>
       )}
       {/* Always last, as in the log, where the count comes when the turn ends. */}
-      {tools.length === 0 ? null : <ToolLines tools={tools} />}
+      {used === undefined ? null : (
+        <RunningTools key={used} {...{ parts, box, tools }} turn={used} />
+      )}
       {running === undefined ? null : (
         <div className="live">
           <Spinner />

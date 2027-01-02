@@ -111,7 +111,8 @@ test('a session that cannot be drawn leaves its team', () => {
 test('what the agent is doing cannot take the chat with it, nor its text the button', () => {
   const stop = vi.fn<(turn: string) => void>();
   const running = { doing: undefined, stops: 't1' };
-  const shared = { running, line: 'Working', isStopping: false, stop };
+  const { parts } = drawPage([]);
+  const shared = { parts, box: 'b', running, line: 'Working', isStopping: false, stop };
   const writing = broken({ turn: 't1', at: 0, text: '' }, 'text');
   const page = mount(<RunningTurn {...shared} view={{ tools: [], writing }} />);
   expect(page.textContent).toContain('What the agent is writing cannot be shown.');

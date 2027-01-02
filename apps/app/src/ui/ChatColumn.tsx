@@ -63,7 +63,7 @@ export const ChatColumn = (props: ChatColumnProps): ReactElement => {
       <ChatHistory {...{ items, names, late, session, read, parts }} sought={parts.sought} />
       <output className={text === undefined ? undefined : 'fact muted'}>{text}</output>
       <RunningTurn
-        {...{ view, running, line }}
+        {...{ parts, box, view, running, line }}
         isStopping={turn !== undefined && out.isStopping(turn)}
         stop={(id) => {
           actions.stop(session, id);

@@ -114,7 +114,7 @@ export class LiveSession {
   lost(): void {
     this.#stopAsking();
     this.#early = [];
-    this.#live = liveTurn.none;
+    this.#live = liveTurn.broke(this.#live);
     this.#show(this.#held === undefined ? 'loading' : 'catching_up');
   }
 
@@ -312,6 +312,8 @@ export class LiveSession {
 
   #drop(): void {
     this.#held = undefined;
+    // Its turn may be over, and nothing that comes now would say so.
+    this.#live = liveTurn.none;
     this.#queue = undefined;
     this.#beside = sessionBeside(this.session);
     this.#seen = {};

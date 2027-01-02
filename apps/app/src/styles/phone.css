@@ -85,8 +85,16 @@
   }
   .gh > button,
   .team,
-  .act > button {
+  .act > button,
+  .steps .act > button {
     min-height: 46px;
+  }
+  .steps .act > button {
+    align-items: center;
+  }
+  /* Room for a finger to go past it. */
+  .did .lines {
+    max-height: 40dvh;
   }
 }
 /* As long as the screens slide they take no tap, which would hit what slides past. Two of the same, as

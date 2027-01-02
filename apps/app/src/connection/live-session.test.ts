@@ -147,6 +147,44 @@ test('text streams in, is whole again after a break, and gives way to the finish
   expect(feed.now().tools).toEqual([]);
 });
 
+test('a break leaves the tools that are over, until their turn is', () => {
+  const { seam, feed } = start();
+  seam.line.page([], 0);
+  const tool = { session, turn: 't1', name: 'Read', title: 'a.ts' };
+  const ids = (): string[] => feed.now().tools.map(({ id }) => id);
+  seam.line.live('tool', { ...tool, id: 'over', state: 'done' });
+  seam.line.live('tool', { ...tool, id: 'runs', state: 'running' });
+  reconnect(seam);
+  expect(ids()).toEqual(['over']);
+  seam.line.live('tool', { ...tool, id: 'runs', state: 'running' });
+  seam.line.page([], 0);
+  expect(ids()).toEqual(['over', 'runs']);
+  // Another turn may have the same id.
+  seam.line.live('tool', { ...tool, turn: 't2', id: 'over', state: 'done' });
+  expect(ids()).toEqual(['over', 'runs', 'over']);
+  reconnect(seam);
+  const body = { turn: 't1', how: 'finished', read: [] };
+  seam.line.page([made({ seq: 2, kind: 'turn.ended', body })], 2);
+  expect(feed.now().tools).toMatchObject([{ turn: 't2' }]);
+});
+
+test('if so much was missed that the end of the turn may be in it, they go', () => {
+  const { seam, feed } = start();
+  seam.line.page([made({ seq: 1 })], 1);
+  seam.line.live('tool', {
+    session,
+    turn: 't1',
+    id: 'over',
+    name: 'Read',
+    title: 'a.ts',
+    state: 'done',
+  });
+  reconnect(seam);
+  seam.line.page([made({ seq: 80 })], 80, true);
+  seam.line.page([made({ seq: 80 })], 80, true);
+  expect(feed.now().tools).toEqual([]);
+});
+
 test('once closed it hears nothing', () => {
   const { seam, feed } = start();
   seam.line.page([made({ seq: 1 })], 1);

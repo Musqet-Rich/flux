@@ -31,6 +31,8 @@ export class RowFocus extends Component<Props> {
 
   override componentDidUpdate(_props: Props, _state: unknown, before: Before | null): void {
     if (before === null || before.focused.isConnected) return;
+    // What came in its place has it already (`open-steps.ts`).
+    if (document.activeElement !== document.body) return;
     const next = before.after.find((row) => row.isConnected);
     if (next === undefined) this.props.otherwise();
     else next.focus();

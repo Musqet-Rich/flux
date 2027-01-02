@@ -76,18 +76,42 @@ const chatOf = async (page: Page, atLeast: number): Promise<string[]> => {
   );
 };
 
-// Starts a session in a repo by its address, which the box clones the first time, and is taken to it.
-const startInRepo = async (page: Page, repo: string, text: string): Promise<void> => {
+const newInRepo = async (page: Page, repo: string, text: string): Promise<void> => {
   await page.press('New');
   await page.write('Message', text);
   await page.pick('Repo:', 'A repo by its address');
   await page.write('Address of the repo', repo);
   await page.shut('Repo:');
   await page.press('Start');
+};
+
+// Starts a session in a repo by its address, which the box clones the first time, and is taken to it.
+const startInRepo = async (page: Page, repo: string, text: string): Promise<void> => {
+  await newInRepo(page, repo, text);
   // Before the first turn begins it is called finished for a moment too.
   await page.texts('.ag:not(.me .ag)', 1);
   // Of this chat alone: the list says it of others too.
   await page.shows('Finished. Nothing more to do here?');
+};
+
+// What a tool did is open while the turn runs, and stays where it is when the turn ends. In a session of its
+// own: a chat that is long without that turn has room to scroll in any case, and would not jump to its end.
+const readsOn = async (page: Page, repo: string, letGo: () => Promise<void>): Promise<void> => {
+  await newInRepo(page, repo, 'note it');
+  await page.press('Latest tools of this turn');
+  await page.press('Write notes.txt');
+  await page.shows('File created: notes.txt');
+  await page.reach('.did');
+  const before = await page.topOf('Write notes.txt');
+  await page.shows('Latest tools of this turn');
+  await letGo();
+  await page.hides('Latest tools of this turn');
+  await page.hides('Its work was cut off');
+  // The whole list is there by then, and so are the sizes of all that is in sight.
+  await page.texts('.steps > .load > .unseen', 1);
+  const after = await page.topOf('Write notes.txt');
+  // The line with what the agent is doing goes from below it, which moves it by about 50.
+  assert.ok(Math.abs(after - before) < 100, `it was at ${before} and is at ${after}`);
 };
 
 // Asks this session to be put away for good, and says yes.
@@ -99,4 +123,4 @@ const remove = async (page: Page, title: string): Promise<void> => {
   await page.shows('Deleted');
 };
 
-export const steps = { letIn, letInBy, send, answers, chatOf, startInRepo, remove };
+export const steps = { letIn, letInBy, send, answers, chatOf, startInRepo, readsOn, remove };

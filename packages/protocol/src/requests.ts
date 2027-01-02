@@ -208,9 +208,22 @@ export interface Requests extends BoxRequests, CostRequests {
   // If `size` is not what it was, or `from` is past it, this is another thing than before, and the
   // app starts again from 0. A pack is never made anew under an id that was given out. What a box
   // does not have whole yet, or no longer, is `not_found`, and the app drops the parts it has.
+  //
+  // `given`, with the text of a tool call only: how many bytes of it, from the first on, are what went
+  // in. If more follow, an empty line stands between, and the rest is what came out. An older box
+  // leaves it out, and then nobody can tell the two apart.
+  //
+  // `turn`, with the text of a tool call only: the turn it belongs to. The agent or the model service
+  // chooses the ids of calls, so another turn may have the same one, in this session or in another.
+  // Without it the newest call with the id is meant, and so it is for an older box.
   'detail.get': {
-    params: { sort: 'tools' | 'text' | 'attachment' | 'pack'; id: string; from: number };
-    result: { data: string; size: number };
+    params: {
+      sort: 'tools' | 'text' | 'attachment' | 'pack';
+      id: string;
+      from: number;
+      turn?: string | undefined;
+    };
+    result: { data: string; size: number; given?: number | undefined };
   };
   // A file that comes with a message, before or after the message itself, to the box or session that
   // the message is for. `data` is what it has from byte `from` on, and `has` how much of it the box
@@ -341,6 +354,7 @@ const params: Half<'params'> = {
     sort: isOneOf(['tools', 'text', 'attachment', 'pack']),
     id: ids.isRandom,
     from: isCount,
+    turn: isOptional(ids.isRandom),
   }),
   'attachment.put': isAttachmentPart,
   'command.send': isShape<Requests['command.send']['params']>({
@@ -419,7 +433,11 @@ const results: Half<'result'> = {
     ignored: isTexts,
     count: isCount,
   }),
-  'detail.get': isShape<Requests['detail.get']['result']>({ data: isData, size: isCount }),
+  'detail.get': isShape<Requests['detail.get']['result']>({
+    data: isData,
+    size: isCount,
+    given: isOptional(isCount),
+  }),
   'attachment.put': isShape<{ has: number }>({ has: isCount }),
   'command.send': isRecord,
   'value.set': isShape<{ stamp: number }>({ stamp: isCount }),

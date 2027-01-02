@@ -85,5 +85,5 @@ test('opened in the middle of a turn, it does not count tools that it has not he
     const body = { turn: 't2', how: 'finished', read: [], tools: 3 };
     one.seam.line.entries(made({ seq: 100, kind: 'turn.ended', body }));
   });
-  expect(order(one)[0]).toBe('This turn used 3 tools');
+  expect(textOf(one, '.act > button')).toBe('This turn used 3 tools');
 });

@@ -31,22 +31,39 @@ const pagesAtOnce = 500;
 const textOf = (value: unknown): Uint8Array =>
   value instanceof Uint8Array ? value : new Uint8Array();
 
+interface Whole {
+  whole: Buffer;
+  // Of a call: how much of it is what went in.
+  given?: number;
+}
+
 // `isOpen`: whether the turn still runs. If not, nobody has heard how a call ended that has no end.
-const toolsOf = (db: DatabaseSync, turn: string, isOpen: boolean): Buffer | undefined => {
+const toolsOf = (db: DatabaseSync, turn: string, isOpen: boolean): Whole | undefined => {
   const rows = db
     .prepare('SELECT id, name, title, state FROM tools WHERE turn = ? ORDER BY rowid')
     .all(turn);
   const shown = rows.map((row) =>
     row['state'] === 'running' && !isOpen ? { ...row, state: 'failed' } : row,
   );
-  return rows.length === 0 ? undefined : Buffer.from(JSON.stringify(shown));
+  return rows.length === 0 ? undefined : { whole: Buffer.from(JSON.stringify(shown)) };
 };
 
-const callOf = (db: DatabaseSync, id: string): Buffer | undefined => {
-  const row = db
-    .prepare('SELECT input, output FROM tools WHERE id = ? ORDER BY rowid DESC LIMIT 1')
-    .get(id);
-  return row && detailText.join(textOf(row['input']), textOf(row['output']));
+// An id names a call only together with its turn. An older app does not say which, and gets the newest.
+const callOf = (db: DatabaseSync, id: string, turn: string | undefined): Whole | undefined => {
+  const row =
+    turn === undefined
+      ? db
+          .prepare('SELECT input, output FROM tools WHERE id = ? ORDER BY rowid DESC LIMIT 1')
+          .get(id)
+      : db.prepare('SELECT input, output FROM tools WHERE turn = ? AND id = ?').get(turn, id);
+  if (row === undefined) return undefined;
+  const input = textOf(row['input']);
+  return { whole: detailText.join(input, textOf(row['output'])), given: input.length };
+};
+
+const pieceOf = ({ whole, ...more }: Whole, from: number): Piece => {
+  const data = whole.subarray(from, from + pieceSize).toString('base64url');
+  return { data, size: whole.length, ...more };
 };
 
 const freePages = (db: DatabaseSync): number =>
@@ -105,16 +122,11 @@ export class Details {
     this.#open.delete(turn);
   }
 
-  // From byte `from` on: of the list of a turn, or of what went in and came out of a call.
-  piece(sort: 'tools' | 'text', id: string, from: number): Piece | undefined {
+  // From byte `from` on: of the list of a turn, or of what went in and came out of a call of `turn`.
+  piece(sort: 'tools' | 'text', id: string, from: number, turn?: string): Piece | undefined {
     return this.#safely((db) => {
-      const whole = sort === 'tools' ? toolsOf(db, id, this.#open.has(id)) : callOf(db, id);
-      return (
-        whole && {
-          data: whole.subarray(from, from + pieceSize).toString('base64url'),
-          size: whole.length,
-        }
-      );
+      const found = sort === 'tools' ? toolsOf(db, id, this.#open.has(id)) : callOf(db, id, turn);
+      return found && pieceOf(found, from);
     });
   }
 

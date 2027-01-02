@@ -1,7 +1,7 @@
 import type { Entry, KnownEntry } from '@flux/protocol';
 import { entryKinds, ids } from '@flux/protocol';
 
-import type { ChatItem } from './chat-item.ts';
+import type { ChatItem, UsedTools } from './chat-item.ts';
 import { givenItem } from './given-item.ts';
 import { isKnown } from './is-known.ts';
 import type { ItemFacts } from './item-facts.ts';
@@ -38,20 +38,32 @@ const ofMessage = (entry: Of<'msg.user'>, { fateOf, item, report }: Around): Mak
   };
 };
 
-const ofTurn = ({ body }: Of<'turn.ended'>, { stopped }: Around): Making => {
+const usedIn = ({ log, body: { turn, tools } }: Of<'turn.ended'>): UsedTools | undefined =>
+  typeof tools === 'number' && tools > 0 ? { turn, box: ids.boxOf(log), count: tools } : undefined;
+
+const ofTurn = (entry: Of<'turn.ended'>, { stopped }: Around): Making => {
+  const { body } = entry;
+  const used = usedIn(entry);
   const who = body.how === 'stopped' ? stopped.get(body.turn) : undefined;
   const line = (key: string): ChatItem | undefined => {
     const text = turnText.whole(body);
     return text === undefined
       ? undefined
-      : { key, kind: 'line', text, isBad: body.how === 'failed' };
+      : { key, kind: 'line', text, isBad: body.how === 'failed', used };
   };
   if (who === undefined) return { from: [], make: line };
   const { by, startedBy, isByMessage } = who;
   const starter = isByMessage ? undefined : startedBy;
   return {
     from: [JSON.stringify([by, starter])],
-    make: (key) => ({ key, kind: 'stopped', by, startedBy: starter, more: turnText.did(body) }),
+    make: (key) => ({
+      key,
+      kind: 'stopped',
+      by,
+      startedBy: starter,
+      more: turnText.did(body),
+      used,
+    }),
   };
 };
 
