@@ -213,7 +213,7 @@ curl -s --max-time 5 -o /dev/null -w '%{http_code}\n' wss://rc.fluxagent.me/v3/a
 
 [Before the tag](#before-the-tag), then steps 1, 2 and 4. Then:
 
-1. **The relay,** by the operator: in Coolify put the new digest into **Tag**, as `sha256-<digest>`, save, and press **Redeploy**. Here `<digest>` is what stands behind `@sha256:` in the line `The relay:` of the release notes. **Image** stays without `@sha256` ([why](#6-the-relay-in-coolify)). For a moment every connection ends, and apps and boxes connect again by themselves. **Not tried yet.** Then look from outside, as in step 7.
+1. **The relay,** by the operator: in Coolify put the new digest into **Tag**, as `sha256-<digest>`, save, and press **Redeploy**. Here `<digest>` is what stands behind `@sha256:` in the line `The relay:` of the release notes. **Image** stays without `@sha256` ([why](#6-the-relay-in-coolify)). For a moment every connection ends, and apps and boxes connect again by themselves. Then look from outside, as in step 7.
 2. **Each box,** in the app or by `fluxd update`: [guide](guide.md#update).
 
 If a candidate raises `rcFormat` (ADR 0069, point 8), an older box and a newer app refuse each other, and all devices have to be let in again. Its notes have to say so, and also what the way back does then: `fluxd update --back` puts back the box from before and sets the newer one aside, and a device that was removed since may be in again ([guide](guide.md#go-back)).

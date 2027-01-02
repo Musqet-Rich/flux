@@ -121,6 +121,8 @@ fluxd update --back
 
 You see `is in force again`, with the version from before, and the service goes on with it. **It does not wait: turns that run are cut off at once,** and the agents go on after it, as after an update. Without a service, stop fluxd and start it again yourself. This works even if the new version does not start at all. There is one step back, not two. The box does not go to the newer version again until you ask for it. If the files of the version before are damaged, it says so and changes nothing.
 
+**Back to `3.0.0-rc.2` or earlier:** those versions do not know that Flux now locks its worktrees. Your sessions go on in them, and nothing in them is lost. But that version does not remove them, and says `Somebody locked it with "git worktree lock"`. To remove one there, type `git worktree unlock` and its path in its repo, and then press **Remove worktree…**. Once you update again, Flux removes them as before.
+
 Your data stays as it is, with one exception. If the newer version could not read the data from before, it had set it aside and begun as a new box. Then the way back also puts the old box back, and sets the newer one aside. That box has its members as they were then, so one that you removed since may be in again. You see the list: look through it.
 
 ## If something is wrong
@@ -214,7 +216,7 @@ Only if nothing is there that you want to keep:
 rm -rf ~/.fluxd
 ```
 
-If you had named another folder in `FLUXD_DATA`, it is that one, here and in step 2. The boxes that were set aside are beside it, such as `~/.fluxd.aside-1`. If a repo still lists a deleted worktree, `git worktree list` in that repo shows it, and `git worktree remove` with its path takes it out.
+If you had named another folder in `FLUXD_DATA`, it is that one, here and in step 2. The boxes that were set aside are beside it, such as `~/.fluxd.aside-1`. If a repo still lists a deleted worktree, `git worktree list` in that repo shows it. Flux locks its worktrees, so that no other tool has git forget them. So type `git worktree unlock` with its path first, and then `git worktree remove` with the same path. That takes it out, and its branch stays. The same helps if you moved the data folder to another disk, and a worktree that you deleted there still holds its branch.
 
 ### If `fluxd remove` stops
 

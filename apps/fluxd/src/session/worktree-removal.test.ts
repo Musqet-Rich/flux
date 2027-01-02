@@ -223,13 +223,15 @@ test('a fluxd that ends takes nothing away', async () => {
 });
 
 test('a folder that somebody deleted counts as removed, once a message needs it', async () => {
-  const { box, hand, session, asked, made, gone } = await world();
+  const { box, hand, session, asked, made, gone, did } = await world();
   gone.add(folder);
   box.sessions.look();
   expect(box.state(session)).toMatchObject({ folder });
   box.send(session, 'two');
   await box.until(() => asked.length === 2);
   expect(box.state(session)).toMatchObject({ folder: null, doing: 'worktree' });
+  // git hears of it too, so that its branch is free.
+  expect(did).toEqual([`forget ${folder}`]);
   gone.clear();
   made(folder);
   await hand.gave(2);

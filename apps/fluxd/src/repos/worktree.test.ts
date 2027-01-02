@@ -260,7 +260,9 @@ test('what a try has left that was cut short is put right by the next one', asyn
   const first = await open().worktree(wanted(web.name));
   // The log knows nothing of it yet, and the next fluxd begins again.
   writeFileSync(join(first.folder, 'file.txt'), 'half');
-  git(main, 'worktree', 'lock', first.folder);
+  // As git locks it while it makes one.
+  git(main, 'worktree', 'unlock', first.folder);
+  git(main, 'worktree', 'lock', '--reason', 'initializing', first.folder);
   const other = join(data, 'other');
   git(main, 'worktree', 'add', '--quiet', '-b', 'other', other);
   const commit = web.commit('two');

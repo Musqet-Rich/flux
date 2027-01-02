@@ -61,7 +61,10 @@ export interface Repos {
   readonly standing: () => Promise<Standing[]>;
   // Whether nothing is at this place any more.
   readonly isGone: (folder: string) => boolean;
-  // To be called once, before any session runs. Finishes removals that a fluxd that is gone had begun.
+  // Has git forget the worktree that was at this place, if somebody has deleted it by hand. Never rejects.
+  readonly forget: (folder: string) => Promise<void>;
+  // To be called once, before any session runs. Finishes removals that a fluxd that is gone had begun, and
+  // locks the worktrees that are not.
   // `isNamed`: whether a session still has this folder. Those are back in their place once this returns.
   // It resolves when the others are deleted, and never rejects.
   readonly finish: (isNamed: (folder: string) => boolean) => Promise<void>;
@@ -86,7 +89,7 @@ export const openRepos = (options: ReposOptions): Repos => {
     top,
   });
   const changes = openChanges(git, at);
-  const forLeaving = { git, places, inTurn: turns };
+  const its = { git, places, inTurn: turns };
   return {
     list: () => known.list(),
     check: (wanted) =>
@@ -95,13 +98,12 @@ export const openRepos = (options: ReposOptions): Repos => {
       const about = await (typeof repo.remote === 'string'
         ? known.named(repo.remote, mark)
         : known.in(repo.folder ?? ''));
-      const made = await makeWorktree(git, {
+      const made = await makeWorktree(its, {
         path: places.pathOf(session, term),
         repo: about,
         branch,
         tag: session.slice(0, 8),
         mark,
-        inTurn: turns,
         ...(fetchWithin !== undefined && { fetchWithin }),
       });
       return { ...made, repo: known.nameOf(made.repo) };
@@ -109,11 +111,12 @@ export const openRepos = (options: ReposOptions): Repos => {
     changes: changes.list,
     change: changes.file,
     files: openFiles(git, at, data),
-    leaving: (wanted) => leaveWorktree.look(forLeaving, wanted),
-    isClean: (folder) => leaveWorktree.isClean(forLeaving, folder),
+    leaving: (wanted) => leaveWorktree.look(its, wanted),
+    isClean: (folder) => leaveWorktree.isClean(its, folder),
     standing: () => places.all(),
     isGone: (folder) => places.isGone(folder),
-    finish: (isNamed) => leaveWorktree.finish(forLeaving, isNamed),
+    forget: (folder) => leaveWorktree.forgetLost(its, folder),
+    finish: (isNamed) => leaveWorktree.finish(its, isNamed),
     close: () => {
       known.close();
       git.close();

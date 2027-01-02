@@ -201,7 +201,7 @@ rm -rf ~/.claude/projects/NAME
 
 A session without a folder ran in your home folder, or in the one you named with `FLUXD_REPOS`. Its history is among those of your own chats there, so leave that folder.
 
-If Flux had to leave a worktree and you have deleted it here, type `git worktree list` in its repo. For each line with `.fluxd/worktrees` in it: `git worktree remove` and the path as it stands there. Do not use `git worktree prune`: it also forgets worktrees on a disk that is not connected.
+If Flux had to leave a worktree and you have deleted it here, type `git worktree list` in its repo. For each line with `.fluxd/worktrees` in it: `git worktree unlock` and the path as it stands there, then `git worktree remove` and the same path. Do not use `git worktree prune`: it also forgets worktrees on a disk that is not connected.
 
 **What stays.** Claude Code may also name these folders in `~/.claude.json`, and what it puts in the temporary folder of the system goes by itself in time. Chrome remembers that this page may show notifications: take that back in its settings for this page. What corepack and pnpm have downloaded stays in `~/.cache/node`, `~/Library/pnpm` and `~/Library/Caches/pnpm`, on Linux in `~/.cache/node`, `~/.local/share/pnpm` and `~/.cache/pnpm`, about 250 MB, as other projects may use it.
 

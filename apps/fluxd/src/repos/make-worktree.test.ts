@@ -18,3 +18,11 @@ test('submodules stay out, and the note says so', async () => {
   const { text } = await open().worktree(wanted(web.name, { term: 2 }));
   expect(text).toContain('has submodules. They were not fetched, so their folders are empty.');
 });
+
+test('a repo that does not say where it keeps its worktrees gets a sentence about that', async () => {
+  const world = await gitWorld();
+  const web = world.filled('team/web');
+  personsClone(world, web);
+  world.before('case "$*" in *--git-common-dir*) exit 1 ;; esac');
+  await expect(world.open().worktree(wanted(web.name))).rejects.toThrow('git failed for a reason');
+});

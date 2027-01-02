@@ -35,7 +35,7 @@ export interface SessionParts {
   // gives the person in the shared one, and removes it.
   readonly repos: Pick<
     Repos,
-    'list' | 'worktree' | 'check' | 'files' | 'leaving' | 'isClean' | 'isGone' | 'finish'
+    'list' | 'worktree' | 'check' | 'files' | 'leaving' | 'isClean' | 'isGone' | 'forget' | 'finish'
   >;
   // What GitHub says of a pull request at this moment.
   readonly github: Pick<Github, 'ask'>;
