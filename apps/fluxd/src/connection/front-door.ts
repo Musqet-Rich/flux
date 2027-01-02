@@ -1,8 +1,11 @@
 import type { KeyPair } from '@flux/protocol';
+import { handshake } from '@flux/protocol';
 
 import type { News } from '../members/member-news.ts';
 import type { Members } from '../members/members.ts';
 import { NotStoredError } from '../members/not-stored-error.ts';
+import { greetCalled } from './greet-called.ts';
+import { greetCaller } from './greet-caller.ts';
 import type { GuestLineOptions } from './guest-line.ts';
 import { GuestLine } from './guest-line.ts';
 import type { Serve } from './member-line.ts';
@@ -26,12 +29,17 @@ const mostGuests = 64;
 const mostOfOneMember = 16;
 // Each costs some arithmetic, and anybody who knows the key of a member can send its hello.
 const mostAnswersASecond = 32;
+// How often a box may come into its room while we are there. Each time costs as much, and only the relay
+// says that it came. One that starts anew comes once.
+const mostArrivalsASecond = 4;
 
-// Everybody who calls at this box's room. Only members that are served get past it, and they lose
-// their lines when that ends (3-security, 2.4 and 3.3).
+// Everybody who calls at this box's room, and the boxes that this one calls. Only members that are
+// served get past it, and they lose their lines when that ends (3-security, 2.4 and 3.3).
 export class FrontDoor {
   readonly #options: FrontDoorOptions;
   readonly #guests = new Map<number, GuestLine>();
+  // By their ids.
+  readonly #called = new Map<string, GuestLine>();
   #answers = 0;
   #isUnstored = false;
 
@@ -39,7 +47,7 @@ export class FrontDoor {
     this.#options = options;
     // Whoever is not served any more loses its lines at once.
     options.members.watch(() => {
-      for (const guest of this.#guests.values()) guest.judge();
+      for (const line of this.#all()) line.judge();
     });
   }
 
@@ -68,9 +76,62 @@ export class FrontDoor {
     };
   }
 
+  // We are in the room of this box, which is there from `joined` to `left`.
+  visit(room: Room, box: { id: string; key: string }): RoomEvents {
+    const leave = (): void => {
+      const line = this.#called.get(box.id);
+      this.#called.delete(box.id);
+      line?.gone();
+    };
+    let arrivals = 0;
+    const clock = setInterval(() => {
+      arrivals = 0;
+      this.#called.get(box.id)?.tick();
+    }, 1000);
+    return {
+      joined: (number) => {
+        leave();
+        arrivals += 1;
+        if (arrivals > mostArrivalsASecond) room.drop(number);
+        else void this.#call(room, number, box);
+      },
+      left: leave,
+      data: async (_, sealed) => {
+        await this.#called.get(box.id)?.data(sealed);
+      },
+      over: () => {
+        clearInterval(clock);
+        leave();
+      },
+    };
+  }
+
+  async #call(room: Room, number: number, { id, key }: { id: string; key: string }): Promise<void> {
+    const calling = handshake.call(this.#options.own, key);
+    const line = this.#line(room, number, {
+      by: 'us',
+      greet: async (data) => greetCalled(id, await calling, data),
+      drop: () => {
+        this.#called.delete(id);
+        room.drop(number);
+      },
+      proved: () => {},
+    });
+    this.#called.set(id, line);
+    const hello = await calling.then((call) => call.hello).catch(() => null);
+    if (this.#called.get(id) !== line) return;
+    if (hello) room.send(number, hello, () => {});
+    // No key at all.
+    else line.end();
+  }
+
+  #all(): GuestLine[] {
+    return [...this.#guests.values(), ...this.#called.values()];
+  }
+
   // Records that are new here, for all the others: also what the operator did at this box.
   pass(news: News, from?: string): void {
-    for (const guest of this.#guests.values()) {
+    for (const guest of this.#all()) {
       const { member } = guest;
       const records = member === undefined || member === from ? [] : news.for(member);
       if (member !== undefined && records.length > 0) {
@@ -86,25 +147,37 @@ export class FrontDoor {
   }
 
   #guest(room: Room, number: number): GuestLine {
-    const guest: GuestLine = new GuestLine({
-      ...this.#options,
-      send: (sealed, left) => {
-        room.send(number, sealed, left);
-      },
+    const mayAnswer = (): boolean => {
+      this.#answers += 1;
+      return this.#answers <= mostAnswersASecond;
+    };
+    const guest: GuestLine = this.#line(room, number, {
+      by: 'them',
+      greet: (data) => greetCaller(data, { ...this.#options, mayAnswer }),
       drop: () => {
         this.#guests.delete(number);
         room.drop(number);
       },
-      mayAnswer: () => {
-        this.#answers += 1;
-        return this.#answers <= mostAnswersASecond;
-      },
       proved: (id) => {
         this.#makeRoom(id, guest);
       },
-      brought: (from, records) => this.#take(from, records),
     });
     return guest;
+  }
+
+  #line(
+    room: Room,
+    number: number,
+    its: Pick<GuestLineOptions, 'by' | 'greet' | 'drop' | 'proved'>,
+  ): GuestLine {
+    return new GuestLine({
+      ...this.#options,
+      ...its,
+      send: (sealed, left) => {
+        room.send(number, sealed, left);
+      },
+      brought: (from, records) => this.#take(from, records),
+    });
   }
 
   // Of too many lines of one member, the one that was silent longest goes.

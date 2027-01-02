@@ -15,6 +15,8 @@ const all: readonly string[] = [
   'changes',
   'files',
   folderFiles.shared,
+  // It calls other boxes and says which are awake.
+  'boxes',
 ];
 
 // Of this box. No setting counts that a limited member writes, so one cannot make a session the Director

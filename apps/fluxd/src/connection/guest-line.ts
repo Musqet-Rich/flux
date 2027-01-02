@@ -3,17 +3,21 @@ import { channelMessage } from '@flux/protocol';
 
 import { listMessages } from '../members/list-messages.ts';
 import type { ListPart } from '../members/member-news.ts';
+import type { Members } from '../members/members.ts';
 import { typeOf } from '../members/type-of.ts';
 import type { Line, Stranger } from '../pairing/line.ts';
-import type { GreetOptions } from './greet-caller.ts';
-import { greetCaller } from './greet-caller.ts';
-import type { Answering, Serve } from './member-line.ts';
+import type { Greeted } from './greet-caller.ts';
+import type { Answering, MemberLine, Serve } from './member-line.ts';
 import { longestMessage } from './longest-message.ts';
 import { MessageTooLongError } from './message-too-long-error.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
-export interface GuestLineOptions extends GreetOptions {
+export interface GuestLineOptions {
+  members: Members;
+  by: MemberLine['by'];
+  // What its first message comes to.
+  greet: (data: Bytes) => Promise<Greeted>;
   // This box.
   self: string;
   // `left` is called once, when it does not wait here any more.
@@ -42,7 +46,8 @@ const mostWaiting = 8 * 1_048_576;
 const eachCosts = 1024;
 
 // One guest of the room, from when it joined to its end (3-security, 2.3 and 2.4): its hello, its
-// first frame, both lists of members, and then the frames.
+// first frame, both lists of members, and then the frames. A box that was called is at the other end of
+// one too.
 //
 // Whether it is served is asked again after everything that is waited for, as its member may have
 // been removed meanwhile. Nothing it sends can throw out of here: the line ends.
@@ -165,7 +170,7 @@ export class GuestLine {
   }
 
   async #hello(data: Bytes): Promise<void> {
-    const greeted = await greetCaller(data, this.#options);
+    const greeted = await this.#options.greet(data);
     // It may have left meanwhile. And what is no hello may have been sent for the connection we had
     // before, so the hello for this one is still to come (2-messages-versions, 2.2).
     if (this.#isOver || greeted.type === 'bad') return;
@@ -180,6 +185,7 @@ export class GuestLine {
     }
     this.#id = greeted.id;
     this.#channel = greeted.channel;
+    if (greeted.first !== undefined) void this.#say(greeted.first);
   }
 
   // To the desk, which closes the line at once unless a pairing is open (3-security, 3.1).
@@ -249,6 +255,8 @@ export class GuestLine {
     return this.#options.serve({
       id,
       type: typeOf(this.#options.members, id) === 'full' ? 'full' : 'app',
+      by: this.#options.by,
+      silent: () => this.#silent,
       send: (frame, left) => {
         const message = JSON.stringify(frame);
         if (Buffer.byteLength(message) > longestMessage) throw new MessageTooLongError();

@@ -20,6 +20,8 @@ export interface AnswersWorld {
   file: string;
   answers: Answers;
   attachments: ReturnType<typeof besideLog>['attachments'];
+  // What is known of the other boxes.
+  others: ReturnType<typeof besideLog>['others'];
   warnings: string[];
   // A session that was opened here.
   session: string;
@@ -84,6 +86,7 @@ export const answersWorld = async (repos: Partial<Repos> = {}): Promise<AnswersW
     file,
     answers,
     attachments: beside.attachments,
+    others: beside.others,
     warnings,
     session,
     app,

@@ -26,6 +26,7 @@ export interface ReadsFrom {
   store: LogStore;
   rows: KeptRows;
   members: Members;
+  others: Pick<Holdings['others'], 'of' | 'watch'>;
   details: Pick<Holdings['details'], 'piece'>;
   attachments: Pick<Holdings['attachments'], 'piece' | 'put'>;
   repos: Pick<Holdings['repos'], 'list' | 'changes' | 'change' | 'files' | 'leaving' | 'standing'>;

@@ -19,7 +19,8 @@ export type Greeted =
   | { type: 'bad' }
   | { type: 'stranger'; caller: Caller }
   // Whoever says that it is this member. Its first frame has to show it.
-  | { type: 'member'; id: string; hello: Bytes; channel: SecureChannel }
+  // `first`: what is said before that.
+  | { type: 'member'; id: string; hello?: Bytes; channel: SecureChannel; first?: string }
   // It has to go. `hello`: of another version, and this says which is ours.
   | { type: 'refused'; hello?: Bytes };
 

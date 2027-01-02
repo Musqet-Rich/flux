@@ -29,6 +29,8 @@ for (const _ of Array.from({ length: 4 })) {
   const answering = answers.serve({
     id: 'an-app'.padEnd(22, '_'),
     type: 'app',
+    by: 'them',
+    silent: () => 0,
     send: () => {},
     close: () => {
       line.isOver = true;
