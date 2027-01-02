@@ -326,6 +326,12 @@ export class CurrentTurn {
     return turn !== undefined && turnEntries.cameOf(turn, { given, history }) === 'nothing';
   }
 
+  // For an agent that is not started for a turn. An account that is not in the log yet may not pay.
+  paidBy({ payer, entries }: Pick<MayGo, 'payer' | 'entries'>): void {
+    if (entries.length > 0) this.write(entries);
+    this.#payer = payer;
+  }
+
   // The agent runs, and this account pays until it ends.
   startedFor(account: string | undefined): void {
     this.#leftRunning.usage.startedFor(account);

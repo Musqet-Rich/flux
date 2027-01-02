@@ -371,7 +371,7 @@ Besides these Flux adds the card of a role and a manager's notes (6-director, 2)
 
 **One setting, "Compact at", decides when any session compacts, the Director included.** No size blocks tools.
 
-1. **Between turns, fluxd decides.** If the size is at or above the point (the setting, or see the table) when a turn is due, it writes `doing: compact` and sends `/compact` first **[proved]**, with the words "keep every open order, question and promise, and the ids of reports dealt with".
+1. **Between turns, fluxd decides.** If the size is at or above the point (the setting, or see the table) when a turn is due, it writes `doing: compact` and sends `/compact` first **[proved]**, with the words "keep every open order, question and promise, and the ids of reports dealt with". Whoever is to pay for the next turn pays for this too, also if another account paid for the last one; the log then says that it is in use.
 2. **Inside a long turn, Claude decides,** between two steps, and the turn goes on **[proved]**. It compacts 33,000 below the `autoCompactWindow` it was started with **[proved]**. fluxd passes the point plus 33,000 and corrects it from `autoCompactThreshold`. It also passes `autoCompactEnabled: true` in the settings that outrank a repo's (5-accounts, 3.6). Compacting is never turned off.
 3. **A running agent keeps its old point inside turns** until the restart of 3.8. Until then a long turn may pass a lowered setting, or compact below a raised one.
 4. **A person can ask for it** ("Compact now", `session.compact`), at any size, with a line on what to keep. It waits for the end of the turn that runs, comes before the next message, and can be taken back as long as it waits. Asked for twice it is done once, with the last such line.
