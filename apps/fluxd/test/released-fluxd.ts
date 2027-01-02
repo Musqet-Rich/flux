@@ -31,10 +31,12 @@ const instead = ({ source, keys }: FromElsewhere): Rolldown.Plugin => {
 // GitHub, and has no launchctl. Gives its text for each version.
 export const releasedFluxd = async (
   elsewhere: FromElsewhere,
+  onFinished: (end: () => Promise<void>) => void = onTestFinished,
 ): Promise<(version: string) => string> => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'fluxd-test-')));
-  onTestFinished(() => {
+  onFinished(() => {
     rmSync(folder, { recursive: true, force: true });
+    return Promise.resolve();
   });
   await build({ cwd: fluxd, outDir: folder, logLevel: 'silent', plugins: [instead(elsewhere)] });
   const text = onlyTemp.into(

@@ -8,6 +8,7 @@ import { installedFluxd } from './installed-fluxd.ts';
 import { madeRelease } from './made-release.ts';
 import type { StandInReleases } from './stand-in-releases.ts';
 import { standInReleases } from './stand-in-releases.ts';
+import type { OnFinished } from './temp-folder.ts';
 
 export interface UpdatableFluxd {
   readonly installed: InstalledFluxd;
@@ -32,8 +33,11 @@ const nodeOf = (version: string): string =>
   `#!/bin/sh\n[ "$1" = -p ] && echo "${version} $0" && exit\nexec '${process.execPath}' "$@"\n`;
 
 // An installed fluxd that runs rc.2 and has rc.1 from before, with a stand-in for GitHub to update from.
-export const updatableFluxd = async (): Promise<UpdatableFluxd> => {
-  const [installed, github] = await Promise.all([installedFluxd(), standInReleases()]);
+export const updatableFluxd = async (onFinished?: OnFinished): Promise<UpdatableFluxd> => {
+  const [installed, github] = await Promise.all([
+    installedFluxd(onFinished),
+    standInReleases(onFinished),
+  ]);
   const versions = join(installed.program, 'versions');
   for (const version of ['3.0.0-rc.1', '3.0.0-rc.2']) {
     installed.put(version, saying(version));

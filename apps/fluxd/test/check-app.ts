@@ -5,7 +5,11 @@ import { appLine } from './app-line.ts';
 import type { WholeBox } from './whole-box.ts';
 
 // An app that has said hello to a whole box, as the shared checks use it.
-export const checkApp = async ({ relay, app, box }: WholeBox): Promise<CheckApp> => {
+export const checkApp = async ({
+  relay,
+  app,
+  box,
+}: Pick<WholeBox, 'relay' | 'app' | 'box'>): Promise<CheckApp> => {
   const open = appLine(relay, app, box);
   const bench = { open, box: box.id, agent: 'claude', long: '', give: '' };
   const one = new CheckApp({ ...bench, patience: 60_000 });
