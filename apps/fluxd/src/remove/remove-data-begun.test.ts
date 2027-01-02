@@ -3,8 +3,7 @@ import { basename, join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 
 import { dataWorld, type DataWorld } from '../../test/data-world.ts';
-import { bundled } from '../../test/install-script.ts';
-import { version } from '../../test/install-world.ts';
+import { keptInstall } from '../../test/kept-install.ts';
 import { ignoring, put, triedData } from '../../test/tried-data.ts';
 
 // What `fluxd remove --with-data` does with a worktree whose removal had begun: fluxd has put it aside, and was
@@ -12,7 +11,7 @@ import { ignoring, put, triedData } from '../../test/tried-data.ts';
 
 let installer = '';
 beforeAll(async () => {
-  installer = await bundled('test/install-entry.ts', version);
+  installer = await keptInstall.ahead();
 });
 
 const begin = ({ data }: DataWorld, folder: string): string => {

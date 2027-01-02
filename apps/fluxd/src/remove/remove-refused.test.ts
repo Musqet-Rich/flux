@@ -12,7 +12,8 @@ import { beforeAll, expect, test } from 'vitest';
 
 import { bundled } from '../../test/install-script.ts';
 import { version } from '../../test/install-world.ts';
-import { removeWorld, toRemove } from '../../test/remove-world.ts';
+import { removeWorld } from '../../test/remove-world.ts';
+import { toRemoveThere } from '../../test/to-remove-there.ts';
 import { runsWith } from '../../test/runs-with.ts';
 
 // What `fluxd remove` leaves as it is, though it looks much like what it takes away.
@@ -35,7 +36,7 @@ test('a program of this fluxd that runs outside of the service is in the way', a
 
 test('a fluxd that is in another place does not remove the one that is installed', async () => {
   const [world, other] = await Promise.all([removeWorld(installer), removeWorld(installer)]);
-  const { program } = toRemove(other, () => {});
+  const { program } = toRemoveThere(other, () => {});
   await expect(world.remove({ program })).rejects.toThrow('was not put there by an installer');
   expect(existsSync(world.places.inForce)).toBe(true);
 });

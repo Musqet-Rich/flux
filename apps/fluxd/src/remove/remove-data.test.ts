@@ -3,15 +3,14 @@ import { dirname, join } from 'node:path';
 import { beforeAll, expect, test, vi } from 'vitest';
 
 import { dataWorld, type DataWorld } from '../../test/data-world.ts';
-import { bundled } from '../../test/install-script.ts';
-import { version } from '../../test/install-world.ts';
+import { keptInstall } from '../../test/kept-install.ts';
 import { serviceLeft } from '../../test/service-left.ts';
 
 // `fluxd remove --with-data`. launchctl is a stand-in in all of these, and each home a temp folder.
 
 let installer = '';
 beforeAll(async () => {
-  installer = await bundled('test/install-entry.ts', version);
+  installer = await keptInstall.ahead();
 });
 
 const put = (path: string, text = 'x'): void => {

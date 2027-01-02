@@ -11,15 +11,14 @@ import { basename, join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 
 import { dataWorld, type DataWorld } from '../../test/data-world.ts';
-import { bundled } from '../../test/install-script.ts';
-import { version } from '../../test/install-world.ts';
+import { keptInstall } from '../../test/kept-install.ts';
 
 // What `fluxd remove --with-data` does with the worktrees of sessions, with the real git. Work that is nowhere
 // else stays, whenever it came, and git forgets only what is gone.
 
 let installer = '';
 beforeAll(async () => {
-  installer = await bundled('test/install-entry.ts', version);
+  installer = await keptInstall.ahead();
 });
 
 test('git forgets the one that goes, and its branch stays and is free', async () => {

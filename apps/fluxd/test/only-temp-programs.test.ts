@@ -37,8 +37,8 @@ test('so has one that is started from its sources', () => {
 });
 
 test('without the guard, as where a runner does not know it, no test can begin to remove', () => {
-  const file = join(import.meta.dirname, 'remove-world.ts');
-  const code = `import(${JSON.stringify(file)}).then((it) => it.toRemove({}, () => {}))`;
+  const file = join(import.meta.dirname, 'to-remove-there.ts');
+  const code = `import(${JSON.stringify(file)}).then((it) => it.toRemoveThere({}, () => {}))`;
   expect(() => execFileSync(process.execPath, ['-e', code], { stdio: 'pipe' })).toThrow(
     'this fluxd may delete anywhere',
   );

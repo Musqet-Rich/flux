@@ -9,6 +9,7 @@ import type { ReleaseSource } from '../src/update/release-source.ts';
 import type { MadeRelease, TestKey } from './made-release.ts';
 import { madeRelease } from './made-release.ts';
 import { portOf } from './push-service.ts';
+import type { OnFinished } from './temp-folder.ts';
 
 type Answer = (answer: ServerResponse, asked: IncomingMessage) => unknown;
 
@@ -41,8 +42,8 @@ export const redirectTo =
     answer.writeHead(302, { location: address }).end();
   };
 
-// Answers on this computer until the test is over. Gives the address.
-const serve = async (how: Answer): Promise<string> => {
+// Answers on this computer until the test is over, or what else is given. Gives the address.
+const serve = async (how: Answer, onFinished: OnFinished): Promise<string> => {
   const sockets = new Set<Socket>();
   const server = createServer((request, answer) => {
     how(answer, request);
@@ -52,15 +53,18 @@ const serve = async (how: Answer): Promise<string> => {
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  onTestFinished(() => {
+  onFinished(() => {
     server.close();
     for (const socket of sockets) socket.destroy();
+    return Promise.resolve();
   });
   return `http://127.0.0.1:${String(portOf(server))}`;
 };
 
 // The part of GitHub that fluxd asks for its releases, on this computer.
-export const standInReleases = async (): Promise<StandInReleases> => {
+export const standInReleases = async (
+  onFinished: OnFinished = onTestFinished,
+): Promise<StandInReleases> => {
   const [asked, tags]: [string[], string[]] = [[], []];
   const paths = new Map<string, Answer>();
   const list: Answer = (answer, { url = '' }) => {
@@ -77,7 +81,7 @@ export const standInReleases = async (): Promise<StandInReleases> => {
     const how = paths.get(url.split('?')[0] ?? '');
     if (how === undefined) answer.writeHead(404).end('Not Found');
     else how(answer, request);
-  });
+  }, onFinished);
   const own = madeRelease.testKey();
   const put: StandInReleases['put'] = (tag, files) => {
     tags.unshift(tag);

@@ -3,8 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 
 import { dataWorld, type DataWorld } from '../../test/data-world.ts';
-import { bundled } from '../../test/install-script.ts';
-import { version } from '../../test/install-world.ts';
+import { keptInstall } from '../../test/kept-install.ts';
 import { mountedAt } from '../../test/mounted-disk.ts';
 import { ignoring, put, triedData } from '../../test/tried-data.ts';
 
@@ -13,7 +12,7 @@ import { ignoring, put, triedData } from '../../test/tried-data.ts';
 
 let installer = '';
 beforeAll(async () => {
-  installer = await bundled('test/install-entry.ts', version);
+  installer = await keptInstall.ahead();
 });
 
 const named = (path: string): string =>

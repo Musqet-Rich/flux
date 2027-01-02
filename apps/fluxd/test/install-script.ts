@@ -1,7 +1,6 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll } from 'vitest';
 
 import { bundle } from './bundle.ts';
 import { noLaunchctl } from './no-launchctl.ts';
@@ -14,8 +13,9 @@ export const bundled = async (
   isRaised?: boolean,
 ): Promise<string> => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'fluxd-test-')));
-  afterAll(() => {
+  try {
+    return onlyTemp.into(noLaunchctl.takenOutOf(await bundle(entry, version, folder, isRaised)));
+  } finally {
     rmSync(folder, { recursive: true, force: true });
-  });
-  return onlyTemp.into(noLaunchctl.takenOutOf(await bundle(entry, version, folder, isRaised)));
+  }
 };
