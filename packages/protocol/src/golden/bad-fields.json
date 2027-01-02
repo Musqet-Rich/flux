@@ -1164,6 +1164,44 @@
     },
     {
       "reader": "params",
+      "of": "signin.code",
+      "good": { "id": "s1", "code": "a#b" },
+      "bad": { "id": ["", null], "code": [5, null] }
+    },
+    {
+      "reader": "params",
+      "of": "signin.cancel",
+      "good": { "id": "s1" },
+      "bad": { "id": ["", null] }
+    },
+    {
+      "reader": "result",
+      "of": "signin.begin",
+      "good": { "id": "s1", "link": "https://claude.ai/oauth/authorize?a", "until": 1 },
+      "bad": {
+        "id": ["", null],
+        "link": ["https://example.invalid/oauth/authorize?a", "", null],
+        "until": [-1, "1", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "signin.now",
+      "good": { "id": "s1", "link": "https://claude.ai/oauth/authorize?a", "until": 1 },
+      "bad": {
+        "id": ["", null],
+        "link": ["https://example.invalid/oauth/authorize?a", "", null],
+        "until": [-1, "1", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "signin.code",
+      "good": { "account": { "id": "a", "name": "b", "type": "subscription" } },
+      "bad": { "account": [null, "a"], "account.id": ["", null], "account.type": ["cloud", null] }
+    },
+    {
+      "reader": "params",
       "of": "terminal.where",
       "good": { "session": "boxA-boxA_boxA-boxA_01-s1" },
       "bad": { "session": ["boxA", null] }

@@ -137,3 +137,23 @@ test('after a later check that went wrong, the yes of the one before does not co
   await agent.signIn(place);
   expect(check).toHaveBeenCalledTimes(3);
 });
+
+test('one is not asked how to sign in either until it is usable, and one that cannot has no way', async () => {
+  const command = { program: 'x', args: [], env: {}, asks: /a/u, asksAgain: /b/u };
+  const logIn = vi.fn<NonNullable<Agent['logIn']>>(() =>
+    Promise.resolve({
+      ...command,
+      started: () => Promise.resolve(),
+      undo: () => Promise.resolve(true),
+    }),
+  );
+  const check = vi.fn<Agent['check']>(() => Promise.resolve(bad));
+  const agent = onlyUsable({ ...scriptedAgent(() => []), check, logIn });
+  const there = { ...place, accountFolder: '/new' };
+  await expect(agent.logIn?.(there)).rejects.toThrow(AgentUnusableError);
+  expect(logIn).not.toHaveBeenCalled();
+  check.mockResolvedValue(good);
+  expect(await agent.logIn?.(there)).toMatchObject(command);
+  expect(logIn.mock.calls).toEqual([[there]]);
+  expect(onlyUsable(scriptedAgent(() => []))).not.toHaveProperty('logIn');
+});

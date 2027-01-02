@@ -2,6 +2,7 @@ import type { Agent, PicturesTaken } from '../agent.ts';
 import { SessionRunningError } from '../session-running-error.ts';
 import { checkClaude } from './check-claude.ts';
 import { claudeHistory } from './claude-history.ts';
+import { claudeLogIn } from './claude-log-in.ts';
 import { claudeSignIn } from './claude-sign-in.ts';
 import { compactMargin } from './compact-margin.ts';
 import { type ClaudeOptions, runClaude } from './run-claude.ts';
@@ -44,6 +45,7 @@ export const claudeAgent = (given: Omit<ClaudeOptions, 'signal'>): Agent => {
     },
     signIn: (place) =>
       claudeSignIn(place, { ...options, withinMs: options.readyWithinMs ?? 30_000 }),
+    logIn: (place) => claudeLogIn(place, options),
     start: async (start) => {
       const id = start.session;
       if (running.has(id)) throw new SessionRunningError(id);

@@ -25,7 +25,7 @@ const single = new Set([
   ...installedMark.names,
 ]);
 
-const folders = new Set(['attachments', 'notes', 'pi', 'starting']);
+const folders = new Set(['accounts', 'attachments', 'notes', 'pi', 'starting']);
 
 // With the files that SQLite has beside it, and what was damaged or not written to its end.
 const database =

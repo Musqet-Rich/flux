@@ -4,7 +4,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 ## 1. What this settles
 
-1. Each box keeps one login folder per account and asks Claude who is signed in there. The person signs in through Claude's own login, in a terminal on the box. Flux never collects, reads, stores, shows or passes on a sign-in or a key.
+1. Each box keeps one login folder per account and asks Claude who is signed in there. The person signs in through Claude's own login, from the app or in a terminal on the box. Flux never stores or reads a sign-in or a key; it carries the one-time code from the app to Claude's own command (3.1).
 2. The operator picks **current** and **next** for each box. What the box is **using** is the box's own state, so an automatic switch never overwrites a choice.
 3. When an account runs out in the middle of a turn, the box switches once and every stopped session carries on by itself. If nothing is usable, work waits and starts again at the reset.
 4. API accounts cost money, so nothing uses one unless the operator picked it for that box, and the box goes back from it by itself unless told not to. A limit stops new work.
@@ -47,19 +47,32 @@ A box that joins adds an `account` entry for each account the network lacks. For
 
 **Any account can be added to any box.** For a limited member the app first advises: "Keep few accounts on this box. An agent can read any login on its own box, and this one may run code you do not trust." It never blocks (3-security, 3.4).
 
-The operator runs these in a terminal on that box. The app shows the lines and waits for the check.
+**From the app,** for a subscription, on the box that the app is connected to:
+
+1. The operator taps Sign in. fluxd makes a new folder for it and starts the installed `claude auth login` there, with everything held that could lead it elsewhere (3.6). No browser opens on the box.
+2. Claude prints an address. fluxd takes it only if it is Anthropic's own page for this: `https`, the host `claude.ai` or `claude.com` and nothing before or after it, and the path `/oauth/authorize` or `/cai/oauth/authorize`. With any other, the command is ended and the app says so, without the address. The app looks again by the same rule before it shows the link.
+3. The operator signs in there, on any device, and pastes the whole code into the app. fluxd writes it to the command that waits, which takes it from a plain pipe **[proved on a stand-in]**. The code belongs to that one command: another does not take it **[proved on a stand-in]**.
+4. fluxd asks `claude auth status` who is signed in, and the app shows it.
+
+- **Nothing of it is kept.** The link and the code are in no log, file, history, notification or error of Flux. Claude hands its address to the program that opens a browser, which here does nothing, so for a moment that is in the list of processes of the box. The code is not. What Claude says after the code goes nowhere: the app hears one of a few fixed answers (2-messages-versions, 2.4).
+- **Only a paired app can ask,** and only the one that began it gets the link, hands in the code or cancels. Another box, a limited member and an agent cannot: it is no command, and no tool of an agent has it.
+- **The line may drop,** as it does when a phone goes to its browser. The command goes on waiting, and the same device finds it again. Another one hears only that somebody is signing in.
+- **One at a time on a box, for 10 minutes.** Cancel ends it, and so does the end of fluxd, however that comes about. Once Claude has signed somebody in, cancel is too late, and the account stays.
+- **A sign-in never touches another.** It is always in a new folder, never in the person's own and never over one that works. If it comes to nothing, its folder is removed. On a Mac Claude keeps the sign-in in the keychain, under a name made from that folder. So once Claude has had a code, fluxd first runs `claude auth logout` there, and if that fails the folder stays. It also stays if the login went well and Claude then names nobody, as it may only be unable to read the keychain: it is there to be looked at again. Half a code can be put right; after a wrong one it begins anew, with another link **[proved on a stand-in]**.
+
+**In a terminal on the box,** which an API account needs. The app shows the lines and waits for the check.
 
 1. `flux account add <email>` (`--api` for API) makes the folder and links, and prints the command for step 2.
 2. The operator runs it: `claude auth login` for a subscription, `claude auth login --console` for API, with `CLAUDE_CONFIG_DIR` set to that folder. For API, Claude makes the key in the Console and keeps it itself. Two subscriptions and two API accounts side by side each used their own **[proved on a stand-in]**.
 3. `flux account check <email>` runs `claude auth status` in that folder, and fluxd writes `account.state`.
 
-**Without a browser on the box** it is the same command. Claude prints an address. The operator opens it on any device, signs in, and pastes the whole code back into the same terminal **[proved on a stand-in]**. Flux sees neither.
+**Without a browser on the box** it is the same command. Claude prints an address. The operator opens it on any device, signs in, and pastes the whole code back into the same terminal **[proved on a stand-in]**. Here Flux sees neither.
 
 **On a Mac over ssh** the keychain is locked. For API the operator unlocks it first (`security unlock-keychain`), or Claude makes the key, cannot save it, and leaves it over in the Console **[proved on a stand-in]**. The app says so beside the command. It never suggests `/login` inside Claude: one of its ways keeps the sign-in outside the folder and signs the subscription out **[read, not tested]**.
 
-If it fails here: nothing is offered in the app until `account.state` says signed in, and any step can be run again. At 3, an email or type other than the one asked for is refused, with both shown.
+If it fails in the terminal: nothing is offered in the app until `account.state` says signed in, and any step can be run again. At 3 there, an email or type other than the one asked for is refused, with both shown.
 
-**When a sign-in ends.** Claude tells the end date from the moment of signing in, in `claude auth status` and on every result **[proved on a stand-in]**. The real end can be up to 3 days earlier **[read, not tested]**, so `account.state` holds that earlier date. Using Claude does not move it; only a new sign-in does **[read, not tested]**. The operator gets a notice 7 days before it, then one a day, with the command to run. A Console key has no end. After the end the account is signed out, as in 3.3.
+**When a sign-in ends.** Claude tells the end date from the moment of signing in, in `claude auth status` and on every result **[proved on a stand-in]**. The real end can be up to 3 days earlier **[read, not tested]**, so `account.state` holds that earlier date. Using Claude does not move it; only a new sign-in does **[read, not tested]**. The operator gets a notice 7 days before it, then one a day. They sign in again from the app, or for an API account with the command that the notice shows. A Console key has no end. After the end the account is signed out, as in 3.3.
 
 ### 3.2 Changing account by choice
 
@@ -208,7 +221,7 @@ Everything found is shown in one question, with who pays for the combination. At
 - More than one "next". With both out, work waits, or someone picks a third. A list could be added later without a break.
 - Sharing or moving logins between boxes. Setting up cloud providers and gateways: one that is found is shown and asked about (3.6).
 - Claude's own spend cap. It belongs to a process, not to a month or a limit.
-- Any other way of signing in through Flux. The person uses Claude's own (3.1).
+- Any other way of signing in through Flux, such as a token or a key that is typed into the app. It is always Claude's own command that signs in, and keeps the sign-in (3.1).
 
 ## 6. Open questions for the operator
 
