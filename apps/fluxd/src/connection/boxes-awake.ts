@@ -8,7 +8,8 @@ export interface BoxesAwake {
   say: (box: string, known: Known) => void;
   forget: (box: string) => void;
   // Calls this when a box has woken or gone away, or says something else of itself than before.
-  watch: (changed: (box: string) => void) => void;
+  // Gives what ends it.
+  watch: (changed: (box: string) => void) => () => void;
 }
 
 const isSame = (one: Known | undefined, other: Known): boolean =>
@@ -18,7 +19,7 @@ const isSame = (one: Known | undefined, other: Known): boolean =>
 
 export const boxesAwake = (): BoxesAwake => {
   const known = new Map<string, Known>();
-  const watching: ((box: string) => void)[] = [];
+  const watching = new Set<(box: string) => void>();
   return {
     of: (box) => known.get(box),
     say: (box, now) => {
@@ -30,7 +31,10 @@ export const boxesAwake = (): BoxesAwake => {
       known.delete(box);
     },
     watch: (changed) => {
-      watching.push(changed);
+      watching.add(changed);
+      return () => {
+        watching.delete(changed);
+      };
     },
   };
 };

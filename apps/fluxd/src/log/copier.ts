@@ -48,10 +48,14 @@ export interface Members {
   // The ids of all the others, away or not, limited ones too. What the disk has damaged is given up
   // once none of them has it.
   others: () => readonly string[];
+  // Whether this box is known to copy nothing, as one of an older version. It is waited for only in the
+  // log that it wrote itself, which may be nowhere else.
+  cannotCopy?: (box: string) => boolean;
 }
 
 interface Desk extends Boxes {
   box: string;
+  later: (step: () => void) => void;
   asking: Asking;
   repairing: Repairing;
 }
@@ -216,29 +220,60 @@ const pageFor = (desk: Desk, peer: Peer | undefined, log: string, after: number)
   if (peer?.isFull !== true) return null;
   const isShown = desk.isFull || ids.boxOf(log) === desk.box;
   const entries = isShown ? readAfter(desk, log, after) : [];
-  goOn(desk);
+  desk.later(() => {
+    goOn(desk);
+  });
   return { entries };
 };
 
 const haveFor = (desk: Desk, peer: Peer | undefined, theirs: Record<string, number>): Have => {
   if (peer?.isFull !== true) return null;
   hear(desk, peer, theirs);
-  goOn(desk);
+  desk.later(() => {
+    goOn(desk);
+  });
   return { logs: heldFor(desk) };
 };
 
-export const copier = (store: LogStore, { box, isFull, others }: Members, line: Line): Copier => {
+const atOnce: Desk['later'] = (step) => {
+  step();
+};
+
+const deskOf = (
+  store: LogStore,
+  { box, isFull, others, cannotCopy = () => false }: Members,
+  line: Line,
+  later: Desk['later'],
+): Desk => {
   const peers = new Map<string, Peer>();
   const boxes = { store, isFull: isFull(box), isFullBox: isFull, line, peers };
-  const desk: Desk = {
+  return {
     ...boxes,
     box,
+    later,
     asking: asking(boxes),
-    repairing: repairing(boxes, others),
+    repairing: repairing(boxes, { others, cannotCopy }),
+  };
+};
+
+export const copier = (
+  store: LogStore,
+  members: Members,
+  line: Line,
+  // Runs what follows from a question of a peer. If it throws here, the peer gets no answer.
+  later: Desk['later'] = atOnce,
+): Copier => {
+  const desk = deskOf(store, members, line, later);
+  const { peers } = desk;
+  const heard = (id: string, take: (peer: Peer) => void): void => {
+    const peer = peers.get(id);
+    if (peer === undefined) return;
+    take(peer);
+    goOn(desk);
   };
   return {
     met: (id) => {
-      peers.set(id, newPeer(id, isFull(id)));
+      peers.set(id, newPeer(id, desk.isFullBox(id)));
       desk.repairing.met(id);
       // A limited member may not ask.
       if (desk.isFull) line.ask(id, { method: 'log.have', params: { logs: heldFor(desk) } });
@@ -250,16 +285,14 @@ export const copier = (store: LogStore, { box, isFull, others }: Members, line: 
     have: (id, { logs }) => haveFor(desk, peers.get(id), logs),
     page: (id, { log, after }) => pageFor(desk, peers.get(id), log, after),
     answered: (id, ask, result) => {
-      const peer = peers.get(id);
-      if (peer === undefined) return;
-      hearAnswer(desk, peer, ask, result);
-      goOn(desk);
+      heard(id, (peer) => {
+        hearAnswer(desk, peer, ask, result);
+      });
     },
     told: (id, texts) => {
-      const peer = peers.get(id);
-      if (peer === undefined) return;
-      takeTold(desk, peer, texts);
-      goOn(desk);
+      heard(id, (peer) => {
+        takeTold(desk, peer, texts);
+      });
     },
     wrote: (entries) => {
       tellOthers(desk, entries);

@@ -1,8 +1,8 @@
 import type { AnswerWithShellOptions } from './answer-with-shell.ts';
 import { answerWithShell } from './answer-with-shell.ts';
+import { boxCopying } from './connection/box-copying.ts';
 import type { BoxRoom } from './connection/box-room.ts';
 import { boxRoom } from './connection/box-room.ts';
-import { mendFromOthers } from './mend-from-others.ts';
 import type { Box } from './open-box.ts';
 import { openBox } from './open-box.ts';
 import { openDataFolder } from './open-data-folder.ts';
@@ -97,19 +97,20 @@ const startAll = async (
   const { close, ...held } = openHoldings(folder, { store, now, warn, self, env, home });
   started(close);
   const parts = { self, store, ...held, members, features, now, warn };
-  started(mendFromOthers(parts));
+  const { beside, asks: copies, close: endCopying } = boxCopying(parts);
+  started(endCopying);
   const { serve, live, hasCommand, hasApp, ...answering } = answerWithShell({
     ...parts,
     folder,
     version,
     home,
     pushParts,
+    copies,
     pairs: (line) => room.pairs(line),
     signsIn: () => agents.get('claude')?.agent,
   });
   started(answering.close);
-  const room: BoxRoom = boxRoom({ ...parts, own, serve, relays: at });
-  const { pass: tell, open } = room;
+  const room: BoxRoom = boxRoom({ ...parts, own, serve: beside(serve), relays: at });
   const here = await runs(folder, held.env);
   const agents = info.tellOf(here.agents);
   const updating = update && { here: update, folder, version };
@@ -118,10 +119,9 @@ const startAll = async (
   started(end);
   // Before the agents, which may take a while to end.
   started(answering.endCommands);
-  started(open());
-  started(
-    await serveTerminal({ folder, box, store, env, room, relays: at, updates, tell, fault, now }),
-  );
+  started(room.open());
+  const typed = { folder, box, store, env, room, relays: at, updates, fault, now };
+  started(await serveTerminal({ ...typed, tell: room.pass }));
 };
 
 // fluxd, from its data folder to the apps that reach it. It runs until it is closed.
