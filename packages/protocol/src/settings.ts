@@ -37,6 +37,7 @@ const defaults: Defaults = {
     'needs-you': true,
     idle: false,
     done: false,
+    'work-stops': true,
     quiet: null,
     'muted-until': null,
   },

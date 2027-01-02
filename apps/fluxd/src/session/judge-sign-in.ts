@@ -59,17 +59,19 @@ const byAccount = (
   agreed: AgreedSignIn,
   kept: Kept | undefined,
 ): SignInVerdict => {
-  const using = accounts.using();
+  const [using, picked] = [accounts.using(), accounts.current()];
   if (account === undefined) {
     // Managed settings hide the account, and the person said yes to them.
     if (agreed.beside.some(({ from }) => from === 'managed')) {
       return { go: true, agreed, payer: {}, entries: [] };
     }
-    const signedOut = using === null ? [] : accounts.signedOut(using);
+    // The one that is to pay is not always the one that was used last, and nobody is signed in to either.
+    const signedOut = [...new Set([picked, using])].flatMap((id) =>
+      id === null ? [] : accounts.signedOut(id),
+    );
     return wait('waiting_for_account', 'no_account', signedOut);
   }
   const id = accountId(account);
-  const picked = accounts.current();
   // Only that agent has it. One that has to be started anew signs in with what is found. If that is
   // neither the one it keeps nor the picked one, it may have taken up what nobody agreed to.
   const isKnown = id !== undefined && (id === kept?.account || id === picked);

@@ -49,13 +49,19 @@ const askedWords = (
 
 interface Words {
   now: number;
+  // Why its account cannot be used, if its box has said it.
+  account: string | undefined;
   // It waits for its manager and not for the operator.
   isForManager: boolean;
 }
 
 const needs = (isForManager: boolean): string => (isForManager ? 'Needs its manager' : 'Needs you');
 
-const mainWords = (row: SessionRow, standing: Standing, { now, isForManager }: Words): string => {
+const mainWords = (
+  row: SessionRow,
+  standing: Standing,
+  { now, isForManager, account }: Words,
+): string => {
   const { state, place } = row;
   const doing = doings.get(state?.doing ?? '');
   // A code from a later version is not one we have words for.
@@ -69,7 +75,9 @@ const mainWords = (row: SessionRow, standing: Standing, { now, isForManager }: W
     case 'working':
       return doing ?? 'Working';
     case 'waiting':
-      return reason ?? 'Waiting for an account';
+      return (
+        (state?.why === 'no_account' ? account : undefined) ?? reason ?? 'Waiting for an account'
+      );
     case 'snoozed':
       return `Back ${whenText(place?.until ?? now, now)}, or sooner if it needs you`;
     case 'settled':
@@ -104,9 +112,10 @@ export const describeSession = (
   standing: Standing,
   now: number,
   isForManager = false,
+  account?: string,
 ): { line: string; standing: string; repo: string | undefined } => {
   const waiting = row.queued === 1 ? '1 message waits' : `${String(row.queued)} messages wait`;
-  const main = mainWords(row, standing, { now, isForManager });
+  const main = mainWords(row, standing, { now, isForManager, account });
   return {
     line: row.queued === 0 ? main : `${main}. ${waiting}`,
     standing: standsAs(standing, main, isForManager),

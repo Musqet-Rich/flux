@@ -1,6 +1,7 @@
 import type { PushNotice } from '@flux/protocol';
 import { ids, pushNotice } from '@flux/protocol';
 
+import { whenText } from '../list/when-text.ts';
 import type { PushEvent, WorkerScope } from './worker-scope.ts';
 
 // For one that cannot be read. A browser wants something shown for each that arrives.
@@ -20,13 +21,15 @@ const sessionOf = (data: unknown): string | undefined =>
     ? data.session
     : undefined;
 
+// A time is said as the clock of this device has it, which the box does not know.
+const bodyOf = ({ text, at }: PushNotice, now: number): string =>
+  at === undefined || at <= now ? text : `${text} That is ${whenText(at, now)}.`;
+
 // The later one about a session takes the place of all before it, also of another turn.
-const show = async (
-  { registration }: WorkerScope,
-  { title, text, tag, session }: PushNotice,
-): Promise<void> => {
+const show = async ({ registration }: WorkerScope, notice: PushNotice): Promise<void> => {
+  const { title, tag, session } = notice;
   await registration.showNotification(title, {
-    body: text,
+    body: bodyOf(notice, Date.now()),
     tag,
     icon: '/icon-192.png',
     data: { session },

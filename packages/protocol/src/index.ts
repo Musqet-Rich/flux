@@ -37,6 +37,7 @@ export { needsOperator } from './needs-operator.ts';
 export type { Message } from './message.ts';
 export type {
   Account,
+  AccountOut,
   AccountState,
   BoxInfo,
   Command,

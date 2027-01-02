@@ -1,7 +1,7 @@
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 import { handWorker } from '../../test/hand-worker.ts';
-import { idOf } from '../../test/made-row.ts';
+import { idOf, noon } from '../../test/made-row.ts';
 import { showNotices } from './show-notices.ts';
 
 const [one, two] = [idOf('one'), idOf('two')];
@@ -17,6 +17,24 @@ test('a notification is shown as it came, with its tag', async () => {
   await worker.push(about(one, 't1'));
   expect(worker.shown).toMatchObject([
     { title: 'Title of t1', body: 'It needs you.', tag: `${one}/t1` },
+  ]);
+});
+
+test('a time that it speaks of is said by the clock of this device', async () => {
+  vi.useFakeTimers({ now: noon });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const worker = handWorker(showNotices);
+  const say = (tag: string, at?: number): Promise<void> =>
+    worker.push({ title: 'Account used up', text: 'It goes on by itself.', tag, at });
+  await say('soon', noon + 3_600_000);
+  await say('over', noon);
+  await say('none');
+  expect(worker.shown).toMatchObject([
+    { tag: 'soon', body: 'It goes on by itself. That is at 13:00.' },
+    { tag: 'over', body: 'It goes on by itself.' },
+    { tag: 'none', body: 'It goes on by itself.' },
   ]);
 });
 

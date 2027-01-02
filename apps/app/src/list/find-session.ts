@@ -2,6 +2,7 @@ import type { SessionRow } from '@flux/protocol';
 import { needsOperator } from '@flux/protocol';
 
 import type { Value } from '../connection/value-list.ts';
+import { accountWorry } from '../page/account-worry.ts';
 import { valuesNow } from '../page/values-now.ts';
 import { describeSession } from './describe-session.ts';
 import { mayPlace } from './may-place.ts';
@@ -47,7 +48,14 @@ export const findSession = (
   if (row === undefined) return undefined;
   const now = standing(row, judge);
   const isForManager = now === 'needs_you' && !needsOperator(row, hasManager(row, all, judge));
-  const { line, standing: stands } = describeSession(row, now, judge.now, isForManager);
+  const account = now === 'waiting' ? accountWorry(values, row.owner, judge.now) : undefined;
+  const { line, standing: stands } = describeSession(
+    row,
+    now,
+    judge.now,
+    isForManager,
+    account?.short,
+  );
   return {
     row,
     standing: now,

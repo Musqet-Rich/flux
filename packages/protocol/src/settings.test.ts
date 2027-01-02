@@ -101,6 +101,7 @@ test('defaults are those of the design', () => {
       'needs-you': true,
       idle: false,
       done: false,
+      'work-stops': true,
       quiet: null,
       'muted-until': null,
     },
@@ -140,6 +141,7 @@ test('a field that is missing or null is at its own default', () => {
     'needs-you': true,
     idle: true,
     done: false,
+    'work-stops': true,
     quiet: null,
     'muted-until': null,
   });

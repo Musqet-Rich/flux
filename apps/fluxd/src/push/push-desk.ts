@@ -10,7 +10,7 @@ import { seeSession } from './see-session.ts';
 import { stuckRings, type StuckRingsOptions } from './stuck-rings.ts';
 import { teamLook } from './team-look.ts';
 
-export interface PushDeskOptions extends PushSenderOptions {
+export interface PushDeskOptions extends Omit<PushSenderOptions, 'came'> {
   // This box.
   self: string;
   store: LogStore;
@@ -39,11 +39,11 @@ const minute = 60_000;
 // Everything is judged again right before it is sent, so nothing goes out about what is over.
 export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions): PushDesk => {
   const { file, targets, now } = options;
-  const sender = pushSender(options);
   const trouble = oneTrouble(store, file);
-  const rings = stuckRings({ store, patience, trouble });
-  const said = saidPushes.from({ self, store, file, now });
   const ofBox = boxNotices({ self, store, file, now });
+  const sender = pushSender({ ...options, came: ofBox.came });
+  const rings = stuckRings({ store, patience, trouble, isTold: ofBox.isTold });
+  const said = saidPushes.from({ self, store, file, now });
   const ofSession = pushJudge({ self, store, file, now, rings, trouble, said });
   const judge = (one: Noticed): ReturnType<typeof ofSession.judge> =>
     ofBox.judge(one) ?? ofSession.judge(one);
@@ -61,6 +61,7 @@ export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions)
         ? []
         : store.values('session.state').flatMap(({ session }) => session ?? []);
       see(changed?.states ?? all);
+      ofBox.see(changed?.states ?? all);
       for (const session of changed?.notes ?? all) said.see(session);
     },
     work: () => {
@@ -71,13 +72,14 @@ export const pushDesk = ({ self, store, patience, ...options }: PushDeskOptions)
         const verdict = judge(one);
         if (verdict === 'wait') file.wait(one, now() + minute);
         else file.settle(one, verdict === 'nothing' ? [] : [...targets.goals().keys()], now());
-        if (verdict === 'nothing') ofSession.forget(one);
+        if (verdict === 'nothing') for (const { forget } of [ofSession, ofBox]) forget(one);
       }
       for (const one of file.toSend(now())) {
         const verdict = judge(one);
         if (verdict === 'nothing') {
           file.over(one);
           ofSession.forget(one);
+          ofBox.dropped(one);
         } else if (verdict === 'wait') file.again(one, now() + minute);
         else sender.start(one, verdict);
       }

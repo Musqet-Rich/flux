@@ -12,6 +12,8 @@ export interface PushSenderOptions {
   // Never rejects.
   post: (post: PushPost) => Promise<PushOutcome>;
   now: () => number;
+  // The service took it.
+  came: (one: Send) => void;
 }
 
 export interface PushSender {
@@ -43,7 +45,7 @@ const settleUnreached = (file: PushSenderOptions['file'], one: Send, now: number
 // A later thing about the session may have taken the place of this one meanwhile, and then nothing
 // here finds it.
 const settle = (
-  { file, targets, now }: PushSenderOptions,
+  { file, targets, now, came }: PushSenderOptions,
   one: Send,
   endpoint: string,
   outcome: PushOutcome,
@@ -52,6 +54,7 @@ const settle = (
     settleUnreached(file, one, now());
     return;
   }
+  if (outcome.came === 'sent') came(one);
   const wait = afterTry[one.tries];
   if (outcome.came !== 'later' || wait === undefined) file.over(one);
   else file.again(one, now() + Math.min(Math.max(wait, outcome.after ?? 0), longestWait));

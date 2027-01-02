@@ -114,7 +114,9 @@ const out = { how: 'out', reason: 'No more.' } as const;
 
 test.each([
   ['service', { ...out, why: 'service' }, 'tries again by itself'],
-  ['no_account', { ...out, why: 'limit' }, 'It continues '],
+  ['no_account', { ...out, why: 'limit' }, 'The account is used up. It tries again '],
+  ['no_account', { ...out, why: 'limit', resetsAt: Date.UTC(2100, 0) }, 'It continues '],
+  ['no_account', { ...out, why: 'billing' }, 'was refused. It tries again '],
 ] as const)(
   'after a turn that ended early, "%s", it is true that it goes on by itself',
   async (why, end, words) => {

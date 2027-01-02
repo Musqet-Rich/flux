@@ -16,15 +16,24 @@ const MINUTE = 60_000;
 const limit = { how: 'out', why: 'limit', reason: 'No more.' } as const;
 
 test.each([
-  ['at the time the agent gave', { ...limit, resetsAt: 1000 + 60 * MINUTE }, 60],
-  ['not too soon', { ...limit, resetsAt: 0 }, 5],
-  ['after half an hour if it gave none', limit, 30],
-])('an account that ran out is tried again %s', async (_, as, minutes) => {
+  [
+    'at the time the agent gave',
+    { ...limit, resetsAt: 1000 + 60 * MINUTE },
+    60,
+    1000 + 60 * MINUTE,
+  ],
+  ['not too soon', { ...limit, resetsAt: 0 }, 5, null],
+  ['after half an hour if it gave none', limit, 30, null],
+  ['also if its payment was refused', { ...limit, why: 'billing' }, 30, null],
+] as const)('an account that ran out is tried again %s', async (_, as, minutes, resets) => {
   const ends = [{ do: 'end-turn', as } as const];
   const { box, pass, looks } = await payingBox(subscription, () => ends.splice(0));
   const { session } = box.open('one');
   await box.turns(session, 1);
-  expect(box.store.values('account.state')[0]?.body.outUntil).toBe(1000 + minutes * MINUTE);
+  expect(box.store.values('account.state')[0]?.body).toMatchObject({
+    outUntil: 1000 + minutes * MINUTE,
+    out: { why: as.why, resets },
+  });
   // Other sessions do not try it either.
   const other = box.open('other').session;
   await waits(box, other, 'no_account');
@@ -33,7 +42,7 @@ test.each([
   pass(minutes * MINUTE);
   box.sessions.look();
   await Promise.all([box.turns(session, 2), box.turns(other, 1)]);
-  expect(box.store.values('account.state')[0]?.body.outUntil).toBeNull();
+  expect(box.store.values('account.state')[0]?.body).toMatchObject({ outUntil: null, out: null });
 });
 
 test('picking an account that ran out tries it at once', async () => {

@@ -12,8 +12,10 @@ import { pushTitle } from './push-title.ts';
 
 export interface StuckRingsOptions {
   store: LogStore;
-  patience: Pick<Patience, 'stuckSince'>;
+  patience: Pick<Patience, 'stuckSince' | 'again'>;
   trouble: Pick<OneTrouble, 'teller'>;
+  // Whether the phone was told that the account of this box cannot be used.
+  isTold: () => boolean;
 }
 
 export interface StuckRings {
@@ -52,7 +54,11 @@ const lastGiven = (log: LogStore, session: string): string => {
 // A manager that gets nothing for 30 minutes, for whatever reason, and nobody above it that could be woken
 // for that: then only the operator can (6-director, 3.5). Not if they stopped it themselves, nor if it is
 // for a trouble that the phone was told of.
-export const stuckRings = ({ store, patience, trouble }: StuckRingsOptions): StuckRings => {
+export const stuckRings = (options: StuckRingsOptions): StuckRings => {
+  const { store, patience, trouble, isTold } = options;
+  // It waits for the account that the phone was told of, and that is ring enough (5-accounts, 3.3).
+  const isHeld = ({ state }: SessionRow): boolean =>
+    state?.run === 'waiting_for_account' && state.why === 'no_account' && isTold();
   const sinceOf = (row: SessionRow): number | undefined => {
     const since = patience.stuckSince(row.session, () => managerWaits.now(store, row, patience));
     if (since === undefined || stoppedBy(store, row.session) === 'operator') return undefined;
@@ -61,6 +67,8 @@ export const stuckRings = ({ store, patience, trouble }: StuckRingsOptions): Stu
   return {
     now: () =>
       tops(store).flatMap((row) => {
+        // If it still gets nothing once the account works again, that counts from then.
+        if (isHeld(row)) patience.again(row.session);
         const since = sinceOf(row);
         const { session: manager } = row;
         return since === undefined ? [] : [{ manager, since, given: lastGiven(store, manager) }];

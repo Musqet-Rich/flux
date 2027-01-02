@@ -67,6 +67,10 @@ test('signed out and used up are said of the one that is picked', () => {
   );
   const used = isIn(plan, { outUntil: noon + 3_600_000 });
   expect(textOf(['account', plan], picked('plan'), used)).toContain('can go on at 13:00.');
+  const refused = isIn(plan, { outUntil: noon + 3_600_000, out: { why: 'billing' } });
+  expect(textOf(['account', plan], picked('plan'), refused)).toBe(
+    'Uses the subscription Work plan. Its payment was refused, and can be tried again at 13:00.',
+  );
   const over = isIn(plan, { outUntil: noon - 1 });
   expect(textOf(['account', plan], picked('plan'), over)).toBe('Uses the subscription Work plan.');
 });
